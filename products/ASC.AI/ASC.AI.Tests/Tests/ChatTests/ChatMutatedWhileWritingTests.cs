@@ -45,6 +45,7 @@ namespace ASC.AI.Tests.Tests.ChatTests;
 /// </remarks>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/Chat")]
+[SlowClass]
 public class ChatMutatedWhileWritingTests(AspireAppFixture fixture) : ChatPart3TestBase(fixture)
 {
     private const string Reply = "A detailed essay about the history of typography.";

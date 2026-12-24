@@ -84,7 +84,7 @@ public class BreadCrumbsManager(
 
     public async Task<List<FileEntry>> GetBreadCrumbsAsync<T>(T folderId)
     {
-        var folderDao = daoFactory.GetFolderDao<T>();
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
 
         return await GetBreadCrumbsAsync(folderId, folderDao);
     }
@@ -383,7 +383,6 @@ public class EntryManager(IDaoFactory daoFactory,
     IFusionCache hybridCache,
     NotifyClient notifyClient,
     ExternalShare externalShare,
-    FileSharingAceHelper fileSharingAceHelper,
     DisplayUserSettingsHelper displayUserSettingsHelper,
     WebhookManager webhookManager)
 {
@@ -1509,14 +1508,6 @@ public class EntryManager(IDaoFactory daoFactory,
         return folder;
     }
 
-    private async Task CheckFolderIdAsync<T>(IFolderDao<T> folderDao, IEnumerable<FileEntry<T>> entries)
-    {
-        foreach (var entry in entries)
-        {
-            await CheckEntryAsync(folderDao, entry);
-        }
-    }
-
     private async Task CheckEntryAsync<T>(IFolderDao<T> folderDao, FileEntry<T> entry)
     {
         if (entry.RootFolderType == FolderType.USER
@@ -1740,7 +1731,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
         bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null,
-        FormSubmissionClaim submissionClaim = null)
+        FormSubmissionClaim submissionClaim = null, bool failOnRefusedConnection = false)
     {
         var newExtension = string.IsNullOrEmpty(fileExtension)
                           ? FileUtility.GetFileExtension(downloadUri)
@@ -1896,6 +1887,8 @@ public class EntryManager(IDaoFactory daoFactory,
                 {
                     RequestUri = downloadAddress
                 };
+
+                request.Options.Set(DocumentServiceHttpClientSettings.FailOnRefusedConnectionKey, failOnRefusedConnection);
 
                 var httpClient = clientFactory.CreateClient(nameof(DocumentService));
                 HttpResponseMessage sent;
@@ -2366,8 +2359,6 @@ public class EntryManager(IDaoFactory daoFactory,
             if (!await fileTracker.IsEditingAsync(lastVersionFile.Id) && fileVersion.Version == lastVersionFile.Version)
             {
                 lastVersionFile = await UpdateToVersionFileAsync(fileVersion.Id, fileVersion.Version, checkRight, true);
-                //await fileDao.CompleteVersionAsync(fileVersion.Id, fileVersion.Version);
-                //lastVersionFile.VersionGroup++;
             }
         }
 
@@ -2810,65 +2801,6 @@ public class EntryManager(IDaoFactory daoFactory,
             {
                 logger.ErrorSubmissionNotPublished(ex, originalFormId.ToString());
             }
-        }
-
-        return result;
-    }
-
-    private async Task<File<T>> SubmitUserFormAsync<T>(File<T> pdfFile, IFileDao<T> fileDao, Stream stream)
-    {
-        pdfFile.Category = (int)FilterType.Pdf;
-        pdfFile.Forcesave = ForcesaveType.None;
-        pdfFile.IsCompletedForm = true;
-
-        File<T> result;
-        if (stream.CanSeek)
-        {
-            pdfFile.ContentLength = stream.Length;
-            result = await fileDao.SaveFormFileAsync(pdfFile, stream, false);
-        }
-        else
-        {
-            var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
-            try
-            {
-                pdfFile.ContentLength = buffered.Length;
-                result = await fileDao.SaveFormFileAsync(pdfFile, buffered, false);
-            }
-            finally
-            {
-                if (isNew)
-                {
-                    await buffered.DisposeAsync();
-                }
-            }
-        }
-        await fileTracker.RemoveAsync(pdfFile.Id);
-        await socketManager.StopEditAsync(pdfFile.Id);
-
-        var records = fileSecurity.GetPureSharesAsync(result, ShareFilterType.Link, null, null);
-
-        var aces = await records.Select(record => new AceWrapper
-        {
-            Access = FileShare.Read,
-            Id = record.Subject,
-            SubjectType = record.SubjectType,
-            FileShareOptions = record.Options
-        }).ToListAsync();
-
-        var current = securityContext.CurrentAccount.ID;
-
-        await securityContext.AuthenticateMeWithoutCookieAsync(result.CreateBy);
-
-        await fileSharingAceHelper.SetAceObjectAsync(aces, result, false, null);
-
-        if (current == ASC.Core.Configuration.Constants.Guest.ID)
-        {
-            securityContext.Logout();
-        }
-        else
-        {
-            await securityContext.AuthenticateMeWithoutCookieAsync(current);
         }
 
         return result;

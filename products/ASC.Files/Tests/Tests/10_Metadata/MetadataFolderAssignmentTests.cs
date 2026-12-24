@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// progress, the switch of the cascade of an assigned template and the removal of the assignment.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFolderAssignmentTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataFolderAssignmentTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task AssignFolderTemplates_WithoutCascade_ReportsACompletedOperation_AndLeavesTheContentAlone()
     {

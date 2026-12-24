@@ -43,24 +43,18 @@ public partial class InMemoryEventBusSubscriptionsManager : IEventBusSubscriptio
     public bool IsEmpty => _handlers.IsEmpty;
     public void Clear() => _handlers.Clear();
 
-    public void AddDynamicSubscription<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        DoAddSubscription(typeof(TH), eventName, isDynamic: true);
-    }
-
     public void AddSubscription<T, TH>()
         where T : IntegrationEvent
         where TH : IIntegrationEventHandler<T>
     {
         var eventName = GetEventKey<T>();
 
-        DoAddSubscription(typeof(TH), eventName, isDynamic: false);
+        DoAddSubscription(typeof(TH), eventName);
 
         _eventTypes.TryAdd(typeof(T).Name, typeof(T));
     }
 
-    private void DoAddSubscription(Type handlerType, string eventName, bool isDynamic)
+    private void DoAddSubscription(Type handlerType, string eventName)
     {
         var handlers = _handlers.GetOrAdd(eventName, _ => []);
 
@@ -70,15 +64,7 @@ public partial class InMemoryEventBusSubscriptionsManager : IEventBusSubscriptio
                 $"Handler Type {handlerType.Name} already registered for '{eventName}'", nameof(handlerType));
         }
 
-        handlers.Add(isDynamic ? SubscriptionInfo.Dynamic(handlerType) : SubscriptionInfo.Typed(handlerType));
-    }
-
-
-    public void RemoveDynamicSubscription<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        var handlerToRemove = FindDynamicSubscriptionToRemove<TH>(eventName);
-        DoRemoveHandler(eventName, handlerToRemove);
+        handlers.Add(SubscriptionInfo.Typed(handlerType));
     }
 
 
@@ -108,25 +94,12 @@ public partial class InMemoryEventBusSubscriptionsManager : IEventBusSubscriptio
             }
         }
     }
-
-    public IEnumerable<SubscriptionInfo> GetHandlersForEvent<T>() where T : IntegrationEvent
-    {
-        var key = GetEventKey<T>();
-        return GetHandlersForEvent(key);
-    }
     public IEnumerable<SubscriptionInfo> GetHandlersForEvent(string eventName) => _handlers[eventName];
 
     private void RaiseOnEventRemoved(string eventName)
     {
         var handler = OnEventRemoved;
         handler?.Invoke(this, eventName);
-    }
-
-
-    private SubscriptionInfo FindDynamicSubscriptionToRemove<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        return DoFindSubscriptionToRemove(eventName, typeof(TH));
     }
 
 
@@ -141,12 +114,6 @@ public partial class InMemoryEventBusSubscriptionsManager : IEventBusSubscriptio
     private SubscriptionInfo DoFindSubscriptionToRemove(string eventName, Type handlerType)
     {
         return !HasSubscriptionsForEvent(eventName) ? null : _handlers[eventName].SingleOrDefault(s => s.HandlerType == handlerType);
-    }
-
-    public bool HasSubscriptionsForEvent<T>() where T : IntegrationEvent
-    {
-        var key = GetEventKey<T>();
-        return HasSubscriptionsForEvent(key);
     }
     public bool HasSubscriptionsForEvent(string eventName) => _handlers.ContainsKey(eventName);
 

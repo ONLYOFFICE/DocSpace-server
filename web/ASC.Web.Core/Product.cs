@@ -54,9 +54,7 @@ public abstract class Product : IProduct
 
     public abstract ProductContext Context { get; }
 
-    public virtual void Shutdown() { }
-
-    public virtual Task<IEnumerable<ActivityInfo>> GetAuditEventsAsync(DateTime scheduleDate, Guid userId, Tenant tenant, WhatsNewType whatsNewType, CultureInfo cultureInfo)
+    public virtual Task<IEnumerable<ActivityInfo>> GetAuditEventsAsync(DateTime scheduleDate, Guid userId, Tenant tenant, WhatsNewType whatsNewType, CultureInfo cultureInfo, WhatsNewPortalData portalData)
     {
         return Task.FromResult(Enumerable.Empty<ActivityInfo>());
     }

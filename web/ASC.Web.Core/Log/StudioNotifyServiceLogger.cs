@@ -34,9 +34,6 @@
 namespace ASC.Web.Core.Log;
 internal static partial class StudioNotifyServiceLogger
 {
-    [LoggerMessage(LogLevel.Error, "SendMsgProfileHasDeletedItself")]
-    public static partial void ErrorSendMsgProfileHasDeletedItself(this ILogger logger, Exception exception);
-
     [LoggerMessage(LogLevel.Error, "SendCongratulations")]
     public static partial void ErrorSendCongratulations(this ILogger logger, Exception exception);
 

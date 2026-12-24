@@ -54,11 +54,6 @@ internal abstract class ThirdPartyProviderDao
         return AsyncEnumerable.Empty<File<string>>();
     }
 
-    public IAsyncEnumerable<File<string>> SearchAsync(string text, bool bunch)
-    {
-        return null;
-    }
-
     public Task<bool> IsExistOnStorageAsync(File<string> file)
     {
         return Task.FromResult(true);
@@ -144,23 +139,8 @@ internal abstract class ThirdPartyProviderDao
         return Task.CompletedTask;
     }
 
-    public IAsyncEnumerable<Folder<string>> SearchFoldersAsync(string text, bool bunch)
-    {
-        return null;
-    }
-
 
     public Task<string> GetFolderIDAsync(string module, string bunch, string data, bool createIfNotExists)
-    {
-        return Task.FromResult<string>(null);
-    }
-
-    public IAsyncEnumerable<string> GetFolderIDsAsync(string module, string bunch, IEnumerable<string> data, bool createIfNotExists)
-    {
-        return AsyncEnumerable.Empty<string>();
-    }
-
-    public Task<string> GetFolderIDCommonAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }
@@ -350,25 +330,13 @@ internal abstract class ThirdPartyProviderDao
         throw new NotImplementedException();
     }
 
-    protected static IAsyncEnumerable<Folder<string>> FilterRoomsAsync(IAsyncEnumerable<Folder<string>> rooms, ProviderFilter provider, IEnumerable<FilterType> filterTypes, Guid subjectId,
-        bool excludeSubject, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, string searchText, bool withoutTags, IEnumerable<string> tags,
-        FilesDbContext filesDbContext)
-    {
-        rooms = FilterByProvidersAsync(rooms, provider);
-        rooms = FilterByRoomType(rooms, filterTypes);
-        rooms = FilterBySubject(rooms, subjectId, excludeSubject, subjectOwnerId, subjectEntriesIds);
-        rooms = FilterByTitle(rooms, searchText);
-        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext);
-
-        return rooms;
-    }
-
-    protected static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext)
+    internal static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext, int tenantId)
     {
         if (withoutTags)
         {
-            return rooms.Join(Queries.AllThirdPartyIdMappingsAsync(filesDbContext), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
-                .Where(async (r, _) => !await Queries.AnyTagLinksAsync(filesDbContext, r.HashId))
+            // a room has no mapping until it is tagged or shared
+            return rooms.LeftJoin(Queries.ThirdPartyIdMappingsOfTenantAsync(filesDbContext, tenantId), f => f.Id, m => m.Id, (folder, map) => new { folder, map?.HashId })
+                .Where(async (r, _) => r.HashId == null || !await Queries.AnyTagLinksAsync(filesDbContext, tenantId, r.HashId))
                 .Select(r => r.folder);
         }
 
@@ -377,25 +345,13 @@ internal abstract class ThirdPartyProviderDao
             return rooms;
         }
 
-        var filtered = rooms.Join(Queries.AllThirdPartyIdMappingsAsync(filesDbContext), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
-            .Join(Queries.AllTagLinksAsync(filesDbContext), r => r.HashId, t => t.EntryId, (result, tag) => new { result.folder, tag.TagId })
-            .Join(Queries.AllTagsAsync(filesDbContext), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
+        var filtered = rooms.Join(Queries.ThirdPartyIdMappingsOfTenantAsync(filesDbContext, tenantId), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
+            .Join(Queries.TagLinksOfTenantAsync(filesDbContext, tenantId), r => r.HashId, t => t.EntryId, (result, tag) => new { result.folder, tag.TagId })
+            .Join(Queries.TagsOfTenantAsync(filesDbContext, tenantId), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
             .Where(r => tags.Contains(r.Name))
             .Select(r => r.folder);
 
         return filtered;
-    }
-
-    private static IAsyncEnumerable<Folder<string>> FilterByProvidersAsync(IAsyncEnumerable<Folder<string>> rooms, ProviderFilter providerFilter)
-    {
-        if (providerFilter == ProviderFilter.None)
-        {
-            return rooms;
-        }
-
-        var providerType = GetProviderType(providerFilter);
-
-        return rooms.Where(f => f.ProviderKey == providerType);
     }
 
     protected static IAsyncEnumerable<Folder<string>> FilterByRoomType(IAsyncEnumerable<Folder<string>> rooms, IEnumerable<FilterType> filterTypes)
@@ -425,16 +381,6 @@ internal abstract class ThirdPartyProviderDao
         }
 
         return rooms;
-    }
-
-    protected static IAsyncEnumerable<Folder<string>> FilterByTitle(IAsyncEnumerable<Folder<string>> rooms, string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return rooms;
-        }
-
-        return rooms.Where(x => x.Title.Contains(text, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string GetProviderType(ProviderFilter providerFilter)
@@ -739,27 +685,28 @@ internal class ErrorEntry(string error, string errorId)
 
 static file class Queries
 {
-    public static readonly Func<FilesDbContext, IAsyncEnumerable<DbFilesThirdpartyIdMapping>>
-        AllThirdPartyIdMappingsAsync = EF.CompileAsyncQuery(
-            (FilesDbContext ctx) =>
-                ctx.ThirdpartyIdMapping.AsQueryable());
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<DbFilesThirdpartyIdMapping>>
+        ThirdPartyIdMappingsOfTenantAsync = EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.ThirdpartyIdMapping.Where(r => r.TenantId == tenantId));
 
-    public static readonly Func<FilesDbContext, string, Task<bool>>
+    public static readonly Func<FilesDbContext, int, string, Task<bool>>
         AnyTagLinksAsync = EF.CompileAsyncQuery(
-            (FilesDbContext ctx, string entryId) =>
+            (FilesDbContext ctx, int tenantId, string entryId) =>
                 ctx.TagLink
+                    .Where(l => l.TenantId == tenantId)
                     .Join(ctx.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                    .Where(r => r.tag.Type == TagType.Custom).Any(t => t.EntryId == entryId));
+                    .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom).Any(t => t.EntryId == entryId));
 
-    public static readonly Func<FilesDbContext, IAsyncEnumerable<DbFilesTagLink>>
-        AllTagLinksAsync = EF.CompileAsyncQuery(
-            (FilesDbContext ctx) =>
-                ctx.TagLink.AsQueryable());
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<DbFilesTagLink>>
+        TagLinksOfTenantAsync = EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.TagLink.Where(r => r.TenantId == tenantId));
 
-    public static readonly Func<FilesDbContext, IAsyncEnumerable<DbFilesTag>>
-        AllTagsAsync = EF.CompileAsyncQuery(
-            (FilesDbContext ctx) =>
-                ctx.Tag.AsQueryable());
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<DbFilesTag>>
+        TagsOfTenantAsync = EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.Tag.Where(r => r.TenantId == tenantId));
 
     public static readonly Func<FilesDbContext, int, string, IAsyncEnumerable<string>> IdsAsync =
         EF.CompileAsyncQuery(

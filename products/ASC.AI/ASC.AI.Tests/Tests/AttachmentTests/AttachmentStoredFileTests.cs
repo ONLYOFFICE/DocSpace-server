@@ -40,6 +40,7 @@ namespace ASC.AI.Tests.Tests.AttachmentTests;
 /// </summary>
 [Trait("Category", "Attachments")]
 [Trait("Feature", "AI/Attachments")]
+[SlowClass]
 public class AttachmentStoredFileTests(AspireAppFixture fixture) : AttachmentTestBase(fixture)
 {
     protected override bool NeedsDocumentServer => true;
@@ -176,7 +177,8 @@ public class AttachmentStoredFileTests(AspireAppFixture fixture) : AttachmentTes
     [Fact]
     public async Task SaveFile_FileFarLargerThanTheRequestBodyLimit_AttachesWhole()
     {
-        // Attaching by id has no size ceiling, because the payload never travels in the request.
+        // Attaching by id is not held to the request body limit, because the payload never travels in the request;
+        // only the extraction size limit applies to the file.
         var bytes = System.Text.Encoding.UTF8.GetBytes(_largeFileText);
         bytes.Length.Should().BeGreaterThan(200_000);
         var stored = await UploadStoredAsync(Owner, "@my", $"autotest-large-{Suffix()}.txt", bytes, "text/plain");

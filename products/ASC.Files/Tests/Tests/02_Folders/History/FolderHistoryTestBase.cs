@@ -68,7 +68,7 @@ public abstract class FolderHistoryTestBase(
                 return entry;
             }
 
-            await Task.Delay(1_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
@@ -91,7 +91,7 @@ public abstract class FolderHistoryTestBase(
                 return history;
             }
 
-            await Task.Delay(1_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
@@ -139,7 +139,7 @@ public abstract class FolderHistoryTestBase(
                 break;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         await _foldersApi.TerminateReportFolderHistoryAsync(folderId, TestContext.Current.CancellationToken);

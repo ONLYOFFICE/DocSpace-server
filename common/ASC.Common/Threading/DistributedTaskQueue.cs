@@ -81,15 +81,27 @@ public class DistributedTaskQueue<T>(
             distributedTask.LastModifiedOn = DateTime.UtcNow;
         }
 
-        // Before the task is in the channel: a worker can start the job, whose first step publishes its state, before
-        // this method goes on, and a task without the publication fails there.
-        distributedTask.Publication ??= GetPublication();
-
-        await channelWriter.WriteAsync(distributedTask);
-
         distributedTask.Status = DistributedTaskStatus.Running;
 
-        await PublishTask(distributedTask);
+        if (!distributedTask.KeepsRecord)
+        {
+            await channelWriter.WriteAsync(distributedTask);
+            logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
+
+            return;
+        }
+
+        // Everything the enqueue writes comes before the task is in the channel: a worker can run a short job to its end
+        // before this method goes on, and a state written after that would replace the final one, which nothing
+        // publishes again. A failed publication reaches the caller and still leaves the task to run.
+        try
+        {
+            await PublishTask(distributedTask);
+        }
+        finally
+        {
+            await channelWriter.WriteAsync(distributedTask);
+        }
 
         logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
     }
@@ -194,14 +206,27 @@ public class DistributedTaskQueue<T>(
 
     private Func<DistributedTask, Task> GetPublication()
     {
+        // One publication of a task object at a time. Two writes of its record can reach the distributed level in the
+        // other order, and then the other processes read the older state: for good, when the later one was the final.
+        var gate = new SemaphoreSlim(1, 1);
+
         return async task =>
         {
-            var fromCache = task as T ?? await PeekTask(task.Id);
+            await gate.WaitAsync();
 
-            fromCache.LastModifiedOn = DateTime.UtcNow;
+            try
+            {
+                var fromCache = task as T ?? await PeekTask(task.Id);
 
-            await SaveToCache(fromCache);
-            logger.TracePublicationDistributedTask(task.Id, task.InstanceId);
+                fromCache.LastModifiedOn = DateTime.UtcNow;
+
+                await SaveToCache(fromCache);
+                logger.TracePublicationDistributedTask(task.Id, task.InstanceId);
+            }
+            finally
+            {
+                gate.Release();
+            }
         };
     }
 
@@ -394,6 +419,11 @@ public class DistributedTaskQueueService<T>(
         if (task.IsCanceled)
         {
             distributedTask.Status = DistributedTaskStatus.Canceled;
+        }
+
+        if (!distributedTask.KeepsRecord)
+        {
+            return;
         }
 
         await distributedTask.PublishChanges();

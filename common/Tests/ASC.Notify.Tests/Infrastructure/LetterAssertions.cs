@@ -149,8 +149,8 @@ internal static class LetterAssertions
     /// <summary>
     /// A tag value that is markup has to reach the letter as markup. Several of them are —
     /// <c>TagValues.OrangeButton</c> is the whole call-to-action, <c>TagValues.TrulyYours</c> the
-    /// signature, <c>TableTop</c>/<c>TableBottom</c> the item table — and the reader sees the difference
-    /// immediately: escaped, the letter prints its own HTML in the middle of the text.
+    /// signature — and the reader sees the difference immediately: escaped, the letter prints its own
+    /// HTML in the middle of the text.
     ///
     /// The engine hands every interpolated value through a no-textile zone that encodes it on the way in
     /// and decodes it on the way out (<c>NoTextileBlockModifier</c>), so this is the one property of that

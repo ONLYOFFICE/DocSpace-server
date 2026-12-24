@@ -65,7 +65,7 @@ public abstract class MarkAsReadTestBase(
                 return titles;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
@@ -121,7 +121,7 @@ public abstract class MarkAsReadTestBase(
                 return titles;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

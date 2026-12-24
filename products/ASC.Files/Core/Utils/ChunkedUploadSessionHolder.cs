@@ -101,11 +101,6 @@ public class ChunkedUploadSessionHolder(
     {
         await (await CommonSessionHolderAsync()).FinalizeAsync(uploadSession);
     }
-
-    public async Task MoveAsync<T>(ChunkedUploadSession<T> chunkedUploadSession, string newPath)
-    {
-        await MoveAsync(chunkedUploadSession, newPath, Guid.Empty);
-    }
     public async Task MoveAsync<T>(ChunkedUploadSession<T> chunkedUploadSession, string newPath, Guid ownerId)
     {
         await (await CommonSessionHolderAsync()).MoveAsync(chunkedUploadSession, newPath, ownerId, chunkedUploadSession.CheckQuota);

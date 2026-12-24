@@ -46,17 +46,17 @@ public class SystemApiSignInTests(AspireAppFixture fixture) : PortalLifecycleTes
     public async Task SignIn_WrongPasswordHash_Returns401()
     {
         // Arrange
-        var request = new
+        var request = new TenantModel
         {
-            email = Initializer.OwnerEmail,
-            passwordHash = Initializer.GetClientPassword("Wrong-Pass-" + Guid.NewGuid().ToString("N")[..8])
+            Email = Initializer.OwnerEmail,
+            PasswordHash = Initializer.GetClientPassword("Wrong-Pass-" + Guid.NewGuid().ToString("N")[..8])
         };
 
         // Act
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/signin", request);
+        var body = await ApiSystemRefusalAsync(HttpStatusCode.Unauthorized,
+            api => api.SignInToPortalAsync(request, TestContext.Current.CancellationToken));
 
         // Assert
-        status.Should().Be(HttpStatusCode.Unauthorized);
         body.GetProperty("message").GetString().Should().Be("Invalid login or password.");
     }
 
@@ -64,16 +64,12 @@ public class SystemApiSignInTests(AspireAppFixture fixture) : PortalLifecycleTes
     public async Task SignIn_OwnerCredentials_ListsThisPortal()
     {
         // Arrange: the guard that the refusal is not wider than wrong credentials
-        var request = new { email = Initializer.OwnerEmail, passwordHash = Owner.PasswordHash };
+        var request = new TenantModel { Email = Initializer.OwnerEmail, PasswordHash = Owner.PasswordHash! };
 
         // Act
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/signin", request);
+        var answer = await ApiSystemAsync(api => api.SignInToPortalAsync(request, TestContext.Current.CancellationToken));
 
         // Assert
-        status.Should().Be(HttpStatusCode.OK);
-        var portalNames = body.GetProperty("tenants").EnumerateArray()
-            .Select(t => t.GetProperty("portalName").GetString())
-            .ToList();
-        portalNames.Should().Contain(n => n != null && n.Contains($"//{PortalName}."));
+        answer.Tenants.Select(t => t.PortalName).Should().Contain(n => n.Contains($"//{PortalName}."));
     }
 }

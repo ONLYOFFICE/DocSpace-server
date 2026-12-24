@@ -95,6 +95,8 @@ public static class Constants
     public const int StudioNotifyPort = 5006;
     public const int OpensearchPort = 9200;
     public const int MySqlPort = 33306;
+    public const int RedisPort = 6379;
+    public const int RabbitMqPort = 5672;
     public const int DocSpaceMcpPort = 8000;
     public const int PlaywrightUiPort = 3333;
     public const int E2ETestsUiPort = 3334;
@@ -185,6 +187,11 @@ public static class Constants
     // MigrationSizeLimitTests reach it with an archive of a few kilobytes.
     public const long MigrationTestMaxExtractedEntries = 1000;
 
+    // files:oform:trustedUrl of the integration-test profiles (set in ProjectConfigurator), whatever buildtools/config
+    // says: the template gallery tests of Files (FileCreateFromGalleryTests) check the file addresses against it, and
+    // a buildtools/config without the key would switch the gallery off and answer them 404.
+    public const string TemplateGalleryTrustedUrl = "https://static-oforms.onlyoffice.com/files/";
+
     // core:accounting:renewperiod of that profile: how often RenewSubscriptionService looks for wallet subscriptions
     // that are due, and - as core:accounting:renewadvance is not set - how long before its due date one is renewed.
     // The renewal tests (WalletRenewalTests) give a subscription a due date a few such periods ahead and wait for it.
@@ -198,6 +205,9 @@ public static class Constants
     public const int WebhookTestRetryCount = 3;
     public static TimeSpan WebhookTestRetryInterval { get; } = TimeSpan.FromMilliseconds(500);
     public static TimeSpan WebhookTestRequestTimeout { get; } = TimeSpan.FromSeconds(12);
+
+    // webhooks:pollPeriod of the same profile: the sender looks for due retries this often instead of every 5 seconds.
+    public static TimeSpan WebhookTestPollPeriod { get; } = TimeSpan.FromSeconds(1);
 
     // UrlValidator.DefaultBlacklist with 127.0.0.0/8 narrowed to 127.0.0.1/32: the receiver is reached as
     // WebhookReceiverHost, while localhost stays refused (bug 80980). A non-empty list replaces the default as a

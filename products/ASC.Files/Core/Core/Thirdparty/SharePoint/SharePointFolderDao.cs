@@ -108,7 +108,7 @@ internal class SharePointFolderDao(
         }
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext);
+        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext, _tenantManager1.GetCurrentTenantId());
 
         await foreach (var room in rooms)
         {
@@ -507,16 +507,6 @@ internal class SharePointFolderDao(
     }
 
     public Task<string> SetWatermarkSettings(WatermarkSettings watermarkSettings, Folder<string> folder)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<WatermarkSettings> GetWatermarkSettings(Folder<string> room)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<Folder<string>> DeleteWatermarkSettings(Folder<string> room)
     {
         throw new NotImplementedException();
     }

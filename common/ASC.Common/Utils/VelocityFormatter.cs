@@ -65,18 +65,6 @@ public static class VelocityFormatter
     private static bool _initialized;
     private static readonly ConcurrentDictionary<string, Template> _patterns = new();
 
-    public static string FormatText(string templateText, IDictionary<string, object> values)
-    {
-        var nvelocityContext = new VelocityContext();
-
-        foreach (var tagValue in values)
-        {
-            nvelocityContext.Put(tagValue.Key, tagValue.Value);
-        }
-
-        return FormatText(templateText, nvelocityContext);
-    }
-
     public static string FormatText(string templateText, VelocityContext context)
     {
         if (!_initialized)

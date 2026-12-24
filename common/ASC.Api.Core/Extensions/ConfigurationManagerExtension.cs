@@ -123,33 +123,4 @@ public class FileFormatConfig
     /// Gets or sets the MIME types associated with this format
     /// </summary>
     public List<string> Mime { get; set; } = [];
-
-    /// <summary>
-    /// Checks if the format supports a specific action
-    /// </summary>
-    /// <param name="action">The action to check</param>
-    /// <returns>True if the action is supported, false otherwise</returns>
-    public bool SupportsAction(string action)
-    {
-        return Actions.Contains(action, StringComparer.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Checks if the format matches a specific MIME type
-    /// </summary>
-    /// <param name="mimeType">The MIME type to check</param>
-    /// <returns>True if the MIME type matches, false otherwise</returns>
-    public bool MatchesMimeType(string mimeType)
-    {
-        return Mime.Contains(mimeType, StringComparer.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Gets the primary MIME type for this format
-    /// </summary>
-    /// <returns>The first MIME type or empty string if none available</returns>
-    public string GetPrimaryMimeType()
-    {
-        return Mime.FirstOrDefault() ?? string.Empty;
-    }
 }

@@ -5,8 +5,12 @@ EXPOSE 5157
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
+COPY ["Directory.Packages.props", "."]
+COPY ["NuGet.Config", "."]
+COPY [".nuget/packages/", ".nuget/packages/"]
 COPY ["products/ASC.AI/Server/ASC.AI.csproj", "products/ASC.AI/Server/"]
 COPY ["products/ASC.Files/Core/ASC.Files.Core.csproj", "products/ASC.Files/Core/"]
+COPY ["products/ASC.Files/TextExtraction/ASC.Files.TextExtraction.csproj", "products/ASC.Files/TextExtraction/"]
 COPY ["common/ASC.Api.Core/ASC.Api.Core.csproj", "common/ASC.Api.Core/"]
 COPY ["web/ASC.Web.Core/ASC.Web.Core.csproj", "web/ASC.Web.Core/"]
 COPY ["common/ASC.Core.Common/ASC.Core.Common.csproj", "common/ASC.Core.Common/"]

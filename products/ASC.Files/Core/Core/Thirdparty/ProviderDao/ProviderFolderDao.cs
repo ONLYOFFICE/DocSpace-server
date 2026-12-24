@@ -37,14 +37,13 @@ namespace ASC.Files.Thirdparty.ProviderDao;
 internal class ProviderFolderDao(SetupInfo setupInfo,
         IServiceProvider serviceProvider,
         TenantManager tenantManager,
-        ISecurityDao<string> securityDao,
         CrossDao crossDao,
         GlobalFolderHelper globalFolderHelper,
         IProviderDao providerDao,
         IDbContextFactory<FilesDbContext> dbContextFactory,
         AuthContext authContext,
         SelectorFactory selectorFactory)
-    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory, securityDao), IFolderDao<string>
+    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory), IFolderDao<string>
 {
     public async Task<Folder<string>> GetFolderAsync(string folderId)
     {
@@ -729,8 +728,11 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             q = BuildSearch(q, searchText, SearchType.Any);
         }
 
+        // the index of the mapping starts with the portal, not with the id
+        var mappings = filesDbContext.ThirdpartyIdMapping.Where(m => m.TenantId == tenantId);
+
         var q1 = from account in q
-                 join mapping in filesDbContext.ThirdpartyIdMapping on account.FolderId equals mapping.Id into result
+                 join mapping in mappings on account.FolderId equals mapping.Id into result
                  from mapping in result.DefaultIfEmpty()
                  select new
                  {
@@ -740,18 +742,17 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
         if (withoutTags)
         {
-            q1 = q.Join(filesDbContext.ThirdpartyIdMapping, a => a.FolderId, m => m.Id, (a, m) => new { a, m.HashId })
-                .Where(a => filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                    .Where(r => r.tag.Type == TagType.Custom)
-                    .Any(t => t.EntryId == a.HashId))
-                .Select(r => new { Account = r.a, Hash = r.HashId });
+            // a room has no mapping until it is tagged or shared, so the left join above is kept
+            q1 = q1.Where(a => !filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom)
+                .Any(t => t.EntryId == a.Hash));
         }
         else if (tags != null && tags.Any())
         {
-            q1 = q.Join(filesDbContext.ThirdpartyIdMapping, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId })
-                .Join(filesDbContext.TagLink, r => r.HashId, t => t.EntryId, (result, tag) => new { result.account, result.HashId, tag.TagId })
-                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.account, result.HashId, tagInfo.Name })
-                .Where(r => tags.Contains(r.Name))
+            q1 = q.Join(mappings, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId })
+                .Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), r => r.HashId, t => t.EntryId, (result, tag) => new { result.account, result.HashId, tag.TagId })
+                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.account, result.HashId, tagInfo.TenantId, tagInfo.Name })
+                .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => new { Account = r.account, Hash = r.HashId });
         }
 
@@ -860,23 +861,6 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var folderDao = selector.GetFolderDao(folder.Id);
 
         return folderDao.SetWatermarkSettings(watermarkSettings, folder);
-    }
-
-    public async Task<WatermarkSettings> GetWatermarkSettings(Folder<string> room)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        var selector = _selectorFactory.GetSelector(room.Id);
-        var folderDao = selector.GetFolderDao(room.Id);
-
-        return await folderDao.GetWatermarkSettings(room);
-    }
-    public Task<Folder<string>> DeleteWatermarkSettings(Folder<string> room)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        var selector = _selectorFactory.GetSelector(room.Id);
-        var folderDao = selector.GetFolderDao(room.Id);
-
-        return folderDao.DeleteWatermarkSettings(room);
     }
     public Task<Folder<string>> DeleteLifetimeSettings(Folder<string> room)
     {

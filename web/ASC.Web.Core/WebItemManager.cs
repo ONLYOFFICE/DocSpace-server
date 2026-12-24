@@ -117,18 +117,9 @@ public class WebItemManager
     {
         if (webItem != null && !result.TryGetValue(webItem.ID, out _))
         {
-            switch (webItem)
+            if (webItem is IProduct product)
             {
-                case IAddon addon:
-                    addon.Init();
-                    break;
-                case IProduct product:
-                    product.Init();
-                    break;
-                case IModule { Context.SearchHandler: not null }:
-                    //TODO
-                    //SearchHandlerManager.Registry(module.Context.SearchHandler);
-                    break;
+                product.Init();
             }
 
             result.TryAdd(webItem.ID, webItem);

@@ -73,9 +73,6 @@ internal static partial class BackupPortalTaskLogger
     [LoggerMessage(LogLevel.Debug, "end backup storage")]
     public static partial void DebugEndBackupStorage(this ILogger<BackupPortalTask> logger);
 
-    [LoggerMessage(LogLevel.Debug, "backup file {path}")]
-    public static partial void DebugBackupFile(this ILogger<BackupPortalTask> logger, string path);
-
     [LoggerMessage(LogLevel.Debug, "archive dir start {subDir}")]
     public static partial void DebugArchiveDirStart(this ILogger<BackupPortalTask> logger, string subDir);
 
@@ -111,7 +108,4 @@ internal static partial class BackupPortalTaskLogger
 
     [LoggerMessage(LogLevel.Warning, "backup attempt failure")]
     public static partial void WarningBackupAttemptFailure(this ILogger<BackupPortalTask> logger, Exception exception);
-
-    [LoggerMessage(LogLevel.Warning, "can't backup file ({module}:{path})")]
-    public static partial void WarningCanNotBackupFile(this ILogger<BackupPortalTask> logger, string module, string path, Exception exception);
 }

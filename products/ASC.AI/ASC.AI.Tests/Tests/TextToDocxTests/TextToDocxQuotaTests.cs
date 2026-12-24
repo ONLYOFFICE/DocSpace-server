@@ -39,6 +39,7 @@ namespace ASC.AI.Tests.Tests.TextToDocxTests;
 /// </summary>
 [Trait("Category", "API")]
 [Trait("Feature", "AI/TextToDocx")]
+[SlowClass]
 public class TextToDocxQuotaTests(AspireAppFixture fixture) : TextToDocxPortTestBase(fixture)
 {
     /// <summary>

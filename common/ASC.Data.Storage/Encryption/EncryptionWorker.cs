@@ -66,11 +66,6 @@ public class EncryptionWorker(
         }
     }
 
-    public async Task Stop()
-    {
-        await _queue.DequeueTask(GetCacheId());
-    }
-
     private string GetCacheId()
     {
         return typeof(EncryptionOperation).FullName;

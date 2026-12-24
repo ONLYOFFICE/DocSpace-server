@@ -503,9 +503,12 @@ public class FileMarker(
             {
                 await tagDao.IncrementNewTagsAsync(updateTags, obj.CurrentAccountId);
             }
-        }
 
-        await SendChangeNoticeAsync(updateTags.Concat(newTags).ToList(), socketManager);
+            // Under the lock too: the notice carries the count, and the marks of one portal are worked on by several
+            // threads, so a notice sent after the lock could overtake the one of a later write. It is only queued here, in
+            // the queue of this process: the notices of two processes still reach the clients in any order.
+            await SendChangeNoticeAsync(updateTags.Concat(newTags).ToList(), socketManager);
+        }
 
         return;
 
@@ -565,14 +568,13 @@ public class FileMarker(
 
             taskData.UserIDs = projectTeam;
         }
-        if (fileEntry.RootFolderType == FolderType.VirtualRooms && userIDs.Count == 0)
+        if (fileEntry.RootFolderType == FolderType.VirtualRooms && userIDs.Count == 0 && fileEntry is File<T> { IsPdf: true } file)
         {
             var folderDao = daoFactory.GetFolderDao<T>();
             var fileDao = daoFactory.GetFileDao<T>();
             var room = await DocSpaceHelper.GetParentRoom(fileEntry, folderDao);
-            var file = await fileDao.GetFileAsync(fileEntry.Id);
 
-            if (file is { IsPdf: true } && room is { FolderType: FolderType.VirtualDataRoom })
+            if (room is { FolderType: FolderType.VirtualDataRoom })
             {
                 var allRoleUserIds = await fileDao.GetFormRoles(file.Id).Where(r => r.UserId != authContext.CurrentAccount.ID).Select(r => r.UserId).ToListAsync();
                 if (allRoleUserIds.Count > 0)
@@ -787,7 +789,8 @@ public class FileMarker(
         if (fromCache == -1)
         {
             var tagDao = daoFactory.GetTagDao<T>();
-            var folderDao = daoFactory.GetFolderDao<T>();
+            // only the id of the folder is used, and the listing that asks has read the folder through this dao
+            var folderDao = daoFactory.GetCacheFolderDao<T>();
             var requestTags = tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, await folderDao.GetFolderAsync(rootId));
             var requestTag = await requestTags.FirstOrDefaultAsync(tag => tag.EntryType == FileEntryType.Folder && tag.EntryId.Equals(rootId));
             var count = requestTag?.Count ?? 0;
@@ -1532,6 +1535,27 @@ public class FileMarker(
     }
 }
 
+public static class FileMarkerQueueExtension
+{
+    /// <summary>
+    /// How many "new" marks each of the two queues, of internal and of third-party entries, works on at once in one
+    /// process, unless the configuration sets another number (<c>core:queue:AsyncTaskData`1:maxThreadsCount</c>). The
+    /// marks of all portals go through these queues, and the writes of one portal still take turns, under its lock in
+    /// <see cref="FileMarker"/>.
+    /// </summary>
+    public const int MaxThreadsCount = 5;
+
+    /// <summary>
+    /// The queues of the "new" marks, the same in every service that has them: in a process that hosts several
+    /// services the last registration of a queue sets its options.
+    /// </summary>
+    public static void RegisterFileMarkerQueues(this IServiceCollection services)
+    {
+        services.RegisterQueue<AsyncTaskData<int>>(MaxThreadsCount);
+        services.RegisterQueue<AsyncTaskData<string>>(MaxThreadsCount);
+    }
+}
+
 [Transient(GenericArguments = [typeof(int)])]
 [Transient(GenericArguments = [typeof(string)])]
 public class AsyncTaskData<T> : DistributedTask
@@ -1555,6 +1579,9 @@ public class AsyncTaskData<T> : DistributedTask
     public FileEntryType FileEntryType { get; set; }
     public List<Guid> UserIDs { get; set; }
     public Guid CurrentAccountId { get; set; }
+
+    // nothing asks for the state of a mark, and one is queued for every new entry
+    protected override bool KeepsRecord => false;
 
     protected override async Task DoJob()
     {

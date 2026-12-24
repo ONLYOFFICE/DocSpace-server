@@ -35,6 +35,7 @@ namespace ASC.Files.Tests.Tests._04_Security;
 
 [Trait("Category", "Security")]
 [Trait("Feature", "Inheritance")]
+[SlowClass]
 public class ShareInheritanceTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)
@@ -555,12 +556,12 @@ public class ShareInheritanceTests(
         var folder = await CreateFolder("folder with valid link", room.Id);
         var file = await CreateFile("file.docx", folder.Id);
 
-        // Create room link that expires in 1 second
+        // Create room link that will be expired
         var roomLink = new RoomLinkRequest(
             access: FileShare.Editing,
             title: "Expired Room Link",
             linkType: LinkType.External,
-            expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddSeconds(1) });
+            expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddDays(1) });
 
         // Create folder link that doesn't expire
         var folderLink = new FolderLinkRequest(
@@ -573,8 +574,7 @@ public class ShareInheritanceTests(
         var roomSharedTo = roomLinkResponse.SharedLink;
         var folderSharedTo = folderLinkResponse.SharedLink;
 
-        // Wait for room link to expire
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await ExpireLinkAsync(roomSharedTo.Id);
 
         // Act - Try to access via room link (should fail due to expiration)
         await _filesClient.Authenticate(null);
@@ -602,11 +602,11 @@ public class ShareInheritanceTests(
         var folder = await CreateFolderInMy("folder with expired link", Owner);
         var file = await CreateFile("file with valid link.docx", folder.Id);
 
-        // Create folder link that expires in 1 second
+        // Create folder link that will be expired
         var folderLink = new FolderLinkRequest(
             access: FileShare.Editing,
             title: "Expired Folder Link",
-            expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddSeconds(1) });
+            expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddDays(1) });
 
         // Create file link that doesn't expire
         var fileLink = new FileLinkRequest(
@@ -618,8 +618,7 @@ public class ShareInheritanceTests(
         var folderSharedTo = folderLinkResponse.SharedLink;
         var fileSharedTo = fileLinkResponse.SharedLink;
 
-        // Wait for folder link to expire
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await ExpireLinkAsync(folderSharedTo.Id);
 
         // Act - Try to access via folder link (should fail due to expiration)
         await _filesClient.Authenticate(null);

@@ -43,26 +43,3 @@ public class ChatSettingsDto
     /// <example>You are a helpful assistant for project documentation.</example>
     public string Prompt { get; init; }
 }
-
-/// <summary>
-/// The multimodal settings for the chat model.
-/// </summary>
-public class ChatMultimodalSettingsDto
-{
-    /// <summary>
-    /// The image multimodal settings.
-    /// </summary>
-    public ChatImageMultimodalSettingsDto Image { get; init; }
-}
-
-/// <summary>
-/// The image multimodal settings for the chat model.
-/// </summary>
-public class ChatImageMultimodalSettingsDto
-{
-    /// <summary>
-    /// The supported image formats.
-    /// </summary>
-    /// <example>[".jpeg", ".gif"]</example>
-    public IEnumerable<string> Formats { get; init; }
-}

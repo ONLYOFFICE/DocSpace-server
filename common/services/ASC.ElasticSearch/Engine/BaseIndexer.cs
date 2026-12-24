@@ -316,24 +316,34 @@ public abstract class BaseIndexer<T>(Client client,
         return response;
     }
 
-    public void Flush()
-    {
-        client.Instance.Indices.Flush(new FlushRequest(IndexName));
-    }
-
     public async Task RefreshAsync()
     {
         await client.Instance.Indices.RefreshAsync(new RefreshRequest(IndexName));
     }
 
-    internal async Task IndexAsync(T data, bool immediately = true)
+    internal async Task IndexAsync(T data, bool immediately = true, TooManyRequestsRetry retry = null)
     {
+        // the preparation reads a file from the storage and encodes it: only the request is repeated
         if (!await BeforeIndexAsync(data))
         {
             return;
         }
 
-        await client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately));
+        if (retry == null)
+        {
+            await SendAsync();
+        }
+        else
+        {
+            await retry.RunAsync(SendAsync);
+        }
+
+        return;
+
+        Task SendAsync()
+        {
+            return client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately));
+        }
     }
 
     internal async Task IndexAsync(List<T> data, bool immediately = true)
@@ -815,15 +825,6 @@ public abstract class BaseIndexer<T>(Client client,
         var descriptor = func(selector).Where(r => r.TenantId, tenantId);
 
         return descriptor.GetDescriptorForUpdate(this, GetScriptUpdateByQuery(data, fields), immediately);
-    }
-
-    private Func<UpdateByQueryDescriptor<T>, IUpdateByQueryRequest> GetDescriptorForUpdate(T data, Expression<Func<Selector<T>, Selector<T>>> expression, int tenantId, UpdateAction action, Expression<Func<T, IList>> fields, bool immediately = true)
-    {
-        var func = expression.Compile();
-        var selector = new Selector<T>(serviceProvider);
-        var descriptor = func(selector).Where(r => r.TenantId, tenantId);
-
-        return descriptor.GetDescriptorForUpdate(this, GetScriptForUpdate(data, action, fields), immediately);
     }
 }
 

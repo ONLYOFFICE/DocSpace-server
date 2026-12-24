@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Templates;
 /// <see cref="RoomFromTemplateStatusTests"/>.
 /// </summary>
 [Trait("Category", "Rooms")]
+[SlowClass]
 public class RoomFromTemplateTests(
     AspireAppFixture fixture)
     : RoomsPermissionsTestBase(fixture)

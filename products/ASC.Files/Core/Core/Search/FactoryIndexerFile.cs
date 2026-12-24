@@ -168,8 +168,6 @@ public class FactoryIndexerFile(
         }
     }
 
-    public override string SettingsTitle => FilesCommonResource.IndexTitle;
-
     public override async Task<bool> CanIndexByContentAsync(DbFile t)
     {
         return await base.CanIndexByContentAsync(t) && fileUtility.CanIndex(t.Title) && !t.Encrypted;

@@ -43,18 +43,17 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
     [Fact]
     public async Task ValidatePortalName_FreeName_IsReadyToRegister()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = FreePortalName() });
+        var answer = await ValidatePortalNameAsync(FreePortalName());
 
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("message").GetString().Should().Be("portalNameReadyToRegister");
+        answer.Message.Should().Be("portalNameReadyToRegister");
     }
 
     [Fact]
     public async Task ValidatePortalName_TakenNameInUpperCaseWithSpaces_IsTakenWithVariants()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = $"  {Clients.PortalName.ToUpperInvariant()} " });
+        // The name is trimmed and lower-cased before it is checked.
+        var body = await RefusedPortalNameAsync($"  {Clients.PortalName.ToUpperInvariant()} ");
 
-        status.Should().Be(HttpStatusCode.BadRequest, "the name is trimmed and lower-cased before it is checked");
         body.GetProperty("error").GetString().Should().Be("portalNameExist");
         body.GetProperty("variants").EnumerateArray().Select(v => v.GetString()).Should().Contain(Clients.PortalName);
     }
@@ -69,9 +68,8 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
     [InlineData("xn--80akhbyknj4f", "portalNameIncorrect")]
     public async Task ValidatePortalName_BrokenRule_ReturnsItsCode(string portalName, string expectedError)
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName });
+        var body = await RefusedPortalNameAsync(portalName);
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be(expectedError);
     }
 
@@ -84,10 +82,9 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
 
         foreach (var portalName in new[] { shortest, sixtyThree })
         {
-            var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName });
+            var answer = await ValidatePortalNameAsync(portalName);
 
-            status.Should().Be(HttpStatusCode.OK, $"{portalName.Length} characters are within the configured 3-63");
-            body.GetProperty("message").GetString().Should().Be("portalNameReadyToRegister");
+            answer.Message.Should().Be("portalNameReadyToRegister", $"{portalName.Length} characters are within the configured 3-63");
         }
     }
 
@@ -110,24 +107,22 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
             deleted.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        var (registered, registration) = await ApiSystemAsync(HttpMethod.Post, "portal/register", new
+        await Fixture.RegisterPortalAsync(new TenantModel
         {
-            portalName,
-            firstName = "Portal",
-            lastName = "Owner",
-            email = Initializer.OwnerEmail,
-            password = Initializer.OwnerPassword,
-            language = "en-US",
-            timeZoneName = "UTC",
-            skipWelcome = true
-        });
-        registered.Should().Be(HttpStatusCode.OK, registration.ToString());
+            PortalName = portalName,
+            FirstName = "Portal",
+            LastName = "Owner",
+            Email = Initializer.OwnerEmail,
+            Password = Initializer.OwnerPassword,
+            Language = "en-US",
+            TimeZoneName = "UTC",
+            SkipWelcome = true
+        }, TestContext.Current.CancellationToken);
 
         // Act
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName });
+        var body = await RefusedPortalNameAsync(portalName);
 
         // Assert
-        status.Should().Be(HttpStatusCode.BadRequest);
         var variants = Variants(body);
         variants.Should().Contain(portalName);
         variants.Should().NotContain(v => v.Contains("_deleted"));
@@ -143,10 +138,9 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
         await _commonSettingsApi.SaveDnsSettingsAsync(new DnsSettingsRequestDto(mappedDomain, true), TestContext.Current.CancellationToken);
 
         // Act
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = Clients.PortalName });
+        var body = await RefusedPortalNameAsync(Clients.PortalName);
 
         // Assert
-        status.Should().Be(HttpStatusCode.BadRequest);
         Variants(body).Should().Contain([Clients.PortalName, mappedDomain]);
     }
 
@@ -164,10 +158,9 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
         try
         {
             // Act
-            var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = Clients.PortalName });
+            var body = await RefusedPortalNameAsync(Clients.PortalName);
 
             // Assert
-            status.Should().Be(HttpStatusCode.BadRequest);
             Variants(body).Should().Contain([Clients.PortalName, forbidden]);
         }
         finally

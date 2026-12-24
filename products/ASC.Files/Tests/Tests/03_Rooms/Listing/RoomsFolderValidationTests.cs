@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Listing;
 /// reacts to writes that happen after it was last read.
 /// </summary>
 [Trait("Category", "Rooms")]
+[SlowClass]
 public class RoomsFolderValidationTests(
     AspireAppFixture fixture)
     : RoomsFolderTestBase(fixture)

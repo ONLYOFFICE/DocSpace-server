@@ -38,6 +38,7 @@ public class LdapSaveSyncOperation(IServiceProvider serviceProvider, IDistribute
 {
     private readonly DistributedTaskQueue<LdapOperationJob> _progressQueue = queueFactory.CreateQueue<LdapOperationJob>();
 
+    // The record of a job that runs is left to the job: the copy read here can be older than the state it has published.
     public async Task RunJobAsync(LdapSettings settings, Tenant tenant, LdapOperationType operationType, LdapLocalization resource = null, string userId = null)
     {
         var item = (await _progressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenant.Id);
@@ -52,8 +53,6 @@ public class LdapSaveSyncOperation(IServiceProvider serviceProvider, IDistribute
             await item.InitJobAsync(settings, tenant, operationType, resource, userId);
             await _progressQueue.EnqueueTask(item);
         }
-
-        await item.PublishChanges();
     }
 
     public async Task<LdapOperationStatus> TestLdapSaveAsync(LdapSettings ldapSettings, Tenant tenant, string userId)

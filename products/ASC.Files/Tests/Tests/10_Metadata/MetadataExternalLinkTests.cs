@@ -40,8 +40,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// unauthenticated, a link of another room grants nothing, and the other writes stay closed to the anonymous callers.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataExternalLinkTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataExternalLinkTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
 
     [Fact]

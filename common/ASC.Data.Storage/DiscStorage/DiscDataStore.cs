@@ -55,7 +55,6 @@ public class DiscDataStore(
 {
     public override bool IsSupportInternalUri => false;
     public override bool IsSupportedPreSignedUri => false;
-    public override bool IsSupportChunking => true;
 
     private readonly Dictionary<string, MappedPath> _mappedPaths = new();
     private ICrypt _crypt;
@@ -154,11 +153,6 @@ public class DiscDataStore(
     }
 
     public override Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentType, string contentDisposition, CancellationToken token = default)
-    {
-        return SaveAsync(domain, path, stream, token);
-    }
-
-    public override Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentEncoding, int cacheDays, CancellationToken token = default)
     {
         return SaveAsync(domain, path, stream, token);
     }
@@ -375,47 +369,6 @@ public class DiscDataStore(
         }
     }
 
-    public override async Task DeleteFilesAsync(string domain, string folderPath, DateTime fromDate, DateTime toDate)
-    {
-        ArgumentNullException.ThrowIfNull(folderPath);
-
-        //Return dirs
-        var targetDir = GetTarget(domain, folderPath);
-        if (Directory.Exists(targetDir))
-        {
-            foreach (var entry in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
-            {
-                var fileInfo = new FileInfo(entry);
-                if (fileInfo.LastWriteTime >= fromDate && fileInfo.LastWriteTime <= toDate)
-                {
-                    var size = await _crypt.GetFileSizeAsync(entry);
-                    File.Delete(entry);
-                    await QuotaUsedDeleteAsync(domain, size);
-                }
-            }
-        }
-        else
-        {
-            throw new DirectoryNotFoundException($"Directory '{targetDir}' not found");
-        }
-    }
-
-    public override Task MoveDirectoryAsync(string srcDomain, string srcDir, string newDomain, string newDir)
-    {
-        var target = GetTarget(srcDomain, srcDir);
-        var newtarget = GetTarget(newDomain, newDir);
-        var newtargetSub = newtarget.Remove(newtarget.LastIndexOf(Path.DirectorySeparatorChar));
-
-        if (!Directory.Exists(newtargetSub))
-        {
-            Directory.CreateDirectory(newtargetSub);
-        }
-
-        Directory.Move(target, newtarget);
-
-        return Task.CompletedTask;
-    }
-
     public override async Task<Uri> MoveAsync(string srcDomain, string srcPath, string newDomain, string newPath, bool quotaCheckFileSize = true)
     {
         return await MoveAsync(srcDomain, srcPath, newDomain, newPath, Guid.Empty, quotaCheckFileSize);
@@ -525,33 +478,6 @@ public class DiscDataStore(
         throw new FileNotFoundException("file not found " + target);
     }
 
-    public override async Task<long> GetDirectorySizeAsync(string domain, string path)
-    {
-        var target = GetTarget(domain, path);
-
-        if (Directory.Exists(target))
-        {
-            return await Directory.GetFiles(target, "*.*", SearchOption.AllDirectories)
-                .ToAsyncEnumerable()
-                .Select(async (string entry, CancellationToken _) => await _crypt.GetFileSizeAsync(entry))
-                .SumAsync();
-        }
-
-        throw new FileNotFoundException("directory not found " + target);
-    }
-
-    public override async Task<(Uri, string)> SaveTempAsync(string domain, Stream stream, CancellationToken token = default)
-    {
-        var assignedPath = Guid.NewGuid().ToString();
-        return (await SaveAsync(domain, assignedPath, stream, token), assignedPath);
-    }
-
-    public override async Task<string> SavePrivateAsync(string domain, string path, Stream stream, DateTime expires, CancellationToken token = default)
-    {
-        var result = await SaveAsync(domain, path, stream, token);
-        return result.ToString();
-    }
-
     public override async Task DeleteExpiredAsync(string domain, string folderPath, TimeSpan oldThreshold)
     {
         ArgumentNullException.ThrowIfNull(folderPath);
@@ -574,21 +500,6 @@ public class DiscDataStore(
                 await QuotaUsedDeleteAsync(domain, size);
             }
         }
-    }
-
-    public override string GetUploadForm(string domain, string directoryPath, string redirectTo, long maxUploadSize, string contentType, string contentDisposition, string submitLabel)
-    {
-        throw new NotSupportedException("This operation supported only on s3 storage");
-    }
-
-    public override string GetUploadUrl()
-    {
-        throw new NotSupportedException("This operation supported only on s3 storage");
-    }
-
-    public override string GetPostParams(string domain, string directoryPath, long maxUploadSize, string contentType, string contentDisposition)
-    {
-        throw new NotSupportedException("This operation supported only on s3 storage");
     }
 
     public override string GetRootDirectory(string domain)
@@ -652,32 +563,6 @@ public class DiscDataStore(
         return Task.FromResult(result);
     }
 
-    public override async Task<long> ResetQuotaAsync(string domain)
-    {
-        if (QuotaController != null)
-        {
-            var size = await GetUsedQuotaAsync(domain);
-            await QuotaController.QuotaUsedSetAsync(Modulename, domain, DataList.GetData(domain), size);
-        }
-
-        return 0;
-    }
-
-    public override async Task<long> GetUsedQuotaAsync(string domain)
-    {
-        var target = GetTarget(domain, string.Empty);
-        long size = 0;
-
-        if (Directory.Exists(target))
-        {
-            size = await Directory.EnumerateFiles(target, "*.*", SearchOption.AllDirectories)
-                .ToAsyncEnumerable()
-                .Select(async (string entry, CancellationToken _) => await _crypt.GetFileSizeAsync(entry))
-                .SumAsync();
-        }
-        return size;
-    }
-
     public override async Task<Uri> CopyAsync(string srcDomain, string srcpath, string newDomain, string newPath)
     {
         ArgumentNullException.ThrowIfNull(srcpath);
@@ -703,17 +588,6 @@ public class DiscDataStore(
             throw new FileNotFoundException("File not found", Path.GetFullPath(target));
         }
         return await GetUriAsync(newDomain, newPath);
-    }
-
-    public override async Task CopyDirectoryAsync(string srcDomain, string srcdir, string newDomain, string newDir)
-    {
-        var target = GetTarget(srcDomain, srcdir);
-        var newtarget = GetTarget(newDomain, newDir);
-
-        var diSource = new DirectoryInfo(target);
-        var diTarget = new DirectoryInfo(newtarget);
-
-        await CopyAllAsync(diSource, diTarget, newDomain);
     }
 
 
@@ -745,35 +619,6 @@ public class DiscDataStore(
     protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Guid ownerId, Stream stream, string attachmentFileName, bool allowQuotaGrace, CancellationToken token = default)
     {
         return SaveInternalAsync(domain, path, stream, ownerId, allowQuotaGrace, token);
-    }
-    protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Stream stream, string attachmentFileName, CancellationToken token = default)
-    {
-        return SaveAsync(domain, path, stream, token);
-    }
-
-    private async Task CopyAllAsync(DirectoryInfo source, DirectoryInfo target, string newdomain)
-    {
-        // Check if the target directory exists, if not, create it.
-        if (!Directory.Exists(target.FullName))
-        {
-            Directory.CreateDirectory(target.FullName);
-        }
-
-        // Copy each file into it's new directory.
-        foreach (var fi in source.GetFiles())
-        {
-            var fp = CrossPlatform.PathCombine(target.ToString(), fi.Name);
-            fi.CopyTo(fp, true);
-            var size = await _crypt.GetFileSizeAsync(fp);
-            await QuotaUsedAddAsync(newdomain, size);
-        }
-
-        // Copy each subdirectory using recursion.
-        foreach (var diSourceSubDir in source.GetDirectories())
-        {
-            var nextTargetSubDir = target.CreateSubdirectory(diSourceSubDir.Name);
-            await CopyAllAsync(diSourceSubDir, nextTargetSubDir, newdomain);
-        }
     }
 
     private MappedPath GetPath(string domain)
