@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Открыта внешняя ссылка {1} объекта {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Создан ключ восстановления {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Сохранены ключи файлов для ключа восстановления {0}, файлы: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Ключ восстановления {0} заменён на {1}. Фраза восстановления может быть известна другим: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Изменены администраторы восстановления. Список: {0}. Удалены: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Выданы ключи файлов для ключа восстановления, чтобы вернуть доступ пользователю {0} в комнате {1}, файлы: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Возвращён доступ пользователю {0} в комнате {1}, файлы: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Организацией добавлен пользователь: {0}. Роль: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>С помощью ключа восстановления назначен владелец комнаты {0}: {2}, прежний владелец {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Прочитаны заголовки файлов с помощью ключа восстановления {2} в комнате {0}, файлы: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Удалены ключи файлов для ключа восстановления в комнате {0}, файлы: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Проверен ключ восстановления {0}</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Прочитаны ключи файлов для ключа восстановления {2} в комнате {0}, файлы: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Отправлен неверный пароль для ключа восстановления, пользователь: {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Отключён ключ восстановления {0}</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Включён ключ восстановления {0}</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Удалён ключ восстановления {0} вместе с его сохранёнными ключами. Количество сохранённых ключей: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Подтверждена фраза восстановления для ключа восстановления</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Сохранены ключи файлов для действующего ключа восстановления в комнате {0}, файлы: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Удалены сохранённые ключи прежнего ключа восстановления {0}. Количество сохранённых ключей: {1}</value>
+  </data>
 </root>

@@ -318,4 +318,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Šifrētā telpa</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Mainīts atkopšanas administratoru saraksts
+
+$AdministratorName, jūsu organizācijas atkopšanas administrators, mainīja atkopšanas administratoru sarakstu. Sarakstu varat pārbaudīt sava portāla iestatījumos.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Atkopšanas atslēga ir aizstāta
+
+$AdministratorName, jūsu organizācijas atkopšanas administrators, aizstāja jūsu portāla atkopšanas atslēgu. Ja failiem ir iepriekšējai atslēgai izveidoti atkopšanas dati, tie saglabājas, līdz izdzēsīsiet tos portāla iestatījumos. Pirms dzēšanas pārbaudiet, vai šiem failiem ir atkopšanas dati jaunajai atslēgai.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Izdzēsti telpas atkopšanas dati
+
+$AdministratorName, jūsu organizācijas atkopšanas administrators, izdzēsa failu atkopšanas datus telpā "Šifrētā telpa":"$RoomURL". Atkopšanas atslēga neaptver šos failus, līdz to atkopšanas dati tiek izveidoti vēlreiz.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Jūsu telpai ir jauns īpašnieks
+
+$AdministratorName, jūsu organizācijas atkopšanas administrators, iecēla jaunu īpašnieku jūsu telpai "Šifrētā telpa":"$RoomURL". Jaunais īpašnieks: $NewOwnerName. Jūs paliekat telpā kā telpas pārvaldnieks.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Jūsu telpai pievienots dalībnieks
+
+$AdministratorName, jūsu organizācijas atkopšanas administrators, pievienoja lietotāju $AddedUserName jūsu telpai "Šifrētā telpa":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Mainīts atkopšanas administratoru saraksts</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Izveidota atkopšanas atslēga</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Atkopšanas atslēga drīz tiks izdzēsta</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Atkopšanas atslēga ir atspējota</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Jūsu portālam ir atkopšanas atslēga</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Atkopšanas atslēga ir aizstāta</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Izdzēsti telpas atkopšanas dati</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Jūsu telpai ir jauns īpašnieks</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} paziņojums. Jūsu telpai pievienots dalībnieks</value>
+  </data>
 </root>

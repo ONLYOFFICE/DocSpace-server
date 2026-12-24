@@ -318,4 +318,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Phòng mã hóa</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Danh sách quản trị viên khôi phục đã thay đổi
+
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã thay đổi danh sách quản trị viên khôi phục. Bạn có thể kiểm tra danh sách trong phần cài đặt cổng của mình.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Khóa khôi phục đã được thay thế
+
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã thay thế khóa khôi phục của cổng của bạn. Nếu có tệp có dữ liệu khôi phục được tạo cho khóa trước, dữ liệu đó vẫn được giữ cho đến khi bạn xóa trong phần cài đặt cổng. Trước khi xóa, hãy kiểm tra rằng các tệp này có dữ liệu khôi phục cho khóa mới.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Đã xóa dữ liệu khôi phục của một phòng
+
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã xóa dữ liệu khôi phục của các tệp trong phòng "Phòng mã hóa":"$RoomURL". Khóa khôi phục không bao gồm các tệp này cho đến khi dữ liệu khôi phục của chúng được tạo lại.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Phòng của bạn có chủ sở hữu mới
+
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã chỉ định $NewOwnerName làm chủ sở hữu phòng "Phòng mã hóa":"$RoomURL" của bạn. Bạn vẫn ở lại phòng với vai trò quản lý phòng.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Đã thêm một thành viên vào phòng của bạn
+
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã thêm $AddedUserName vào phòng "Phòng mã hóa":"$RoomURL" của bạn.</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Danh sách quản trị viên khôi phục đã thay đổi</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Đã tạo khóa khôi phục</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Khóa khôi phục sắp bị xóa</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Khóa khôi phục đã bị vô hiệu hóa</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Cổng của bạn có khóa khôi phục</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Khóa khôi phục đã được thay thế</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Đã xóa dữ liệu khôi phục của một phòng</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Phòng của bạn có chủ sở hữu mới</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Thông báo ${LetterLogoText}. Đã thêm một thành viên vào phòng của bạn</value>
+  </data>
 </root>

@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Lien externe {1} de {0} ouvert</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Clé de récupération {0} créée</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Clés de fichier pour la clé de récupération {0} stockées, fichiers : {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Clé de récupération {0} remplacée par {1}. La phrase de récupération est peut-être connue d'autres personnes : {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Administrateurs de récupération modifiés. Liste : {0}. Supprimés : {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Clés de fichier de la clé de récupération émises pour rendre l'accès à {0} dans la salle {1}, fichiers : {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Accès rendu à {0} dans la salle {1}, fichiers : {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Utilisateur ajouté par l'organisation : {0}. Rôle : {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Propriétaire de la salle {0} désigné avec la clé de récupération : {2}, ancien propriétaire {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>En-têtes de fichiers lus avec la clé de récupération {2} dans la salle {0}, fichiers : {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Clés de fichier de la clé de récupération supprimées dans la salle {0}, fichiers : {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Clé de récupération {0} vérifiée</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Clés de fichier de la clé de récupération {2} lues dans la salle {0}, fichiers : {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Mot de passe incorrect pour la clé de récupération envoyé par {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Clé de récupération {0} désactivée</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Clé de récupération {0} activée</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Clé de récupération {0} supprimée avec ses clés stockées. Nombre de clés stockées : {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Phrase de récupération de la clé de récupération confirmée</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Clés de fichier pour la clé de récupération actuelle stockées dans la salle {0}, fichiers : {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Clés stockées de l'ancienne clé de récupération {0} supprimées. Nombre de clés stockées : {1}</value>
+  </data>
 </root>

@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Отворена е външната връзка {1} на {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Създаден е ключ за възстановяване {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Съхранени са ключове за файлове за ключа за възстановяване {0}, файлове: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Ключът за възстановяване {0} е заменен с {1}. Фразата за възстановяване може да е известна на други: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Администраторите по възстановяването са променени. Списък: {0}. Премахнати: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Издадени са ключове за файлове на ключа за възстановяване, за да се върне достъпът на {0} в стая {1}, файлове: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Достъпът е върнат на {0} в стая {1}, файлове: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Потребител, добавен от организацията: {0}. Роля: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Собственикът на стая {0} е назначен с ключа за възстановяване: {2}, предишен собственик {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Прочетени са заглавните части на файлове с ключа за възстановяване {2} в стая {0}, файлове: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Изтрити са ключове за файлове на ключа за възстановяване в стая {0}, файлове: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Ключът за възстановяване {0} е проверен</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Прочетени са ключове за файлове на ключа за възстановяване {2} в стая {0}, файлове: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Изпратена е грешна парола за ключа за възстановяване от {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Ключът за възстановяване {0} е деактивиран</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Ключът за възстановяване {0} е активиран</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Ключът за възстановяване {0} е изтрит заедно със съхранените си ключове. Брой съхранени ключове: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Фразата за възстановяване на ключа за възстановяване е потвърдена</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Съхранени са ключове за файлове за текущия ключ за възстановяване в стая {0}, файлове: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Съхранените ключове на предишния ключ за възстановяване {0} са изтрити. Брой съхранени ключове: {1}</value>
+  </data>
 </root>

@@ -318,4 +318,56 @@ $__AuthorName изтри AI агента: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Криптирана стая</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Списъкът с администратори по възстановяването е променен
+
+$AdministratorName, администратор по възстановяването във вашата организация, промени списъка с администратори по възстановяването. Можете да проверите списъка в настройките на вашия портал.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Ключът за възстановяване е заменен
+
+$AdministratorName, администратор по възстановяването във вашата организация, замени ключа за възстановяване на вашия портал. Ако файлове имат данни за възстановяване, създадени за предишния ключ, те остават, докато не ги изтриете в настройките на портала. Преди да ги изтриете, проверете дали тези файлове имат данни за възстановяване за новия ключ.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Изтрити са данни за възстановяване на стая
+
+$AdministratorName, администратор по възстановяването във вашата организация, изтри данни за възстановяване на файлове в стаята "Криптирана стая":"$RoomURL". Ключът за възстановяване не обхваща тези файлове, докато данните им за възстановяване не бъдат създадени отново.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Вашата стая има нов собственик
+
+$AdministratorName, администратор по възстановяването във вашата организация, определи $NewOwnerName за собственик на вашата стая "Криптирана стая":"$RoomURL". Вие оставате в стаята като управител на стая.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Във вашата стая е добавен член
+
+$AdministratorName, администратор по възстановяването във вашата организация, добави $AddedUserName във вашата стая "Криптирана стая":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} известие. Списъкът с администратори по възстановяването е променен</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} известие. Създаден е ключ за възстановяване</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText} известие. Ключът за възстановяване скоро ще бъде изтрит</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} известие. Ключът за възстановяване е деактивиран</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} известие. Вашият портал има ключ за възстановяване</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} известие. Ключът за възстановяване е заменен</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} известие. Изтрити са данни за възстановяване на стая</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} известие. Вашата стая има нов собственик</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} известие. Във вашата стая е добавен член</value>
+  </data>
 </root>

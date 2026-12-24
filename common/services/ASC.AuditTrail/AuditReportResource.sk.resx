@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Otvorený externý odkaz {1} položky {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Obnovovací kľúč {0} bol vytvorený</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Kľúče súborov pre obnovovací kľúč {0} boli uložené, súbory: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Obnovovací kľúč {0} bol nahradený kľúčom {1}. Obnovovacia fráza môže byť známa iným osobám: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Správcovia obnovenia boli zmenení. Zoznam: {0}. Odstránení: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Kľúče súborov obnovovacieho kľúča boli vydané na vrátenie prístupu používateľovi {0} v miestnosti {1}, súbory: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Prístup bol vrátený používateľovi {0} v miestnosti {1}, súbory: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Používateľ pridaný organizáciou: {0}. Rola: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Vlastník miestnosti {0} bol určený pomocou obnovovacieho kľúča: {2}, predchádzajúci vlastník {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Hlavičky súborov boli prečítané pomocou obnovovacieho kľúča {2} v miestnosti {0}, súbory: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Kľúče súborov obnovovacieho kľúča boli odstránené v miestnosti {0}, súbory: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Obnovovací kľúč {0} bol overený</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Kľúče súborov obnovovacieho kľúča {2} boli prečítané v miestnosti {0}, súbory: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Nesprávne heslo pre obnovovací kľúč odoslal používateľ {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Obnovovací kľúč {0} bol deaktivovaný</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Obnovovací kľúč {0} bol aktivovaný</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Obnovovací kľúč {0} bol odstránený aj so svojimi uloženými kľúčmi. Počet uložených kľúčov: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Obnovovacia fráza obnovovacieho kľúča bola potvrdená</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Kľúče súborov pre aktuálny obnovovací kľúč boli uložené v miestnosti {0}, súbory: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Uložené kľúče predchádzajúceho obnovovacieho kľúča {0} boli odstránené. Počet uložených kľúčov: {1}</value>
+  </data>
 </root>

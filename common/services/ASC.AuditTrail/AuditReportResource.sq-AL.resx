@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>U hap lidhja e jashtme {1} e {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Çelësi i rikuperimit {0} u krijua</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Çelësat e skedarëve për çelësin e rikuperimit {0} u ruajtën, skedarë: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Çelësi i rikuperimit {0} u zëvendësua me {1}. Fraza e rikuperimit mund të jetë e njohur për të tjerë: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Administratorët e rikuperimit u ndryshuan. Lista: {0}. Të hequr: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Çelësat e skedarëve të çelësit të rikuperimit u lëshuan për të rikthyer qasjen e {0} në dhomën {1}, skedarë: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Qasja u rikthye për {0} në dhomën {1}, skedarë: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Përdorues i shtuar nga organizata: {0}. Roli: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Pronari i dhomës {0} u caktua me çelësin e rikuperimit: {2}, pronari i mëparshëm {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Kokat e skedarëve u lexuan me çelësin e rikuperimit {2} në dhomën {0}, skedarë: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Çelësat e skedarëve të çelësit të rikuperimit u fshinë në dhomën {0}, skedarë: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Çelësi i rikuperimit {0} u verifikua</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Çelësat e skedarëve të çelësit të rikuperimit {2} u lexuan në dhomën {0}, skedarë: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Fjalëkalim i gabuar për çelësin e rikuperimit i dërguar nga {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Çelësi i rikuperimit {0} u çaktivizua</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Çelësi i rikuperimit {0} u aktivizua</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Çelësi i rikuperimit {0} u fshi bashkë me çelësat e tij të ruajtur. Numri i çelësave të ruajtur: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Fraza e rikuperimit e çelësit të rikuperimit u konfirmua</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Çelësat e skedarëve për çelësin aktual të rikuperimit u ruajtën në dhomën {0}, skedarë: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Çelësat e ruajtur të çelësit të mëparshëm të rikuperimit {0} u fshinë. Numri i çelësave të ruajtur: {1}</value>
+  </data>
 </root>

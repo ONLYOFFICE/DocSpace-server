@@ -318,4 +318,56 @@ $__AuthorName fshi agjentin AI: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Dhomë e enkriptuar</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Lista e administratorëve të rikuperimit u ndryshua
+
+$AdministratorName, administrator rikuperimi i organizatës suaj, ndryshoi listën e administratorëve të rikuperimit. Mund ta kontrolloni listën te cilësimet e portalit tuaj.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Çelësi i rikuperimit u zëvendësua
+
+$AdministratorName, administrator rikuperimi i organizatës suaj, zëvendësoi çelësin e rikuperimit të portalit tuaj. Nëse ka skedarë me të dhëna rikuperimi të krijuara për çelësin e mëparshëm, ato mbeten derisa t'i fshini te cilësimet e portalit. Para se t'i fshini, kontrolloni që këta skedarë të kenë të dhëna rikuperimi për çelësin e ri.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. U fshinë të dhënat e rikuperimit të një dhome
+
+$AdministratorName, administrator rikuperimi i organizatës suaj, fshiu të dhënat e rikuperimit të skedarëve në dhomën "Dhomë e enkriptuar":"$RoomURL". Çelësi i rikuperimit nuk i mbulon këta skedarë derisa të dhënat e tyre të rikuperimit të krijohen përsëri.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Dhoma juaj ka një pronar të ri
+
+$AdministratorName, administrator rikuperimi i organizatës suaj, caktoi $NewOwnerName si pronar të dhomës suaj "Dhomë e enkriptuar":"$RoomURL". Ju mbeteni në dhomë si menaxher i dhomës.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. U shtua një anëtar në dhomën tuaj
+
+$AdministratorName, administrator rikuperimi i organizatës suaj, shtoi $AddedUserName në dhomën tuaj "Dhomë e enkriptuar":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. Lista e administratorëve të rikuperimit u ndryshua</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. U krijua një çelës rikuperimi</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. Çelësi i rikuperimit do të fshihet së shpejti</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. Çelësi i rikuperimit u çaktivizua</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. Portali juaj ka një çelës rikuperimi</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. Çelësi i rikuperimit u zëvendësua</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. U fshinë të dhënat e rikuperimit të një dhome</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. Dhoma juaj ka një pronar të ri</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Njoftimi i ${LetterLogoText}. U shtua një anëtar në dhomën tuaj</value>
+  </data>
 </root>

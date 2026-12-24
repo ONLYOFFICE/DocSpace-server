@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Đã mở liên kết ngoài {1} của {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Đã tạo khóa khôi phục {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Đã lưu khóa tệp cho khóa khôi phục {0}, tệp: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Đã thay khóa khôi phục {0} bằng {1}. Cụm từ khôi phục có thể đã bị người khác biết: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Đã thay đổi quản trị viên khôi phục. Danh sách: {0}. Đã xóa khỏi danh sách: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Đã cấp khóa tệp của khóa khôi phục để trả lại quyền truy cập cho {0} trong phòng {1}, tệp: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Đã trả lại quyền truy cập cho {0} trong phòng {1}, tệp: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Người dùng do tổ chức thêm: {0}. Vai trò: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Đã chỉ định chủ sở hữu phòng {0} bằng khóa khôi phục: {2}, chủ sở hữu trước {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Đã đọc phần đầu tệp bằng khóa khôi phục {2} trong phòng {0}, tệp: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Đã xóa khóa tệp của khóa khôi phục trong phòng {0}, tệp: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Đã xác minh khóa khôi phục {0}</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Đã đọc khóa tệp của khóa khôi phục {2} trong phòng {0}, tệp: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Mật khẩu sai cho khóa khôi phục được gửi bởi {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Đã vô hiệu hóa khóa khôi phục {0}</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Đã kích hoạt khóa khôi phục {0}</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Đã xóa khóa khôi phục {0} cùng các khóa đã lưu của khóa này. Số khóa đã lưu: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Đã xác nhận cụm từ khôi phục của khóa khôi phục</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Đã lưu khóa tệp cho khóa khôi phục hiện tại trong phòng {0}, tệp: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Đã xóa các khóa đã lưu của khóa khôi phục trước {0}. Số khóa đã lưu: {1}</value>
+  </data>
 </root>

@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Collegamento esterno {1} di {0} aperto</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Chiave di recupero {0} creata</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Chiavi dei file per la chiave di recupero {0} memorizzate, file: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Chiave di recupero {0} sostituita da {1}. La frase di recupero potrebbe essere nota ad altri: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Amministratori di recupero modificati. Elenco: {0}. Rimossi: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Chiavi dei file della chiave di recupero emesse per restituire l'accesso a {0} nella stanza {1}, file: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Accesso restituito a {0} nella stanza {1}, file: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Utente aggiunto dall'organizzazione: {0}. Ruolo: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Proprietario della stanza {0} assegnato con la chiave di recupero: {2}, proprietario precedente {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Intestazioni dei file lette con la chiave di recupero {2} nella stanza {0}, file: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Chiavi dei file della chiave di recupero eliminate nella stanza {0}, file: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Chiave di recupero {0} verificata</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Chiavi dei file della chiave di recupero {2} lette nella stanza {0}, file: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Password errata per la chiave di recupero inviata da {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Chiave di recupero {0} disattivata</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Chiave di recupero {0} attivata</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Chiave di recupero {0} eliminata con le sue chiavi memorizzate. Numero di chiavi memorizzate: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Frase di recupero della chiave di recupero confermata</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Chiavi dei file per la chiave di recupero attuale memorizzate nella stanza {0}, file: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Chiavi memorizzate della chiave di recupero precedente {0} eliminate. Numero di chiavi memorizzate: {1}</value>
+  </data>
 </root>

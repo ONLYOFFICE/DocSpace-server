@@ -318,4 +318,56 @@ $__AuthorName がAIエージェントを削除しました： $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>暗号化ルーム</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. 復元管理者の一覧が変更されました
+
+組織の復元管理者である $AdministratorName さんが、復元管理者の一覧を変更しました。一覧はポータルの設定で確認できます。</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. 復元キーが交換されました
+
+組織の復元管理者である $AdministratorName さんが、ポータルの復元キーを交換しました。以前のキー用に作成された復元データがあるファイルについては、ポータルの設定で削除するまでそのデータが残ります。削除する前に、これらのファイルに新しいキー用の復元データがあることを確認してください。</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. ルームの復元データが削除されました
+
+組織の復元管理者である $AdministratorName さんが、ルーム "暗号化ルーム":"$RoomURL" のファイルの復元データを削除しました。復元データが再度作成されるまで、復元キーはこれらのファイルに対応しません。</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. ルームの所有者が変わりました
+
+組織の復元管理者である $AdministratorName さんが、あなたのルーム "暗号化ルーム":"$RoomURL" の所有者を $NewOwnerName さんに変更しました。あなたは引き続きルーム管理者としてルームに残ります。</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. ルームにメンバーが追加されました
+
+組織の復元管理者である $AdministratorName さんが、あなたのルーム "暗号化ルーム":"$RoomURL" に $AddedUserName さんを追加しました。</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText}の通知。復元管理者の一覧が変更されました</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText}の通知。復元キーが作成されました</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText}の通知。復元キーはまもなく削除されます</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText}の通知。復元キーが無効になりました</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText}の通知。ポータルに復元キーがあります</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText}の通知。復元キーが交換されました</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText}の通知。ルームの復元データが削除されました</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText}の通知。ルームの所有者が変わりました</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText}の通知。ルームにメンバーが追加されました</value>
+  </data>
 </root>

@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Atvērta {0} ārējā saite {1}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Atkopšanas atslēga {0} izveidota</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Failu atslēgas atkopšanas atslēgai {0} saglabātas, faili: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Atkopšanas atslēga {0} aizstāta ar {1}. Atkopšanas frāze var būt zināma citiem: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Atkopšanas administratori mainīti. Saraksts: {0}. Noņemti: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Atkopšanas atslēgas failu atslēgas izsniegtas, lai atjaunotu lietotāja {0} piekļuvi telpā {1}, faili: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Piekļuve atjaunota lietotājam {0} telpā {1}, faili: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Organizācijas pievienots lietotājs: {0}. Loma: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Telpas {0} īpašnieks iecelts ar atkopšanas atslēgu: {2}, iepriekšējais īpašnieks {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Failu galvenes nolasītas ar atkopšanas atslēgu {2} telpā {0}, faili: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Atkopšanas atslēgas failu atslēgas izdzēstas telpā {0}, faili: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Atkopšanas atslēga {0} pārbaudīta</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Atkopšanas atslēgas {2} failu atslēgas nolasītas telpā {0}, faili: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Nepareizu atkopšanas atslēgas paroli nosūtīja {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Atkopšanas atslēga {0} atspējota</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Atkopšanas atslēga {0} iespējota</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Atkopšanas atslēga {0} izdzēsta kopā ar tās saglabātajām atslēgām. Saglabāto atslēgu skaits: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Atkopšanas atslēgas atkopšanas frāze apstiprināta</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Failu atslēgas pašreizējai atkopšanas atslēgai saglabātas telpā {0}, faili: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Iepriekšējās atkopšanas atslēgas {0} saglabātās atslēgas izdzēstas. Saglabāto atslēgu skaits: {1}</value>
+  </data>
 </root>

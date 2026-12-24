@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>{0} öğesinin {1} harici bağlantısı açıldı</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} oluşturuldu</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} için dosya anahtarları saklandı, dosyalar: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} şununla değiştirildi: {1}. Kurtarma ifadesi başkaları tarafından biliniyor olabilir: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Kurtarma yöneticileri değiştirildi. Liste: {0}. Kaldırılanlar: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>{1} odasında {0} kullanıcısının erişimini geri yüklemek için kurtarma anahtarının dosya anahtarları verildi, dosyalar: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>{1} odasında {0} kullanıcısının erişimi geri yüklendi, dosyalar: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Kuruluş tarafından eklenen kullanıcı: {0}. Rol: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>{0} odasının sahibi kurtarma anahtarıyla atandı: {2}, önceki sahip: {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>{0} odasında dosya başlıkları kurtarma anahtarı {2} ile okundu, dosyalar: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>{0} odasında kurtarma anahtarının dosya anahtarları silindi, dosyalar: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} doğrulandı</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>{0} odasında kurtarma anahtarının ({2}) dosya anahtarları okundu, dosyalar: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Kurtarma anahtarı için yanlış parola gönderildi, gönderen: {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} devre dışı bırakıldı</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} etkinleştirildi</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Kurtarma anahtarı {0} saklanan anahtarlarıyla birlikte silindi. Saklanan anahtar sayısı: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Kurtarma anahtarının kurtarma ifadesi onaylandı</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>{0} odasında geçerli kurtarma anahtarı için dosya anahtarları saklandı, dosyalar: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Önceki kurtarma anahtarının ({0}) saklanan anahtarları silindi. Saklanan anahtar sayısı: {1}</value>
+  </data>
 </root>

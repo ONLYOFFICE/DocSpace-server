@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Բացվել է {0}-ի արտաքին հղումը {1}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Վերականգնման բանալին ստեղծվել է՝ {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Պահվել են ֆայլի բանալիներ վերականգնման բանալու համար՝ {0}, ֆայլեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Վերականգնման բանալին՝ {0}, փոխարինվել է մեկ այլով՝ {1}։ Վերականգնման արտահայտությունը կարող է հայտնի լինել ուրիշներին՝ {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Վերականգնման ադմինիստրատորները փոխվել են։ Ցանկ՝ {0}։ Հեռացված՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Տրվել են վերականգնման բանալու ֆայլի բանալիներ՝ մուտքը վերականգնելու համար, օգտատեր՝ {0}, սենյակ՝ {1}, ֆայլեր՝ {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Մուտքը վերականգնվել է, օգտատեր՝ {0}, սենյակ՝ {1}, ֆայլեր՝ {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Կազմակերպության կողմից ավելացված օգտատեր՝ {0}։ Դեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Սենյակի սեփականատերը նշանակվել է վերականգնման բանալիով, սենյակ՝ {0}, նոր սեփականատեր՝ {2}, նախկին սեփականատեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Ֆայլերի վերնագրերը կարդացվել են վերականգնման բանալիով՝ {2}, սենյակ՝ {0}, ֆայլեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Վերականգնման բանալու ֆայլի բանալիները ջնջվել են, սենյակ՝ {0}, ֆայլեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Վերականգնման բանալին ստուգվել է՝ {0}</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Կարդացվել են ֆայլի բանալիներ վերականգնման բանալու համար՝ {2}, սենյակ՝ {0}, ֆայլեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Ուղարկվել է վերականգնման բանալու սխալ գաղտնաբառ, օգտատեր՝ {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Վերականգնման բանալին անջատվել է՝ {0}</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Վերականգնման բանալին միացվել է՝ {0}</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Վերականգնման բանալին ({0}) ջնջվել է իր պահված բանալիների հետ։ Պահված բանալիների քանակը՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Վերականգնման բանալու վերականգնման արտահայտությունը հաստատվել է</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Պահվել են ֆայլի բանալիներ ընթացիկ վերականգնման բանալու համար, սենյակ՝ {0}, ֆայլեր՝ {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Նախկին վերականգնման բանալու ({0}) պահված բանալիները ջնջվել են։ Պահված բանալիների քանակը՝ {1}</value>
+  </data>
 </root>

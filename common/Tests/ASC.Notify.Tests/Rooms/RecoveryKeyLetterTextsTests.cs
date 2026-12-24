@@ -33,10 +33,16 @@
 
 namespace ASC.Notify.Tests.Rooms;
 
-/// <summary>What the letters about the recovery key have in common: the name of who made the change, printed encoded.</summary>
+/// <summary>What the letters about the recovery key have in common: the name of who made the change, printed encoded, and the sentences several of them hold.</summary>
 internal static class RecoveryKeyLetter
 {
     public const string AdministratorName = "Recovery <Admin>";
+
+    public const string WhatItOpens = "can return access to files prepared for recovery";
+
+    public const string WhoOpensFiles = "Whoever holds the 24 words of this key can open those files";
+
+    public const string CopiesKeepTheData = "Copies of the database made before that still contain the recovery data";
 
     public static readonly DateTime DeletesOn = new(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc);
 }
@@ -82,7 +88,8 @@ public class RecoveryKeyCreatedLetterTests : LetterTestBase<RecoveryKeyCreatedNo
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
         letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. A recovery key was created");
-        letter.Body.Should().Contain("A recovery key was created").And.Contain("a recovery administrator of your organization");
+        letter.Body.Should().Contain("A recovery key was created").And.Contain("a recovery administrator of your organization")
+            .And.Contain(RecoveryKeyLetter.WhatItOpens).And.Contain(RecoveryKeyLetter.WhoOpensFiles);
     }
 }
 
@@ -171,7 +178,8 @@ public class RecoveryKeyDisabledLetterTests : LetterTestBase<RecoveryKeyDisabled
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
         letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The recovery key was disabled");
-        letter.Body.Should().Contain("The recovery key was disabled").And.Contain("2030").And.Contain("the portal owner can enable the key again");
+        letter.Body.Should().Contain("The recovery key was disabled").And.Contain("2030").And.Contain("the portal owner can enable the key again")
+            .And.Contain(RecoveryKeyLetter.CopiesKeepTheData);
     }
 }
 
@@ -188,7 +196,8 @@ public class RecoveryKeyExistsLetterTests : LetterTestBase<RecoveryKeyExistsNoti
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
         letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. Your portal has a recovery key");
-        letter.Body.Should().Contain("24 words").And.NotContain("The key is disabled");
+        letter.Body.Should().Contain(RecoveryKeyLetter.WhatItOpens).And.Contain(RecoveryKeyLetter.WhoOpensFiles)
+            .And.Contain("The portal does not store the words").And.NotContain("The key is disabled");
     }
 }
 
@@ -206,7 +215,7 @@ public class RecoveryKeyExistsDisabledLetterTests : LetterTestBase<RecoveryKeyEx
 
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
-        letter.Body.Should().Contain("24 words").And.Contain("The key is disabled").And.Contain("2030");
+        letter.Body.Should().Contain(RecoveryKeyLetter.WhoOpensFiles).And.Contain("The key is disabled").And.Contain("2030");
     }
 }
 
@@ -223,6 +232,7 @@ public class RecoveryKeyDeletionNearLetterTests : LetterTestBase<RecoveryKeyDele
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
         letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The recovery key will be deleted soon");
-        letter.Body.Should().Contain("The recovery key will be deleted soon").And.Contain("2030").And.Contain("enable it before that");
+        letter.Body.Should().Contain("The recovery key will be deleted soon").And.Contain("2030").And.Contain("enable it before that")
+            .And.Contain(RecoveryKeyLetter.CopiesKeepTheData);
     }
 }

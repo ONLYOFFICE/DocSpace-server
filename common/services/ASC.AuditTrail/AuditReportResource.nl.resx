@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Externe link {1} van {0} geopend</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Herstelsleutel {0} gemaakt</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Bestandssleutels voor de herstelsleutel {0} opgeslagen, bestanden: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Herstelsleutel {0} vervangen door {1}. Herstelzin is mogelijk bekend bij anderen: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Herstelbeheerders gewijzigd. Lijst: {0}. Verwijderd: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Bestandssleutels van de herstelsleutel uitgegeven om de toegang van {0} in de kamer {1} te herstellen, bestanden: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Toegang hersteld voor {0} in de kamer {1}, bestanden: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Gebruiker toegevoegd door de organisatie: {0}. Rol: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Eigenaar van de kamer {0} toegewezen met de herstelsleutel: {2}, vorige eigenaar {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Bestandsheaders gelezen met de herstelsleutel {2} in de kamer {0}, bestanden: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Bestandssleutels van de herstelsleutel verwijderd in de kamer {0}, bestanden: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Herstelsleutel {0} gecontroleerd</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Bestandssleutels van de herstelsleutel {2} gelezen in de kamer {0}, bestanden: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Onjuist wachtwoord voor de herstelsleutel verzonden door {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Herstelsleutel {0} uitgeschakeld</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Herstelsleutel {0} ingeschakeld</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Herstelsleutel {0} verwijderd met de bijbehorende opgeslagen sleutels. Aantal opgeslagen sleutels: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Herstelzin van de herstelsleutel bevestigd</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Bestandssleutels voor de huidige herstelsleutel opgeslagen in de kamer {0}, bestanden: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Opgeslagen sleutels van de vorige herstelsleutel {0} verwijderd. Aantal opgeslagen sleutels: {1}</value>
+  </data>
 </root>

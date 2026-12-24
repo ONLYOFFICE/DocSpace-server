@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Отворен је спољни линк {1} за {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Кључ за опоравак {0} креиран</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Кључеви датотека за кључ за опоравак {0} сачувани, датотеке: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Кључ за опоравак {0} замењен кључем {1}. Фраза за опоравак је можда позната другима: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Администратори за опоравак промењени. Листа: {0}. Уклоњени: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Кључеви датотека кључа за опоравак издати ради враћања приступа кориснику {0} у соби {1}, датотеке: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Приступ враћен кориснику {0} у соби {1}, датотеке: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Корисник кога је додала организација: {0}. Улога: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Власник собе {0} одређен помоћу кључа за опоравак: {2}, претходни власник {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Заглавља датотека прочитана помоћу кључа за опоравак {2} у соби {0}, датотеке: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Кључеви датотека кључа за опоравак избрисани у соби {0}, датотеке: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Кључ за опоравак {0} проверен</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Кључеви датотека кључа за опоравак {2} прочитани у соби {0}, датотеке: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Погрешну лозинку за кључ за опоравак послао је корисник {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Кључ за опоравак {0} онемогућен</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Кључ за опоравак {0} омогућен</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Кључ за опоравак {0} избрисан заједно са својим сачуваним кључевима. Број сачуваних кључева: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Фраза за опоравак кључа за опоравак потврђена</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Кључеви датотека за тренутни кључ за опоравак сачувани у соби {0}, датотеке: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Сачувани кључеви претходног кључа за опоравак {0} избрисани. Број сачуваних кључева: {1}</value>
+  </data>
 </root>

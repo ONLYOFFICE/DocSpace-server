@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>{0}の外部リンク{1}が開かれました</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>復元キー{0}が作成されました</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>復元キー{0}用のファイルキーが保存されました。ファイル: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>復元キー{0}が{1}に交換されました。リカバリーフレーズが他の人に知られている可能性: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>復元管理者が変更されました。一覧: {0}。削除: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>ルーム{1}で{0}のアクセスを復元するために、復元キーのファイルキーが発行されました。ファイル: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>ルーム{1}で{0}のアクセスが復元されました。ファイル: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>組織によって追加されたユーザー: {0}。役割: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>復元キーを使用してルーム{0}の所有者が割り当てられました: {2}。以前の所有者: {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>ルーム{0}で復元キー{2}を使用してファイルヘッダーが読み取られました。ファイル: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>ルーム{0}で復元キーのファイルキーが削除されました。ファイル: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>復元キー{0}が検証されました</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>ルーム{0}で復元キー{2}のファイルキーが読み取られました。ファイル: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>復元キーに対して誤ったパスワードが送信されました。送信者: {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>復元キー{0}が無効になりました</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>復元キー{0}が有効になりました</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>復元キー{0}が、保存されているキーとともに削除されました。保存されていたキーの数: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>復元キーのリカバリーフレーズが確認されました</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>ルーム{0}で現在の復元キー用のファイルキーが保存されました。ファイル: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>以前の復元キー{0}の保存されているキーが削除されました。保存されていたキーの数: {1}</value>
+  </data>
 </root>

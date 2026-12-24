@@ -318,4 +318,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Šifrovaná miestnosť</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Zoznam správcov obnovenia bol zmenený
+
+$AdministratorName, správca obnovenia vašej organizácie, zmenil(a) zoznam správcov obnovenia. Zoznam môžete skontrolovať v nastaveniach svojho portálu.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Obnovovací kľúč bol nahradený
+
+$AdministratorName, správca obnovenia vašej organizácie, nahradil(a) obnovovací kľúč vášho portálu. Ak majú súbory údaje na obnovenie vytvorené pre predchádzajúci kľúč, zostanú zachované, kým ich neodstránite v nastaveniach portálu. Skôr než ich odstránite, skontrolujte, či tieto súbory majú údaje na obnovenie pre nový kľúč.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Údaje na obnovenie miestnosti boli odstránené
+
+$AdministratorName, správca obnovenia vašej organizácie, odstránil(a) údaje na obnovenie súborov v miestnosti "Šifrovaná miestnosť":"$RoomURL". Obnovovací kľúč sa na tieto súbory nevzťahuje, kým sa ich údaje na obnovenie znova nevytvoria.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Vaša miestnosť má nového vlastníka
+
+$AdministratorName, správca obnovenia vašej organizácie, určil(a) nového vlastníka vašej miestnosti "Šifrovaná miestnosť":"$RoomURL". Novým vlastníkom je $NewOwnerName. V miestnosti zostávate ako manažér miestnosti.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Do vašej miestnosti bol pridaný člen
+
+$AdministratorName, správca obnovenia vašej organizácie, pridal(a) používateľa $AddedUserName do vašej miestnosti "Šifrovaná miestnosť":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Zoznam správcov obnovenia bol zmenený</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Bol vytvorený obnovovací kľúč</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Obnovovací kľúč bude čoskoro odstránený</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Obnovovací kľúč bol deaktivovaný</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Váš portál má obnovovací kľúč</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Obnovovací kľúč bol nahradený</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Údaje na obnovenie miestnosti boli odstránené</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Vaša miestnosť má nového vlastníka</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Oznámenie ${LetterLogoText}. Do vašej miestnosti bol pridaný člen</value>
+  </data>
 </root>

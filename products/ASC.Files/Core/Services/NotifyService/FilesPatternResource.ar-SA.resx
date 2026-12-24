@@ -317,4 +317,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>غرفة مشفرة</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. تم تغيير قائمة مسؤولي الاسترداد
+
+قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، بتغيير قائمة مسؤولي الاسترداد. يمكنك مراجعة القائمة في إعدادات بوابتك.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. تم استبدال مفتاح الاسترداد
+
+قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، باستبدال مفتاح الاسترداد الخاص ببوابتك. إذا كانت للملفات بيانات استرداد أُنشئت للمفتاح السابق، فستبقى هذه البيانات حتى تحذفها في إعدادات البوابة. قبل حذفها، تأكد من أن لهذه الملفات بيانات استرداد للمفتاح الجديد.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. تم حذف بيانات الاسترداد الخاصة بغرفة
+
+قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، بحذف بيانات استرداد ملفات في الغرفة "غرفة مشفرة":"$RoomURL". لن يشمل مفتاح الاسترداد هذه الملفات حتى يتم إنشاء بيانات استردادها من جديد.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. أصبح لغرفتك مالك جديد
+
+قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، بتعيين $NewOwnerName مالكًا لغرفتك "غرفة مشفرة":"$RoomURL". ستبقى في الغرفة بصفة مدير غرفة.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. تمت إضافة عضو إلى غرفتك
+
+قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، بإضافة $AddedUserName إلى غرفتك "غرفة مشفرة":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. تم تغيير قائمة مسؤولي الاسترداد</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. تم إنشاء مفتاح استرداد</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. سيتم حذف مفتاح الاسترداد قريبًا</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. تم تعطيل مفتاح الاسترداد</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. لدى بوابتك مفتاح استرداد</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. تم استبدال مفتاح الاسترداد</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. تم حذف بيانات الاسترداد الخاصة بغرفة</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. أصبح لغرفتك مالك جديد</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>إشعار ${LetterLogoText}. تمت إضافة عضو إلى غرفتك</value>
+  </data>
 </root>

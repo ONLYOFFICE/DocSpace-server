@@ -318,4 +318,56 @@ $__AuthorName heeft de AI-agent verwijderd: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Versleutelde kamer</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. De lijst met herstelbeheerders is gewijzigd
+
+$AdministratorName, herstelbeheerder van uw organisatie, heeft de lijst met herstelbeheerders gewijzigd. U kunt de lijst controleren in de instellingen van uw portaal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. De herstelsleutel is vervangen
+
+$AdministratorName, herstelbeheerder van uw organisatie, heeft de herstelsleutel van uw portaal vervangen. Als bestanden herstelgegevens hebben die voor de vorige sleutel zijn gemaakt, blijven die bewaard totdat u ze verwijdert in de instellingen van het portaal. Controleer voordat u ze verwijdert of deze bestanden herstelgegevens voor de nieuwe sleutel hebben.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Herstelgegevens van een kamer zijn verwijderd
+
+$AdministratorName, herstelbeheerder van uw organisatie, heeft herstelgegevens van bestanden in de kamer "Versleutelde kamer":"$RoomURL" verwijderd. De herstelsleutel dekt deze bestanden niet totdat hun herstelgegevens opnieuw zijn gemaakt.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Uw kamer heeft een nieuwe eigenaar
+
+$AdministratorName, herstelbeheerder van uw organisatie, heeft $NewOwnerName eigenaar gemaakt van uw kamer "Versleutelde kamer":"$RoomURL". U blijft in de kamer als kamerbeheerder.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Er is een lid aan uw kamer toegevoegd
+
+$AdministratorName, herstelbeheerder van uw organisatie, heeft $AddedUserName toegevoegd aan uw kamer "Versleutelde kamer":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText}-melding. De lijst met herstelbeheerders is gewijzigd</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText}-melding. Er is een herstelsleutel gemaakt</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText}-melding. De herstelsleutel wordt binnenkort verwijderd</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText}-melding. De herstelsleutel is uitgeschakeld</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText}-melding. Uw portaal heeft een herstelsleutel</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText}-melding. De herstelsleutel is vervangen</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText}-melding. Herstelgegevens van een kamer zijn verwijderd</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText}-melding. Uw kamer heeft een nieuwe eigenaar</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText}-melding. Er is een lid aan uw kamer toegevoegd</value>
+  </data>
 </root>

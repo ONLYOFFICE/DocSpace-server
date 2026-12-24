@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Linkul extern {1} al {0} a fost deschis</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Cheia de recuperare {0} a fost creată</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Cheile de fișier pentru cheia de recuperare {0} au fost stocate, fișiere: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Cheia de recuperare {0} a fost înlocuită cu {1}. Fraza de recuperare poate fi cunoscută de alții: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Administratorii de recuperare au fost modificați. Listă: {0}. Eliminați: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Cheile de fișier ale cheii de recuperare au fost emise pentru a reda accesul utilizatorului {0} în sala {1}, fișiere: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Accesul a fost redat utilizatorului {0} în sala {1}, fișiere: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Utilizator adăugat de organizație: {0}. Rol: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Proprietarul sălii {0} a fost desemnat cu cheia de recuperare: {2}, proprietarul anterior {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Anteturile fișierelor au fost citite cu cheia de recuperare {2} în sala {0}, fișiere: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Cheile de fișier ale cheii de recuperare au fost șterse în sala {0}, fișiere: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Cheia de recuperare {0} a fost verificată</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Cheile de fișier ale cheii de recuperare {2} au fost citite în sala {0}, fișiere: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Parolă greșită pentru cheia de recuperare, trimisă de {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Cheia de recuperare {0} a fost dezactivată</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Cheia de recuperare {0} a fost activată</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Cheia de recuperare {0} a fost ștearsă împreună cu cheile sale stocate. Numărul de chei stocate: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Fraza de recuperare a cheii de recuperare a fost confirmată</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Cheile de fișier pentru cheia de recuperare actuală au fost stocate în sala {0}, fișiere: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Cheile stocate ale cheii de recuperare anterioare {0} au fost șterse. Numărul de chei stocate: {1}</value>
+  </data>
 </root>

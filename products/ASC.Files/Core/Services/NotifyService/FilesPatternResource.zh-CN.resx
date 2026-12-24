@@ -317,4 +317,56 @@ $__AuthorName 删除了 AI 代理：$RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>加密房间</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. 恢复管理员列表已更改
+
+您组织的恢复管理员 $AdministratorName 更改了恢复管理员列表。您可以在门户设置中查看该列表。</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. 恢复密钥已更换
+
+您组织的恢复管理员 $AdministratorName 更换了您门户的恢复密钥。如果有文件的恢复数据是为旧密钥创建的，这些数据会一直保留，直到您在门户设置中将其删除。删除之前，请检查这些文件是否有适用于新密钥的恢复数据。</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. 房间的恢复数据已删除
+
+您组织的恢复管理员 $AdministratorName 删除了房间 "加密房间":"$RoomURL" 中文件的恢复数据。在重新创建恢复数据之前，恢复密钥不涵盖这些文件。</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. 您的房间有了新的所有者
+
+您组织的恢复管理员 $AdministratorName 将 $NewOwnerName 设为您的房间 "加密房间":"$RoomURL" 的所有者。您将作为房间负责人留在该房间。</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. 您的房间添加了一名成员
+
+您组织的恢复管理员 $AdministratorName 将 $AddedUserName 添加到了您的房间 "加密房间":"$RoomURL" 。</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} 通知。恢复管理员列表已更改</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} 通知。已创建恢复密钥</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText} 通知。恢复密钥即将被删除</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} 通知。恢复密钥已停用</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} 通知。您的门户有恢复密钥</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} 通知。恢复密钥已更换</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} 通知。房间的恢复数据已删除</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} 通知。您的房间有了新的所有者</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} 通知。您的房间添加了一名成员</value>
+  </data>
 </root>

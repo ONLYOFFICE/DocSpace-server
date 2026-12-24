@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>{0} üzrə {1} xarici linki açıldı</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Bərpa açarı {0} yaradıldı</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Bərpa açarı {0} üçün fayl açarları saxlanıldı, fayllar: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Bərpa açarı {0} bu açarla əvəz edildi: {1}. Bərpa ifadəsi başqalarına məlum ola bilər: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Bərpa administratorları dəyişdirildi. Siyahı: {0}. Silinənlər: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>İstifadəçinin girişini bərpa etmək üçün bərpa açarının fayl açarları verildi: {0}, otaq: {1}, fayllar: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>İstifadəçinin girişi bərpa edildi: {0}, otaq: {1}, fayllar: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Təşkilat tərəfindən əlavə edilmiş istifadəçi: {0}. Rol: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Otağın sahibi bərpa açarı ilə təyin edildi, otaq: {0}, yeni sahib: {2}, əvvəlki sahib: {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Fayl başlıqları bərpa açarı {2} ilə oxundu, otaq: {0}, fayllar: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Bərpa açarının fayl açarları silindi, otaq: {0}, fayllar: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Bərpa açarı {0} yoxlanıldı</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Bərpa açarının ({2}) fayl açarları oxundu, otaq: {0}, fayllar: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Bərpa açarı üçün yanlış parol göndərildi, istifadəçi: {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Bərpa açarı {0} deaktiv edildi</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Bərpa açarı {0} aktivləşdirildi</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Bərpa açarı {0} saxlanılan açarları ilə birlikdə silindi. Saxlanılan açarların sayı: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Bərpa açarının bərpa ifadəsi təsdiqləndi</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Cari bərpa açarı üçün fayl açarları saxlanıldı, otaq: {0}, fayllar: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Əvvəlki bərpa açarının ({0}) saxlanılan açarları silindi. Saxlanılan açarların sayı: {1}</value>
+  </data>
 </root>

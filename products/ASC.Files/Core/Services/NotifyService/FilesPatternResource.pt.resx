@@ -318,4 +318,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Sala encriptada</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. A lista de administradores de recuperação foi alterada
+
+$AdministratorName, administrador de recuperação da sua organização, alterou a lista de administradores de recuperação. Pode verificar a lista nas definições do seu portal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. A chave de recuperação foi substituída
+
+$AdministratorName, administrador de recuperação da sua organização, substituiu a chave de recuperação do seu portal. Se houver ficheiros com dados de recuperação criados para a chave anterior, esses dados mantêm-se até os eliminar nas definições do portal. Antes de os eliminar, verifique se esses ficheiros têm dados de recuperação para a nova chave.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Foram eliminados dados de recuperação de uma sala
+
+$AdministratorName, administrador de recuperação da sua organização, eliminou dados de recuperação de ficheiros na sala "Sala encriptada":"$RoomURL". A chave de recuperação não abrange estes ficheiros até que os respetivos dados de recuperação sejam criados novamente.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. A sua sala tem um novo proprietário
+
+$AdministratorName, administrador de recuperação da sua organização, designou $NewOwnerName como proprietário da sua sala "Sala encriptada":"$RoomURL". Permanece na sala como gestor de sala.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Foi adicionado um membro à sua sala
+
+$AdministratorName, administrador de recuperação da sua organização, adicionou $AddedUserName à sua sala "Sala encriptada":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. A lista de administradores de recuperação foi alterada</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. Foi criada uma chave de recuperação</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. A chave de recuperação será eliminada em breve</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. A chave de recuperação foi desativada</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. O seu portal tem uma chave de recuperação</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. A chave de recuperação foi substituída</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. Foram eliminados dados de recuperação de uma sala</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. A sua sala tem um novo proprietário</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Notificação do ${LetterLogoText}. Foi adicionado um membro à sua sala</value>
+  </data>
 </root>

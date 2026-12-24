@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>{0}의 외부 링크 {1}이(가) 열렸습니다</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>복구 키 {0} 생성됨</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>복구 키 {0}에 대한 파일 키가 저장되었습니다. 파일: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>복구 키 {0}이(가) {1}(으)로 교체되었습니다. 복구 문구가 다른 사람에게 알려졌을 가능성: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>복구 관리자가 변경되었습니다. 목록: {0}. 제거됨: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>방 {1}에서 {0}의 액세스를 복원하기 위해 복구 키의 파일 키가 발급되었습니다. 파일: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>방 {1}에서 {0}의 액세스가 복원되었습니다. 파일: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>조직에서 추가한 사용자: {0}. 역할: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>복구 키로 방 {0}의 소유자가 지정되었습니다: {2}. 이전 소유자: {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>방 {0}에서 복구 키 {2}(으)로 파일 헤더를 읽었습니다. 파일: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>방 {0}에서 복구 키의 파일 키가 삭제되었습니다. 파일: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>복구 키 {0}이(가) 확인되었습니다</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>방 {0}에서 복구 키 {2}의 파일 키를 읽었습니다. 파일: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>복구 키에 대해 잘못된 비밀번호가 전송되었습니다. 보낸 사용자: {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>복구 키 {0}이(가) 비활성화되었습니다</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>복구 키 {0}이(가) 활성화되었습니다</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>복구 키 {0}이(가) 저장된 키와 함께 삭제되었습니다. 저장된 키 수: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>복구 키의 복구 문구가 확인되었습니다</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>방 {0}에서 현재 복구 키에 대한 파일 키가 저장되었습니다. 파일: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>이전 복구 키 {0}의 저장된 키가 삭제되었습니다. 저장된 키 수: {1}</value>
+  </data>
 </root>

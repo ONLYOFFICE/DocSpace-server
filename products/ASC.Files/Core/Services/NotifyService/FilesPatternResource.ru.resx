@@ -318,4 +318,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Зашифрованная комната</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Изменён список администраторов восстановления
+
+$AdministratorName, администратор восстановления вашей организации, изменил(а) список администраторов восстановления. Проверить список можно в настройках вашего портала.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Ключ восстановления заменён
+
+$AdministratorName, администратор восстановления вашей организации, заменил(а) ключ восстановления вашего портала. Если у файлов есть данные восстановления, созданные для прежнего ключа, они сохраняются, пока вы не удалите их в настройках портала. Перед удалением проверьте, что у этих файлов есть данные восстановления для нового ключа.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Удалены данные восстановления комнаты
+
+$AdministratorName, администратор восстановления вашей организации, удалил(а) данные восстановления файлов в комнате "Зашифрованная комната":"$RoomURL". Ключ восстановления не охватывает эти файлы, пока их данные восстановления не будут созданы снова.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. У вашей комнаты новый владелец
+
+$AdministratorName, администратор восстановления вашей организации, назначил(а) нового владельца вашей комнаты "Зашифрованная комната":"$RoomURL". Новый владелец: $NewOwnerName. Вы остаётесь в комнате как менеджер комнаты.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. В вашу комнату добавлен участник
+
+$AdministratorName, администратор восстановления вашей организации, добавил(а) пользователя $AddedUserName в вашу комнату "Зашифрованная комната":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. Изменён список администраторов восстановления</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. Создан ключ восстановления</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. Ключ восстановления скоро будет удалён</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. Ключ восстановления отключён</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. На вашем портале есть ключ восстановления</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. Ключ восстановления заменён</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. Удалены данные восстановления комнаты</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. У вашей комнаты новый владелец</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Уведомление ${LetterLogoText}. В вашу комнату добавлен участник</value>
+  </data>
 </root>

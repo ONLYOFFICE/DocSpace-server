@@ -318,4 +318,56 @@ $Message</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Şifreli oda</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Kurtarma yöneticileri listesi değiştirildi
+
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, kurtarma yöneticileri listesini değiştirdi. Listeyi portalınızın ayarlarında kontrol edebilirsiniz.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Kurtarma anahtarı değiştirildi
+
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, portalınızın kurtarma anahtarını yenisiyle değiştirdi. Dosyaların önceki anahtar için oluşturulmuş kurtarma verileri varsa, siz bunları portal ayarlarında silene kadar kalır. Silmeden önce bu dosyaların yeni anahtar için kurtarma verilerinin olduğunu kontrol edin.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Bir odanın kurtarma verileri silindi
+
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, "Şifreli oda":"$RoomURL" odasındaki dosyaların kurtarma verilerini sildi. Kurtarma verileri yeniden oluşturulana kadar kurtarma anahtarı bu dosyaları kapsamaz.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Odanızın yeni bir sahibi var
+
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, "Şifreli oda":"$RoomURL" odanıza yeni bir sahip atadı. Yeni sahip: $NewOwnerName. Odada oda sorumlusu olarak kalıyorsunuz.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Odanıza bir üye eklendi
+
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, "Şifreli oda":"$RoomURL" odanıza $AddedUserName kullanıcısını ekledi.</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Kurtarma yöneticileri listesi değiştirildi</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Bir kurtarma anahtarı oluşturuldu</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Kurtarma anahtarı yakında silinecek</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Kurtarma anahtarı devre dışı bırakıldı</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Portalınızın bir kurtarma anahtarı var</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Kurtarma anahtarı değiştirildi</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Bir odanın kurtarma verileri silindi</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Odanızın yeni bir sahibi var</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} bildirimi. Odanıza bir üye eklendi</value>
+  </data>
 </root>

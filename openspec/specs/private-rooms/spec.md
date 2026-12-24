@@ -3941,6 +3941,12 @@ the list of recovery administrators or deleted wraps of a room. The letter names
 link and not by its title; it holds no public key, word or file name. A call of the owner and a call that changed
 nothing MUST queue none. The answer does not depend on the letter.
 
+#### Scenario: Created key
+
+- **WHEN** a listed recovery administrator creates the key
+- **THEN** the letter says that recovery administrators can return access to files prepared for recovery, and that
+  whoever holds the 24 words can open those files
+
 #### Scenario: Another administrator
 
 - **WHEN** a listed recovery administrator replaces the key, changes the list, and deletes two wraps of a room in one
@@ -4186,12 +4192,13 @@ enables it before. The letters hold no public key and no word. The answer does n
 #### Scenario: Disabled by a recovery administrator
 
 - **WHEN** one of two listed recovery administrators disables the key
-- **THEN** a letter is queued for the portal owner and for the other administrator
+- **THEN** a letter is queued for the portal owner and for the other administrator, and it says that copies of the
+  database made before the deletion still contain the recovery data
 
 #### Scenario: One day left
 
 - **WHEN** the background pass runs twice in the last 24 hours before `deletesOn`
-- **THEN** one letter to the portal owner is queued
+- **THEN** one letter to the portal owner is queued, with the same words about copies of the database
 
 #### Scenario: Enabled in time
 
@@ -4275,7 +4282,8 @@ owner when the change is handled. The change of the owner does not depend on the
 #### Scenario: Portal with a key
 
 - **WHEN** the owner of a portal with an active recovery key hands the portal over
-- **THEN** one letter to the new owner is queued and it holds no word and no public key
+- **THEN** one letter to the new owner is queued; it says that whoever holds the 24 words can open the files prepared
+  for recovery, and it holds no word and no public key
 
 #### Scenario: Portal without a key
 

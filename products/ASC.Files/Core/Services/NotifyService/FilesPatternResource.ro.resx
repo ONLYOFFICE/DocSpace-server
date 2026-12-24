@@ -318,4 +318,56 @@ $__AuthorName a șters agentul IA: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Sală criptată</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Lista administratorilor de recuperare a fost modificată
+
+$AdministratorName, administrator de recuperare al organizației dvs., a modificat lista administratorilor de recuperare. Puteți verifica lista în setările portalului dvs.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Cheia de recuperare a fost înlocuită
+
+$AdministratorName, administrator de recuperare al organizației dvs., a înlocuit cheia de recuperare a portalului dvs. Dacă există fișiere cu date de recuperare create pentru cheia anterioară, acestea se păstrează până când le ștergeți în setările portalului. Înainte de a le șterge, verificați dacă aceste fișiere au date de recuperare pentru noua cheie.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Au fost șterse date de recuperare ale unei săli
+
+$AdministratorName, administrator de recuperare al organizației dvs., a șters date de recuperare ale unor fișiere din sala "Sală criptată":"$RoomURL". Cheia de recuperare nu acoperă aceste fișiere până când datele lor de recuperare nu sunt create din nou.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Sala dvs. are un nou proprietar
+
+$AdministratorName, administrator de recuperare al organizației dvs., a desemnat un nou proprietar al sălii dvs. "Sală criptată":"$RoomURL". Noul proprietar: $NewOwnerName. Rămâneți în sală ca manager de sală.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Un membru a fost adăugat în sala dvs.
+
+$AdministratorName, administrator de recuperare al organizației dvs., a adăugat utilizatorul $AddedUserName în sala dvs. "Sală criptată":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Lista administratorilor de recuperare a fost modificată</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. A fost creată o cheie de recuperare</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Cheia de recuperare va fi ștearsă în curând</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Cheia de recuperare a fost dezactivată</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Portalul dvs. are o cheie de recuperare</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Cheia de recuperare a fost înlocuită</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Au fost șterse date de recuperare ale unei săli</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Sala dvs. are un nou proprietar</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Notificare ${LetterLogoText}. Un membru a fost adăugat în sala dvs.</value>
+  </data>
 </root>

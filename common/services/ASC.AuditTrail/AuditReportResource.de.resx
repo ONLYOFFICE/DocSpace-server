@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Externer Link {1} von {0} geöffnet</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Wiederherstellungsschlüssel {0} erstellt</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Dateischlüssel für den Wiederherstellungsschlüssel {0} gespeichert, Dateien: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Wiederherstellungsschlüssel {0} durch {1} ersetzt. Wiederherstellungsphrase ist möglicherweise anderen bekannt: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Wiederherstellungsadministratoren geändert. Liste: {0}. Entfernt: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Dateischlüssel des Wiederherstellungsschlüssels ausgestellt, um den Zugriff von {0} im Raum {1} wiederherzustellen, Dateien: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Zugriff für {0} im Raum {1} wiederhergestellt, Dateien: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Von der Organisation hinzugefügter Benutzer: {0}. Rolle: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Besitzer des Raums {0} mit dem Wiederherstellungsschlüssel zugewiesen: {2}, früherer Besitzer {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Dateikopfdaten mit dem Wiederherstellungsschlüssel {2} im Raum {0} gelesen, Dateien: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Dateischlüssel des Wiederherstellungsschlüssels im Raum {0} gelöscht, Dateien: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Wiederherstellungsschlüssel {0} überprüft</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Dateischlüssel des Wiederherstellungsschlüssels {2} im Raum {0} gelesen, Dateien: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Falsches Passwort für den Wiederherstellungsschlüssel gesendet von {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Wiederherstellungsschlüssel {0} deaktiviert</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Wiederherstellungsschlüssel {0} aktiviert</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Wiederherstellungsschlüssel {0} mit seinen gespeicherten Schlüsseln gelöscht. Anzahl der gespeicherten Schlüssel: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Wiederherstellungsphrase des Wiederherstellungsschlüssels bestätigt</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Dateischlüssel für den aktuellen Wiederherstellungsschlüssel im Raum {0} gespeichert, Dateien: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Gespeicherte Schlüssel des früheren Wiederherstellungsschlüssels {0} gelöscht. Anzahl der gespeicherten Schlüssel: {1}</value>
+  </data>
 </root>

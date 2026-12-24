@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Ulkoinen linkki {1} kohteesta {0} avattu</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Palautusavain {0} luotu</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Tiedostoavaimet tallennettu palautusavaimelle {0}, tiedostot: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Palautusavain {0} korvattu avaimella {1}. Palautuslause saattaa olla muiden tiedossa: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Palautuksen järjestelmänvalvojat muutettu. Luettelo: {0}. Poistettu: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Palautusavaimen tiedostoavaimet myönnetty käyttäjän {0} käyttöoikeuden palauttamiseksi huoneessa {1}, tiedostot: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Käyttöoikeus palautettu käyttäjälle {0} huoneessa {1}, tiedostot: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Organisaation lisäämä käyttäjä: {0}. Rooli: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Huoneen {0} omistaja määritetty palautusavaimella: {2}, aiempi omistaja {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Tiedostojen otsaketiedot luettu palautusavaimella {2} huoneessa {0}, tiedostot: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Palautusavaimen tiedostoavaimet poistettu huoneessa {0}, tiedostot: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Palautusavain {0} tarkistettu</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Palautusavaimen {2} tiedostoavaimet luettu huoneessa {0}, tiedostot: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Väärän salasanan palautusavaimelle lähetti {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Palautusavain {0} poistettu käytöstä</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Palautusavain {0} otettu käyttöön</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Palautusavain {0} ja sen tallennetut avaimet poistettu. Tallennettujen avainten määrä: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Palautusavaimen palautuslause vahvistettu</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Tiedostoavaimet tallennettu nykyiselle palautusavaimelle huoneessa {0}, tiedostot: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Aiemman palautusavaimen {0} tallennetut avaimet poistettu. Tallennettujen avainten määrä: {1}</value>
+  </data>
 </root>

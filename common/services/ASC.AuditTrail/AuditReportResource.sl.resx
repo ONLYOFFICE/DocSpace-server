@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Odprta je zunanja povezava {1} elementa {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Obnovitveni ključ {0} je bil ustvarjen</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Ključi datotek za obnovitveni ključ {0} so bili shranjeni, datoteke: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Obnovitveni ključ {0} je bil zamenjan s ključem {1}. Obnovitvena fraza je morda znana drugim: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Skrbniki za obnovitev so bili spremenjeni. Seznam: {0}. Odstranjeni: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Ključi datotek obnovitvenega ključa so bili izdani za vrnitev dostopa uporabniku {0} v sobi {1}, datoteke: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Dostop je bil vrnjen uporabniku {0} v sobi {1}, datoteke: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Uporabnik, ki ga je dodala organizacija: {0}. Vloga: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Lastnik sobe {0} je bil določen z obnovitvenim ključem: {2}, prejšnji lastnik {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Glave datotek so bile prebrane z obnovitvenim ključem {2} v sobi {0}, datoteke: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Ključi datotek obnovitvenega ključa so bili izbrisani v sobi {0}, datoteke: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Obnovitveni ključ {0} je bil preverjen</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Ključi datotek obnovitvenega ključa {2} so bili prebrani v sobi {0}, datoteke: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Napačno geslo za obnovitveni ključ je poslal uporabnik {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Obnovitveni ključ {0} je bil onemogočen</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Obnovitveni ključ {0} je bil omogočen</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Obnovitveni ključ {0} je bil izbrisan skupaj s svojimi shranjenimi ključi. Število shranjenih ključev: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Obnovitvena fraza obnovitvenega ključa je bila potrjena</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Ključi datotek za trenutni obnovitveni ključ so bili shranjeni v sobi {0}, datoteke: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Shranjeni ključi prejšnjega obnovitvenega ključa {0} so bili izbrisani. Število shranjenih ključev: {1}</value>
+  </data>
 </root>

@@ -318,4 +318,56 @@ $__AuthorName је обрисао ВИ агента: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Шифрована соба</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Листа администратора за опоравак је промењена
+
+$AdministratorName, администратор за опоравак у вашој организацији, променио/ла је листу администратора за опоравак. Листу можете проверити у подешавањима свог портала.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Кључ за опоравак је замењен
+
+$AdministratorName, администратор за опоравак у вашој организацији, заменио/ла је кључ за опоравак вашег портала. Ако датотеке имају податке за опоравак направљене за претходни кључ, ти подаци остају док их не избришете у подешавањима портала. Пре него што их избришете, проверите да ли те датотеке имају податке за опоравак за нови кључ.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Избрисани су подаци за опоравак собе
+
+$AdministratorName, администратор за опоравак у вашој организацији, избрисао/ла је податке за опоравак датотека у соби "Шифрована соба":"$RoomURL". Кључ за опоравак не обухвата ове датотеке док се њихови подаци за опоравак поново не направе.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Ваша соба има новог власника
+
+$AdministratorName, администратор за опоравак у вашој организацији, одредио/ла је новог власника ваше собе "Шифрована соба":"$RoomURL". Нови власник: $NewOwnerName. Ви остајете у соби као менаџер собе.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. У вашу собу је додат члан
+
+$AdministratorName, администратор за опоравак у вашој организацији, додао/ла је корисника $AddedUserName у вашу собу "Шифрована соба":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Листа администратора за опоравак је промењена</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Креиран је кључ за опоравак</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Кључ за опоравак ће ускоро бити избрисан</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Кључ за опоравак је онемогућен</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Ваш портал има кључ за опоравак</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Кључ за опоравак је замењен</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Избрисани су подаци за опоравак собе</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. Ваша соба има новог власника</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} обавештење. У вашу собу је додат члан</value>
+  </data>
 </root>

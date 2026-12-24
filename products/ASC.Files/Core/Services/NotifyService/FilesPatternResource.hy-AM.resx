@@ -318,4 +318,56 @@ ${__AuthorName}-ը ջնջել է ԱԲ գործակալը. $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Կոդավորված սենյակ</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Վերականգնման ադմինիստրատորների ցանկը փոխվել է
+
+Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName փոխել է վերականգնման ադմինիստրատորների ցանկը։ Ցանկը կարող եք ստուգել ձեր պորտալի կարգավորումներում։</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Վերականգնման բանալին փոխարինվել է
+
+Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName փոխարինել է ձեր պորտալի վերականգնման բանալին։ Եթե ֆայլերն ունեն նախկին բանալու համար ստեղծված վերականգնման տվյալներ, դրանք մնում են, մինչև դուք ջնջեք դրանք պորտալի կարգավորումներում։ Ջնջելուց առաջ ստուգեք, որ այդ ֆայլերն ունեն վերականգնման տվյալներ նոր բանալու համար։</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Սենյակի վերականգնման տվյալները ջնջվել են
+
+Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName ջնջել է ֆայլերի վերականգնման տվյալներ "Կոդավորված սենյակ":"$RoomURL" սենյակում։ Վերականգնման բանալին չի ընդգրկում այս ֆայլերը, մինչև դրանց վերականգնման տվյալները կրկին ստեղծվեն։</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Ձեր սենյակն ունի նոր սեփականատեր
+
+Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName նշանակել է ձեր "Կոդավորված սենյակ":"$RoomURL" սենյակի նոր սեփականատեր՝ $NewOwnerName։ Դուք մնում եք սենյակում որպես սենյակի մենեջեր։</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Ձեր սենյակում ավելացվել է անդամ
+
+Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName ձեր "Կոդավորված սենյակ":"$RoomURL" սենյակում ավելացրել է նոր անդամ՝ $AddedUserName։</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Վերականգնման ադմինիստրատորների ցանկը փոխվել է</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Ստեղծվել է վերականգնման բանալի</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Վերականգնման բանալին շուտով կջնջվի</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Վերականգնման բանալին անջատվել է</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Ձեր պորտալն ունի վերականգնման բանալի</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Վերականգնման բանալին փոխարինվել է</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Սենյակի վերականգնման տվյալները ջնջվել են</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Ձեր սենյակն ունի նոր սեփականատեր</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} ծանուցում։ Ձեր սենյակում ավելացվել է անդամ</value>
+  </data>
 </root>

@@ -318,4 +318,56 @@ $__AuthorName hat den KI-Agenten gelöscht: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Verschlüsselter Raum</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. Die Liste der Wiederherstellungsadministratoren wurde geändert
+
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat die Liste der Wiederherstellungsadministratoren geändert. Sie können die Liste in den Einstellungen Ihres Portals prüfen.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. Der Wiederherstellungsschlüssel wurde ersetzt
+
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat den Wiederherstellungsschlüssel Ihres Portals ersetzt. Falls Dateien Wiederherstellungsdaten haben, die für den früheren Schlüssel erstellt wurden, bleiben diese erhalten, bis Sie sie in den Einstellungen des Portals löschen. Prüfen Sie vor dem Löschen, ob diese Dateien Wiederherstellungsdaten für den neuen Schlüssel haben.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Wiederherstellungsdaten eines Raums wurden gelöscht
+
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat Wiederherstellungsdaten von Dateien im Raum "Verschlüsselter Raum":"$RoomURL" gelöscht. Der Wiederherstellungsschlüssel deckt diese Dateien nicht ab, bis ihre Wiederherstellungsdaten erneut erstellt werden.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Ihr Raum hat einen neuen Besitzer
+
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat $NewOwnerName als Besitzer Ihres Raums "Verschlüsselter Raum":"$RoomURL" festgelegt. Sie bleiben als Raum-Manager im Raum.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Ihrem Raum wurde ein Mitglied hinzugefügt
+
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat $AddedUserName zu Ihrem Raum "Verschlüsselter Raum":"$RoomURL" hinzugefügt.</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Die Liste der Wiederherstellungsadministratoren wurde geändert</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Ein Wiederherstellungsschlüssel wurde erstellt</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Der Wiederherstellungsschlüssel wird bald gelöscht</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Der Wiederherstellungsschlüssel wurde deaktiviert</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Ihr Portal hat einen Wiederherstellungsschlüssel</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Der Wiederherstellungsschlüssel wurde ersetzt</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Wiederherstellungsdaten eines Raums wurden gelöscht</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Ihr Raum hat einen neuen Besitzer</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText}-Benachrichtigung. Ihrem Raum wurde ein Mitglied hinzugefügt</value>
+  </data>
 </root>

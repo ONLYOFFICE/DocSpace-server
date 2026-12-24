@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>تم فتح الرابط الخارجي {1} الخاص بـ {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>تم إنشاء مفتاح الاسترداد {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>تم حفظ مفاتيح الملفات لمفتاح الاسترداد {0}، الملفات: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>تم استبدال مفتاح الاسترداد {0} بالمفتاح {1}. قد تكون عبارة الاسترداد معروفة لآخرين: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>تم تغيير مسؤولي الاسترداد. القائمة: {0}. تمت إزالة: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>تم إصدار مفاتيح الملفات الخاصة بمفتاح الاسترداد لاستعادة وصول {0} في الغرفة {1}، الملفات: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>تمت استعادة الوصول للمستخدم {0} في الغرفة {1}، الملفات: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>أضافت المؤسسة المستخدم: {0}. الدور: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>تم تعيين مالك الغرفة {0} باستخدام مفتاح الاسترداد: {2}، المالك السابق {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>تمت قراءة رؤوس الملفات باستخدام مفتاح الاسترداد {2} في الغرفة {0}، الملفات: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>تم حذف مفاتيح الملفات الخاصة بمفتاح الاسترداد في الغرفة {0}، الملفات: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>تم التحقق من مفتاح الاسترداد {0}</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>تمت قراءة مفاتيح الملفات الخاصة بمفتاح الاسترداد {2} في الغرفة {0}، الملفات: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>أدخل المستخدم {0} كلمة مرور خاطئة لمفتاح الاسترداد</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>تم تعطيل مفتاح الاسترداد {0}</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>تم تفعيل مفتاح الاسترداد {0}</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>تم حذف مفتاح الاسترداد {0} مع مفاتيحه المخزّنة. عدد المفاتيح المخزّنة: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>تم تأكيد عبارة الاسترداد الخاصة بمفتاح الاسترداد</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>تم حفظ مفاتيح الملفات لمفتاح الاسترداد الحالي في الغرفة {0}، الملفات: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>تم حذف المفاتيح المخزّنة لمفتاح الاسترداد السابق {0}. عدد المفاتيح المخزّنة: {1}</value>
+  </data>
 </root>

@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Ο εξωτερικός σύνδεσμος {1} του {0} άνοιξε</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Δημιουργήθηκε το κλειδί ανάκτησης {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Αποθηκεύτηκαν κλειδιά αρχείων για το κλειδί ανάκτησης {0}, αρχεία: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Το κλειδί ανάκτησης {0} αντικαταστάθηκε από το {1}. Η φράση ανάκτησης μπορεί να είναι γνωστή σε άλλους: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Οι διαχειριστές ανάκτησης άλλαξαν. Λίστα: {0}. Αφαιρέθηκαν: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Εκδόθηκαν κλειδιά αρχείων του κλειδιού ανάκτησης για την επαναφορά της πρόσβασης του χρήστη {0} στο δωμάτιο {1}, αρχεία: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Η πρόσβαση επαναφέρθηκε για τον χρήστη {0} στο δωμάτιο {1}, αρχεία: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Χρήστης που προστέθηκε από τον οργανισμό: {0}. Ρόλος: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Ορίστηκε κάτοχος του δωματίου {0} με το κλειδί ανάκτησης: {2}, προηγούμενος κάτοχος {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Διαβάστηκαν κεφαλίδες αρχείων με το κλειδί ανάκτησης {2} στο δωμάτιο {0}, αρχεία: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Διαγράφηκαν κλειδιά αρχείων του κλειδιού ανάκτησης στο δωμάτιο {0}, αρχεία: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Το κλειδί ανάκτησης {0} επαληθεύτηκε</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Διαβάστηκαν κλειδιά αρχείων του κλειδιού ανάκτησης {2} στο δωμάτιο {0}, αρχεία: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Στάλθηκε λανθασμένος κωδικός πρόσβασης για το κλειδί ανάκτησης από τον χρήστη {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Το κλειδί ανάκτησης {0} απενεργοποιήθηκε</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Το κλειδί ανάκτησης {0} ενεργοποιήθηκε</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Το κλειδί ανάκτησης {0} διαγράφηκε μαζί με τα αποθηκευμένα κλειδιά του. Αριθμός αποθηκευμένων κλειδιών: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Η φράση ανάκτησης του κλειδιού ανάκτησης επιβεβαιώθηκε</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Αποθηκεύτηκαν κλειδιά αρχείων για το τρέχον κλειδί ανάκτησης στο δωμάτιο {0}, αρχεία: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Διαγράφηκαν τα αποθηκευμένα κλειδιά του προηγούμενου κλειδιού ανάκτησης {0}. Αριθμός αποθηκευμένων κλειδιών: {1}</value>
+  </data>
 </root>

@@ -279,7 +279,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         /// <summary>
         ///   Looks up a localized string similar to h1. A recovery key was created
         ///
-        ///$AdministratorName, a recovery administrator of your organization, created a recovery key for the private rooms of your portal. With this key, recovery administrators can give users back their access to encrypted files..
+        ///$AdministratorName, a recovery administrator of your organization, created a recovery key for the encrypted rooms of your portal. With this key, recovery administrators can return access to files prepared for recovery when a user loses their encryption key. Whoever holds the 24 words of this key can open those files..
         /// </summary>
         public static string pattern_RecoveryKeyCreated {
             get {
@@ -290,7 +290,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         /// <summary>
         ///   Looks up a localized string similar to h1. The recovery key will be deleted soon
         ///
-        ///The recovery key of your portal is disabled. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. To keep the key, enable it before that in the settings of the portal..
+        ///The recovery key of your portal is disabled. On $DeletesOn the key and all recovery data made for it are deleted from the portal, and access to files can no longer be returned with it. Copies of the database made before that still contain the recovery data. To keep the key, enable it before that in the settings of the portal..
         /// </summary>
         public static string pattern_RecoveryKeyDeletionNear {
             get {
@@ -301,7 +301,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         /// <summary>
         ///   Looks up a localized string similar to h1. The recovery key was disabled
         ///
-        ///$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal..
+        ///$AdministratorName disabled the recovery key of your portal. While it is disabled, new files are not prepared for recovery and access cannot be returned. Until $DeletesOn the portal owner can enable the key again in the settings of the portal. On that date the key and all recovery data made for it are deleted from the portal. Copies of the database made before that still contain the recovery data..
         /// </summary>
         public static string pattern_RecoveryKeyDisabled {
             get {
@@ -312,7 +312,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         /// <summary>
         ///   Looks up a localized string similar to h1. Your portal has a recovery key
         ///
-        ///You are now the owner of a portal that has a recovery key. With this key, recovery administrators can give users back their access to files of private rooms. The key works only with 24 words that the portal does not store: ask the people who keep them to hand them over to you.
+        ///You are now the owner of a portal that has a recovery key. With this key, recovery administrators can return access to files prepared for recovery when a user loses their encryption key. Whoever holds the 24 words of this key can open those files. The portal does not store the words: ask the people who keep them to hand them over to you.
         ///
         ///#if($DeletesOn != &quot;&quot;)
         ///The key is disabled. It is deleted on $DeletesOn, unless you enable it before that in the settings of the portal.

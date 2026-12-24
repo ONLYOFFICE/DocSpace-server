@@ -318,4 +318,56 @@ $__AuthorName a supprimé l'agent IA : $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Salle chiffrée</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. La liste des administrateurs de récupération a été modifiée
+
+$AdministratorName, administrateur de récupération de votre organisation, a modifié la liste des administrateurs de récupération. Vous pouvez vérifier la liste dans les paramètres de votre portail.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. La clé de récupération a été remplacée
+
+$AdministratorName, administrateur de récupération de votre organisation, a remplacé la clé de récupération de votre portail. Si des fichiers ont des données de récupération créées pour l'ancienne clé, elles sont conservées jusqu'à ce que vous les supprimiez dans les paramètres du portail. Avant de les supprimer, vérifiez que ces fichiers ont des données de récupération pour la nouvelle clé.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Des données de récupération d'une salle ont été supprimées
+
+$AdministratorName, administrateur de récupération de votre organisation, a supprimé des données de récupération de fichiers dans la salle "Salle chiffrée":"$RoomURL". La clé de récupération ne couvre pas ces fichiers tant que leurs données de récupération n'ont pas été créées à nouveau.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Votre salle a un nouveau propriétaire
+
+$AdministratorName, administrateur de récupération de votre organisation, a désigné $NewOwnerName comme propriétaire de votre salle "Salle chiffrée":"$RoomURL". Vous restez dans la salle en tant que responsable de salle.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Un membre a été ajouté à votre salle
+
+$AdministratorName, administrateur de récupération de votre organisation, a ajouté $AddedUserName à votre salle "Salle chiffrée":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. La liste des administrateurs de récupération a été modifiée</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. Une clé de récupération a été créée</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. La clé de récupération sera bientôt supprimée</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. La clé de récupération a été désactivée</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. Votre portail possède une clé de récupération</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. La clé de récupération a été remplacée</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. Des données de récupération d'une salle ont été supprimées</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. Votre salle a un nouveau propriétaire</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Notification d’${LetterLogoText}. Un membre a été ajouté à votre salle</value>
+  </data>
 </root>

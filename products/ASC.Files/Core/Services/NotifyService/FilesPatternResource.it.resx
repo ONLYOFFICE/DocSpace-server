@@ -318,4 +318,56 @@ $__AuthorName ha eliminato l'agente IA: $RoomTitle</value>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Stanza crittografata</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. L'elenco degli amministratori di recupero è stato modificato
+
+$AdministratorName, amministratore di recupero della tua organizzazione, ha modificato l'elenco degli amministratori di recupero. Puoi controllare l'elenco nelle impostazioni del tuo portale.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. La chiave di recupero è stata sostituita
+
+$AdministratorName, amministratore di recupero della tua organizzazione, ha sostituito la chiave di recupero del tuo portale. Se alcuni file hanno dati di recupero creati per la chiave precedente, questi restano finché non li elimini nelle impostazioni del portale. Prima di eliminarli, verifica che questi file abbiano dati di recupero per la nuova chiave.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Sono stati eliminati dati di recupero di una stanza
+
+$AdministratorName, amministratore di recupero della tua organizzazione, ha eliminato dati di recupero di file nella stanza "Stanza crittografata":"$RoomURL". La chiave di recupero non copre questi file finché i loro dati di recupero non vengono creati di nuovo.</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. La tua stanza ha un nuovo proprietario
+
+$AdministratorName, amministratore di recupero della tua organizzazione, ha nominato $NewOwnerName proprietario della tua stanza "Stanza crittografata":"$RoomURL". Rimani nella stanza come manager della stanza.</value>
+  </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. Un membro è stato aggiunto alla tua stanza
+
+$AdministratorName, amministratore di recupero della tua organizzazione, ha aggiunto $AddedUserName alla tua stanza "Stanza crittografata":"$RoomURL".</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. L'elenco degli amministratori di recupero è stato modificato</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. È stata creata una chiave di recupero</value>
+  </data>
+  <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. La chiave di recupero verrà eliminata a breve</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. La chiave di recupero è stata disattivata</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. Il tuo portale ha una chiave di recupero</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. La chiave di recupero è stata sostituita</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. Sono stati eliminati dati di recupero di una stanza</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. La tua stanza ha un nuovo proprietario</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Notifica di ${LetterLogoText}. Un membro è stato aggiunto alla tua stanza</value>
+  </data>
 </root>

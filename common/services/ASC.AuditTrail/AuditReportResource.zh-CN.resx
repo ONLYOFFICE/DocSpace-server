@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>已打开{0}的外部链接{1}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>已创建恢复密钥 {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>已为恢复密钥 {0} 存储文件密钥，文件：{1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>恢复密钥 {0} 已更换为 {1}。恢复短语可能已被他人知晓：{2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>恢复管理员已更改。列表：{0}。已移除：{1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>已颁发恢复密钥的文件密钥，用于恢复 {0} 在房间 {1} 中的访问权限，文件：{2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>已恢复 {0} 在房间 {1} 中的访问权限，文件：{2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>组织添加的用户：{0}。角色：{1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>已使用恢复密钥指定房间 {0} 的所有者：{2}，前所有者：{1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>已使用恢复密钥 {2} 读取房间 {0} 中的文件头，文件：{1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>已删除房间 {0} 中恢复密钥的文件密钥，文件：{1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>已验证恢复密钥 {0}</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>已读取房间 {0} 中恢复密钥 {2} 的文件密钥，文件：{1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>{0} 为恢复密钥提交了错误的密码</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>已停用恢复密钥 {0}</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>已启用恢复密钥 {0}</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>已删除恢复密钥 {0} 及其存储密钥。存储密钥数量：{1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>已确认恢复密钥的恢复短语</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>已在房间 {0} 中为当前恢复密钥存储文件密钥，文件：{1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>已删除旧恢复密钥 {0} 的存储密钥。存储密钥数量：{1}</value>
+  </data>
 </root>

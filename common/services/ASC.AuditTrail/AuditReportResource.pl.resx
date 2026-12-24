@@ -1401,4 +1401,61 @@
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>Otwarto link zewnętrzny {1} elementu {0}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Utworzono klucz odzyskiwania {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>Zapisano klucze plików dla klucza odzyskiwania {0}, pliki: {1}</value>
+  </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Klucz odzyskiwania {0} zastąpiono kluczem {1}. Fraza odzyskiwania może być znana innym: {2}</value>
+  </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Zmieniono administratorów odzyskiwania. Lista: {0}. Usunięci: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>Wydano klucze plików klucza odzyskiwania, aby przywrócić dostęp użytkownika {0} w pokoju {1}, pliki: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Przywrócono dostęp użytkownikowi {0} w pokoju {1}, pliki: {2}</value>
+  </data>
+  <data name="RoomUserAddedByOrganization" xml:space="preserve">
+    <value>Użytkownik dodany przez organizację: {0}. Rola: {1}</value>
+  </data>
+  <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
+    <value>Wyznaczono właściciela pokoju {0} za pomocą klucza odzyskiwania: {2}, poprzedni właściciel {1}</value>
+  </data>
+  <data name="RecoveryKeyHeadersRead" xml:space="preserve">
+    <value>Odczytano nagłówki plików za pomocą klucza odzyskiwania {2} w pokoju {0}, pliki: {1}</value>
+  </data>
+  <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>Usunięto klucze plików klucza odzyskiwania w pokoju {0}, pliki: {1}</value>
+  </data>
+  <data name="RecoveryKeyVerified" xml:space="preserve">
+    <value>Sprawdzono klucz odzyskiwania {0}</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
+    <value>Odczytano klucze plików klucza odzyskiwania {2} w pokoju {0}, pliki: {1}</value>
+  </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Błędne hasło dla klucza odzyskiwania wysłane przez {0}</value>
+  </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Wyłączono klucz odzyskiwania {0}</value>
+  </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Włączono klucz odzyskiwania {0}</value>
+  </data>
+  <data name="RecoveryKeyDeleted" xml:space="preserve">
+    <value>Usunięto klucz odzyskiwania {0} wraz z jego zapisanymi kluczami. Liczba zapisanych kluczy: {1}</value>
+  </data>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Potwierdzono frazę odzyskiwania klucza odzyskiwania</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Zapisano klucze plików dla bieżącego klucza odzyskiwania w pokoju {0}, pliki: {1}</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Usunięto zapisane klucze poprzedniego klucza odzyskiwania {0}. Liczba zapisanych kluczy: {1}</value>
+  </data>
 </root>
