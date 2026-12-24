@@ -60,9 +60,9 @@ groups 2 to 6 are written and seen red once, in one run per test project, before
   Verify: the totals in "Closing runs" of design.md
 - [x] 7.3 `openspec validate --all --strict` of version 2.3.0, `openspec validate --specs --no-interactive`,
   `api_test_coverage.py --spec private-rooms`. The change adds no operation. Verify: no error
-- [ ] 7.4 Tell the client team the commit. Verify: the entry on the stage page
+- [x] 7.4 Tell the client team the commit. Verify: the entry on the stage page
 
 ## Workflow follow-up
 
-- One joint run with the client half: a verification with a wrap stored meanwhile, and the block after wrong passwords.
-- Archive the change once the client half has landed.
+- Done on 2026-12-24: the joint run with the client half, see "Closing runs" in design.md.
+- Done on 2026-12-24: the change is archived, the client half has landed.

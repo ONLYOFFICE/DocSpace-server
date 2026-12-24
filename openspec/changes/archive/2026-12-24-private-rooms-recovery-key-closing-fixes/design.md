@@ -93,3 +93,8 @@ Each decision taken away, 15 mutations in 4 series, with the test that failed:
 
 Not shown by a test: that `readOn` is taken before the rooms are read and not after, and that the reserved ids are left out
 before the read check, which only saves the reading.
+
+The client team ran the client of `release/v4.1.0` and the client of the branch at `dc1eee0f397`, which sends `startedOn`,
+against `3406977ff9` on 2026-12-24 and found no error of the server. The steps and the results are in `design.md` of the
+client's change `private-rooms-recovery-key-release`, "The released client against this server". The pages of the SDK were not
+part of the run.
