@@ -36,13 +36,15 @@ using ASC.Files.Tests.Tests._05_Features.Socket;
 namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 
 /// <summary>
-/// What a change of the new-room mark pushes to open clients: whoever watches the room list and gets or loses the mark
-/// while the room stays in that list is told about the room, on the events of <c>s:modify-folder</c>.
+/// What a change of the members of a room pushes to open clients: whoever gets or loses the room, or its new-room mark
+/// while the room stays in their list, is told under the id of their own account, also when a group brought them in.
 /// </summary>
 [Trait("Category", "Socket")]
 [Trait("Bug", "76802")]
 public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(fixture)
 {
+    private const string ChangeAccessRights = "s:change-access-rights-folder";
+
     [Fact]
     public async Task InvitedAdmin_WhoAlreadyListsTheRoom_ReceivesCreateFolder()
     {
@@ -96,6 +98,75 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
     }
 
     [Fact]
+    public async Task RemovedGroup_ItsMemberReceivesDeleteFolder()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Group Lost");
+        var member = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, groupId, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.ParentId);
+
+        await SetGroupAccess(room.Id, groupId, FileShare.None);
+
+        await WaitForModified(socket, "delete", "folder", room.Id);
+    }
+
+    [Fact]
+    public async Task RemovedGroup_ItsMemberInvitedPersonally_ReceivesUpdateFolderInstead()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Still Held");
+        var member = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(member);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        await SetGroupAccess(room.Id, groupId, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.ParentId);
+
+        await SetGroupAccess(room.Id, groupId, FileShare.None);
+
+        await AssertStaysListedAsync(socket, room.Id);
+    }
+
+    [Fact]
+    public async Task SwappedPersonalAccessForAGroup_InOneRequest_ReceivesUpdateFolderInsteadOfDelete()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Swapped");
+        var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        var groupId = await CreateGroupOf(member);
+        await using var socket = await ConnectAndWatch(member, room.ParentId);
+
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations = [new RoomInvitation { Id = member.Id, Access = FileShare.None }, new RoomInvitation { Id = groupId, Access = FileShare.Read }],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
+
+        await AssertStaysListedAsync(socket, room.Id);
+    }
+
+    [Fact]
+    public async Task ChangedRoleOfAGroup_ReachesItsMemberWithoutAPersonalRole()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Group Role");
+        var member = await InviteMember(EmployeeType.User);
+        var personal = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(member, personal);
+        await InviteToRoom(room.Id, personal, FileShare.Read);
+        await SetGroupAccess(room.Id, groupId, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+        await using var personalSocket = await ConnectAndWatch(personal, room.Id);
+
+        await SetGroupAccess(room.Id, groupId, FileShare.Editing);
+
+        await socket.WaitForAsync(ChangeAccessRights, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        (await personalSocket.ArrivesWithinAsync(ChangeAccessRights, _ => true, _noDeliveryWindow, TestContext.Current.CancellationToken))
+            .Should().BeFalse("the personal role of the other member stands above the role of the group");
+    }
+
+    [Fact]
     public async Task OpeningTheRoom_ReachesTheMemberAlone()
     {
         var room = await CreateCustomRoom("Autotest New Room Socket Opened");
@@ -114,10 +185,18 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
             .Should().BeFalse("the mark of the other member did not change");
     }
 
-    private async Task<Guid> CreateGroupOf(User member)
+    /// <summary>The client is told to read the room again, and is not told to take it off the list.</summary>
+    private static async Task AssertStaysListedAsync(PortalSocket socket, int roomId)
+    {
+        await WaitForModified(socket, "update", "folder", roomId);
+        (await socket.ArrivesWithinAsync(ModifyFolder, Modified("delete", "folder", roomId), _noDeliveryWindow, TestContext.Current.CancellationToken))
+            .Should().BeFalse("the member still holds the room");
+    }
+
+    private async Task<Guid> CreateGroupOf(params User[] members)
     {
         return (await _groupApi.AddGroupAsync(
-            new GroupRequestDto([member.Id], Owner.Id, $"Autotest New Room Socket {Guid.NewGuid():N}"),
+            new GroupRequestDto([.. members.Select(m => m.Id)], Owner.Id, $"Autotest New Room Socket {Guid.NewGuid():N}"),
             TestContext.Current.CancellationToken)).Response.Id;
     }
 

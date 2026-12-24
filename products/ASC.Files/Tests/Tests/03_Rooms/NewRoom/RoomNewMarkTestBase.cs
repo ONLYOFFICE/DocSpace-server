@@ -86,6 +86,23 @@ public abstract class RoomNewMarkTestBase(
         return await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
     }
 
+    /// <summary>
+    /// Whether a mark of the account is stored for the room. The room list reports a mark only to an account that holds the
+    /// room by an invitation, so the account is let in again in a way that sets no mark: through a portal group that is
+    /// already in the room.
+    /// </summary>
+    protected async Task<bool?> MarkIsStoredAsync(User account, int roomId)
+    {
+        await _filesClient.Authenticate(Owner);
+        var groupId = await CreateGroupOf(await InviteMember(EmployeeType.User));
+        await InviteGroupToRoom(roomId, groupId, FileShare.ContentCreator);
+        await _groupApi.AddMembersToAsync(groupId, new MembersRequest([account.Id]), TestContext.Current.CancellationToken);
+
+        await _filesClient.Authenticate(account);
+
+        return await NewRoomInListAsync(roomId);
+    }
+
     /// <summary>A portal group of the given members, managed by the owner of the portal.</summary>
     protected async Task<Guid> CreateGroupOf(params User[] members)
     {

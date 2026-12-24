@@ -3543,8 +3543,8 @@ public class FileSecurity(
                 room.Pinned = true;
             }
 
-            // The mark counts only while its account holds the room: a change of a portal group ends that without
-            // touching the room, and a DocSpace admin goes on listing it
+            // The mark is reported only while its account holds the room: a change of a portal group ends that without
+            // touching the room or the mark, and a DocSpace admin goes on listing the room
             if (newRooms.Contains(room.Id) && room.CreateBy != account && IsInvitation(room.ShareRecord))
             {
                 room.NewRoom = true;

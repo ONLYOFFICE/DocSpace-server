@@ -234,6 +234,7 @@ public class FileStorageService //: IFileStorageService
         }
 
         room.NewForMe = 0;
+        room.NewRoom = false;
 
         return room;
     }

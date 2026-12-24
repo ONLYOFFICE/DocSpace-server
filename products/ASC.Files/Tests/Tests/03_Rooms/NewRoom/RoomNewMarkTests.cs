@@ -195,6 +195,7 @@ public class RoomNewMarkTests(
 
         // Assert
         (await NewRoomInListAsync(room.Id)).Should().BeFalse("the room is listed, without the mark");
+        (await MarkIsStoredAsync(member, room.Id)).Should().BeFalse("no mark is stored either");
     }
 
     [Fact]

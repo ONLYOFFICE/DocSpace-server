@@ -702,7 +702,7 @@ page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the ro
 A room of the `Rooms`, `Forms` or private rooms section SHALL be reported with `newRoom: true` in the room list
 of an account that an invitation (`setRoomSecurity`) added to it and that has not opened it since. The mark is
 personal and has no expiry. Opening the room SHALL end it and send `update-folder` for the room to that account's
-clients. Losing the room, becoming its owner or its archiving SHALL end the mark as well.
+clients. Being removed from the room, becoming its owner or its archiving SHALL end the mark as well.
 
 #### Scenario: An invited member finds the room marked
 
@@ -720,8 +720,20 @@ clients. Losing the room, becoming its owner or its archiving SHALL end the mark
 - **WHEN** a marked member leaves the room, is removed from it personally or with a group, loses it to `removeSecurityInfo`, leaves the private rooms on becoming a guest, or becomes the owner of the room
 - **THEN** the mark is gone, also when a later entry of the same request is refused, and a member who still holds the room through another record keeps it
 - **AND** a DocSpace admin who goes on listing the room, unless it is private, receives `update-folder` for it
-- **AND** a DocSpace admin whose portal group is deleted or who leaves it is no longer reported the mark; no event is sent
 - **AND** an invitation into the room later marks it anew
+
+#### Scenario: A portal group of the room changes
+
+- **WHEN** a marked member holds the room through a portal group only, and the group is deleted or the member leaves it
+- **THEN** the mark is no longer reported and no event is sent
+- **AND** the mark is reported again once the account holds the room again, as long as it has not opened it
+
+#### Scenario: Clients of the members
+
+- **WHEN** a member or a group is removed from a room, or a group gets another role in it
+- **THEN** each account that lost the room receives `delete-folder`, and one that still holds it through another record receives `update-folder` instead
+- **AND** a DocSpace admin who lost it goes on listing it, and receives `change-access-rights-folder` instead of `delete-folder`
+- **AND** the members of the group without a role of their own receive `change-access-rights-folder`
 
 #### Scenario: Groups and roles
 
@@ -732,7 +744,7 @@ clients. Losing the room, becoming its owner or its archiving SHALL end the mark
 
 #### Scenario: Access without an invitation
 
-- **WHEN** an account joins the room through a link, is added to a portal group that is already in the room, or gets the room from an import
+- **WHEN** an account without a mark on the room joins it through a link, is added to a portal group that is already in the room, or gets the room from an import
 - **THEN** the room is listed with `newRoom: false`
 
 #### Scenario: Sections and settings

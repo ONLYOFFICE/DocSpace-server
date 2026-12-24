@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 
 /// <summary>
-/// The new-room mark of an account that no longer holds the room as a member, or owns it now. A member who lost the room
-/// no longer lists it, so the losses are read through a DocSpace admin, who still lists every room.
+/// The new-room mark of an account that no longer holds the room as a member, or owns it now. The room list hides the mark
+/// of such an account, so a test that a mark is gone reads it once the account holds the room again.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Bug", "76802")]
@@ -58,7 +58,8 @@ public class RoomNewMarkLossTests(
 
         // Assert
         await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
+        (await NewRoomInListAsync(room.Id)).Should().BeFalse("the admin lists the room without holding it");
+        (await MarkIsStoredAsync(admin, room.Id)).Should().BeFalse("the mark is gone, not only hidden");
     }
 
     [Fact]
@@ -149,7 +150,7 @@ public class RoomNewMarkLossTests(
 
         // Assert
         (await MemberOfRoomAsync(room.Id, admin.Id)).Should().BeNull();
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
+        (await MarkIsStoredAsync(admin, room.Id)).Should().BeFalse();
     }
 
     [Fact]
@@ -157,8 +158,11 @@ public class RoomNewMarkLossTests(
     {
         // Arrange
         var room = await CreateCustomRoom("Autotest New Room Security Info");
+        var user = await InviteMember(EmployeeType.User);
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await InviteToRoom(room.Id, user, FileShare.Read);
         await InviteToRoom(room.Id, admin, FileShare.Read);
+        await AssertMarkedAsync(user, room.Id);
         await AssertMarkedAsync(admin, room.Id);
 
         // Act
@@ -166,8 +170,50 @@ public class RoomNewMarkLossTests(
         await _sharingApi.RemoveSecurityInfoAsync(new BaseBatchRequestDto { FolderIds = [new(room.Id)] }, TestContext.Current.CancellationToken);
 
         // Assert
-        await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
+        (await MarkIsStoredAsync(user, room.Id)).Should().BeFalse("the user");
+        (await MarkIsStoredAsync(admin, room.Id)).Should().BeFalse("the admin");
+    }
+
+    [Fact]
+    public async Task RemoveSecurityInfo_ByAMember_EndsTheirMark()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Security Info Left");
+        var user = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, user, FileShare.Read);
+        await AssertMarkedAsync(user, room.Id);
+
+        // Act
+        await _sharingApi.RemoveSecurityInfoAsync(new BaseBatchRequestDto { FolderIds = [new(room.Id)] }, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await NewRoomInListAsync(room.Id)).Should().BeNull("the user left the room");
+        (await MarkIsStoredAsync(user, room.Id)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SwappingThePersonalAccessForAGroup_InOneRequest_KeepsTheMark(bool removalFirst)
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Swapped");
+        var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        var groupId = await CreateGroupOf(member);
+        var removal = new RoomInvitation { Id = member.Id, Access = FileShare.None };
+        var invitation = new RoomInvitation { Id = groupId, Access = FileShare.Read };
+
+        // Act
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest { Invitations = removalFirst ? [removal, invitation] : [invitation, removal], Notify = false },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        (await MemberOfRoomAsync(room.Id, member.Id)).Should().BeNull("the personal access is gone");
+        await _filesClient.Authenticate(member);
+        (await NewRoomInListAsync(room.Id)).Should().BeTrue();
     }
 
     [Fact]
@@ -181,12 +227,11 @@ public class RoomNewMarkLossTests(
         await InviteGroupToRoom(room.Id, groupId, FileShare.None);
 
         // Assert
-        await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
+        (await MarkIsStoredAsync(admin, room.Id)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task DeletingThePortalGroup_EndsTheMarkOfItsMembers()
+    public async Task DeletingThePortalGroup_HidesTheMarkOfItsMembers()
     {
         // Arrange
         var (room, groupId, admin) = await CreateRoomOfAGroupWithAnAdmin("Autotest New Room Group Deleted");
@@ -201,7 +246,7 @@ public class RoomNewMarkLossTests(
     }
 
     [Fact]
-    public async Task LeavingThePortalGroup_EndsTheMark()
+    public async Task LeavingThePortalGroup_HidesTheMark_UntilTheMemberIsBack()
     {
         // Arrange
         var (room, groupId, admin) = await CreateRoomOfAGroupWithAnAdmin("Autotest New Room Group Left");
@@ -213,6 +258,12 @@ public class RoomNewMarkLossTests(
         await _filesClient.Authenticate(admin);
         (await NewRoomInListAsync(room.Id)).Should().BeFalse("the list");
         (await NewRoomInFolderInfoAsync(room.Id)).Should().BeFalse("the room read on its own");
+
+        // Act: back in the group, the admin holds a room they were invited to and have not opened
+        await _groupApi.AddMembersToAsync(groupId, new MembersRequest([admin.Id]), TestContext.Current.CancellationToken);
+
+        // Assert
+        (await NewRoomInListAsync(room.Id)).Should().BeTrue();
     }
 
     [Theory]
@@ -243,6 +294,15 @@ public class RoomNewMarkLossTests(
         await _filesClient.Authenticate(newOwner);
         (await NewRoomInListAsync(room.Id)).Should().BeFalse("the list");
         (await NewRoomInFolderInfoAsync(room.Id)).Should().BeFalse("the room read on its own");
+
+        // A former owner stays in the room as a member, so a mark left behind would show once the room is handed on
+        await _filesClient.Authenticate(Owner);
+        await _sharingApi.ChangeFileOwnerAsync(
+            new ChangeOwnerRequestDto(folderIds: [new BatchRequestDtoAllOfFileIds(room.Id)], userId: Owner.Id),
+            TestContext.Current.CancellationToken);
+        (await MemberOfRoomAsync(room.Id, newOwner.Id)).Should().NotBeNull("the former owner is a member");
+        await _filesClient.Authenticate(newOwner);
+        (await NewRoomInListAsync(room.Id)).Should().BeFalse("the mark is gone, not only hidden");
     }
 
     private async Task<(FolderDto Room, Guid GroupId, User Admin)> CreateRoomOfAGroupWithAnAdmin(string title)
