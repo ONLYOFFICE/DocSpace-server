@@ -46,28 +46,36 @@ public class SystemApiPortalStatusTests(AspireAppFixture fixture) : PortalLifecy
         return PollAsync(() => _portalSettingsApi.GetPortalInformationAsync(TestContext.Current.CancellationToken), expected);
     }
 
-    private static int[] TenantIdsOf(JsonElement body)
+    private async Task<string> ChangeStatusAsync(TenantStatus status)
     {
-        return body.GetProperty("tenants").EnumerateArray().Select(t => t.GetProperty("tenantId").GetInt32()).ToArray();
+        var answer = await ApiSystemAsync(api => api.ChangeStatusAsync(new TenantModel(tenantId: TenantId, status: status), TestContext.Current.CancellationToken), signedIn: true);
+
+        return answer.Tenant.Status;
+    }
+
+    private async Task<List<TenantResponseDto>> GetPortalsAsync(int tenantId, bool? statistics = null)
+    {
+        var answer = await ApiSystemAsync(api => api.GetPortalsAsync(tenantId: tenantId, statistics: statistics, cancellationToken: TestContext.Current.CancellationToken), signedIn: true);
+
+        return answer.Tenants;
+    }
+
+    private Task<PortalRemovalResponseDto> RemoveAsync(int tenantId)
+    {
+        return ApiSystemAsync(api => api.RemoveAsync(tenantId: tenantId, cancellationToken: TestContext.Current.CancellationToken), signedIn: true);
     }
 
     [Fact]
     public async Task ChangeStatus_Suspended_StopsThePortal_AndActiveBringsItBack()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Put, "portal/status", new { tenantId = TenantId, status = 1 }, signedIn: true);
-
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("tenant").GetProperty("status").GetString().Should().Be("Suspended");
+        (await ChangeStatusAsync(TenantStatus.Suspended)).Should().Be("Suspended");
 
         (await PortalInformationStatusAsync(HttpStatusCode.NotFound)).Should().Be(HttpStatusCode.NotFound, "a suspended portal answers 404 to getPortalInformation");
 
         (await PollAsync(() => _commonSettingsApi.GetPortalColorThemeAsync(TestContext.Current.CancellationToken), HttpStatusCode.OK))
             .Should().Be(HttpStatusCode.OK, "the colour theme is allowed while suspended");
 
-        (status, body) = await ApiSystemAsync(HttpMethod.Put, "portal/status", new { tenantId = TenantId, status = 0 }, signedIn: true);
-
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("tenant").GetProperty("status").GetString().Should().Be("Active");
+        (await ChangeStatusAsync(TenantStatus.Active)).Should().Be("Active");
 
         (await PortalInformationStatusAsync(HttpStatusCode.OK)).Should().Be(HttpStatusCode.OK);
     }
@@ -75,79 +83,64 @@ public class SystemApiPortalStatusTests(AspireAppFixture fixture) : PortalLifecy
     [Fact]
     public async Task ChangeStatus_AnyOtherValue_IsSavedAsSuspended()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Put, "portal/status", new { tenantId = TenantId, status = 7 }, signedIn: true);
+        (await ChangeStatusAsync(TenantStatus.Blocked)).Should().Be("Suspended", "the method switches Active and Suspended only");
 
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("tenant").GetProperty("status").GetString().Should().Be("Suspended", "the method switches Active and Suspended only");
-
-        (status, _) = await ApiSystemAsync(HttpMethod.Put, "portal/status", new { tenantId = TenantId, status = 0 }, signedIn: true);
-
-        status.Should().Be(HttpStatusCode.OK);
+        await ChangeStatusAsync(TenantStatus.Active);
     }
 
     [Fact]
     public async Task ChangeStatus_NoPortal_ReturnsPortalNameEmpty()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Put, "portal/status", new { status = 1 }, signedIn: true);
+        var body = await ApiSystemRefusalAsync(HttpStatusCode.BadRequest,
+            api => api.ChangeStatusAsync(new TenantModel(status: TenantStatus.Suspended), TestContext.Current.CancellationToken), signedIn: true);
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("portalNameEmpty");
     }
 
     [Fact]
     public async Task GetPortals_WithStatistics_ListsTheActivePortalWithOwnerAndWizard()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Get, $"portal/get?tenantId={TenantId}&statistics=true", signedIn: true);
+        var tenant = (await GetPortalsAsync(TenantId, statistics: true)).Should().ContainSingle().Subject;
 
-        status.Should().Be(HttpStatusCode.OK);
-
-        var tenant = body.GetProperty("tenants").EnumerateArray().Should().ContainSingle().Subject;
-
-        tenant.GetProperty("tenantId").GetInt32().Should().Be(TenantId);
-        tenant.GetProperty("owner").GetProperty("id").GetGuid().Should().Be(Owner.Id);
-        tenant.GetProperty("owner").GetProperty("email").GetString().Should().Be(Owner.Email);
-        tenant.TryGetProperty("quotaUsage", out _).Should().BeTrue();
-        tenant.GetProperty("wizardSettings").GetProperty("completed").GetBoolean().Should().BeTrue();
+        tenant.TenantId.Should().Be(TenantId);
+        tenant.Owner.Id.Should().Be(Owner.Id);
+        tenant.Owner.Email.Should().Be(Owner.Email);
+        tenant.QuotaUsage.Should().NotBeNull();
+        tenant.WizardSettings.Completed.Should().BeTrue();
     }
 
     [Fact]
     public async Task GetPortals_SuspendedPortal_IsNotListed()
     {
-        (await ApiSystemAsync(HttpMethod.Put, "portal/status", new { tenantId = TenantId, status = 1 }, signedIn: true)).Status.Should().Be(HttpStatusCode.OK);
+        await ChangeStatusAsync(TenantStatus.Suspended);
 
-        var (status, body) = await ApiSystemAsync(HttpMethod.Get, $"portal/get?tenantId={TenantId}", signedIn: true);
+        (await GetPortalsAsync(TenantId)).Should().NotContain(t => t.TenantId == TenantId, "only active portals are listed");
 
-        status.Should().Be(HttpStatusCode.OK);
-        TenantIdsOf(body).Should().NotContain(TenantId, "only active portals are listed");
-
-        (await ApiSystemAsync(HttpMethod.Put, "portal/status", new { tenantId = TenantId, status = 0 }, signedIn: true)).Status.Should().Be(HttpStatusCode.OK);
+        await ChangeStatusAsync(TenantStatus.Active);
     }
 
     [Fact]
     public async Task Remove_NoPortal_ReturnsPortalNameEmpty()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Delete, "portal/remove", signedIn: true);
+        var body = await ApiSystemRefusalAsync(HttpStatusCode.BadRequest,
+            api => api.RemoveAsync(cancellationToken: TestContext.Current.CancellationToken), signedIn: true);
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("portalNameEmpty");
     }
 
     [Fact]
     public async Task Remove_UnknownPortal_ReturnsPortalNameNotFound()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Delete, "portal/remove?tenantId=2000000000", signedIn: true);
+        var body = await ApiSystemRefusalAsync(HttpStatusCode.BadRequest,
+            api => api.RemoveAsync(tenantId: 2000000000, cancellationToken: TestContext.Current.CancellationToken), signedIn: true);
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("portalNameNotFound");
     }
 
     [Fact]
     public async Task Remove_PortalWithCompletedWizard_OnlySendsTheInstructions()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Delete, $"portal/remove?tenantId={TenantId}", signedIn: true);
-
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("removed").GetBoolean().Should().BeFalse("the owner has to confirm the removal through the mailed link");
+        (await RemoveAsync(TenantId)).Removed.Should().BeFalse("the owner has to confirm the removal through the mailed link");
 
         (await PortalInformationStatusAsync(HttpStatusCode.OK)).Should().Be(HttpStatusCode.OK, "the portal is still there");
     }
@@ -155,17 +148,11 @@ public class SystemApiPortalStatusTests(AspireAppFixture fixture) : PortalLifecy
     [Fact]
     public async Task Remove_PortalWithPendingWizard_IsRemovedAtOnce()
     {
-        using var wizardPortal = await Fixture.CreatePortalAsync(model => model.Password = null, TestContext.Current.CancellationToken);
+        using var wizardPortal = await Fixture.CreatePortalAsync(model => model.Password = null!, TestContext.Current.CancellationToken);
 
-        var (status, body) = await ApiSystemAsync(HttpMethod.Delete, $"portal/remove?tenantId={wizardPortal.TenantId}", signedIn: true);
-
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("removed").GetBoolean().Should().BeTrue("a portal whose wizard was never completed goes without confirmation");
+        (await RemoveAsync(wizardPortal.TenantId)).Removed.Should().BeTrue("a portal whose wizard was never completed goes without confirmation");
 
         // Not through Web.Api: a server installation answers an unknown address as its default portal.
-        (status, body) = await ApiSystemAsync(HttpMethod.Get, $"portal/get?tenantId={wizardPortal.TenantId}", signedIn: true);
-
-        status.Should().Be(HttpStatusCode.OK);
-        TenantIdsOf(body).Should().NotContain(wizardPortal.TenantId, "the removed portal is no longer active");
+        (await GetPortalsAsync(wizardPortal.TenantId)).Should().NotContain(t => t.TenantId == wizardPortal.TenantId, "the removed portal is no longer active");
     }
 }

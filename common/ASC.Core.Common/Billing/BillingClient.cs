@@ -39,8 +39,6 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     private const string OkAnswer = "ok";
     private const int StripePaymentSystemId = 9;
     private const int AccountingPaymentSystemId = 11;
-
-    public const string GetCurrentPaymentsUri = "GetActiveResources";
     public const string MetadataDetails = "details";
     public const string MetadataType = "type";
     public const string MetadataModel = "model";
@@ -677,7 +675,8 @@ public static class BillingHttpClientExtension
 
         if (string.IsNullOrEmpty(content))
         {
-            return new BillingNotConfiguredException("Billing response is null");
+            // an empty answer under a status that leaves the outcome unknown is a failure of the service all the same
+            return new BillingNotConfiguredException("Billing response is null") { ServiceFailed = !IsAnswerStatus(response.StatusCode) };
         }
 
         // Only a successful answer refuses a code: a failing status or promo_failed leaves the outcome unknown, and it stays
@@ -697,12 +696,15 @@ public static class BillingHttpClientExtension
         {
             return IsAnswerStatus(response.StatusCode) && content.Contains(NotFoundMarker)
                 ? new BillingNotFoundException(content)
-                : new BillingException(content);
+                : new BillingException(content) { ServiceFailed = !IsAnswerStatus(response.StatusCode) };
         }
 
         if (!response.IsSuccessStatusCode)
         {
-            return new BillingException($"Billing request failed with status code {response.StatusCode} {content}");
+            return new BillingException($"Billing request failed with status code {response.StatusCode} {content}")
+            {
+                ServiceFailed = !IsAnswerStatus(response.StatusCode)
+            };
         }
 
         return null;
@@ -756,6 +758,24 @@ public class BillingException : Exception
     public BillingException(string message, Exception inner) : base(message, inner)
     {
     }
+
+    /// <summary>
+    /// The service gave no answer (no connection, TLS, timeout) or answered with a status that leaves the outcome
+    /// unknown (a 5xx, 408 or 429): a failure of the billing service, not an answer about the request. False for every
+    /// other failure.
+    /// </summary>
+    public bool ServiceFailed { get; init; }
+
+    /// <summary>
+    /// Whether this failure is to be logged, with <paramref name="serviceFailures"/> the throttle of the failures of the
+    /// service itself (<see cref="ServiceFailed"/>), which lets one through per interval. Any other failure answers one
+    /// request and is logged every time; it does not touch the throttle, so it never hides the start of a failure of the
+    /// service.
+    /// </summary>
+    public bool ShouldLog(WarningThrottle serviceFailures)
+    {
+        return !ServiceFailed || serviceFailures.ShouldLog();
+    }
 }
 
 public class BillingNotFoundException(string message) : BillingException(message);
@@ -772,7 +792,13 @@ public class BillingPromoCodeException(string code) : BillingException($"Promo c
 /// The billing service gave no answer (DNS, connect, TLS, timeout). Unlike an error response, this does not
 /// mean the request was rejected: a request that timed out may still have been applied on the billing side.
 /// </summary>
-public class BillingTransportException(string message, Exception inner) : BillingException(message, inner);
+public class BillingTransportException : BillingException
+{
+    public BillingTransportException(string message, Exception inner) : base(message, inner)
+    {
+        ServiceFailed = true;
+    }
+}
 
 public class BillingLicenseTypeException(string message) : BillingException(message);
 

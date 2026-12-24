@@ -259,12 +259,6 @@ public partial class UserDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<string> EmailsAsync(int tenantId)
-    {
-        return Queries.EmailsAsync(this, tenantId);
-    }
-
-    [PreCompileQuery]
     public Task DeleteUserRelationsAsync(int tenantId, Guid userId)
     {
         return Queries.DeleteUserRelationsAsync(this, tenantId, userId);
@@ -286,12 +280,6 @@ public partial class UserDbContext
     public Task<InvitationLink> GetInvitationLinkAsync(int tenantId, EmployeeType employeeType)
     {
         return Queries.GetInvitationLinkByTypeAsync(this, tenantId, employeeType);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<InvitationLink> GetInvitationLinksAsync(int tenantId)
-    {
-        return Queries.GetInvitationLinksAsync(this, tenantId);
     }
 
     [PreCompileQuery]
@@ -601,19 +589,6 @@ static file class Queries
             (UserDbContext ctx, int tenantId, Guid userId) =>
                 ctx.Photos.FirstOrDefault(r => r.UserId == userId && r.TenantId == tenantId));
 
-    public static readonly Func<UserDbContext, int, IAsyncEnumerable<string>> EmailsAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId) =>
-                (from usersDav in ctx.UsersDav
-                 join users in ctx.Users on new { tenant = usersDav.TenantId, userId = usersDav.UserId } equals new
-                 {
-                     tenant = users.TenantId,
-                     userId = users.Id
-                 }
-                 where usersDav.TenantId == tenantId
-                 select users.Email)
-                .Distinct());
-
     public static readonly Func<UserDbContext, int, Guid, Task<int>> DeleteUserRelationsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (UserDbContext ctx, int tenantId, Guid userId) =>
@@ -643,12 +618,6 @@ static file class Queries
             (UserDbContext ctx, int tenantId, EmployeeType employeeType) =>
                 ctx.InvitationLinks
                     .FirstOrDefault(r => r.TenantId == tenantId && r.EmployeeType == employeeType));
-
-    public static readonly Func<UserDbContext, int, IAsyncEnumerable<InvitationLink>> GetInvitationLinksAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId) =>
-                ctx.InvitationLinks
-                    .Where(r => r.TenantId == tenantId));
 
     public static readonly Func<UserDbContext, int, Guid, DateTime, int?, Task<int>> UpdateInvitationLinkAsync =
         (UserDbContext ctx, int tenantId, Guid id, DateTime expiration, int? maxUseCount) =>

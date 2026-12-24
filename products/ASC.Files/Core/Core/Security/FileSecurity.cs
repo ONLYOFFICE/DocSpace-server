@@ -636,11 +636,6 @@ public class FileSecurity(
         return await CanShareAsync(entry, authContext.CurrentAccount.ID);
     }
 
-    public Task<bool> CanConvertAsync<T>(FileEntry<T> entry, Guid userId)
-    {
-        return CanAsync(entry, userId, FilesSecurityActions.Convert);
-    }
-
     public Task<bool> CanConvertAsync<T>(FileEntry<T> entry)
     {
         return CanAsync(entry, authContext.CurrentAccount.ID, FilesSecurityActions.Convert);
@@ -868,28 +863,6 @@ public class FileSecurity(
                 {
                     return ([entry.RootCreateBy], sharedAccess);
                 }
-                break;
-
-            case FolderType.BUNCH:
-                if (action == FilesSecurityActions.Read)
-                {
-                    var folderDao = daoFactory.GetFolderDao<T>();
-                    var root = await folderDao.GetFolderAsync(entry.RootId);
-                    if (root != null)
-                    {
-                        var path = await folderDao.GetBunchObjectIDAsync(root.Id);
-
-                        var adapter = FilesIntegration.GetFileSecurity(path);
-
-                        if (adapter != null)
-                        {
-                            return (await adapter.WhoCanReadAsync(entry), sharedAccess);
-                        }
-                    }
-                }
-
-                // TODO: For Projects and other
-                defaultRecords = null;
                 break;
 
             case FolderType.VirtualRooms:
@@ -2089,13 +2062,18 @@ public class FileSecurity(
                         var hasFullAccessToForm = userHasFullAccess || shareRecord is { Share: FileShare.ContentCreator or FileShare.RoomManager };
 
                         var isFillingStoped = formFilling?.FillingStopedDate != null && !DateTime.MinValue.Equals(formFilling?.FillingStopedDate);
+
+                        // A Content creator manages the filling of a form they created or whose filling they started
+                        var managesFilling = userHasFullAccess || shareRecord is { Share: FileShare.RoomManager } ||
+                            shareRecord is { Share: FileShare.ContentCreator } && (file.CreateBy.Equals(userId) || formFilling?.StartedByUserId == userId);
+
                         return action switch
                         {
                             FilesSecurityActions.ResetFilling =>
-                                (userHasFullAccess || shareRecord is { Share: FileShare.RoomManager } || shareRecord is { Share: FileShare.ContentCreator } && file.CreateBy.Equals(userId)) && formFilling?.StartFilling == true && isFillingStoped,
+                                managesFilling && formFilling?.StartFilling == true && isFillingStoped,
 
                             FilesSecurityActions.StopFilling =>
-                                (userHasFullAccess || shareRecord is { Share: FileShare.RoomManager } || shareRecord is { Share: FileShare.ContentCreator } && file.CreateBy.Equals(userId)) && formFilling?.StartFilling == true && !isFillingStoped && currentStep > 0,
+                                managesFilling && formFilling?.StartFilling == true && !isFillingStoped && currentStep > 0,
 
                             FilesSecurityActions.StartFilling =>
                                 hasFullAccessToForm && (formFilling == null || formFilling?.StartFilling == false || formFilling?.StartFilling == null),

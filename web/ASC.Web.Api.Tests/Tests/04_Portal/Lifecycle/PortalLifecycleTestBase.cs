@@ -34,16 +34,16 @@
 namespace ASC.Web.Api.Tests.Tests._04_Portal.Lifecycle;
 
 /// <summary>
-/// What the lifecycle classes share: the system API, which has no SDK and is called raw, and polling of an
+/// What the lifecycle classes share: calls of the system API through its SDK client, and polling of an
 /// answer that changes once Web.Api sees a status saved by another process through its tenant cache.
 /// </summary>
 public abstract class PortalLifecycleTestBase(AspireAppFixture fixture) : BaseTest(fixture)
 {
     /// <summary>
-    /// Calls the system API and returns its status and JSON body. <paramref name="signedIn"/> sends it as this
-    /// test's portal with the sign-in of its Web.Api client, which the server-only methods require.
+    /// Calls the system API. <paramref name="signedIn"/> sends the call as this test's portal with the sign-in of its
+    /// Web.Api client, which the server-only methods require; without it the call is anonymous.
     /// </summary>
-    protected async Task<(HttpStatusCode Status, JsonElement Body)> ApiSystemAsync(HttpMethod method, string path, object? body = null, bool signedIn = false)
+    protected async Task<T> ApiSystemAsync<T>(Func<ApiSystemPortalApi, Task<T>> call, bool signedIn = false)
     {
         // Once: a suspended portal refuses the sign-in itself, and the token taken before keeps working.
         if (signedIn && _webApiClient.DefaultRequestHeaders.Authorization is null)
@@ -52,19 +52,36 @@ public abstract class PortalLifecycleTestBase(AspireAppFixture fixture) : BaseTe
         }
 
         using var client = Fixture.CreateApiSystemClient(signedIn ? Clients : null);
-        using var request = new HttpRequestMessage(method, path);
 
-        if (body is not null)
-        {
-            request.Content = JsonContent.Create(body);
-        }
+        return await call(new ApiSystemPortalApi(client, Fixture.ApiSystemConfiguration));
+    }
 
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+    /// <summary>
+    /// Calls the system API as <see cref="ApiSystemAsync{T}"/> does, expects it to refuse with
+    /// <paramref name="expected"/> and returns the JSON body of the refusal: the SDK has no model for it.
+    /// </summary>
+    protected async Task<JsonElement> ApiSystemRefusalAsync<T>(HttpStatusCode expected, Func<ApiSystemPortalApi, Task<T>> call, bool signedIn = false)
+    {
+        var exception = await Assert.ThrowsAsync<ApiException>(() => ApiSystemAsync(call, signedIn));
 
-        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var json = string.IsNullOrWhiteSpace(text) ? default : JsonDocument.Parse(text).RootElement.Clone();
+        exception.ErrorCode.Should().Be((int)expected);
 
-        return (response.StatusCode, json);
+        using var body = JsonDocument.Parse(exception.ErrorContent!.ToString()!);
+
+        return body.RootElement.Clone();
+    }
+
+    /// <summary>Asks the system API whether <paramref name="portalName"/> can be registered; the name has to be free.</summary>
+    protected Task<PortalNameValidationResponseDto> ValidatePortalNameAsync(string portalName)
+    {
+        return ApiSystemAsync(api => api.CheckExistingNamePortalAsync(new TenantModel(portalName: portalName), TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>The body of the 400 the system API refuses <paramref name="portalName"/> with.</summary>
+    protected Task<JsonElement> RefusedPortalNameAsync(string portalName)
+    {
+        return ApiSystemRefusalAsync(HttpStatusCode.BadRequest,
+            api => api.CheckExistingNamePortalAsync(new TenantModel(portalName: portalName), TestContext.Current.CancellationToken));
     }
 
     /// <summary>

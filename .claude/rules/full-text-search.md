@@ -56,8 +56,7 @@ indexed entity, has an index side — and every read has to survive the index be
 - Documents carry `TenantId`; selects and `*ByQuery` calls add the tenant filter themselves, so index
   and query only inside a tenant set by `TenantManager` (background work sets it explicitly).
 - A new indexer: `[Scope(typeof(IFactoryIndexer))]`, an incremental `IndexAllAsync` by `ModifiedOn`
-  whose query joins tenants with `TenantStatus.Active`, a non-empty `SettingsTitle` (it is what the
-  standalone search settings list), and deletion per tenant on portal removal.
+  whose query joins tenants with `TenantStatus.Active`, and deletion per tenant on portal removal.
 
 ## Tests
 

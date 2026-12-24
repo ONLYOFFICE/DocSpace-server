@@ -54,10 +54,4 @@ internal static partial class StudioPeriodicNotifyLogger
 
     [LoggerMessage(LogLevel.Information, "End SendTariffEnterpriseLetters")]
     public static partial void InformationEndSendTariffEnterpriseLetters(this ILogger logger);
-
-    [LoggerMessage(LogLevel.Information, "Current tenant: {tenantId}")]
-    public static partial void InformationCurrentTenant(this ILogger logger, int tenantId);
-
-    [LoggerMessage(LogLevel.Information, "Total send count: {sendCount}")]
-    public static partial void InformationTotalSendCount(this ILogger logger, int sendCount);
 }

@@ -37,6 +37,14 @@ internal static class AttachmentPipeline
 {
     public const string Name = "attachments";
 
+    /// <summary>
+    /// What the processor extracts: every property it knows but the language. Without a list it detects the language
+    /// of each file, and the first detection loads the profiles of all languages into the heap of OpenSearch for good:
+    /// 123 MB of live heap grew to 220 MB after two small documents, and to 131 MB without the language (OpenSearch
+    /// 3.5.0, a 512 MB heap, measured 2026-12-21). No code reads the language; the search reads only the content.
+    /// </summary>
+    internal static readonly string[] Properties = ["content", "title", "author", "keywords", "date", "content_type", "content_length"];
+
     extension(OpenSearchClient client)
     {
         public void AddAttachmentPipeline()
@@ -47,6 +55,7 @@ internal static class AttachmentPipeline
                             a.Field("document.data")
                                 .TargetField("document.attachment")
                                 .IndexedCharacters(-1)
+                                .Properties(Properties)
                                 .IgnoreMissing()
                                 // Unreadable content - an encrypted or a damaged file - must not fail the whole
                                 // index request: the document still has to be searchable by its metadata. The

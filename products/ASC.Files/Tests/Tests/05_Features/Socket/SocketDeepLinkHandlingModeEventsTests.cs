@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._05_Features.Socket;
 
 /// <summary>
 /// PUT /files/deepLinkHandlingMode tells all of the caller's connections that the mode changed with
-/// <c>s:change-deep-link-handling-mode</c>, in the private room only the socket service puts a user's connections into.
+/// <c>s:change-deep-link-handling-mode</c>, in the private room only the socket hub puts a user's connections into.
 /// The event carries no mode: the client re-reads GET /files/settings.
 /// </summary>
 /// <remarks>Raw HTTP: the generated SDK (4.1.0) predates the endpoint. Move the call to the SDK once it is regenerated

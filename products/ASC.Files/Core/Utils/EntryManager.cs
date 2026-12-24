@@ -84,7 +84,7 @@ public class BreadCrumbsManager(
 
     public async Task<List<FileEntry>> GetBreadCrumbsAsync<T>(T folderId)
     {
-        var folderDao = daoFactory.GetFolderDao<T>();
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
 
         return await GetBreadCrumbsAsync(folderId, folderDao);
     }
@@ -364,7 +364,6 @@ public class EntryManager(IDaoFactory daoFactory,
     LockerManager lockerManager,
     SettingsManager settingsManager,
     IServiceProvider serviceProvider,
-    ICache cache,
     FileHelper fileHelper,
     FileTrackerHelper fileTracker,
     EntryStatusManager entryStatusManager,
@@ -385,11 +384,36 @@ public class EntryManager(IDaoFactory daoFactory,
     IFusionCache hybridCache,
     NotifyClient notifyClient,
     ExternalShare externalShare,
-    FileSharingAceHelper fileSharingAceHelper,
     DisplayUserSettingsHelper displayUserSettingsHelper,
     WebhookManager webhookManager)
 {
-    private const string UpdateList = "filesUpdateList";
+    // How long the mark of a version being restored holds back another restore of the same file when it is not taken
+    // off: the restore takes it off itself when it ends.
+    private static readonly TimeSpan _updateMarkDuration = TimeSpan.FromMinutes(2);
+
+    internal static string GetUpdateMarkCacheKey<T>(int tenantId, T fileId)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"filesUpdateList-{tenantId}-{fileId}");
+    }
+
+    /// <summary>
+    /// Whether a restore of a version holds the mark of the file, in this process or in another: the mark is a shared
+    /// value of the default cache.
+    /// </summary>
+    internal static async Task<bool> IsUpdateMarkedAsync(IFusionCache cache, string updateMarkKey)
+    {
+        return (await cache.TryGetSharedAsync<bool>(updateMarkKey)).HasValue;
+    }
+
+    internal static async Task MarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.SetSharedAsync(updateMarkKey, true, _updateMarkDuration);
+    }
+
+    internal static async Task UnmarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.RemoveSharedAsync(updateMarkKey);
+    }
 
     /// <summary>
     /// Whether the list of files a listing is about to read can be their count, so that the count is not asked
@@ -1485,14 +1509,6 @@ public class EntryManager(IDaoFactory daoFactory,
         return folder;
     }
 
-    private async Task CheckFolderIdAsync<T>(IFolderDao<T> folderDao, IEnumerable<FileEntry<T>> entries)
-    {
-        foreach (var entry in entries)
-        {
-            await CheckEntryAsync(folderDao, entry);
-        }
-    }
-
     private async Task CheckEntryAsync<T>(IFolderDao<T> folderDao, FileEntry<T> entry)
     {
         if (entry.RootFolderType == FolderType.USER
@@ -1716,7 +1732,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
         bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null,
-        FormSubmissionClaim submissionClaim = null)
+        FormSubmissionClaim submissionClaim = null, bool failOnRefusedConnection = false)
     {
         var newExtension = string.IsNullOrEmpty(fileExtension)
                           ? FileUtility.GetFileExtension(downloadUri)
@@ -1872,6 +1888,8 @@ public class EntryManager(IDaoFactory daoFactory,
                 {
                     RequestUri = downloadAddress
                 };
+
+                request.Options.Set(DocumentServiceHttpClientSettings.FailOnRefusedConnectionKey, failOnRefusedConnection);
 
                 var httpClient = clientFactory.CreateClient(nameof(DocumentService));
                 HttpResponseMessage sent;
@@ -2141,7 +2159,8 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_NotSupportedFormat);
         }
 
-        var exists = cache.Get<string>(UpdateList + fileId) != null;
+        var updateMarkKey = GetUpdateMarkCacheKey(tenantManager.GetCurrentTenantId(), fileId);
+        var exists = await IsUpdateMarkedAsync(hybridCache, updateMarkKey);
         if (exists)
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
@@ -2197,7 +2216,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
 
 
-        cache.Insert(UpdateList + fileId, fileId.ToString(), TimeSpan.FromMinutes(2));
+        await MarkUpdateAsync(hybridCache, updateMarkKey);
 
         try
         {
@@ -2288,7 +2307,7 @@ public class EntryManager(IDaoFactory daoFactory,
         }
         finally
         {
-            cache.Remove(UpdateList + file.Id);
+            await UnmarkUpdateAsync(hybridCache, updateMarkKey);
         }
     }
 
@@ -2341,8 +2360,6 @@ public class EntryManager(IDaoFactory daoFactory,
             if (!await fileTracker.IsEditingAsync(lastVersionFile.Id) && fileVersion.Version == lastVersionFile.Version)
             {
                 lastVersionFile = await UpdateToVersionFileAsync(fileVersion.Id, fileVersion.Version, checkRight, true);
-                //await fileDao.CompleteVersionAsync(fileVersion.Id, fileVersion.Version);
-                //lastVersionFile.VersionGroup++;
             }
         }
 
@@ -2785,65 +2802,6 @@ public class EntryManager(IDaoFactory daoFactory,
             {
                 logger.ErrorSubmissionNotPublished(ex, originalFormId.ToString());
             }
-        }
-
-        return result;
-    }
-
-    private async Task<File<T>> SubmitUserFormAsync<T>(File<T> pdfFile, IFileDao<T> fileDao, Stream stream)
-    {
-        pdfFile.Category = (int)FilterType.Pdf;
-        pdfFile.Forcesave = ForcesaveType.None;
-        pdfFile.IsCompletedForm = true;
-
-        File<T> result;
-        if (stream.CanSeek)
-        {
-            pdfFile.ContentLength = stream.Length;
-            result = await fileDao.SaveFormFileAsync(pdfFile, stream, false);
-        }
-        else
-        {
-            var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
-            try
-            {
-                pdfFile.ContentLength = buffered.Length;
-                result = await fileDao.SaveFormFileAsync(pdfFile, buffered, false);
-            }
-            finally
-            {
-                if (isNew)
-                {
-                    await buffered.DisposeAsync();
-                }
-            }
-        }
-        await fileTracker.RemoveAsync(pdfFile.Id);
-        await socketManager.StopEditAsync(pdfFile.Id);
-
-        var records = fileSecurity.GetPureSharesAsync(result, ShareFilterType.Link, null, null);
-
-        var aces = await records.Select(record => new AceWrapper
-        {
-            Access = FileShare.Read,
-            Id = record.Subject,
-            SubjectType = record.SubjectType,
-            FileShareOptions = record.Options
-        }).ToListAsync();
-
-        var current = securityContext.CurrentAccount.ID;
-
-        await securityContext.AuthenticateMeWithoutCookieAsync(result.CreateBy);
-
-        await fileSharingAceHelper.SetAceObjectAsync(aces, result, false, null);
-
-        if (current == ASC.Core.Configuration.Constants.Guest.ID)
-        {
-            securityContext.Logout();
-        }
-        else
-        {
-            await securityContext.AuthenticateMeWithoutCookieAsync(current);
         }
 
         return result;

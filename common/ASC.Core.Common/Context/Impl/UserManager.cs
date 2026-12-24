@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Microsoft.AspNetCore.Http.Extensions;
-
 using Constants = ASC.Core.Users.Constants;
 
 namespace ASC.Core;
@@ -59,12 +57,7 @@ public class UserManager(
     TenantManager tenantManager,
     PermissionContext permissionContext,
     UserManagerConstants userManagerConstants,
-    CoreSettings coreSettings,
-    InstanceCrypto instanceCrypto,
-    RadicaleClient radicalClient,
-    CardDavAddressbook cardDavAddressBook,
     ILogger<UserManager> log,
-    ICache cache,
     TenantQuotaFeatureCheckerCount<CountPaidUserFeature> countPaidUserChecker,
     TenantQuotaFeatureCheckerCount<CountUserFeature> activeUsersFeatureChecker,
     Constants constants,
@@ -373,14 +366,7 @@ public class UserManager(
         }
     }
 
-    public async Task<UserInfo> UpdateUserInfoWithSyncCardDavAsync(UserInfo u)
-    {
-        var newUser = await UpdateUserInfoAsync(u);
-
-        return newUser;
-    }
-
-    public async Task<UserInfo> SaveUserInfo(UserInfo u, EmployeeType type = EmployeeType.RoomAdmin, bool syncCardDav = false, bool paidUserQuotaCheck = true)
+    public async Task<UserInfo> SaveUserInfo(UserInfo u, EmployeeType type = EmployeeType.RoomAdmin, bool paidUserQuotaCheck = true)
     {
         if (IsSystemUser(u.Id))
         {
@@ -421,11 +407,6 @@ public class UserManager(
                 throw new InvalidOperationException("User already exist.");
             }
 
-            if (syncCardDav)
-            {
-                await SyncCardDavAsync(u, null, newUser);
-            }
-
             if (u.CreatedBy.HasValue)
             {
                 await AddUserRelationAsync(u.CreatedBy.Value, newUser);
@@ -442,74 +423,6 @@ public class UserManager(
         }
     }
 
-    private async Task SyncCardDavAsync(UserInfo u, UserInfo oldUserData, UserInfo newUser)
-    {
-        var tenant = tenantManager.GetCurrentTenant();
-        var myUri = httpContextAccessor?.HttpContext != null ? httpContextAccessor.HttpContext.Request.GetDisplayUrl() :
-                    cache.Get<string>("REWRITE_URL" + tenant.Id) != null ?
-                    new Uri(cache.Get<string>("REWRITE_URL" + tenant.Id)).ToString() : tenant.GetTenantDomain(coreSettings);
-
-        var rootAuthorization = await cardDavAddressBook.GetSystemAuthorizationAsync();
-
-        if (rootAuthorization != null)
-        {
-            var allUserEmails = (await GetDavUserEmailsAsync()).ToList();
-
-            if (oldUserData != null && oldUserData.Status != newUser.Status && newUser.Status == EmployeeStatus.Terminated)
-            {
-                var userAuthorization = oldUserData.Email.ToLower() + ":" + await instanceCrypto.EncryptAsync(oldUserData.Email);
-                var requestUrlBook = cardDavAddressBook.GetRadicaleUrl(myUri, newUser.Email.ToLower(), true, true);
-                var collection = await cardDavAddressBook.GetCollection(requestUrlBook, userAuthorization, myUri);
-                if (collection.Completed && collection.StatusCode != 404)
-                {
-                    await cardDavAddressBook.Delete(myUri, newUser.Id, newUser.Email, tenant.Id);
-                }
-                foreach (var email in allUserEmails)
-                {
-                    var requestUrlItem = cardDavAddressBook.GetRadicaleUrl(myUri, email.ToLower(), true, true, itemID: newUser.Id.ToString());
-                    try
-                    {
-                        var davItemRequest = new DavRequest
-                        {
-                            Url = requestUrlItem,
-                            Authorization = rootAuthorization,
-                            Header = myUri
-                        };
-                        await radicalClient.RemoveAsync(davItemRequest).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        log.ErrorWithException(ex);
-                    }
-                }
-            }
-            else
-            {
-                try
-                {
-                    var cardDavUser = new CardDavItem(u.Id, u.FirstName, u.LastName, u.UserName, u.BirthDate, u.Sex, u.Title, u.Email, u.ContactsList, u.MobilePhone);
-                    try
-                    {
-                        await cardDavAddressBook.UpdateItemForAllAddBooks(allUserEmails, myUri, cardDavUser, tenantManager.GetCurrentTenantId(), oldUserData != null && oldUserData.Email != newUser.Email ? oldUserData.Email : null);
-                    }
-                    catch (Exception ex)
-                    {
-                        log.ErrorWithException(ex);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    log.ErrorWithException(ex);
-                }
-            }
-        }
-    }
-
-    public async Task<IEnumerable<string>> GetDavUserEmailsAsync()
-    {
-        return await userService.GetDavUserEmailsAsync(tenantManager.GetCurrentTenantId());
-    }
-
     public async Task DeleteUserAsync(Guid id)
     {
         if (IsSystemUser(id))
@@ -523,61 +436,7 @@ public class UserManager(
             throw new InvalidOperationException("Can not remove tenant owner.");
         }
 
-        var delUser = await GetUsersAsync(id);
         await userService.RemoveUserAsync(Tenant.Id, id);
-        var tenant = tenantManager.GetCurrentTenant();
-
-        try
-        {
-            var currentMail = delUser.Email.ToLower();
-            var currentAccountPassword = await instanceCrypto.EncryptAsync(currentMail);
-            var userAuthorization = currentMail + ":" + currentAccountPassword;
-            var rootAuthorization = await cardDavAddressBook.GetSystemAuthorizationAsync();
-            var myUri = httpContextAccessor?.HttpContext != null ? httpContextAccessor.HttpContext.Request.GetDisplayUrl() :
-                cache.Get<string>("REWRITE_URL" + tenant.Id) != null ?
-                new Uri(cache.Get<string>("REWRITE_URL" + tenant.Id)).ToString() : tenant.GetTenantDomain(coreSettings);
-            var davUsersEmails = await GetDavUserEmailsAsync();
-            var requestUrlBook = cardDavAddressBook.GetRadicaleUrl(myUri, delUser.Email.ToLower(), true, true);
-
-            if (rootAuthorization != null)
-            {
-                var addBookCollection = await cardDavAddressBook.GetCollection(requestUrlBook, userAuthorization, myUri);
-                if (addBookCollection.Completed && addBookCollection.StatusCode != 404)
-                {
-                    var davbookRequest = new DavRequest
-                    {
-                        Url = requestUrlBook,
-                        Authorization = rootAuthorization,
-                        Header = myUri
-                    };
-                    await radicalClient.RemoveAsync(davbookRequest).ConfigureAwait(false);
-                }
-
-                foreach (var email in davUsersEmails)
-                {
-                    var requestUrlItem = cardDavAddressBook.GetRadicaleUrl(myUri, email.ToLower(), true, true, itemID: delUser.Id.ToString());
-                    try
-                    {
-                        var davItemRequest = new DavRequest
-                        {
-                            Url = requestUrlItem,
-                            Authorization = rootAuthorization,
-                            Header = myUri
-                        };
-                        await radicalClient.RemoveAsync(davItemRequest).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        log.ErrorWithException(ex);
-                    }
-                }
-            }
-
-        }
-        catch (Exception ex)
-        {
-            log.ErrorWithException(ex);
-        }
     }
 
     public async Task SaveUserPhotoAsync(Guid id, byte[] photo)
@@ -709,7 +568,7 @@ public class UserManager(
         return (await GetUsersAsync(employeeStatus)).Where(u => IsUserInGroupInternal(u.Id, groupId, refs)).ToArray();
     }
 
-    public async Task AddUserIntoGroupAsync(Guid userId, Guid groupId, bool dontClearAddressBook = false, bool notifyWebSocket = true)
+    public async Task AddUserIntoGroupAsync(Guid userId, Guid groupId, bool notifyWebSocket = true)
     {
         if (Constants.LostUser.Id == userId || Constants.LostGroupInfo.ID == groupId)
         {
@@ -725,19 +584,6 @@ public class UserManager(
         await userService.SaveUserGroupRefAsync(Tenant.Id, new UserGroupRef(userId, groupId, UserGroupRefType.Contains));
 
         ResetGroupCache(userId);
-
-        if (groupId == Constants.GroupGuest.ID)
-        {
-            var tenant = tenantManager.GetCurrentTenant();
-            var myUri = httpContextAccessor?.HttpContext != null ? httpContextAccessor.HttpContext.Request.GetDisplayUrl() :
-                       cache.Get<string>("REWRITE_URL" + tenant.Id) != null ?
-                       new Uri(cache.Get<string>("REWRITE_URL" + tenant.Id)).ToString() : tenant.GetTenantDomain(coreSettings);
-
-            if (!dontClearAddressBook)
-            {
-                await cardDavAddressBook.Delete(myUri, user.Id, user.Email, tenant.Id);
-            }
-        }
 
         if (!notifyWebSocket)
         {
@@ -1031,11 +877,6 @@ public class UserManager(
     public async Task<InvitationLink> GetInvitationLinkAsync(EmployeeType employeeType)
     {
         return await userService.GetInvitationLinkAsync(Tenant.Id, employeeType);
-    }
-
-    public async Task<List<InvitationLink>> GetInvitationLinksAsync()
-    {
-        return await userService.GetInvitationLinksAsync(Tenant.Id);
     }
 
     public async Task UpdateInvitationLinkAsync(Guid id, DateTime expiration, int? maxUseCount)

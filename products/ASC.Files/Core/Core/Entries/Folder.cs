@@ -193,11 +193,6 @@ public interface IFolder
     int NewForMe { get; set; }
 
     /// <summary>
-    /// The URL to the folder.
-    /// </summary>
-    string FolderUrl { get; set; }
-
-    /// <summary>
     /// Specifies if the folder is pinned to the top of the list or not.
     /// </summary>
     bool Pinned { get; set; }
@@ -250,11 +245,6 @@ public class Folder<T> : FileEntry<T>, IFolder
     /// The number of files in the folder that the user has not seen yet.
     /// </summary>
     public int NewForMe { get; set; }
-
-    /// <summary>
-    /// The URL to the folder.
-    /// </summary>
-    public string FolderUrl { get; set; }
 
     /// <summary>
     /// Specifies if the folder is pinned to the top of the list or not.

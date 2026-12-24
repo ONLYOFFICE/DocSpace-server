@@ -296,4 +296,39 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
         exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
         PaymentCalls.Should().NotContain(c => c.Route == ApplyPromoCodeRoute);
     }
+
+    [Fact]
+    public async Task ApplyPromoCode_RequestWithoutABody_ThrowsBadRequestWithoutAskingBilling()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email);
+
+        // Act: a JSON request with an empty body, as the TS client sends it. The generated C# client sends no
+        // Content-Type without a body, which ASP.NET answers with 415 before DocSpace sees the request.
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/2.0/portal/payment/promoCode")
+        {
+            Content = new StringContent(string.Empty, Encoding.UTF8, "application/json")
+        };
+        using var response = await _webApiClient.SendAsync(request, TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        PaymentCalls.Should().NotContain(c => c.Route == ApplyPromoCodeRoute);
+    }
+
+    [Fact]
+    public async Task ApplyPromoCode_Anonymous_ThrowsUnauthorizedWithoutAskingBilling()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email);
+        await _webApiClient.Authenticate(null);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(401);
+        PaymentCalls.Should().NotContain(c => c.Route == ApplyPromoCodeRoute);
+    }
 }

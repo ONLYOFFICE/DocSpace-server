@@ -487,15 +487,12 @@ describe("applyAiProjectChatContext", () => {
     });
   });
 
-  it("runs the round without the skills when the catalog answers 500", async () => {
+  it("fails the round when the skills catalog answers 500", async () => {
     project();
     upstream.use(
       http.get("*/api/2.0/files/rooms/42/skills", () => new HttpResponse(null, { status: 500 })),
     );
     const body: Record<string, unknown> = { entityId: "42" };
-    await applyAiProjectChatContext(body);
-    expect(body["actionArgs"]).toMatchObject({
-      contextRooms: [{ cloud: "docspace", id: "7", skills: [] }],
-    });
+    await expect(applyAiProjectChatContext(body)).rejects.toMatchObject({ status: 500 });
   });
 });

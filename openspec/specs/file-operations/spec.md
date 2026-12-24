@@ -30,9 +30,8 @@ also where a bug is open, as the full test run of 365d87fe60 showed it.
 
 `createFile` (`POST api/2.0/files/{folderId}/file`) and `createFileInMyDocuments` (`POST
 api/2.0/files/@my/file`) SHALL create a file from the blank template, normalising its title. A title over 165
-characters SHALL be rejected (400); a section root or a folder id the caller cannot resolve SHALL be refused
-(403). A nonzero `formId` without a `templateId` SHALL copy that template from the gallery: 404 with no
-gallery, template or file of the format, 502 if the gallery fails (bug 78009).
+characters SHALL get 400, a section root or a folder id the caller cannot resolve 403. A `formUrl` without a `templateId` SHALL copy that gallery file: 400 outside the trusted address,
+404 with none set or no such file, 502 if the download fails (bug 78009). A nonzero `formId` SHALL get 400.
 
 #### Scenario: Title normalisation
 
@@ -64,12 +63,48 @@ gallery, template or file of the format, 502 if the gallery fails (bug 78009).
 
 #### Scenario: Template from the template gallery
 
-- **WHEN** a file is created with a `formId` and no `templateId`, and the gallery answers its template list with a file of the title's format, a PDF with a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX with a ZIP signature, of at most 50 MB, at a full address or at a path on the gallery's host
-- **THEN** the gallery file is the content of the new file
-- **AND** a path is resolved from the root of the gallery's host, not from the configured path of the list: a gallery behind a path prefix that names its files by such paths answers 502
-- **AND** the call answers 404 when no gallery is configured, when the list has no such template, or when the template has no file of that format
-- **AND** the call answers 502 when the gallery cannot be reached, does not answer before the download deadline, drops the connection while answering, answers the list or the file with an error status, answers the list without its template list (a page of a proxy), answers the list with more than 1 MB (announced or read), names a file at an address that cannot be requested, or returns a file over 50 MB (announced or read), a PDF without a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX without a ZIP signature
-- **AND** the call answers 502 when the configured gallery address is not an http or https address, and immediately, for 30 seconds, after a failed download request leaves at least half of 5 or more requests to the gallery's host within 30 seconds failed (could not connect, timed out, or got 5xx, 408 or 429), which opens its circuit; the circuit of a host is shared by all portals of a server process, and an error status of a template file counts towards it as an answered request, not as a failure
+- **WHEN** a file is created with a `formUrl` and no `templateId`, the address lies under the trusted template address and its path ends with the extension of the stored title, and the host answers it with a PDF with a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX with a ZIP signature, of at most 50 MB
+- **THEN** the file at that address is the content of the new file, and the server asks no other address for it; a failed attempt may be repeated, up to 3 attempts in all
+- **AND** an address lies under the trusted template address when its scheme, host and port are the trusted address's, the host as the address parser keeps it (the case of ASCII letters and an explicit default port do not matter; other letters, such as fullwidth ones, or a trailing dot make another host) and its path lies inside the trusted address's path, which counts as a folder; the query of the address is kept
+- **AND** the call answers 502 when the host cannot be reached, does not answer before the download deadline, drops the connection while answering, answers with an error status other than 404 or 410 or with a redirect, which is not followed, returns a file over 50 MB (announced or read), a PDF without a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX without a ZIP signature
+- **AND** the call answers 502 immediately, for 30 seconds, after a failed download request leaves at least half of 5 or more requests to the host within 30 seconds failed (timed out or failed before a valid answer), which opens its circuit; the circuit of a host is shared by all portals of a server process, and an error status of a template file, a 5xx included, counts towards it as an answered request, not as a failure
+
+#### Scenario: Gallery file the host does not have
+
+- **WHEN** a file is created with a `formUrl` and no `templateId`, the address lies under the trusted template address and the host answers it with 404 or 410
+- **THEN** the system answers 404
+
+#### Scenario: Gallery address the server does not trust
+
+- **WHEN** a trusted template address is configured and a file is created with no `templateId` and a `formUrl` that is not an absolute address, carries user info, has another scheme, host or port than the trusted template address (the host compared as the address parser keeps it), has a path outside the trusted address's path (a sibling path that only starts with the same characters, or one that climbs out of it with `..`, also next to an escaped slash), or whose path does not end with the extension of the stored title, or the stored title has no extension (which `enableExternalExt` allows)
+- **THEN** the system rejects the request (400) and makes no request to that address
+
+#### Scenario: Empty gallery address
+
+- **WHEN** a file is created with a `formUrl` that is empty or absent
+- **THEN** the file is created as without it, from the blank template or from the `templateId`
+
+#### Scenario: Gallery address at its length limit
+
+- **WHEN** a file is created with a `formUrl` of 2048 characters and no `templateId`
+- **THEN** the address is checked against the trusted template address
+- **AND** a `formUrl` of 2049 characters is rejected (400), with a `templateId` too
+
+#### Scenario: No trusted template address
+
+- **WHEN** a file is created with a `formUrl` and no `templateId` on an installation that configures no trusted template address
+- **THEN** the system answers 404 and makes no request to that address
+
+#### Scenario: Template id and gallery address
+
+- **WHEN** a file is created with a `templateId` and a `formUrl` of at most 2048 characters
+- **THEN** the file is created from the template and the `formUrl` is not checked
+
+#### Scenario: Gallery template by its id
+
+- **WHEN** a file is created with a `formId` other than 0, the gallery id older versions took
+- **THEN** the system rejects the request (400) and creates no file, whatever `formUrl` and `templateId` say
+- **AND** a `formId` of 0 counts as none
 
 #### Scenario: Non-PDF file in a Form filling room
 
@@ -82,29 +117,29 @@ gallery, template or file of the format, 502 if the gallery fails (bug 78009).
 `getTemplateGalleryAvailable` (`GET api/2.0/files/templateGallery/available`) SHALL tell a signed-in caller
 the last answer of the server's check of the template gallery, kept as the scenarios state, and SHALL
 refuse an anonymous caller (401). It SHALL be `false` when no gallery is configured or a check fails with no
-`true` known from the last day. A `true` is kept for the installation; a failed check SHALL NOT replace it for a day
-after the last answer while the cache holds it (bug 78009).
+`true` known from the last day. A `true` is kept for the installation; a
+failed check SHALL NOT replace it for a day after the last answer while the cache holds it (bug 78009).
 
 #### Scenario: Gallery answers
 
-- **WHEN** the gallery answers its template list
+- **WHEN** a trusted template address is configured and the gallery's catalog page answers with a success status
 - **THEN** the call returns `true`, and a second call within the cache time does not ask the gallery again
 
 #### Scenario: No gallery configured
 
-- **WHEN** no gallery is configured
-- **THEN** the call returns `false`
+- **WHEN** no gallery is configured, or the gallery is configured without a trusted template address
+- **THEN** the call returns `false` without asking the gallery
 
 #### Scenario: Check fails with nothing known
 
-- **WHEN** the gallery answers with an error status, with a page that is not the list, not in time, drops the connection, cannot be reached, the check fails for a reason other than the gallery, or the check runs past the hard timeout of the cache
+- **WHEN** the catalog page answers with an error status, not in time, cannot be reached, the check fails for a reason other than the gallery, or the check runs past the hard timeout of the cache
 - **THEN** the call returns `false`
 - **AND** that `false` stays with the process that checked, for up to a minute: another process of the installation asks the gallery itself
 - **AND** after that minute, while a new check takes longer than 200 ms, the call returns the expired `false`; it does so also when another process got `true` more than 10 minutes ago, until the check ends
 
 #### Scenario: Check fails with available known
 
-- **WHEN** the call returned `true` and a later check gets an error status or a page that is not the list
+- **WHEN** the call returned `true` and a later check gets an error status
 - **THEN** the call still returns `true`
 - **AND** it keeps the `true` for a day after the last answer, however many checks fail meanwhile; a process started anew keeps a `true` of the distributed cache the same way, and without a distributed cache a restart forgets it
 - **AND** a failed check a day or more after the last answer returns `false`
@@ -1113,6 +1148,11 @@ resolves to nothing 404, an empty selection 200.
 - **WHEN** a User who is not a room member, or an anonymous caller, downloads a room file, file id 999999999 is listed, or the selection is empty
 - **THEN** the system answers 403 (bug 81822), 401 (bug 81823), 404 and 200
 - **AND** a Room manager, an Editing member, a Read member and a Guest with Read download the file
+
+#### Scenario: Address of the result with another name
+
+- **WHEN** the `url` of a finished download is fetched with its `filename` replaced by a value the server did not write, text that is no base64 or base64 of other bytes
+- **THEN** the answer is 400, while the address as issued answers 200
 
 ### Requirement: Converting a file
 

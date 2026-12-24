@@ -41,7 +41,9 @@ global using System.ComponentModel.DataAnnotations;
 global using System.Data.Common;
 global using System.Diagnostics;
 global using System.Extensions;
+global using System.Formats.Tar;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Linq.Expressions;
 global using System.Net;
 global using System.Net.Http.Headers;
@@ -191,7 +193,6 @@ global using ASC.Web.Core.Utility.Settings;
 global using ASC.Web.Core.Utility.Skins;
 global using ASC.Web.Core.WhiteLabel;
 global using ASC.Web.Files;
-global using ASC.Web.Files.Api;
 global using ASC.Web.Files.Classes;
 global using ASC.Web.Files.Configuration;
 global using ASC.Web.Files.Core;
@@ -231,10 +232,6 @@ global using Google.Apis.Auth.OAuth2.Responses;
 global using Google.Apis.Drive.v3;
 global using Google.Apis.Services;
 
-global using ICSharpCode.SharpZipLib.GZip;
-global using ICSharpCode.SharpZipLib.Tar;
-global using ICSharpCode.SharpZipLib.Zip;
-
 global using Joonasw.AspNetCore.SecurityHeaders.Csp.Builder;
 
 global using JWT.Exceptions;
@@ -250,6 +247,7 @@ global using Microsoft.Extensions.AI;
 global using Microsoft.Extensions.Caching.Memory;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Http.Resilience;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Primitives;

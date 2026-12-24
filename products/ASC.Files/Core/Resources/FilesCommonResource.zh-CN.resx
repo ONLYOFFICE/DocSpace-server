@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>技能名称必须为 1 到 64 个字符，只能包含小写字母、数字和单个连字符，且不能以连字符开头或结尾</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>此房间中已存在名为 {0} 的技能。请使用其他名称</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>连接到此门户的文档服务器无法处理加密文件</value>
   </data>

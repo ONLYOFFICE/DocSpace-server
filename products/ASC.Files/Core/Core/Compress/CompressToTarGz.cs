@@ -37,11 +37,12 @@ namespace ASC.Web.Files.Core.Compress;
 /// Archives the data stream into the .tar.gz format.
 /// </summary>
 [Scope]
-public class CompressToTarGz : ICompress
+public class CompressToTarGz(TempStream tempStream) : ICompress
 {
-    private GZipOutputStream _gzoStream;
-    private TarOutputStream _gzip;
-    private TarEntry _tarEntry;
+    private GZipStream _gzipStream;
+    private TarWriter _tarWriter;
+    private string _entryTitle;
+    private DateTime? _entryTime;
 
     /// <summary>
     /// Initializes and sets a new output stream for archiving.
@@ -49,9 +50,9 @@ public class CompressToTarGz : ICompress
     /// <param name="stream">Accepts a new stream, it will contain an archive upon completion of work.</param>
     public Task SetStream(Stream stream)
     {
-        _gzoStream = new GZipOutputStream(stream) { IsStreamOwner = false };
-        _gzip = new TarOutputStream(_gzoStream, Encoding.UTF8);
-        _gzoStream.IsStreamOwner = false;
+        _gzipStream = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true);
+        _tarWriter = new TarWriter(_gzipStream, TarEntryFormat.Gnu, leaveOpen: true);
+
         return Task.CompletedTask;
     }
 
@@ -62,11 +63,10 @@ public class CompressToTarGz : ICompress
     /// <param name="lastModification">The date and time when the file was last modified.</param>
     public Task CreateEntry(string title, DateTime? lastModification = null)
     {
-        _tarEntry = TarEntry.CreateTarEntry(title);
-        if (lastModification.HasValue)
-        {
-            _tarEntry.ModTime = lastModification.Value;
-        }
+        // the entry is written by PutStream or PutNextEntry: one that was created but never put leaves no trace in the archive
+        _entryTitle = title;
+        _entryTime = lastModification;
+
         return Task.CompletedTask;
     }
 
@@ -76,17 +76,30 @@ public class CompressToTarGz : ICompress
     /// <param name="readStream">The file data.</param>
     public async Task PutStream(Stream readStream)
     {
-        await PutNextEntry();
-        await readStream.CopyToAsync(_gzip);
+        // a tar header holds the size of the entry and comes before its data, so the data has to be of a known length:
+        // a stream that cannot tell it is copied to a temporary file first
+        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(readStream);
+        try
+        {
+            await _tarWriter.WriteEntryAsync(CreateTarEntry(TarEntryType.RegularFile, buffered));
+        }
+        finally
+        {
+            if (isNew)
+            {
+                await buffered.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>
     /// Puts an entry to the output stream.
     /// </summary>
-    public Task PutNextEntry()
+    public async Task PutNextEntry()
     {
-        _gzip.PutNextEntry(_tarEntry);
-        return Task.CompletedTask;
+        var entryType = _entryTitle.EndsWith('/') ? TarEntryType.Directory : TarEntryType.RegularFile;
+
+        await _tarWriter.WriteEntryAsync(CreateTarEntry(entryType, null));
     }
 
     /// <summary>
@@ -94,14 +107,9 @@ public class CompressToTarGz : ICompress
     /// </summary>
     public Task CloseEntry()
     {
-        _gzip.CloseEntry();
+        // an entry is written whole by PutStream or PutNextEntry, there is nothing left to close
         return Task.CompletedTask;
     }
-
-    /// <summary>
-    /// Returns the resource title (does not affect the work of the class).
-    /// </summary>
-    public Task<string> GetTitle() => Task.FromResult(FilesUCResource.FilesWillBeCompressedTarGz);
 
     /// <summary>
     /// Returns the archive extension (does not affect the work of the class).
@@ -113,7 +121,39 @@ public class CompressToTarGz : ICompress
     /// </summary>
     public void Dispose()
     {
-        _gzip?.Dispose();
-        _gzoStream?.Dispose();
+        _tarWriter?.Dispose();
+        _tarWriter = null;
+        _gzipStream?.Dispose();
+        _gzipStream = null;
+    }
+
+    private GnuTarEntry CreateTarEntry(TarEntryType entryType, Stream dataStream)
+    {
+        var entry = new GnuTarEntry(entryType, _entryTitle);
+
+        // a folder entry takes no data, not even an absent one
+        if (dataStream != null)
+        {
+            entry.DataStream = dataStream;
+        }
+
+        if (_entryTime.HasValue)
+        {
+            entry.ModificationTime = ToEntryTime(_entryTime.Value);
+        }
+
+        return entry;
+    }
+
+    /// <summary>
+    /// The modification time of an entry: the date and time as they are given, whatever their kind, and never before
+    /// 1970: a tar header holds the time as octal digits of the seconds since then, and TarWriter writes an earlier
+    /// time in the binary form of GNU tar instead.
+    /// </summary>
+    internal static DateTimeOffset ToEntryTime(DateTime lastModification)
+    {
+        var entryTime = lastModification < DateTime.UnixEpoch ? DateTime.UnixEpoch : lastModification;
+
+        return new DateTimeOffset(DateTime.SpecifyKind(entryTime, DateTimeKind.Unspecified), TimeSpan.Zero);
     }
 }

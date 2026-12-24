@@ -29,8 +29,10 @@
   <Project Path="common/ASC.EventBus/ASC.EventBus.csproj" />
   <Project Path="common/ASC.FederatedLogin/ASC.FederatedLogin.csproj" />
   <Project Path="common/ASC.IPSecurity/ASC.IPSecurity.csproj" />
+  <Project Path="common/ASC.Identity.Core/ASC.Identity.Core.csproj" />
   <Project Path="common/ASC.MessagingSystem/ASC.MessagingSystem.csproj" />
   <Project Path="common/ASC.Migration/ASC.Migration.Core.csproj" />
+  <Project Path="common/ASC.Socket.Server/ASC.Socket.Server.csproj" />
   <Project Path="common/ASC.Webhooks.Core/ASC.Webhooks.Core.csproj" />
   <Project Path="common/services/ASC.ApiSystem/ASC.ApiSystem.csproj" />
   <Project Path="common/services/ASC.AuditTrail/ASC.AuditTrail.csproj" />
@@ -38,6 +40,7 @@
   <Project Path="common/services/ASC.Data.Backup.Worker/ASC.Data.Backup.Worker.csproj" />
   <Project Path="common/services/ASC.Data.Backup/ASC.Data.Backup.csproj" />
   <Project Path="common/services/ASC.ElasticSearch/ASC.ElasticSearch.csproj" />
+  <Project Path="common/services/ASC.Identity/ASC.Identity.csproj" />
   <Project Path="common/services/ASC.Monolith/ASC.Monolith.csproj" />
   <Project Path="common/services/ASC.Notify/ASC.Notify.csproj" />
   <Project Path="common/services/ASC.Studio.Notify/ASC.Studio.Notify.csproj" />
@@ -47,6 +50,7 @@
   <Project Path="products/ASC.AI/Worker/ASC.AI.Worker.csproj" />
   <Project Path="products/ASC.Files/Core/ASC.Files.Core.csproj" />
   <Project Path="products/ASC.Files/Server/ASC.Files.csproj" />
+  <Project Path="products/ASC.Files/TextExtraction/ASC.Files.TextExtraction.csproj" />
   <Project Path="products/ASC.Files/Worker/ASC.Files.Worker.csproj" />
   <Project Path="products/ASC.People/Server/ASC.People.csproj" />
   <Project Path="web/ASC.Web.Api/ASC.Web.Api.csproj">

@@ -253,15 +253,6 @@ public class FormFillingReportCreator(
         return !externalDatabaseClient.IsEnabled() && builtinFormsDatabaseClient.IsEnabled() ? builtinFormsDatabaseClient : null;
     }
 
-    // The database the submissions of the room go to; none when the external one is connected but the room does not
-    // send to it.
-    private async Task<ExternalDatabaseClient> GetFormsDbAsync(int roomId)
-    {
-        return externalDatabaseClient.IsEnabled()
-            ? GetFormsDb(await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId))
-            : GetBuiltinDb();
-    }
-
     private ExternalDatabaseClient GetFormsDb(Folder<int> room)
     {
         if (!externalDatabaseClient.IsEnabled())

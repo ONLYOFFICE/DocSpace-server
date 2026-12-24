@@ -151,6 +151,7 @@ public class Startup
         services.AddSingleton(Channel.CreateUnbounded<SocketData>());
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Reader);
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Writer);
+        services.AddHostedService<SocketService>();
         services.AddScoped(_ => UrlEncoder.Default);
 
         services.AddBillingHttpClient(_configuration);
@@ -164,6 +165,11 @@ public class Startup
 
     public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
     {
+        // The router serves this service under /apisystem and strips the prefix, and the published paths and the SDKs
+        // carry it. A client that calls the service directly may keep the prefix; a path without it works as before.
+        // The other places that hold the prefix are listed at JoinSettings.PathPrefixes in ASC.Api.Documentation.
+        app.UsePathBase("/apisystem");
+
         app.UseExceptionHandler();
         app.UseRouting();
 

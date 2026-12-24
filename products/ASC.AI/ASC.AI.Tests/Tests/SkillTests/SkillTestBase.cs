@@ -118,8 +118,8 @@ public abstract class SkillTestBase(AspireAppFixture fixture) : BaseTest(fixture
     /// <summary>
     /// Sends one chat round with Instructions rooms connected as <c>actionArgs.contextRooms</c>, as whoever
     /// <see cref="BaseTest._aiChatClient"/> is signed in as. <paramref name="clientSkills"/> are the skills the widget
-    /// would have read when the room was connected; the server replaces them with the room's current ones whenever it can
-    /// read the room.
+    /// would have read when the room was connected; the server replaces them with the skills the Files service lists for
+    /// the room.
     /// </summary>
     protected Task<ChatRound> SendWithSkillsAsync(
         string threadId,

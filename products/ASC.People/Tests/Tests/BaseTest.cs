@@ -57,6 +57,7 @@ public class BaseTest(
     protected FilesApi _filesApi = null!;
     protected FoldersApi _foldersApi = null!;
     protected SharingApi _sharingApi = null!;
+    protected FilesOperationsApi _filesOperationsApi = null!;
 
     protected ProfilesApi _profilesApi = null!;
     protected PeopleSearchApi _peopleSearchApi = null!;
@@ -81,6 +82,7 @@ public class BaseTest(
     protected SecurityApi _securityApi = null!;
     protected WebhooksApi _webhooksApi = null!;
     protected ActiveConnectionsApi _activeConnectionsApi = null!;
+    protected AuditTrailDataApi _auditTrailDataApi = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -97,6 +99,7 @@ public class BaseTest(
         _filesApi = _clients.FilesApi;
         _foldersApi = _clients.FoldersApi;
         _sharingApi = _clients.SharingApi;
+        _filesOperationsApi = _clients.FilesOperationsApi;
 
         _profilesApi = _clients.ProfilesApi;
         _peopleSearchApi = _clients.PeopleSearchApi;
@@ -121,6 +124,7 @@ public class BaseTest(
         _securityApi = _clients.SecurityApi;
         _webhooksApi = _clients.WebhooksApi;
         _activeConnectionsApi = _clients.ActiveConnectionsApi;
+        _auditTrailDataApi = _clients.AuditTrailDataApi;
 
         await _peopleClient.Authenticate(Owner);
 
@@ -213,5 +217,34 @@ public class BaseTest(
             EmployeeStatus.Terminated,
             new UpdateMembersRequestDto([user.Id]),
             TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// The audit events of the portal carrying <paramref name="action"/> (and, when given, naming <paramref name="targetId"/>
+    /// among their targets, and satisfying <paramref name="where"/>), read as the owner and polled until one shows up or 30 s pass: the audit trail is written by
+    /// Web.Studio's consumer after the request has returned. The last list read is returned, so an assertion on it shows what
+    /// the trail held. The <c>action</c> filter is loose, so the list is filtered again here.
+    /// </summary>
+    protected async Task<List<AuditEventDto>> PollAuditAsync(MessageAction action, Guid? targetId = null, Func<AuditEventDto, bool>? where = null)
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await _auditTrailDataApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action
+                    && (targetId == null || (e.Target ?? []).Any(t => t.Contains(targetId.Value.ToString(), StringComparison.OrdinalIgnoreCase)))
+                    && (where == null || where(e)))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
     }
 }

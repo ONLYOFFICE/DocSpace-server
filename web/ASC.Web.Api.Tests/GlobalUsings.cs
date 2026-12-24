@@ -35,6 +35,7 @@ extern alias ASCPeople;
 extern alias ASCWebApi;
 
 global using System.Collections.Concurrent;
+global using System.Collections.Specialized;
 global using System.Diagnostics;
 global using System.Formats.Tar;
 global using System.Globalization;
@@ -50,6 +51,7 @@ global using System.Web;
 
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 global using ASC.Web.Api.Tests.ApiFactories;
 
 global using DocSpace.API.SDK.Api.Authentication;
@@ -69,6 +71,7 @@ global using FluentAssertions;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.Logging.Abstractions;
 
+global using SocketIOClient.Exceptions;
 global using WireMock;
 global using WireMock.RequestBuilders;
 global using WireMock.ResponseBuilders;
@@ -81,6 +84,7 @@ global using Xunit;
 
 global using ActiveConnectionsApi = DocSpace.API.SDK.Api.Security.ActiveConnectionsApi;
 global using ApiKeysApi = DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi;
+global using ApiSystemPortalApi = DocSpace.API.SDK.Api.APISystem.PortalApi;
 global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
 global using AuthorizationApi = DocSpace.API.SDK.Api.Settings.AuthorizationApi;
 global using CSPApi = DocSpace.API.SDK.Api.Security.CSPApi;

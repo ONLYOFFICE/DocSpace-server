@@ -653,7 +653,7 @@ public class EditorConfigurationConverter<T>(
             ModeWrite = source.ModeWrite,
             Plugins = source.Plugins,
             Recent = recent.Count == 0 ? null : recent,
-            Templates = [], // await source.GetTemplates(fileType, configuration.Document.Title),
+            Templates = [],
             User = authContext.IsAuthenticated ? await source.GetUserAsync() : null
         };
 

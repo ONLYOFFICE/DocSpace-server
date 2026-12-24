@@ -75,6 +75,7 @@ public sealed class PortalClients : PortalClientsBase
     public CommonSettingsApi CommonSettingsApi { get; }
     public UsersApi PortalUsersApi { get; }
     public DocSpace.API.SDK.Api.Settings.QuotaApi SettingsQuotaApi { get; }
+    public DocSpace.API.SDK.Api.Portal.QuotaApi PortalQuotaApi { get; }
     public PaymentApi PaymentApi { get; }
     public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
     public DocSpace.API.SDK.Api.Security.CSPApi CspApi { get; }
@@ -114,10 +115,27 @@ public sealed class PortalClients : PortalClientsBase
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         PortalUsersApi = new UsersApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new DocSpace.API.SDK.Api.Settings.QuotaApi(WebApiHttpClient, webApiConfig);
+        PortalQuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
         PaymentApi = new PaymentApi(WebApiHttpClient, webApiConfig);
         AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
         CspApi = new DocSpace.API.SDK.Api.Security.CSPApi(WebApiHttpClient, webApiConfig);
         WebhooksApi = new DocSpace.API.SDK.Api.Settings.WebhooksApi(WebApiHttpClient, webApiConfig);
         NotificationsApi = new DocSpace.API.SDK.Api.Settings.NotificationsApi(WebApiHttpClient, webApiConfig);
     }
+
+    /// <summary>
+    /// A second, independent set of Files clients on this portal. The shared clients carry one identity at a time
+    /// (<c>Authenticate</c> replaces it), so a request of one person racing a request of another needs a client of its own.
+    /// It is disposed with the bundle.
+    /// </summary>
+    public FilesSession CreateFilesSession()
+    {
+        var client = CreateClient(ResourceNames.Files);
+        var config = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
+
+        return new FilesSession(client, new FilesApi(client, config), new PrivacyRoomApi(client, config), new RoomsApi(client, config));
+    }
 }
+
+/// <summary>The Files clients of <see cref="PortalClients.CreateFilesSession"/>.</summary>
+public sealed record FilesSession(HttpClient Client, FilesApi Files, PrivacyRoomApi PrivacyRoom, RoomsApi Rooms);

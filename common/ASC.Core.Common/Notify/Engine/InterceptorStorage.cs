@@ -74,46 +74,6 @@ internal class InterceptorStorage
         }
     }
 
-    public ISendInterceptor Get(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-        {
-            throw new ArgumentException("empty name", nameof(name));
-        }
-
-        var result = GetInternal(name, CallInterceptors) ??
-                     GetInternal(name, _globalInterceptors);
-
-        return result;
-    }
-
-    public void Remove(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-        {
-            throw new ArgumentException("empty name", nameof(name));
-        }
-
-        RemoveInternal(name, CallInterceptors);
-        RemoveInternal(name, _globalInterceptors);
-    }
-
-    public void Clear(InterceptorLifetime lifetime = InterceptorLifetime.Call | InterceptorLifetime.Global)
-    {
-        lock (_syncRoot)
-        {
-            if ((lifetime & InterceptorLifetime.Call) == InterceptorLifetime.Call)
-            {
-                CallInterceptors.Clear();
-            }
-
-            if ((lifetime & InterceptorLifetime.Global) == InterceptorLifetime.Global)
-            {
-                _globalInterceptors.Clear();
-            }
-        }
-    }
-
     public List<ISendInterceptor> GetAll()
     {
         var result = new List<ISendInterceptor>();
@@ -129,25 +89,6 @@ internal class InterceptorStorage
         lock (_syncRoot)
         {
             storage[interceptor.Name] = interceptor;
-        }
-    }
-
-    private ISendInterceptor GetInternal(string name, Dictionary<string, ISendInterceptor> storage)
-    {
-        ISendInterceptor interceptor;
-        lock (_syncRoot)
-        {
-            storage.TryGetValue(name, out interceptor);
-        }
-
-        return interceptor;
-    }
-
-    private void RemoveInternal(string name, Dictionary<string, ISendInterceptor> storage)
-    {
-        lock (_syncRoot)
-        {
-            storage.Remove(name);
         }
     }
 }

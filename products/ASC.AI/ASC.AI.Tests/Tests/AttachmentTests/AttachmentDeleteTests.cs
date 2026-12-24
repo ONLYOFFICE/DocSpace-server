@@ -41,6 +41,7 @@ namespace ASC.AI.Tests.Tests.AttachmentTests;
 /// </summary>
 [Trait("Category", "Attachments")]
 [Trait("Feature", "AI/Attachments")]
+[SlowClass]
 public class AttachmentDeleteTests(AspireAppFixture fixture) : AttachmentTestBase(fixture)
 {
     [Fact]

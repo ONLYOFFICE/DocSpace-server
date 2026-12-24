@@ -61,19 +61,16 @@ public interface IUserService
     Task<UserInfo> SaveUserAsync(int tenant, UserInfo user);
     Task RemoveGroupAsync(int tenant, Guid id);
     Task RemoveUserAsync(int tenant, Guid id, bool immediate = false);
-    Task<IEnumerable<string>> GetDavUserEmailsAsync(int tenant);
     Task RemoveUserGroupRefAsync(int tenant, Guid userId, Guid groupId, UserGroupRefType refType);
     Task SetUserPasswordHashAsync(int tenant, Guid id, string passwordHash);
     Task SetUserPhotoAsync(int tenant, Guid id, byte[] photo);
     Task SaveUsersRelationAsync(int tenantId, Guid sourceUserId, Guid targetUserId);
     Task<Dictionary<Guid, UserRelation>> GetUserRelationsAsync(int tenantId, Guid sourceUserId);
-    Task<Dictionary<Guid, UserRelation>> GetUserRelationsByTargetAsync(int tenantId, Guid targetUserId);
     Task DeleteUserRelationAsync(int tenantId, Guid sourceUserId, Guid targetUserId);
 
     Task<InvitationLink> CreateInvitationLinkAsync(int tenantId, EmployeeType employeeType, DateTime expiration, int? maxUseCount);
     Task<InvitationLink> GetInvitationLinkAsync(int tenantId, Guid id);
     Task<InvitationLink> GetInvitationLinkAsync(int tenantId, EmployeeType employeeType);
-    Task<List<InvitationLink>> GetInvitationLinksAsync(int tenantId);
     Task UpdateInvitationLinkAsync(int tenantId, Guid id, DateTime expiration, int? maxUseCount);
     Task IncreaseInvitationLinkUsageAsync(int tenantId, Guid id);
     Task DeleteInvitationLinkAsync(int tenantId, Guid id);

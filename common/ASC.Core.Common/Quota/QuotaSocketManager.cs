@@ -33,12 +33,9 @@
 
 namespace ASC.Core.Common.Quota;
 public class QuotaSocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
-    ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    ChannelWriter<SocketData> channelWriter)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 
@@ -56,24 +53,16 @@ public class QuotaSocketManager(
         await MakeRequest("change-user-quota-used-value", new { room, customQuotaFeature, enableQuota, usedSpace, quotaLimit, userIds });
     }
 
-    public async Task ChangeQuotaFeatureValueAsync<T>(string featureId, T value)
-    {
-        var room = GetQuotaRoom();
-
-        await MakeRequest("change-quota-feature-value", new { room, featureId, value });
-    }
-
     /// <summary>
-    /// Sends a quota value of a portal whose tariff was just written. The tariff and the current tenant are not read
-    /// here: the caller writes the tariff, possibly under the lock of the tariff read, or from a background job.
+    /// Sends a quota value of a portal whose tariff was just written. The portal is passed explicitly: a background job
+    /// that writes the tariff has no current tenant.
     /// </summary>
     /// <param name="tenantId">The portal whose clients are told.</param>
     /// <param name="featureId">The name of the quota feature.</param>
     /// <param name="value">Its new value.</param>
-    /// <param name="tariffState">The state of the tariff just written.</param>
-    public async Task ChangeQuotaFeatureValueAsync<T>(int tenantId, string featureId, T value, TariffState tariffState)
+    public async Task ChangeQuotaFeatureValueAsync<T>(int tenantId, string featureId, T value)
     {
-        await MakeRequest("change-quota-feature-value", new { room = $"{tenantId}-quota", featureId, value }, tariffState);
+        await MakeRequest("change-quota-feature-value", new { room = GetQuotaRoom(tenantId), featureId, value });
     }
 
     public async Task ChangeInvitationLimitValue(int value)
@@ -109,13 +98,9 @@ public class QuotaSocketManager(
     /// carries no data. The tenant is passed explicitly, because a background job that writes the tariff has none.
     /// </summary>
     /// <param name="tenantId">The portal whose clients are told.</param>
-    /// <param name="tariffState">
-    /// The state of the tariff just written. The tariff is not read here: the caller writes it, possibly under the lock
-    /// of the tariff read.
-    /// </param>
-    public async Task ChangeTariffAsync(int tenantId, TariffState tariffState)
+    public async Task ChangeTariffAsync(int tenantId)
     {
-        await MakeRequest("change-tariff", new { room = $"{tenantId}-quota" }, tariffState);
+        await MakeRequest("change-tariff", new { room = GetQuotaRoom(tenantId) });
     }
 
     // virtual so that a unit test of the wallet top-up can record the event
@@ -143,7 +128,7 @@ public class QuotaSocketManager(
     /// <summary>
     /// The user changed how documents open in a mobile browser (<c>PUT api/2.0/files/deepLinkHandlingMode</c>). The
     /// setting is the user's own, so the event goes to all of that user's connections, the calling tab included, in
-    /// the private room <c>{tenantId}-private-{userId}</c> that the socket service alone puts a connection into. The
+    /// the private room <c>{tenantId}-private-{userId}</c> that the socket hub alone puts a connection into. The
     /// event carries no mode: a client re-reads <c>GET api/2.0/files/settings</c>, so two changes whose events arrive
     /// out of order still leave it on the stored mode.
     /// </summary>
@@ -151,7 +136,7 @@ public class QuotaSocketManager(
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId }, tenantId);
+        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId });
     }
 
     public async Task ChangeAiConfigAsync()
@@ -217,7 +202,7 @@ public class QuotaSocketManager(
             return;
         }
 
-        // The socket service appends each user ID to the room, so the tenant alone makes the personal room.
+        // The socket hub appends each user ID to the room, so the tenant alone makes the personal room.
         var room = $"{_tenantManager.GetCurrentTenantId()}";
 
         foreach (var batch in userIds.Chunk(1000))
@@ -228,7 +213,7 @@ public class QuotaSocketManager(
 
     public async Task EncryptionProgressAsync(int percentage, string error)
     {
-        await MakeRequest("encryption-progress", new { room = "storage-encryption", percentage, error }, tenantId: -1);
+        await MakeRequest("encryption-progress", new { room = "storage-encryption", percentage, error });
     }
 
     public async Task UserQuotaExceededAsync(Guid userId)
@@ -286,12 +271,9 @@ public class QuotaSocketManager(
                 id = entityId
             });
     }
-    private string GetQuotaRoom()
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
+    private string GetQuotaRoom() => GetQuotaRoom(_tenantManager.GetCurrentTenantId());
 
-        return $"{tenantId}-quota";
-    }
+    private static string GetQuotaRoom(int tenantId) => string.Create(CultureInfo.InvariantCulture, $"{tenantId}-quota");
 
     private enum QuotaScope
     {

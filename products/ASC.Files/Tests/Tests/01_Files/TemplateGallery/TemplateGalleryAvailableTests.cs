@@ -38,17 +38,14 @@ namespace ASC.Files.Tests.Tests._01_Files.TemplateGallery;
 /// GET /files/templateGallery/available - whether the portal can create files from gallery templates (bug 78009).
 /// </summary>
 /// <remarks>
-/// The operation is not in the SDK until the SDKs are regenerated, so it is called through RawApiClient. Whether the
-/// test stack reaches the gallery depends on its network, so the tests pin the contract (a boolean for a signed-in
-/// caller, 401 without a sign-in), not the value; the value itself is covered by the unit tests of the gallery client
-/// (OFormRequestManagerTests).
+/// Whether the test stack reaches the gallery depends on its network, so the tests pin the contract (a boolean for a
+/// signed-in caller, 401 without a sign-in), not the value; the value itself is covered by the unit tests of the
+/// gallery client (OFormRequestManagerTests).
 /// </remarks>
 [Trait("Bug", "78009")]
 [Trait("Feature", "Files")]
 public class TemplateGalleryAvailableTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
-    private const string Route = "api/2.0/files/templateGallery/available";
-
     [Fact]
     public async Task GetTemplateGalleryAvailable_SignedInUser_ReturnsABoolean()
     {
@@ -68,14 +65,13 @@ public class TemplateGalleryAvailableTests(AspireAppFixture fixture) : BaseTest(
 
     private async Task AssertReturnsABooleanAsync()
     {
-        var files = new RawApiClient(_filesClient);
-        using var response = await files.GetAsync(Route, TestContext.Current.CancellationToken);
+        var response = await _filesApi.GetTemplateGalleryAvailableWithHttpInfoAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // The value is read as it came: a `response` that is null, a string or a number is not a boolean
-        var value = await files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
-        value.ValueKind.Should().BeOneOf(JsonValueKind.True, JsonValueKind.False);
+        // The value is read as it came, so a `response` that is not a JSON boolean fails, whatever the model makes of it
+        using var body = JsonDocument.Parse(response.RawContent);
+        body.RootElement.GetProperty("response").ValueKind.Should().BeOneOf(JsonValueKind.True, JsonValueKind.False);
     }
 
     [Fact]
@@ -83,8 +79,9 @@ public class TemplateGalleryAvailableTests(AspireAppFixture fixture) : BaseTest(
     {
         await _filesClient.Authenticate(null);
 
-        using var response = await new RawApiClient(_filesClient).GetAsync(Route, TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _filesApi.GetTemplateGalleryAvailableAsync(TestContext.Current.CancellationToken));
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        exception.ErrorCode.Should().Be(401);
     }
 }

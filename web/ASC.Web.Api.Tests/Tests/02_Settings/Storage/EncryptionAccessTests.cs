@@ -46,6 +46,7 @@ public class EncryptionAccessTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86091")]
     public async Task GetStorageEncryptionSettings_User_ThrowsAccessDenied()
     {
         // Arrange

@@ -41,5 +41,20 @@ public interface ITextExtractor
     /// was parsed and holds no text, such as a blank document.
     /// A request the extraction service fails throws; it is not read as a document without text.
     /// </summary>
-    public Task<string?> ExtractAsync(Stream content, long contentLength);
+    /// <param name="document">The document.</param>
+    /// <param name="cancellationToken">Cancels a waiting or a running extraction.</param>
+    Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Who waits for an extraction: the key under which <see cref="ITextExtractor"/> and <see cref="DocumentTextExtractor"/>
+/// are registered, and the queue of <c>TextExtractionPool</c> the built-in extractor of that key uses.
+/// </summary>
+public enum ExtractionPriority
+{
+    /// <summary>A request waits for the text, such as a chat attachment.</summary>
+    Interactive,
+
+    /// <summary>A background job waits for the text, such as the vectorization of a knowledge file.</summary>
+    Background
 }

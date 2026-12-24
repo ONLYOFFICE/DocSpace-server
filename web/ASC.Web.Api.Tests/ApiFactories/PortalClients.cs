@@ -41,6 +41,11 @@ public sealed class PortalClients : PortalClientsBase
     public HttpClient PeopleHttpClient { get; }
     public HttpClient IdentityHttpClient { get; }
 
+    /// <summary>The identity service's oauth2/* endpoints, without following redirects.</summary>
+    public HttpClient IdentityFlowHttpClient { get; }
+
+    public DocSpace.API.SDK.Api.OAuth20.AuthorizationApi OAuth2FlowApi { get; }
+
     // Identity (OAuth2) service — the registration container serves /api/2.0/clients and /api/2.0/scopes
     public ClientManagementApi ClientManagementApi { get; }
     public ClientQueryingApi ClientQueryingApi { get; }
@@ -141,6 +146,14 @@ public sealed class PortalClients : PortalClientsBase
         ClientManagementApi = new ClientManagementApi(IdentityHttpClient, identityConfig);
         ClientQueryingApi = new ClientQueryingApi(IdentityHttpClient, identityConfig);
         ScopeManagementApi = new ScopeManagementApi(IdentityHttpClient, identityConfig);
+
+        // The oauth2/* endpoints: the .NET service itself, or the Java authorization container when the AppHost starts
+        // the Java service. Their answer is a redirect, so it is read, not followed.
+        var flowResource = IdentityFlowResource;
+        IdentityFlowHttpClient = CreateClientWithoutRedirects(flowResource);
+        IdentityFlowHttpClient.DefaultRequestHeaders.ConnectionClose = true;
+        IdentityFlowHttpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ASC.Web.Api.Tests/1.0");
+        OAuth2FlowApi = new DocSpace.API.SDK.Api.OAuth20.AuthorizationApi(IdentityFlowHttpClient, new Configuration { BasePath = BasePathOf(flowResource) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
         AuthenticationApi = new AuthenticationApi(WebApiHttpClient, webApiConfig);

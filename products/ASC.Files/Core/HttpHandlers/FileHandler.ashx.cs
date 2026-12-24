@@ -180,7 +180,17 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
         }
         else
         {
-            filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename));
+            try
+            {
+                filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename), InstanceCryptoPurpose.DownloadName);
+            }
+            catch (Exception e) when (e is CryptographicException or FormatException)
+            {
+                // Not a name this installation wrote into a download address in the current format. The status is
+                // set here as for the refusals below: the exception handler answers an HttpException with 500.
+                context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+                return;
+            }
         }
 
         string path;
@@ -664,24 +674,6 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
                         var stringPayload = JsonWebToken.Decode(header, signatureSecret);
 
                         logger.DebugDocServiceStreamFilePayload(stringPayload);
-                        //var data = JObject.Parse(stringPayload);
-                        //if (data == null)
-                        //{
-                        //    throw new ArgumentException("DocService StreamFile header is incorrect");
-                        //}
-
-                        //var signedStringUrl = data["url"] ?? (data["payload"] != null ? data["payload"]["url"] : null);
-                        //if (signedStringUrl == null)
-                        //{
-                        //    throw new ArgumentException("DocService StreamFile header url is incorrect");
-                        //}
-                        //var signedUrl = new Uri(signedStringUrl.ToString());
-
-                        //var signedQuery = signedUrl.Query;
-                        //if (!context.Request.Url.Query.Equals(signedQuery))
-                        //{
-                        //    throw new SecurityException(string.Format("DocService StreamFile header id not equals: {0} and {1}", context.Request.Url.Query, signedQuery));
-                        //}
                     }
                     catch (Exception ex)
                     {
@@ -789,24 +781,6 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
                     var stringPayload = JsonWebToken.Decode(header, signatureSecret);
 
                     logger.DebugDocServiceStreamFilePayload(stringPayload);
-                    //var data = JObject.Parse(stringPayload);
-                    //if (data == null)
-                    //{
-                    //    throw new ArgumentException("DocService EmptyFile header is incorrect");
-                    //}
-
-                    //var signedStringUrl = data["url"] ?? (data["payload"] != null ? data["payload"]["url"] : null);
-                    //if (signedStringUrl == null)
-                    //{
-                    //    throw new ArgumentException("DocService EmptyFile header url is incorrect");
-                    //}
-                    //var signedUrl = new Uri(signedStringUrl.ToString());
-
-                    //var signedQuery = signedUrl.Query;
-                    //if (!context.Request.Url.Query.Equals(signedQuery))
-                    //{
-                    //    throw new SecurityException(string.Format("DocService EmptyFile header id not equals: {0} and {1}", context.Request.Url.Query, signedQuery));
-                    //}
                 }
                 catch (Exception ex)
                 {

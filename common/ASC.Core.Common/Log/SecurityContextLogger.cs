@@ -32,13 +32,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Core.Common.Log;
+
+// The value of an auth cookie is never logged: it opens the session.
 internal static partial class SecurityContextLogger
 {
-    [LoggerMessage(LogLevel.Debug, "cookie {cookie}, tenant {tenant}, userid {userid}")]
-    public static partial void AuthenticateDebug(this ILogger<SecurityContext> logger, string cookie, int tenant, Guid userId, Exception exception);
+    [LoggerMessage(LogLevel.Debug, "Authenticate refused: tenant {tenant}, userid {userid}")]
+    public static partial void AuthenticateDebug(this ILogger<SecurityContext> logger, int tenant, Guid userId, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "Authenticate error: cookie {cookie}, tenant {tenant}, userid {userid}")]
-    public static partial void AuthenticateError(this ILogger<SecurityContext> logger, string cookie, int tenant, Guid userId, Exception exception);
+    [LoggerMessage(LogLevel.Error, "Authenticate error: tenant {tenant}, userid {userid}")]
+    public static partial void AuthenticateError(this ILogger<SecurityContext> logger, int tenant, Guid userId, Exception exception);
 
     [LoggerMessage(LogLevel.Debug, "Couldn't test api connection")]
     public static partial void DebugCouldNotTest(this ILogger logger, Exception exception);
@@ -46,6 +48,6 @@ internal static partial class SecurityContextLogger
     [LoggerMessage(LogLevel.Information, "Empty Bearer cookie: {ipFrom} {address}")]
     public static partial void InformationEmptyBearer(this ILogger<SecurityContext> logger, string ipFrom, string address);
 
-    [LoggerMessage(LogLevel.Warning, "Can not decrypt cookie: {cookie} {ipFrom} {address}")]
-    public static partial void WarningCanNotDecrypt(this ILogger<SecurityContext> logger, string cookie, string ipFrom, string address);
+    [LoggerMessage(LogLevel.Warning, "Can not decrypt cookie: {ipFrom} {address}")]
+    public static partial void WarningCanNotDecrypt(this ILogger<SecurityContext> logger, string ipFrom, string address);
 }

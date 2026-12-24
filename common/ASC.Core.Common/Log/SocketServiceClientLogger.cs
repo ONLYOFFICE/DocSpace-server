@@ -34,15 +34,24 @@
 namespace ASC.Core.Common.Log;
 internal static partial class SocketServiceClientLogger
 {
-    [LoggerMessage(LogLevel.Debug, "Method:{method}, Data:{data}")]
-    public static partial void DebugMakeRequest(this ILogger<SocketServiceClient> logger, string method, string data);
+    [LoggerMessage(LogLevel.Error, "The socket hub of this process failed on the event {hub}/{method}; further failures within a minute are not logged")]
+    public static partial void ErrorSocketDispatch(this ILogger<SocketServiceClient> logger, string hub, string method, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "Service Error")]
-    public static partial void ErrorService(this ILogger<SocketServiceClient> logger, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "This process serves no sockets, and the cache notification channel is in memory, so its socket events reach no client: configure Redis, RabbitMQ or Kafka")]
+    public static partial void WarningSocketEventsReachNoHub(this ILogger<SocketServiceClient> logger);
 
-    [LoggerMessage(LogLevel.Warning, "Socket service request timed out: {method} {url}")]
-    public static partial void WarningServiceTimeout(this ILogger<SocketServiceClient> logger, string method, string url);
+    [LoggerMessage(LogLevel.Warning, "The socket hub of this process has no method {hub}/{method}; the event is dropped")]
+    public static partial void WarningUnknownSocketMethod(this ILogger<SocketServiceClient> logger, string hub, string method);
 
-    [LoggerMessage(LogLevel.Warning, "Socket service refused the request: {method} {url} -> {statusCode}")]
-    public static partial void WarningServiceRefused(this ILogger<SocketServiceClient> logger, string method, string url, int statusCode);
+    [LoggerMessage(LogLevel.Warning, "A socket event or broadcast is dropped: more than {limit} wait to be published to the other processes, or it waited longer than {seconds} s; further drops within a minute are not logged")]
+    public static partial void WarningSocketEventsDropped(this ILogger logger, int limit, double seconds);
+
+    [LoggerMessage(LogLevel.Warning, "A socket event or broadcast could not be published to the other processes; further failures within a minute are not logged")]
+    public static partial void WarningSocketPublishFailed(this ILogger<SocketCluster> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The socket channel between the processes could not be subscribed to, the next attempt follows; further failures within a minute are not logged")]
+    public static partial void WarningSocketSubscribeFailed(this ILogger<SocketCluster> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "A socket message of another process could not be handled; further failures within a minute are not logged")]
+    public static partial void ErrorSocketMessage(this ILogger<SocketCluster> logger, Exception exception);
 }

@@ -36,10 +36,10 @@ using AuthConstants = ASC.Common.Security.Authorizing.AuthConstants;
 namespace ASC.Core;
 
 [Scope]
-public class SubscriptionManager(CachedSubscriptionService service, TenantManager tenantManager, ICache cache)
+public class SubscriptionManager(CachedSubscriptionService service, TenantManager tenantManager, IFusionCacheProvider cacheProvider)
 {
     private readonly CachedSubscriptionService _service = service ?? throw new ArgumentNullException(nameof(service));
-    private static readonly SemaphoreSlim _semaphore = new(1);
+    private static readonly TimeSpan _defaultMethodsCacheDuration = TimeSpan.FromDays(1);
     public static readonly List<Guid> Groups = Groups =
     [
         AuthConstants.DocSpaceAdmin.ID,
@@ -110,16 +110,6 @@ public class SubscriptionManager(CachedSubscriptionService service, TenantManage
         await _service.SaveSubscriptionAsync(s);
     }
 
-    public async Task UnsubscribeAllAsync(string sourceID, string actionID, string objectID)
-    {
-        await _service.RemoveSubscriptionsAsync(GetTenant(), sourceID, actionID, objectID);
-    }
-
-    public async Task UnsubscribeAllAsync(string sourceID, string actionID)
-    {
-        await _service.RemoveSubscriptionsAsync(GetTenant(), sourceID, actionID);
-    }
-
     public async Task<string[]> GetSubscriptionMethodAsync(string sourceID, string actionID, string recipientID)
     {
         IEnumerable<SubscriptionMethod> methods;
@@ -149,66 +139,23 @@ public class SubscriptionManager(CachedSubscriptionService service, TenantManage
         return await _service.GetSubscriptionAsync(GetTenant(), sourceID, actionID, recipientID, objectID);
     }
 
-    public async Task<string[]> GetSubscriptionsAsync(string sourceID, string actionID, string recipientID, bool checkSubscribe = true)
-    {
-        return await _service.GetSubscriptionsAsync(GetTenant(), sourceID, actionID, recipientID, checkSubscribe);
-    }
-
     public async Task<bool> IsUnsubscribeAsync(string sourceID, string recipientID, string actionID, string objectID)
     {
         return await _service.IsUnsubscribeAsync(GetTenant(), sourceID, actionID, recipientID, objectID);
     }
 
-    public async Task UpdateSubscriptionMethodAsync(string sourceID, string actionID, string recipientID, string[] senderNames)
-    {
-        var m = new SubscriptionMethod
-        {
-            Tenant = GetTenant()
-        };
-
-        if (sourceID != null)
-        {
-            m.Source = sourceID;
-        }
-
-        if (actionID != null)
-        {
-            m.Action = actionID;
-        }
-
-        if (recipientID != null)
-        {
-            m.Recipient = recipientID;
-        }
-
-        if (senderNames != null)
-        {
-            m.Methods = senderNames;
-        }
-
-
-        await _service.SetSubscriptionMethodAsync(m);
-    }
-
     private async Task<IEnumerable<SubscriptionMethod>> GetDefaultSubscriptionMethodsFromCacheAsync(string sourceID, string actionID, string recepient)
     {
-        try
-        {
-            await _semaphore.WaitAsync();
-            var key = $"subs|-1{sourceID}{actionID}{recepient}";
-            var result = cache.Get<IEnumerable<SubscriptionMethod>>(key);
-            if (result == null)
-            {
-                result = await _service.GetSubscriptionMethodsAsync(-1, sourceID, actionID, recepient);
-                cache.Insert(key, result, DateTime.UtcNow.AddDays(1));
-            }
+        return await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(
+            GetDefaultSubscriptionMethodsCacheKey(sourceID, actionID, recepient),
+            async _ => await _service.GetSubscriptionMethodsAsync(Tenant.DefaultTenant, sourceID, actionID, recepient),
+            _defaultMethodsCacheDuration);
+    }
 
-            return result;
-        }
-        finally
-        {
-            _semaphore.Release();
-        }
+    // The default methods are the rows of the default tenant, the same for every portal.
+    private static string GetDefaultSubscriptionMethodsCacheKey(string sourceId, string actionId, string recipientId)
+    {
+        return "subs|" + Tenant.DefaultTenant.ToString(CultureInfo.InvariantCulture) + sourceId + actionId + recipientId;
     }
 
     private int GetTenant()

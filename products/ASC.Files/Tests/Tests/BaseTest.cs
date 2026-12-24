@@ -61,6 +61,9 @@ public class BaseTest(
     /// <summary>A client of this portal that returns a redirect with its <c>Location</c> instead of following it.</summary>
     protected HttpClient CreateClientWithoutRedirects(string resourceName) => _clients.CreateClientWithoutRedirects(resourceName);
 
+    /// <summary>A Files client of its own on this portal, for a request of one identity racing a request of another.</summary>
+    protected FilesSession CreateFilesSession() => _clients.CreateFilesSession();
+
     protected HttpClient _filesClient = null!;
     protected HttpClient _peopleClient = null!;
     protected HttpClient _webApiClient = null!;
@@ -93,6 +96,7 @@ public class BaseTest(
 
     protected CommonSettingsApi _commonSettingsApi = null!;
     protected DocSpace.API.SDK.Api.Settings.QuotaApi _settingsQuotaApi = null!;
+    protected DocSpace.API.SDK.Api.Portal.QuotaApi _portalQuotaApi = null!;
     protected AuthenticationApi _authenticationApi = null!;
 
     //   FileShare.None
@@ -125,8 +129,14 @@ public class BaseTest(
     {
         var setupSw = Stopwatch.StartNew();
 
-        // Register a brand-new portal for this test and bind a fresh set of clients to it.
-        _clients = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        if (NeedsLazyResources)
+        {
+            await WaitForLazyResourcesAsync();
+        }
+
+        // Register a brand-new portal for this test and bind a fresh set of clients to it, unless the class shares one.
+        _clients = Shared?.Clients ?? await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        Shared?.ResetClients();
 
         _filesClient = _clients.FilesHttpClient;
         _peopleClient = _clients.PeopleHttpClient;
@@ -160,6 +170,7 @@ public class BaseTest(
 
         _commonSettingsApi = _clients.CommonSettingsApi;
         _settingsQuotaApi = _clients.SettingsQuotaApi;
+        _portalQuotaApi = _clients.PortalQuotaApi;
         _authenticationApi = _clients.AuthenticationApi;
 
         await _filesClient.Authenticate(Owner);
@@ -175,6 +186,20 @@ public class BaseTest(
     }
 
     /// <summary>
+    /// True for a test class that needs the services of <see cref="AspireAppFixture"/> the run does not wait for.
+    /// </summary>
+    protected virtual bool NeedsLazyResources => false;
+
+    /// <summary>
+    /// Waits for the services the run does not wait for, for a single test of a class the others do not need them in. The
+    /// wait is shared by every test that needs them, so it is not cancelled itself: this test just stops waiting.
+    /// </summary>
+    protected Task WaitForLazyResourcesAsync()
+    {
+        return fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Whether the portal gets an AI model profile before the test runs. The integration-test stack has neither an AI
     /// gateway nor the AI service, and without a profile the portal refuses to create an AI project.
     /// </summary>
@@ -187,9 +212,48 @@ public class BaseTest(
 
     public virtual ValueTask DisposeAsync()
     {
-        // Each test owns its portal and clients; nothing is shared, so just dispose the clients.
-        _clients.Dispose();
+        // A test owns its portal and clients and disposes them; the portal of a class is disposed by its fixture.
+        if (Shared == null)
+        {
+            _clients.Dispose();
+        }
+
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// The portal the tests of this class share, or null when every test registers its own, which is the default.
+    /// See <see cref="SharedPortal"/> for the tests that may share one.
+    /// </summary>
+    protected virtual SharedPortal? Shared => null;
+
+    /// <summary>
+    /// A member of the given type that the test only acts as: one for the class when it shares its portal, a new one
+    /// otherwise. A test that changes the member itself (type, status, profile) invites its own.
+    /// </summary>
+    protected Task<User> SharedMember(EmployeeType employeeType)
+    {
+        return Shared == null
+            ? InviteMember(employeeType)
+            : Shared.OnceAsync($"member:{employeeType}", () => InviteMember(employeeType));
+    }
+
+    /// <summary>
+    /// Moves the expiration date of an external link of this portal into the past, so a test of an expired link does not
+    /// wait for one to expire. Written to the database, since the API takes no past date. MySQL only. That a link does
+    /// expire by the server's clock is <c>FileShareTests.PrimaryExternalLink_WithDateExpired_ReturnsFileData</c>.
+    /// </summary>
+    protected async Task ExpireLinkAsync(Guid linkId)
+    {
+        await using var connection = await fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_security SET options = JSON_SET(options, '$.ExpirationDate', @date) WHERE tenant_id = @tenant AND subject = @link";
+        command.Parameters.AddWithValue("@date", DateTime.UtcNow.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@link", linkId.ToString());
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the link has one record");
     }
 
     /// <summary>
@@ -203,7 +267,7 @@ public class BaseTest(
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }
@@ -211,7 +275,7 @@ public class BaseTest(
     /// <summary>Connects with the given auth cookie, or with none: for what the service does with a bad one.</summary>
     protected async Task<PortalSocket> ConnectSocket(string? token)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await PortalSocket.ConnectAsync(_clients.PortalName, token, TestContext.Current.CancellationToken);
     }
@@ -427,7 +491,7 @@ public class BaseTest(
                     "the room template must be created within 30 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
@@ -699,6 +763,32 @@ public class BaseTest(
             using var copy = new MemoryStream();
             await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
             entries.Add((entry.FullName, copy.ToArray()));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The file entries of a .tar.gz archive with their bytes; its folder entries are left out.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>> ReadTarGzEntries(byte[] bytes)
+    {
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+        await using var reader = new TarReader(gzip);
+        while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+        {
+            if (entry.EntryType == TarEntryType.Directory)
+            {
+                continue;
+            }
+
+            using var copy = new MemoryStream();
+            if (entry.DataStream is not null)
+            {
+                await entry.DataStream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            }
+
+            entries.Add((entry.Name, copy.ToArray()));
         }
 
         return entries;

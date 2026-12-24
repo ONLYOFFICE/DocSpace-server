@@ -59,6 +59,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private IResourceBuilder<RedisResource>? RedisResource { get; set; }
     private bool BrokersForContainersOnly { get; set; }
     private IResourceBuilder<ProjectResource>? MigrateResource { get; set; }
+    private IResourceBuilder<ContainerResource>? SchemaDumpResource { get; set; }
     private IResourceBuilder<ContainerResource>? EditorResource { get; set; }
     private IResourceBuilder<MailPitContainerResource>? MailResource { get; set; }
     private IResourceBuilder<ContainerResource>? OpensearchResource { get; set; }
@@ -66,6 +67,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
 
     /// <summary>The editing-state volume of a development stack (<see cref="AddEditors"/>).</summary>
     public const string EditorsStateVolume = "docspace-editors-state";
+
+    // how many conversions and builds the editors run at once
+    private const int EditorsConverters = 4;
 
     // Set by UsePaymentServices: the stub the billing, accounting and docscloud services are pointed at, "" for none;
     // null leaves the services with whatever buildtools/config says.
@@ -87,6 +91,27 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private bool DevTools => string.Compare(builder.Configuration["DEV_TOOLS"], "false", StringComparison.OrdinalIgnoreCase) != 0;
 
 
+    /// <summary>
+    /// In a test run on free ports (<see cref="HostPorts"/>) publishes the container's port on the host itself instead
+    /// of behind Aspire's proxy, which every SQL statement, cache call and event would otherwise pass: the proxy took
+    /// about one core of a whole run. The address is 127.0.0.1, not localhost: Docker publishes on IPv4 only, and
+    /// Windows tries ::1 first, ~2 s per new connection. A development stack and the docker mode keep the proxy.
+    /// </summary>
+    private static IResourceBuilder<T> PublishDirectlyInTests<T>(IResourceBuilder<T> container, int defaultPort) where T : ContainerResource
+    {
+        if (!HostPorts.FreePorts)
+        {
+            return container;
+        }
+
+        return container.WithEndpoint("tcp", endpoint =>
+        {
+            endpoint.Port = HostPorts.Of(defaultPort);
+            endpoint.IsProxied = false;
+            endpoint.TargetHost = IPAddress.Loopback.ToString();
+        });
+    }
+
     public ConnectionStringManager AddMySql(bool withDbGate = false, bool withDataVolume = true, bool withTmpfs = false)
     {
         var mysqlRootPassword = builder.AddParameter("mysql-root-password", "root", secret: true);
@@ -98,6 +123,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // Every service keeps a pool of its own (Maximum Pool Size in MySqlPoolOptions), and together they run past the
             // server default of 151 connections during a full run of the Files tests; 1000 is what the installers set.
             .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M", "--max_connections=1000");
+
+        mysqlResourceBuilder = PublishDirectlyInTests(mysqlResourceBuilder, Constants.MySqlPort);
 
         // The datadir lives in exactly one place: a data volume when asked for, otherwise tmpfs when asked
         // for, otherwise the container's writable layer. The same flag drives the cap below, so a caller
@@ -113,7 +140,11 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // Keep the whole MySQL datadir in RAM: throwaway databases (integration tests) pay a lot
             // for InnoDB fsync-heavy init and migrations when the datadir sits on the virtualized
             // Docker Desktop disk. Data disappears with the container, which is fine without a volume.
-            mysqlResourceBuilder = mysqlResourceBuilder.WithContainerRuntimeArgs("--tmpfs", "/var/lib/mysql");
+            // For the same reason nothing is written for a recovery that never happens: no binary log, no flush and no
+            // doublewrite per commit. Transactions, locks and isolation stay those of the default configuration.
+            mysqlResourceBuilder = mysqlResourceBuilder
+                .WithContainerRuntimeArgs("--tmpfs", "/var/lib/mysql")
+                .WithArgs("--skip-log-bin", "--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=OFF");
         }
 
         // The cap stays off the tmpfs variant: tmpfs pages are charged to the container's cgroup, so a cap
@@ -126,6 +157,21 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         if (withDbGate && DevTools)
         {
             mysqlResourceBuilder = mysqlResourceBuilder.WithDbGate();
+        }
+
+        // Only the throwaway database of a test stack, whose server the dump container reaches by a port of its own.
+        var isStandalone = string.Compare(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase) == 0;
+        var mysqlImage = mysqlResourceBuilder.Resource.TryGetContainerImageName(out var imageName) ? imageName : null;
+        var snapshot = datadirOnTmpfs && HostPorts.FreePorts && mysqlImage != null
+            ? SchemaSnapshot.Find(basePath, new ASC_Migration_Runner().ProjectPath, mysqlImage, isStandalone)
+            : null;
+        // asked once: another run can write or remove the file while this one builds its graph
+        var existingSnapshot = snapshot is { Exists: true } ? snapshot : null;
+
+        if (existingSnapshot != null)
+        {
+            // the image loads it while it initializes the server, before the server is reachable
+            mysqlResourceBuilder = mysqlResourceBuilder.WithInitFiles(existingSnapshot.FilePath);
         }
 
         MySqlDatabaseResource = mysqlResourceBuilder.AddDatabase("docspace");
@@ -144,15 +190,49 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
 
         MigrateResource = builder
             .AddProject<ASC_Migration_Runner>("migrate")
-            .WithReference(MySqlDatabaseResource)
-            .WaitFor(MySqlDatabaseResource);
+            .WithoutCliTelemetry()
+            .WithReference(MySqlDatabaseResource);
 
-        var isStandalone = string.Compare(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase) == 0;
+        if (existingSnapshot != null)
+        {
+            // the database is in the dump, so the runner does not wait for the health check of it, seconds after the server's
+            MigrateResource.WaitFor(mysqlResourceBuilder);
+        }
+        else
+        {
+            MigrateResource.WaitFor(MySqlDatabaseResource);
+        }
 
         MigrateResource.WithEnvironment("standalone", isStandalone ? "true" : "");
 
+        if (snapshot != null && existingSnapshot == null)
+        {
+            AddSchemaDump(snapshot, mysqlImage!, mysqlRootPassword);
+        }
 
         return this;
+    }
+
+    /// <summary>
+    /// Dumps the migrated database for the next runs (<see cref="SchemaSnapshot"/>) before any service writes to it. The
+    /// file appears under its final name only when it is complete. A dump that fails costs the next run its time, not
+    /// this one its stack, so the command always ends well; a container that cannot be created at all, for instance
+    /// when the runtime cannot mount the folder, still fails the services that wait for it.
+    /// </summary>
+    private void AddSchemaDump(SchemaSnapshot snapshot, string image, IResourceBuilder<ParameterResource> rootPassword)
+    {
+        var separator = image.LastIndexOf(':');
+
+        SchemaDumpResource = builder
+            .AddContainer("schema-dump", image[..separator], image[(separator + 1)..])
+            .WithBindMount(snapshot.Directory, "/snapshot")
+            .WithEnvironment("MYSQL_PWD", rootPassword)
+            .WithEntrypoint("sh")
+            .WithArgs("-c",
+                $"f=/snapshot/{snapshot.FileName}; t=$f.$(hostname); " +
+                $"mysqldump -h {Constants.HostDockerInternal} -P {HostPorts.Of(Constants.MySqlPort).ToString(CultureInfo.InvariantCulture)} -u root " +
+                "--databases docspace --routines --triggers --events --skip-dump-date --set-gtid-purged=OFF > $t && mv $t $f || rm -f $t; exit 0")
+            .WaitForCompletion(MigrateResource!);
     }
 
     /// <summary>
@@ -225,6 +305,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         RabbitMqResource = builder
             .AddRabbitMQ("messaging");
 
+        RabbitMqResource = PublishDirectlyInTests(RabbitMqResource, Constants.RabbitMqPort);
+
         if (withManagementPlugin && DevTools)
         {
             // Enabling the plugin at boot costs a few seconds and memory, and nothing opens the UI
@@ -255,6 +337,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithPassword(null)
             .WithoutHttpsCertificate();
 #pragma warning restore ASPIRECERTIFICATES001
+
+        RedisResource = PublishDirectlyInTests(RedisResource, Constants.RedisPort);
 
         if (withRedisInsight && DevTools)
         {
@@ -360,22 +444,38 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         });
 
 
+    /// <summary>
+    /// Document Server. A test run takes the developer edition 10.0.5.1 unless APP_EDITION or APP_EDITOR_VERSION say
+    /// otherwise: the submission of a form with roles needs 10.0.5, and the community edition has none yet (2026-12-19).
+    /// Only the image changes: the services read APP_EDITION themselves. A development stack takes the latest
+    /// community image.
+    /// </summary>
     /// <param name="stateVolume">
     /// The named volume of the editing state (see below); <c>null</c> keeps the image's anonymous volume, which goes
     /// with the container. A test run passes <c>null</c>: its database lives only as long as the run, so there is no
     /// state to keep, and two runs, or a run and a development stack, never share the cached files of their documents.
     /// </param>
-    public ConnectionStringManager AddEditors(string? stateVolume = EditorsStateVolume)
+    /// <param name="testRun">The stack of a test run: see above, and the image with the fonts prebuilt (see below).</param>
+    public ConnectionStringManager AddEditors(string? stateVolume = EditorsStateVolume, bool testRun = false)
     {
         var forTesting = builder.Configuration["APP_EDITOR_TEST"] == "true";
-        var image = builder.Configuration["APP_EDITION"] switch
+        var edition = builder.Configuration["APP_EDITION"];
+        var version = builder.Configuration["APP_EDITOR_VERSION"];
+
+        if (testRun && !forTesting && string.IsNullOrEmpty(edition) && string.IsNullOrEmpty(version))
+        {
+            edition = "developer";
+            version = "10.0.5.1";
+        }
+
+        var image = edition switch
         {
             "enterprise" => forTesting ? "onlyoffice/4testing-documentserver-ee" : "onlyoffice/documentserver-ee",
             "developer" => forTesting ? "onlyoffice/4testing-documentserver-de" : "onlyoffice/documentserver-de",
             _ => forTesting ? "onlyoffice/4testing-documentserver" : "onlyoffice/documentserver"
         };
 
-        var tag = builder.Configuration["APP_EDITOR_VERSION"] ?? "latest";
+        var tag = string.IsNullOrEmpty(version) ? "latest" : version;
 
         // Password of the editors' Admin Panel (/ds-vpath/admin). Generated once, kept in the AppHost user secrets
         // and shown under Parameters in the dashboard. The panel's own rules: 8+ chars, a digit, an uppercase letter
@@ -384,11 +484,23 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             new GenerateParameterDefault { MinLength = 16, MinLower = 1, MinUpper = 1, MinNumeric = 1, MinSpecial = 1 },
             secret: true, persist: true);
 
-        // No font-generation shortcut here on purpose: the image regenerates AllFonts.js and the font
-        // thumbnails on every start (~30-100 s depending on the version). Caching them needs knowledge of the
-        // image's internals (output paths, start-script behaviour per version), which is not worth carrying.
-        EditorResource = builder
-            .AddContainer(Constants.EditorsContainer, image, tag)
+        // The image regenerates AllFonts.js and the font thumbnails on every start (~30-100 s depending on the
+        // version) and restarts its converter afterwards; until then a conversion is slow and a builder script waits.
+        // A development stack keeps that: custom fonts may be mounted into it. A test run has none, so it starts an
+        // image built from this one with the generation done at build time (Dockerfiles/editors-fonts) and tells the
+        // start script to skip it. The script generates anyway when AllFonts.js is missing, so an image that lost
+        // the files costs time, not correctness.
+        var editors = testRun
+            ? builder
+                .AddDockerfile(Constants.EditorsContainer, Path.Combine(builder.AppHostDirectory, "Dockerfiles", "editors-fonts"))
+                // a name of its own: without one every start tags the build anew
+                .WithImage("onlyoffice-editors-fonts")
+                .WithImageTag($"{image[(image.LastIndexOf('/') + 1)..]}-{tag}")
+                .WithBuildArg("EDITORS_IMAGE", $"{image}:{tag}")
+                .WithEnvironment("GENERATE_FONTS", "false")
+            : builder.AddContainer(Constants.EditorsContainer, image, tag);
+
+        EditorResource = editors
             //TODO:get from config or set for the rest projects
             .WithEnvironment("JWT_ENABLED", "true")
             .WithEnvironment("JWT_SECRET", "secret")
@@ -403,13 +515,22 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // A submitted form is signed by the document service (DocumentBuilderFormFiller.SignAsync), which signs
             // with the key store at Data/signing-keystore.p12 and fails the build without one. The image ships none,
             // so a self-signed key store without a password is made once in the bind-mounted Data folder; an image
-            // without openssl skips it.
+            // without openssl skips it. Its owner is set on every start: the editions run the service under different user
+            // ids (100 in the community image, 104 in the developer one, 10.0.5.1), so a key store made under one of them
+            // could not be read under the other and every signed build failed.
+            // The paid editions run a converter per CPU ("maxprocesscount" is a share of them, rounded up), 24 of them on
+            // a 24-CPU machine, which do not fit in EditorsLimit: the service was killed at the start. The share is cut to
+            // EditorsConverters; a machine with no more CPUs than that keeps its own number.
             .WithEntrypoint("/bin/bash")
             .WithArgs("-c",
                 "k=/var/www/onlyoffice/Data/signing-keystore.p12; " +
                 "if [ ! -s \"$k\" ] && command -v openssl >/dev/null; then t=$(mktemp -d) && " +
                 "openssl req -x509 -newkey rsa:2048 -nodes -keyout \"$t/k.pem\" -out \"$t/c.pem\" -days 3650 -subj '/CN=DocSpace development signing' >/dev/null 2>&1 && " +
-                "openssl pkcs12 -export -inkey \"$t/k.pem\" -in \"$t/c.pem\" -out \"$k\" -passout pass: && chown ds:ds \"$k\" && chmod 600 \"$k\"; rm -rf \"$t\"; fi; " +
+                "openssl pkcs12 -export -inkey \"$t/k.pem\" -in \"$t/c.pem\" -out \"$k\" -passout pass:; rm -rf \"$t\"; fi; " +
+                "if [ -s \"$k\" ]; then chown ds:ds \"$k\" && chmod 600 \"$k\"; fi; " +
+                $"n=$(nproc); if [ \"$n\" -gt {EditorsConverters} ]; then " +
+                $"s=$(awk -v n=\"$n\" 'BEGIN {{ print ({EditorsConverters} - 0.5) / n }}'); " +
+                "sed -i -E \"s/(\\\"maxprocesscount\\\": )[0-9.]+/\\1$s/\" /etc/onlyoffice/documentserver/default.json; fi; " +
                 "( command -v documentserver-admin >/dev/null || exit 0; " +
                 "for i in $(seq 150); do supervisorctl status ds:adminpanel 2>/dev/null | grep -q RUNNING && break; sleep 2; done; " +
                 "f=$(mktemp) && chmod 644 \"$f\" && printf '%s' \"$ADMINPANEL_PASSWORD\" > \"$f\"; " +
@@ -458,6 +579,19 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         return this;
     }
 
+    // The plugins of the OpenSearch distribution no service calls, dependents before what they extend. Kept: the
+    // attachment processor of the content index, knn and neural-search of the vector and hybrid search with ml-commons
+    // and job-scheduler they need.
+    private static readonly string[] _opensearchPluginsUnusedInTests =
+    [
+        "opensearch-skills", "opensearch-flow-framework", "opensearch-search-relevance", "opensearch-security-analytics",
+        "opensearch-alerting", "opensearch-anomaly-detection", "opensearch-index-management", "opensearch-reports-scheduler",
+        "opensearch-notifications", "opensearch-notifications-core", "opensearch-observability", "opensearch-ltr",
+        "opensearch-sql", "opensearch-geospatial", "opensearch-asynchronous-search", "opensearch-cross-cluster-replication",
+        "opensearch-performance-analyzer", "opensearch-ubi", "query-insights", "opensearch-system-templates",
+        "opensearch-security", "opensearch-custom-codecs"
+    ];
+
     public ConnectionStringManager AddOpensearch(bool withDashboard = true, bool withDataVolume = true, bool? isProxied = null)
     {
         var dockerfileContext = Path.Combine(builder.AppHostDirectory, "Dockerfiles", "opensearch");
@@ -465,14 +599,48 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         OpensearchResource = builder
             .AddDockerfile(Constants.OpensearchContainer, dockerfileContext)
             .WithImage("onlyoffice-opensearch")
-            .WithImageTag(Constants.OpensearchVersion)
             .WithBuildArg("OPENSEARCH_VERSION", Constants.OpensearchVersion)
             .WithHttpEndpoint(port: HostPorts.Of(Constants.OpensearchPort), targetPort: Constants.OpensearchPort, name: "http", isProxied: isProxied)
             .WithEnvironment("DISABLE_INSTALL_DEMO_CONFIG", "true")
-            .WithEnvironment("plugins.security.disabled", "true")
             .WithEnvironment("discovery.type", "single-node")
-            .WithEnvironment("OPENSEARCH_JAVA_OPTS", ContainerMemoryExtensions.OpensearchJavaOptions)
             .WithMemoryLimit(ContainerMemoryExtensions.OpensearchLimit);
+
+        // Only the test runs go without the volume. Their image keeps only the plugins the services call, under a tag of
+        // its own, so the image of a development stand with its data and its dashboard stays the full distribution: the
+        // 22 others held 56 MB of live heap, 60 MB of metaspace and 40 threads at rest (123 against 67 MB of heap, 3.5.0
+        // with a 512 MB heap, measured 2026-12-21). The security plugin goes with them, and so does its setting, which a
+        // node without the plugin refuses to start with.
+        OpensearchResource = withDataVolume
+            ? OpensearchResource
+                .WithImageTag(Constants.OpensearchVersion)
+                .WithEnvironment("plugins.security.disabled", "true")
+            : OpensearchResource
+                .WithImageTag($"{Constants.OpensearchVersion}-tests")
+                .WithBuildArg("REMOVE_PLUGINS", string.Join(' ', _opensearchPluginsUnusedInTests));
+
+        // The test runs share the host with the whole stack, and the container has no CPU limit, so OpenSearch sized its
+        // thread pools and the JVM its GC threads by all the processors of the host (24 on the machine measured). The
+        // OpenSearch documentation sets node.processors for such a node; ActiveProcessorCount sets the count the JVM
+        // reports, which node.processors defaults to and the GC uses too. Four processors match the four lanes of the
+        // index events. MALLOC_ARENA_MAX bounds the glibc arenas of the native code. Measured at rest on the 3.5.0-tests
+        // image, 512 MB heap, 2026-12-21: four processors 60 -> 42 threads, GC memory 79 -> 51 MB, RSS 894 -> 866 MB;
+        // two arenas RSS 894 -> 850 MB.
+        OpensearchResource = withDataVolume
+            ? OpensearchResource
+                .WithEnvironment("OPENSEARCH_JAVA_OPTS", ContainerMemoryExtensions.OpensearchJavaOptions)
+            : OpensearchResource
+                .WithEnvironment("OPENSEARCH_JAVA_OPTS", $"{ContainerMemoryExtensions.OpensearchJavaOptions} -XX:ActiveProcessorCount=4")
+                .WithEnvironment("MALLOC_ARENA_MAX", "2");
+
+        if (!withDataVolume)
+        {
+            // The test runs index thousands of entries within seconds, and the breaker
+            // counts the garbage the JVM has not collected yet: at 486 MB of the 512 MB heap OpenSearch answered 429, so
+            // the index lost entries and a form report its responses (167 refusals in one run of 13 test classes,
+            // 2026-12-20). Without the real usage only the memory the requests reserve is counted.
+            OpensearchResource = OpensearchResource
+                .WithEnvironment("indices.breaker.total.use_real_memory", "false");
+        }
 
         if (withDataVolume)
         {
@@ -749,6 +917,11 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WaitForCompletion(MigrateResource);
         }
 
+        if (includeMigrate && SchemaDumpResource != null)
+        {
+            resourceBuilder.WaitForCompletion(SchemaDumpResource);
+        }
+
         if (includeRabbitMq && RabbitMqResource != null)
         {
             resourceBuilder.WaitFor(RabbitMqResource);
@@ -828,6 +1001,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // An encrypted file could not really be edited on this stack.
             resourceBuilder.WithEnvironment("files:docservice:encryption-assume-supported", "true");
 
+            // 2 retries instead of 6: the tests of an address that does not answer wait for all of them, 26 to 47
+            // seconds with 6 (measured 2026-12-18)
+            resourceBuilder.WithEnvironment("files:docservice:try", "2");
+
             // a blacklist the receiver passes (Constants.WebhookTestBlacklist), only for the services that reach the
             // receiver: it replaces the default list for every UrlValidator caller of a service, not only for webhooks
             if (Constants.WebhookTestBlacklistServices.Contains(resourceBuilder.Resource.Name))
@@ -841,8 +1018,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             }
 
             // Retries due at once rather than after minutes to hours, so the tests can watch a delivery being
-            // retried and given up on: four attempts in all. The sender still notices a due retry only on its
-            // next poll (every 5 seconds), so a shorter interval would gain nothing.
+            // retried and given up on: four attempts in all. The sender notices a due retry only on its next poll, so
+            // it polls more often as well.
+            resourceBuilder.WithEnvironment("webhooks:pollPeriod", Constants.WebhookTestPollPeriod.ToString());
+
             for (var i = 0; i < Constants.WebhookTestRetryCount; i++)
             {
                 resourceBuilder.WithEnvironment(
@@ -894,6 +1073,13 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         if (isDocker)
         {
             resourceBuilder.WithEnvironment("files:docservice:url:internal", $"http://{Constants.EditorsContainer}");
+        }
+        else
+        {
+            // The router is published on IPv4 only, and Windows tries ::1 first for "localhost": each new connection of a
+            // service to the document server by the public address waited 2 s for the refusal (measured 2026-12-20).
+            resourceBuilder.WithEnvironment("files:docservice:url:internal",
+                $"http://{IPAddress.Loopback.ToString()}:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}/ds-vpath");
         }
 
         if (RabbitMqResource != null && !BrokersForContainersOnly)
@@ -976,7 +1162,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         AddWaitFor(resourceBuilder, includeFormsPostgres: false);
     }
 
-    public static string? SubstituteLocalhost(string? host) => host?.Replace(KnownHostNames.Localhost, KnownHostNames.DockerDesktopHostBridge);
+    /// <summary>An address of this machine as a container reaches it: the loopback, by name or by its IPv4 address, becomes the host's name.</summary>
+    public static string? SubstituteLocalhost(string? host) => host?
+        .Replace(KnownHostNames.Localhost, KnownHostNames.DockerDesktopHostBridge)
+        .Replace("127.0.0.1", KnownHostNames.DockerDesktopHostBridge);
 }
 
 internal static class EditorsResourceBuilderExtensions
@@ -1096,7 +1285,7 @@ internal static class RedisResourceBuilderExtensions
                                throw new InvalidOperationException(
                                    $"Unable to get the '{context.ResourceName}' connection string.");
 
-        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString);
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString, options => options.AllowAdmin = true);
         var database = connection.GetDatabase();
         await database.ExecuteAsync("FLUSHALL");
 

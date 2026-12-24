@@ -716,16 +716,6 @@ public class EFUserService(
         return await q.ToDictionaryAsync(r => r.TargetUserId, r => r.Map());
     }
 
-    public async Task<Dictionary<Guid, UserRelation>> GetUserRelationsByTargetAsync(int tenantId, Guid targetUserId)
-    {
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        var q = userDbContext.UserRelations
-            .Where(r => r.TenantId == tenantId && r.TargetUserId == targetUserId);
-
-        return await q.ToDictionaryAsync(r => r.TargetUserId, r => r.Map());
-    }
-
     public async Task DeleteUserRelationAsync(int tenantId, Guid sourceUserId, Guid targetUserId)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
@@ -998,12 +988,6 @@ public class EFUserService(
         return await q.Project().FirstOrDefaultAsync();
     }
 
-    public async Task<IEnumerable<string>> GetDavUserEmailsAsync(int tenant)
-    {
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-        return await userDbContext.EmailsAsync(tenant).ToListAsync();
-    }
-
     private string GetPasswordHash(Guid userId, string password)
     {
         return Hasher.Base64Hash(password + userId + Encoding.UTF8.GetString(machinePseudoKeys.GetMachineConstant()), HashAlg.SHA512);
@@ -1067,12 +1051,6 @@ public class EFUserService(
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
         return await userDbContext.GetInvitationLinkAsync(tenantId, employeeType);
-    }
-
-    public async Task<List<InvitationLink>> GetInvitationLinksAsync(int tenantId)
-    {
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-        return await userDbContext.GetInvitationLinksAsync(tenantId).ToListAsync();
     }
 
     public async Task UpdateInvitationLinkAsync(int tenantId, Guid id, DateTime expiration, int? maxUseCount)

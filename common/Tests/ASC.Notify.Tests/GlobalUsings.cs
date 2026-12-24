@@ -119,6 +119,8 @@ global using WireMock.Util;
 global using ZiggyCreatures.Caching.Fusion;
 
 global using AceWrapper = ASC.Web.Files.Services.WCFService.AceWrapper;
+global using ApiSystemSettingsApi = DocSpace.API.SDK.Api.APISystem.SettingsApi;
+global using ApiSystemSettingsModel = DocSpace.API.SDK.Model.SettingsModel;
 global using AuditReportResource = ASC.AuditTrail.AuditReportResource;
 global using ConfigurationConstants = ASC.Core.Configuration.Constants;
 global using FileShare = ASC.Files.Core.Security.FileShare;

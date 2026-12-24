@@ -34,12 +34,6 @@
 namespace ASC.Files.Core.Log;
 internal static partial class ProviderAccountDaoLogger
 {
-    [LoggerMessage(LogLevel.Error, "GetProvidersInfoInternal: user = {userId}")]
-    public static partial void ErrorGetProvidersInfoInternalUser(this ILogger logger, Guid userId, Exception exception);
-
-    [LoggerMessage(LogLevel.Error, "GetProvidersInfoInternal: linkId = {linkId} , folderType = {folderType} , user = {userId}")]
-    public static partial void ErrorGetProvidersInfoInternal(this ILogger logger, int linkId, FolderType folderType, Guid userId, Exception exception);
-
     [LoggerMessage(LogLevel.Error, "UpdateProviderInfo: linkId = {linkId} , user = {userId}")]
     public static partial void ErrorUpdateProviderInfo(this ILogger logger, int linkId, Guid userId, Exception exception);
 

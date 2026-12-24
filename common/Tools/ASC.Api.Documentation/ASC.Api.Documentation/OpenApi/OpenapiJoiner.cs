@@ -35,7 +35,7 @@ namespace ASC.Api.Documentation;
 
 public class OpenapiJoiner : AsyncCommand<JoinSettings>
 {
-    protected override async Task<int> ExecuteAsync(CommandContext context, JoinSettings settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, JoinSettings settings, CancellationToken cancellationToken)
     {
         await AnsiConsole.Progress()
             .StartAsync(async ctx =>
@@ -48,6 +48,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
                     settings.ServerUrl,
                     settings.InfoFrom,
                     [.. settings.Files!],
+                    settings.PathPrefixes,
                     progress: percent => task.Value = percent,
                     cancellationToken);
 
@@ -57,7 +58,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
         return 0;
     }
 
-    private static async Task JoinAsync(string outputPath, string? publishPath, string? serverUrl, string? infoFromPath, string[] inputFiles, Action<double>? progress = null, CancellationToken cancellationToken = default)
+    internal static async Task JoinAsync(string outputPath, string? publishPath, string? serverUrl, string? infoFromPath, string[] inputFiles, IReadOnlyDictionary<string, string> pathPrefixes, Action<double>? progress = null, CancellationToken cancellationToken = default)
     {
         if (inputFiles == null || inputFiles.Length == 0)
         {
@@ -81,6 +82,11 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
 
             var openapi = LoadJson(file);
             PushDownRootSecurity(openapi);
+
+            if (pathPrefixes.TryGetValue(file, out var pathPrefix))
+            {
+                PrefixPaths(openapi, pathPrefix);
+            }
 
             if (result == null)
             {
@@ -213,6 +219,28 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
                 operation["security"] = security.DeepClone();
             }
         }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="prefix"/> before every path of the document, keeping their order. The router
+    /// publishes the service under that prefix and strips it, so the service's own document leaves it out, and its paths
+    /// are wrong for a client that calls the router.
+    /// </summary>
+    internal static void PrefixPaths(JsonObject document, string prefix)
+    {
+        if (document["paths"] is not JsonObject paths)
+        {
+            return;
+        }
+
+        var prefixed = new JsonObject();
+        foreach (var path in paths.ToList())
+        {
+            paths.Remove(path.Key);
+            prefixed[prefix + path.Key] = path.Value;
+        }
+
+        document["paths"] = prefixed;
     }
 
     private static void MergeOpenapiFile( JsonObject target, JsonObject source, HashSet<string> usedOperationIds, string fileName)
@@ -825,6 +853,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
                 NormalizeNullableType(obj, unionMember);
                 RemoveClosedObjectMarker(obj);
                 DowngradeSchemaExamples(obj);
+                RemoveBooleanConst(obj);
 
                 foreach (var property in obj.ToArray())
                 {
@@ -878,7 +907,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
     /// <summary>
     /// Openapi 3.1 keeps the examples of a schema in the JSON Schema <c>examples</c> array, which openapi-generator
     /// does not read - it still looks for the deprecated singular <c>example</c>, and without it the generated SDKs
-    /// carry no examples at all. The other 3.1 keywords need no help: <c>const</c> becomes an enum and
+    /// carry no examples at all. Two other 3.1 keywords need no help: a string <c>const</c> becomes an enum and
     /// <c>contentMediaType</c> becomes a file parameter on their own.
     /// </summary>
     private static void DowngradeSchemaExamples(JsonObject schema)
@@ -893,6 +922,17 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
         var first = examples[0]?.DeepClone();
         schema.Remove("examples");
         schema["example"] = first;
+    }
+
+    /// <summary>
+    /// openapi-generator turns a boolean <c>const</c> of a property into an enum with the member <c>True = true</c>, which the C# SDK does not compile (CS0029). Without the keyword the property is a plain boolean.
+    /// </summary>
+    private static void RemoveBooleanConst(JsonObject schema)
+    {
+        if (schema["const"] is JsonValue value && value.TryGetValue<bool>(out _))
+        {
+            schema.Remove("const");
+        }
     }
 
     private static void NormalizeNullableType(JsonObject schema, bool unionMember)

@@ -51,10 +51,10 @@ public class SystemApiRegistrationRefusalTests(AspireAppFixture fixture) : Porta
         var portalName = NewPortalName();
 
         // Act
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", RegistrationBody(portalName, firstName: "Portal", email: null));
+        var body = await ApiSystemRefusalAsync(HttpStatusCode.BadRequest,
+            api => api.RegisterAsync(Registration(portalName, firstName: "Portal", email: null), TestContext.Current.CancellationToken));
 
         // Assert
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("emailEmpty");
         body.GetProperty("message").GetString().Should().Be("Email is required");
         await AssertPortalNameFreeAsync(portalName);
@@ -67,10 +67,10 @@ public class SystemApiRegistrationRefusalTests(AspireAppFixture fixture) : Porta
         var portalName = NewPortalName();
 
         // Act
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", RegistrationBody(portalName, firstName: "", email: Initializer.OwnerEmail));
+        var body = await ApiSystemRefusalAsync(HttpStatusCode.BadRequest,
+            api => api.RegisterAsync(Registration(portalName, firstName: "", email: Initializer.OwnerEmail), TestContext.Current.CancellationToken));
 
         // Assert
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("registerNewTenantError");
         body.GetProperty("message").GetString().Should().Be("Incorrect firstname or lastname");
         await AssertPortalNameFreeAsync(portalName);
@@ -82,26 +82,24 @@ public class SystemApiRegistrationRefusalTests(AspireAppFixture fixture) : Porta
         return "t" + Guid.NewGuid().ToString("N")[..12];
     }
 
-    private static object RegistrationBody(string portalName, string firstName, string? email)
+    private static TenantModel Registration(string portalName, string firstName, string? email)
     {
-        return new
+        return new TenantModel
         {
-            portalName,
-            firstName,
-            lastName = "Owner",
-            email,
-            password = Initializer.OwnerPassword,
-            language = "en-US",
-            timeZoneName = "UTC",
-            skipWelcome = true
+            PortalName = portalName,
+            FirstName = firstName,
+            LastName = "Owner",
+            Email = email!,
+            Password = Initializer.OwnerPassword,
+            Language = "en-US",
+            TimeZoneName = "UTC",
+            SkipWelcome = true
         };
     }
 
     /// <summary>The name is still free: no portal was registered with it.</summary>
     private async Task AssertPortalNameFreeAsync(string portalName)
     {
-        var (status, _) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName });
-
-        status.Should().Be(HttpStatusCode.OK);
+        (await ValidatePortalNameAsync(portalName)).Message.Should().Be("portalNameReadyToRegister");
     }
 }

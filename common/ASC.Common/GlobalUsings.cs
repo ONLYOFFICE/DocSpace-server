@@ -52,6 +52,7 @@ global using System.Threading.Channels;
 global using System.Web;
 
 global using ASC.Api.Core.Extensions;
+global using ASC.Api.Core.Middleware;
 global using ASC.Common;
 global using ASC.Common.Caching;
 global using ASC.Common.Log;
@@ -80,13 +81,11 @@ global using Microsoft.AspNetCore.Http.Extensions;
 global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.Mvc.Filters;
 global using Microsoft.AspNetCore.WebUtilities;
-global using Microsoft.Extensions.Caching.Memory;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Hosting;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
-global using Microsoft.Extensions.Primitives;
 global using Microsoft.Net.Http.Headers;
 
 global using NetEscapades.EnumGenerators;

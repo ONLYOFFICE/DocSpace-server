@@ -51,6 +51,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
     private string _serverBaseUri;
     private long _billingSessionId;
     private DateTime _billingSessionExpire;
+    private DateTime _billingSessionRetryAfter;
     private IDictionary<string, StringValues> _httpHeaders;
     private readonly SemaphoreSlim _billingSessionSemaphore = new(1, 1);
     private readonly ILogger<BackupProgressItem> _logger;
@@ -190,13 +191,16 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
                 await socketManager.BackupProgressAsync((int)Percentage, Dump);
                 await PublishChanges();
 
-                if (_billingSessionId > 0 && _billingSessionExpire.Subtract(DateTime.UtcNow) < TimeSpan.FromHours(1))
+                if (_billingSessionId > 0 && IsBillingSessionToExtend(_billingSessionExpire, _billingSessionRetryAfter, DateTime.UtcNow))
                 {
                     await _billingSessionSemaphore.WaitAsync();
                     try
                     {
-                        if (_billingSessionExpire.Subtract(DateTime.UtcNow) < TimeSpan.FromHours(1))
+                        if (IsBillingSessionToExtend(_billingSessionExpire, _billingSessionRetryAfter, DateTime.UtcNow))
                         {
+                            // the backup writer waits for this report: a billing service that fails or does not
+                            // answer is asked again after the pause, not with every report
+                            _billingSessionRetryAfter = DateTime.UtcNow + _billingSessionRetryPause;
                             var extensedSession = await backupService.ExtendCustomerSessionForBackupAsync(TenantId, _billingSessionId);
                             _billingSessionExpire = extensedSession.Expire;
                         }
@@ -379,9 +383,16 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         await fileMarker.MarkAsNewAsync(file);
     }
 
-    public override object Clone()
+    private static readonly TimeSpan _billingSessionExtendBefore = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _billingSessionRetryPause = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Whether the billing session of the backup is asked to last longer now: it ends in less than an hour, and the
+    /// pause after the attempt before this one is over.
+    /// </summary>
+    internal static bool IsBillingSessionToExtend(DateTime expire, DateTime retryAfter, DateTime now)
     {
-        return MemberwiseClone();
+        return expire - now < _billingSessionExtendBefore && now >= retryAfter;
     }
 
     public void Dispose()

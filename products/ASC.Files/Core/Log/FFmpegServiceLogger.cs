@@ -37,9 +37,6 @@ internal static partial class FFmpegServiceLogger
     [LoggerMessage(LogLevel.Error, "FFmpeg/avconv was not found in PATH or 'files.ffmpeg' setting")]
     public static partial void ErrorFFmpeg(this ILogger<FFmpegService> logger);
 
-    [LoggerMessage(LogLevel.Error, "File {file} not found")]
-    public static partial void ErrorFileNotFound(this ILogger<FFmpegService> logger, string file);
-
     [LoggerMessage(LogLevel.Information, "FFmpeg found in {path}")]
     public static partial void InformationFFmpegFoundIn(this ILogger<FFmpegService> logger, string path);
 }

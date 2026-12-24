@@ -14,8 +14,7 @@ Every requirement of `spec.md` with where it was checked. Paths are relative to 
 `Ip` = `web/ASC.Web.Api/Api/Settings/IpRestrictionsController.cs`, `Tfa` = `web/ASC.Web.Api/Api/Settings/TfaappController.cs`,
 `Sso` = `web/ASC.Web.Api/Api/Settings/SsoController.cs`, `Set` = `web/ASC.Web.Api/Api/Settings/SettingsController.cs`,
 `Auth` = `web/ASC.Web.Api/Api/AuthenticationController.cs`, `User` = `products/ASC.People/Server/Api/UserController.cs`,
-`Wrap` = `common/ASC.Api.Core/Middleware/ResponseWrapper.cs`. (`web/ASC.Web.Api/Api/SsoSettingsV2Controller.cs` is excluded
-from compilation by the csproj and was ignored.) Tests: `S/` = `web/ASC.Web.Api.Tests/Tests/02_Settings/`,
+`Wrap` = `common/ASC.Api.Core/Middleware/ResponseWrapper.cs`. Tests: `S/` = `web/ASC.Web.Api.Tests/Tests/02_Settings/`,
 `A/` = `web/ASC.Web.Api.Tests/Tests/03_Authentication/`, `P/` = `products/ASC.People/Tests/Tests/05_Password/`,
 `B/` = `web/ASC.Web.Api.Billing.Tests/Tests/` (SaaS stack, profile `integration-test-billing`, portal on the free plan).
 
@@ -129,6 +128,8 @@ and from the method body where a row needed the request; test line numbers point
 | Failure answer; roles | `S/Authorization/TestExternalDatabaseConnectionTests.cs::TestExternalDatabaseConnection_Owner_InvalidCredentials_ReturnsFailure, TestExternalDatabaseConnection_DocSpaceAdmin_InvalidCredentials_ReturnsFailure`; `S/Authorization/TestExternalDatabaseConnectionPermissionsTests.cs::TestExternalDatabaseConnection_Anonymous_ThrowsUnauthorized, TestExternalDatabaseConnection_NonAdminMember_ThrowsAccessDenied` | TEST-CONFIRMED [run: PASS] |
 | SQLite refused on hosted; success path | `B/Settings/FreePlanSettingsTests.cs::TestExternalDatabaseConnection_SqliteOnHostedPortal_IsRefused`; `S/Authorization/AuthServiceRulesTests.cs::TestExternalDatabaseConnection_ReachableMySql_ReturnsSuccess` (the stack's MySQL), `S/Authorization/AuthServiceRulesTests.cs::TestExternalDatabaseConnection_SqliteOnStandalone_IsTriedNotRefused` (standalone tries SQLite) | TEST-CONFIRMED [run: PASS] |
 | **Sign-in with a second-factor code** | `A/AuthenticateWithCodeTests.cs::AuthenticateMeFromBodyWithCode_Owner_ReturnsToken, AuthenticateMeFromBodyWithCode_Member_ReturnsToken, AuthenticateMeFromBodyWithCode_Owner_ReAuthenticating_GetsNewToken, AuthenticateMeFromBodyWithCode_TfaNotEnabled_ThrowsUnauthorized, AuthenticateMeFromBodyWithCode_WrongCredentials_ThrowsUnauthorized, AuthenticateMeFromBodyWithCode_EmptyBody_ThrowsUnauthorized`; every exception becomes 401 at `Auth::AuthenticateMeFromBodyWithCode` | TEST-CONFIRMED [run: PASS] |
+| **Sign-in with a third-party profile** | | |
+| Profile of another portal or of none 401 "User authentication failed"; profile of this portal without a link 401 "User with this email is already registered" | `A/AuthenticateBySerializedProfileTests.cs::AuthenticateMe_ProfileWrittenOnAnotherPortalOrOnNone_IsRefusedBeforeAnyAccount, AuthenticateMe_ProfileWrittenOnThePortal_ReachesTheAccountItsEmailNames` | TEST-CONFIRMED |
 | **Registering a mobile phone** | | |
 | Anonymous 401; ordinary token 403, phone unchanged | `A/SaveMobilePhonePermissionsTests.cs::SaveMobilePhone_Anonymous_ReturnsUnauthorized, SaveMobilePhone_Owner_ReturnsForbiddenAndKeepsPhone` | TEST-CONFIRMED [run: PASS] |
 | 200 body through the link | `Auth::SaveMobilePhone`. Unreachable: SMS cannot be enabled on a test portal (no provider) | CODE-ONLY |

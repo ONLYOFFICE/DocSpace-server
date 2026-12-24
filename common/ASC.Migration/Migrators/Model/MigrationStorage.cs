@@ -56,12 +56,6 @@ public class MigrationStorage
     }
 }
 
-public enum ShareBy
-{
-    EmailAndName,
-    Id
-}
-
 public class MigrationFile
 {
     public int Id { get; set; }

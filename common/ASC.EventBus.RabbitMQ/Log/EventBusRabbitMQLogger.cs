@@ -40,9 +40,6 @@ internal static partial class EventBusRabbitMQLogger
     [LoggerMessage(LogLevel.Trace, "Publishing event to RabbitMQ: {eventId}")]
     public static partial void TracePublishingEvent(this ILogger<EventBusRabbitMQ> logger, Guid eventId);
 
-    [LoggerMessage(LogLevel.Information, "Subscribing to dynamic event {eventName} with {eventHandler}")]
-    public static partial void InformationSubscribingDynamic(this ILogger<EventBusRabbitMQ> logger, string eventName, string eventHandler);
-
     [LoggerMessage(LogLevel.Information, "Subscribing to event {eventName} with {eventHandler}")]
     public static partial void InformationSubscribing(this ILogger<EventBusRabbitMQ> logger, string eventName, string eventHandler);
 

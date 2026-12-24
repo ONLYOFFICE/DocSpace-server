@@ -44,7 +44,6 @@ namespace ASC.People.Api;
 ///</remarks>
 public class UserController(
     CommonLinkUtility commonLinkUtility,
-    ICache cache,
     TenantManager tenantManager,
     CookiesManager cookiesManager,
     CookieStorage cookieStorage,
@@ -206,9 +205,8 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        cache.Insert("REWRITE_URL" + tenantManager.GetCurrentTenantId(), HttpContext.Request.GetDisplayUrl(), TimeSpan.FromMinutes(5));
         user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, false, false, inDto.Type,
-            false, true, true);
+            false, true);
         if (inDto.Type is EmployeeType.Guest)
         {
             await socketManager.AddGuestAsync(user);
@@ -377,14 +375,12 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        cache.Insert("REWRITE_URL" + tenantManager.GetCurrentTenantId(), HttpContext.Request.GetDisplayUrl(), TimeSpan.FromMinutes(5));
-
         var quotaLimit = false;
 
         try
         {
             user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, inDto.FromInviteLink, true, inDto.Type,
-                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, true, byEmail);
+                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, byEmail);
 
             if (linkData is { IsCorrect: true, ConfirmType: ConfirmType.LinkInvite } && linkData.LinkId != Guid.Empty)
             {
@@ -404,7 +400,7 @@ public class UserController(
         {
             quotaLimit = true;
             user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, inDto.FromInviteLink, true, EmployeeType.User,
-                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, true, byEmail);
+                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, byEmail);
             await socketManager.AddUserAsync(user);
         }
 
@@ -723,7 +719,7 @@ public class UserController(
         {
             user.Email = address.Address.ToLowerInvariant();
             user.ActivationStatus = EmployeeActivationStatus.Activated;
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
         }
 
         return await employeeFullDtoHelper.GetFullAsync(await GetUserInfoAsync(inDto.UserId.ToString()));
@@ -1725,7 +1721,7 @@ public class UserController(
                 // account on every call
                 if (user.ActivationStatus != activationStatus)
                 {
-                    await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    await _userManager.UpdateUserInfoAsync(user);
                 }
             }
 
@@ -2010,7 +2006,7 @@ public class UserController(
 
             user.Email = email;
             user.ActivationStatus = EmployeeActivationStatus.NotActivated;
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
             await cookiesManager.ResetUserCookieAsync(user.Id);
             await studioNotifyService.SendEmailActivationInstructionsAsync(user, email);
 
@@ -2411,7 +2407,7 @@ public class UserController(
 
         if (changed)
         {
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
             if (await _userManager.IsGuestAsync(user))
             {
                 await socketManager.UpdateGuestAsync(user);
@@ -2544,7 +2540,7 @@ public class UserController(
                                 user.Status = EmployeeStatus.Active;
                             }
 
-                            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                            await _userManager.UpdateUserInfoAsync(user);
                             if (await _userManager.IsGuestAsync(user))
                             {
                                 await socketManager.UpdateGuestAsync(user);
@@ -2566,7 +2562,7 @@ public class UserController(
                 case EmployeeStatus.Terminated:
                     user.Status = EmployeeStatus.Terminated;
 
-                    await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    await _userManager.UpdateUserInfoAsync(user);
                     disabledUserIds.Add(user.Id);
 
                     await cookiesManager.ResetUserCookieAsync(user.Id);
@@ -3200,70 +3196,6 @@ public class UserController(
             }
         }
     }
-
-    ///// <remarks>
-    ///// Imports the new portal users with the first name, last name, and email address.
-    ///// </remarks>
-    ///// <summary>
-    ///// Import users
-    ///// </summary>
-    ///// <param type="System.String, System" name="userList">List of users</param>
-    ///// <param type="System.Boolean, System" name="importUsersAsCollaborators" optional="true">Specifies whether to import users as guests or not</param>
-    ///// <path>api/2.0/people/import/save</path>
-    //[HttpPost("import/save")]
-    //public void SaveUsers(string userList, bool importUsersAsCollaborators)
-    //{
-    //    lock (progressQueue.SynchRoot)
-    //    {
-    //        var task = progressQueue.GetItems().OfType<ImportUsersTask>().FirstOrDefault(t => (int)t.Id == TenantProvider.CurrentTenantID);
-    //var tenant = CoreContext.TenantManager.GetCurrentTenant();
-    //Cache.Insert("REWRITE_URL" + tenant.TenantId, HttpContext.Current.Request.GetUrlRewriter().ToString(), TimeSpan.FromMinutes(5));
-    //        if (task != null && task.IsCompleted)
-    //        {
-    //            progressQueue.Remove(task);
-    //            task = null;
-    //        }
-    //        if (task == null)
-    //        {
-    //            progressQueue.Add(new ImportUsersTask(userList, importUsersAsCollaborators, GetHttpHeaders(HttpContext.Current.Request))
-    //            {
-    //                Id = TenantProvider.CurrentTenantID,
-    //                UserId = SecurityContext.CurrentAccount.ID,
-    //                Percentage = 0
-    //            });
-    //        }
-    //    }
-    //}
-
-    // <remarks>
-    // Returns a status of the current user.
-    // </remarks>
-    // <summary>
-    // Get a user status
-    // </summary>
-    // <returns tye="System.Object, System">Current user information</returns>
-    // <category>User status</category>
-    // <path>api/2.0/people/import/status</path>
-    // <httpMethod>GET</httpMethod>
-    //[HttpGet("import/status")]
-    //public object GetStatus()
-    //{
-    //    lock (progressQueue.SynchRoot)
-    //    {
-    //        var task = progressQueue.GetItems().OfType<ImportUsersTask>().FirstOrDefault(t => (int)t.Id == TenantProvider.CurrentTenantID);
-    //        if (task == null) return null;
-
-    //        return new
-    //        {
-    //            Completed = task.IsCompleted,
-    //            Percents = (int)task.Percentage,
-    //            UserCounter = task.GetUserCounter,
-    //            Status = (int)task.Status,
-    //            Error = (string)task.Error,
-    //            task.Data
-    //        };
-    //    }
-    //}
 }
 
 [ConstraintRoute("int")]

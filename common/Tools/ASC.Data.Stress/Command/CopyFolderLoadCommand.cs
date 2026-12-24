@@ -122,7 +122,7 @@ public class CopyFolderLoadCommand : AsyncCommand<CopyFolderLoadCommand.Settings
         public string? Out { get; set; }
     }
 
-    protected override ValidationResult Validate(CommandContext context, Settings settings)
+    public override ValidationResult Validate(CommandContext context, Settings settings)
     {
         if (settings.SourceFolderId == 0 && string.IsNullOrEmpty(settings.SourceDir))
         {
@@ -157,7 +157,7 @@ public class CopyFolderLoadCommand : AsyncCommand<CopyFolderLoadCommand.Settings
         return ValidationResult.Success();
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var portal = settings.Portal.TrimEnd('/');
         var timeout = TimeSpan.FromSeconds(settings.RequestTimeout);

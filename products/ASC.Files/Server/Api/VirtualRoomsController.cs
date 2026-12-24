@@ -821,7 +821,7 @@ public abstract class VirtualRoomsController<T>(
         }
 
         var invitationIds = inDto.RoomInvitation.Invitations.Select(s => s.Id).ToList();
-        var currentUsers = await _fileStorageService.GetRoomSharedInfoAsync(inDto.Id, invitationIds).ToListAsync();
+        var currentUsers = await _fileStorageService.GetRoomSharedInfoAsync(room, invitationIds).ToListAsync();
         var currentUserId = authContext.CurrentAccount.ID;
         var wrappers = (await inDto.RoomInvitation.Invitations
             .ToAsyncEnumerable()

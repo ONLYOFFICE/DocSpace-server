@@ -31,6 +31,7 @@
   <Project Path="common/ASC.IPSecurity/ASC.IPSecurity.csproj" />
   <Project Path="common/ASC.MessagingSystem/ASC.MessagingSystem.csproj" />
   <Project Path="common/ASC.Migration/ASC.Migration.Core.csproj" />
+  <Project Path="common/ASC.Socket.Server/ASC.Socket.Server.csproj" />
   <Project Path="common/ASC.Webhooks.Core/ASC.Webhooks.Core.csproj" />
   <Project Path="common/services/ASC.ApiSystem/ASC.ApiSystem.csproj" />
   <Project Path="common/services/ASC.AuditTrail/ASC.AuditTrail.csproj" />
@@ -49,6 +50,7 @@
   <Project Path="common/Tests/ASC.Data.Backup.Core.Tests/ASC.Data.Backup.Core.Tests.csproj" />
   <Project Path="common/Tests/ASC.Data.Backup.Tests/ASC.Data.Backup.Tests.csproj" />
   <Project Path="common/Tests/ASC.Notify.Tests/ASC.Notify.Tests.csproj" />
+  <Project Path="common/Tests/ASC.Identity.Tests/ASC.Identity.Tests.csproj" />
   <Project Path="common/Tests/ASC.Site.Core.Tests/ASC.Site.Core.Tests.csproj" />
   <Project Path="common/Tests/ASC.Tests.Common/ASC.Tests.Common.csproj" />
   <Project Path="common/Tools/ASC.Api.Documentation/ASC.Api.Documentation/ASC.Api.Documentation.csproj" />
@@ -60,6 +62,7 @@
   <Project Path="products/ASC.AI/Worker/ASC.AI.Worker.csproj" />
   <Project Path="products/ASC.Files/Core/ASC.Files.Core.csproj" />
   <Project Path="products/ASC.Files/Server/ASC.Files.csproj" />
+  <Project Path="products/ASC.Files/TextExtraction/ASC.Files.TextExtraction.csproj" />
   <Project Path="products/ASC.Files/Tests/ASC.Files.Tests.csproj" />
   <Project Path="products/ASC.Files/Worker/ASC.Files.Worker.csproj" />
   <Project Path="products/ASC.People/Server/ASC.People.csproj" />

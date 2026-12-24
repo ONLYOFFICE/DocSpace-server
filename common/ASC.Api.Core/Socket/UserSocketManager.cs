@@ -35,15 +35,13 @@ using SecurityContext = ASC.Core.SecurityContext;
 
 namespace ASC.Api.Core.Socket;
 
-public class UserSocketManager(ITariffService tariffService,
+public class UserSocketManager(
     TenantManager tenantManager,
     ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration,
     EmployeeFullDtoHelper employeeFullDtoHelper,
     SecurityContext securityContext,
     UserManager userManager,
-    DisplayUserSettingsHelper displayUserSettingsHelper) : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    DisplayUserSettingsHelper displayUserSettingsHelper) : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 

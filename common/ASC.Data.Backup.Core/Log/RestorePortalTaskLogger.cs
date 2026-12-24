@@ -75,4 +75,7 @@ internal static partial class RestorePortalTaskLogger
 
     [LoggerMessage(LogLevel.Warning, "The storage module {module} of the archive is not configured, its files are skipped")]
     public static partial void WarningStorageModuleNotConfigured(this ILogger<RestorePortalTask> logger, string module);
+
+    [LoggerMessage(LogLevel.Warning, "the memory cache was not cleared after the restore failed")]
+    public static partial void WarningCacheNotCleared(this ILogger<RestorePortalTask> logger, Exception exception);
 }

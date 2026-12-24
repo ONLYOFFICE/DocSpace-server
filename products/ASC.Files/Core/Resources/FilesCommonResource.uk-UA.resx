@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Ім'я навички має містити від 1 до 64 символів, лише малі літери, цифри та поодинокі дефіси, і не повинно починатися або закінчуватися дефісом</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Навичка з ім'ям {0} уже є в цій кімнаті. Використайте інше ім'я</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Сервер документів, підключений до цього порталу, не може працювати із зашифрованими файлами</value>
   </data>

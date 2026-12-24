@@ -108,14 +108,14 @@ public sealed class StandardHttpClientsTests : IDisposable
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["files:oform:domain"] = "http://127.0.0.1:1",
-                ["files:oform:path"] = "/api/oforms"
+                ["files:oform:trustedUrl"] = "http://127.0.0.1:1/files/"
             })
             .Build();
         using var cache = new FusionCache(new FusionCacheOptions());
         var manager = ActivatorUtilities.CreateInstance<OFormRequestManager>(_provider,
             NullLogger<OFormRequestManager>.Instance, configuration, cache);
 
-        var exception = await Assert.ThrowsAsync<CustomHttpException>(() => manager.Get(1, ".pdf"));
+        var exception = await Assert.ThrowsAsync<CustomHttpException>(() => manager.Get("http://127.0.0.1:1/files/en/pdf/1.pdf", ".pdf"));
 
         exception.StatusCode.Should().Be((int)HttpStatusCode.BadGateway);
     }

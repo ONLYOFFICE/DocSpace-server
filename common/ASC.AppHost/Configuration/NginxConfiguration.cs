@@ -79,8 +79,8 @@ public static class NginxConfiguration
 
         // Tracing needs lua-protobuf, a C module that has to be compiled against
         // the LuaJIT it will run on, so it is built from the -fat flavour of the
-        // very same release (it ships luarocks, a compiler and envsubst; the plain
-        // image ships none of them).
+        // very same release (it ships luarocks and a compiler; the plain
+        // image ships neither).
         var restyTag = Constants.OpenRestyVersion
             + (otel ? "-alpine-fat" : "-alpine")
             + (isArm64 ? "-arm64" : "");
@@ -136,7 +136,7 @@ public static class NginxConfiguration
             openResty.WaitFor(startPackages);
         }
 
-        var serviceUrls = GetServiceUrls(isDocker, isPreview);
+        var serviceUrls = GetServiceUrls(isDocker, Constants.IsDotNetIdentity(builder.Configuration), isPreview);
 
         // A stand that starts no client process sends the pages to the router's own client server instead of a host port
         // nothing listens on. Otherwise every page is an error the router answers with its error page (error_page), an
@@ -167,7 +167,7 @@ public static class NginxConfiguration
         }
 
         // Variables consumed by the dev SSL vhost template. Keep them separate
-        // from serviceUrls so the existing upstream-map envsubst is not affected.
+        // from serviceUrls so the substitution of the upstream map is not affected.
         const string sslEnvVar = "RESTY_HTTP_PORT";
         openResty.WithEnvironment(sslEnvVar, Constants.RestyPort.ToString());
 
@@ -212,13 +212,11 @@ public static class NginxConfiguration
             : "";
 
         openResty.WithArgs("/bin/sh", "-c",
-            // the -fat image the otel path runs on already carries envsubst
-            (otel ? "" : "apk add --no-cache gettext && ") +
             otelInstall +
             (cspFromRedis ? OwnConfCopyCommand : "") +
             (clientFromRouter ? RouterClientCheckCommand : "") +
             $"mkdir -p /etc/nginx/includes && cp -R {IncludesSource}/. /etc/nginx/includes/ && " +
-            $"envsubst '{string.Join(' ', serviceUrls.Select(r => $"${r.Key}"))}' < /etc/nginx/includes/onlyoffice-upstream-map.conf.template > /etc/nginx/includes/onlyoffice-upstream-map.conf && " +
+            SubstituteCommand(serviceUrls.Keys, "/etc/nginx/includes/onlyoffice-upstream-map.conf.template", "/etc/nginx/includes/onlyoffice-upstream-map.conf") +
             (keepAliveUpstreams is null ? "" : RouterKeepAlive.AppendCommand("/etc/nginx/includes/onlyoffice-upstream-map.conf")) +
             // Without cspFromRedis conf.d is the buildtools folder every checkout and run shares (with it, the router's own
             // copy, where the steps below change nothing outside the container). The vhost names only the container's own
@@ -227,7 +225,7 @@ public static class NginxConfiguration
             // differs, and then under a name nginx does not include (*.conf only) and renamed over the old one in the
             // same folder - a temporary name mktemp makes unique there ($$ is not: the shell is PID 1 in every router,
             // so it would be one name for all of them) - so a router starting next to this one reads a whole vhost.
-            $"envsubst '${sslEnvVar}' < /etc/nginx/dev-templates/docspace-ssl.conf.template > /tmp/docspace-ssl.conf && " +
+            SubstituteCommand([sslEnvVar], "/etc/nginx/dev-templates/docspace-ssl.conf.template", "/tmp/docspace-ssl.conf") +
             "{ cmp -s /tmp/docspace-ssl.conf /etc/nginx/conf.d/docspace-ssl.conf || " +
             "{ t=$(mktemp -p /etc/nginx/conf.d .docspace-ssl.XXXXXX) && cp /tmp/docspace-ssl.conf \"$t\" && chmod 644 \"$t\" && mv -f \"$t\" /etc/nginx/conf.d/docspace-ssl.conf; }; } && " +
             $"/usr/local/openresty/bin/openresty -g 'daemon off;'");
@@ -242,7 +240,7 @@ public static class NginxConfiguration
     /// run). tar, because cp -Rn of the busybox 1.37 in openresty/openresty:1.31.1.1-2-alpine copied nothing from a
     /// "dir/." source and still exited 0. The copy, an empty Redis address and each of the two lines of onlyoffice.conf
     /// the sed relies on write why to the container log before the start stops; the sed itself and the other steps of
-    /// the start command (apk add, envsubst, the vhost) stop it without a line of their own. Public for
+    /// the start command (the substitution, the vhost) stop it without a line of their own. Public for
     /// RouterStartCommandTests, which run it on the router image; it ends with "&amp;&amp; ".
     /// </summary>
     public static readonly string OwnConfCopyCommand =
@@ -258,6 +256,17 @@ public static class NginxConfiguration
             "onlyoffice.conf has no line local redis_port = 6379 for the CSP Redis") +
         "sed -i -e \"s~local redis_host = \\\"127.0.0.1\\\"~local redis_host = \\\"$" + CspRedisHostVariable + "\\\"~\" " +
         "-e \"s~local redis_port = 6379~local redis_port = $" + CspRedisPortVariable + "~\" /etc/nginx/conf.d/onlyoffice.conf && ";
+
+    /// <summary>
+    /// Writes <paramref name="template"/> to <paramref name="target"/> with <c>$NAME</c> and <c>${NAME}</c> replaced by the
+    /// container's environment, for the names given and no other: nginx has variables of its own. What envsubst does, with
+    /// the sed of the image: the plain image has no envsubst, and installing it from the Alpine mirror at each start kept
+    /// the router from listening for 37 to 70 s (measured 2026-12-22). The values are addresses and ports; one with a
+    /// <c>~</c>, an <c>&amp;</c> or a backslash would be read as a part of the sed command. Public for
+    /// RouterStartCommandTests, which run it on the router image; it ends with "&amp;&amp; ".
+    /// </summary>
+    public static string SubstituteCommand(IEnumerable<string> names, string template, string target) =>
+        "sed " + string.Concat(names.Select(name => $"-e \"s~\\${{{name}}}~${name}~g\" -e \"s~\\${name}\\b~${name}~g\" ")) + $"{template} > {target} && ";
 
     /// <summary>
     /// Stops the start, with a line in the container log, when onlyoffice-client.conf no longer listens on
@@ -296,7 +305,23 @@ public static class NginxConfiguration
         return $"http://{Constants.HostDockerInternal}:{(isDocker ? port : HostPorts.Of(port))}";
     }
 
-    private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isPreview = false)
+    /// <summary>
+    /// The .NET identity service: a container under the registration container's name in docker mode; the monolith,
+    /// which hosts it, in preview.
+    /// </summary>
+    private static string IdentityUrl(bool isDocker, bool isPreview)
+    {
+        if (isPreview)
+        {
+            return BackendUrl<ASC_Monolith>(Constants.MonolithPort, isDocker, isPreview);
+        }
+
+        return isDocker
+            ? $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityPort}"
+            : HostUrl(Constants.IdentityPort, isDocker: false);
+    }
+
+    private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isDotNetIdentity, bool isPreview = false)
     {
         return new Dictionary<string, string>
         {
@@ -316,11 +341,21 @@ public static class NginxConfiguration
             { "SERVICE_HELTHCHECKS", BackendUrl<ASC_Web_Api>(5033, isDocker, isPreview) },
             { "SERVICE_MIGRATION", BackendUrl<ASC_Web_Studio>(5034, isDocker, isPreview) },
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
-            { "SERVICE_IDENTITY_API", $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}" },
-            { "SERVICE_IDENTITY", $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}" },
+            {
+                "SERVICE_IDENTITY_API", isDotNetIdentity
+                    ? IdentityUrl(isDocker, isPreview)
+                    : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
+            },
+            {
+                "SERVICE_IDENTITY", isDotNetIdentity
+                    ? IdentityUrl(isDocker, isPreview)
+                    : $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}"
+            },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },
             { "SERVICE_AI_CHAT", HostUrl(Constants.AiChatPort, isDocker) },
-            { "SERVICE_SOCKET", HostUrl(Constants.SocketIoPort, isDocker) },
+            // Web.Studio (the monolith in preview) serves /socket.io. Only a buildtools checkout from before the Node
+            // service was removed reads this variable; the current one takes SERVICE_STUDIO.
+            { "SERVICE_SOCKET", BackendUrl<ASC_Web_Studio>(Constants.WebstudioPort, isDocker, isPreview) },
             { "SERVICE_LOGIN", HostUrl(5011, isDocker) },
             { "SERVICE_SDK", HostUrl(5099, isDocker) },
             { "DASHBOARDS_CONTAINER_NAME", HostUrl(5601, isDocker) },

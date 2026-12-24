@@ -101,11 +101,6 @@ internal class CachedQuotaService() : IQuotaService
         return q;
     }
 
-    public Task RemoveTenantQuotaAsync(int id)
-    {
-        throw new NotImplementedException();
-    }
-
     public async Task SetTenantQuotaRowAsync(TenantQuotaRow row, bool exchange)
     {
         await _service.SetTenantQuotaRowAsync(row, exchange);

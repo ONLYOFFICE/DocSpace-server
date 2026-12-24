@@ -35,6 +35,7 @@ global using System.Collections.Concurrent;
 global using System.ComponentModel;
 global using System.ComponentModel.DataAnnotations;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.Http.Headers;
 global using System.Net.Mail;
@@ -100,13 +101,11 @@ global using ASC.Security.Cryptography;
 global using ASC.Web.Core;
 global using ASC.Web.Core.Helpers;
 global using ASC.Web.Core.Log;
-global using ASC.Web.Core.ModuleManagement.Common;
 global using ASC.Web.Core.Notify;
 global using ASC.Web.Core.PublicResources;
 global using ASC.Web.Core.Quota;
 global using ASC.Web.Core.RemovePortal;
 global using ASC.Web.Core.Sms;
-global using ASC.Web.Core.Subscriptions;
 global using ASC.Web.Core.Users;
 global using ASC.Web.Core.Utility;
 global using ASC.Web.Core.Utility.Settings;
@@ -119,8 +118,6 @@ global using ASC.Web.Studio.UserControls.Management;
 global using ASC.Web.Studio.Utility;
 
 global using Google.Authenticator;
-
-global using ICSharpCode.SharpZipLib.Zip;
 
 global using ImageMagick;
 

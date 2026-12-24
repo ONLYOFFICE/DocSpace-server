@@ -128,4 +128,35 @@ public class GuestSharingLinkTests(
         var uri = new Uri(link.Data.Response!, UriKind.Absolute);
         uri.AbsolutePath.Should().StartWith("/s/");
     }
+
+    [Fact]
+    public async Task GetGuestSharingLink_TargetIsNotAGuest_ThrowsBadRequest()
+    {
+        // Arrange
+        var member = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(Owner);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _portalGuestsApi.GetGuestSharingLinkAsync(member.Id, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("User is not a guest");
+    }
+
+    [Fact]
+    public async Task GetGuestSharingLink_UnknownUserId_ThrowsNotFound()
+    {
+        // Arrange
+        await _peopleClient.Authenticate(Owner);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _portalGuestsApi.GetGuestSharingLinkAsync(Guid.Empty, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("User not found");
+    }
 }

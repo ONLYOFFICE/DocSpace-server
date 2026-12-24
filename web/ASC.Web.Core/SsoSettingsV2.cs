@@ -452,20 +452,6 @@ public class SsoBindingType
     public const string Saml20HttpRedirect = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect";
 }
 
-public class SsoMetadata
-{
-    public const string BaseUrl = "";
-
-    public const string MetadataUrl = "/sso/metadata";
-
-    public const string EntityId = "/sso/metadata";
-
-    public const string ConsumerUrl = "/sso/acs";
-
-    public const string LogoutUrl = "/sso/slo/callback";
-
-}
-
 public class SsoSigningAlgorithmType
 {
     public const string RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1";
