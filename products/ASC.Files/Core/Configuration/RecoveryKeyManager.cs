@@ -1172,8 +1172,9 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Whether the key of a file can come from one of its <paramref name="recipients"/>: the active recovery key, the former
-    /// one of an open change, or a user who holds the key pair now. The role of the user is not asked: one who may only read
-    /// issues the key once the role is raised. A link does not count, nor a key set that cannot be read.
+    /// one of an open change, or an active user who holds the key pair now. The role of the user is not asked: one who may
+    /// only read issues the key once the role is raised. A link does not count, nor a key set that cannot be read, nor a
+    /// disabled user, whose file keys are deleted only after the account is disabled.
     /// </summary>
     private async Task<bool> CanBeIssuedAgainAsync(List<FileKeys> recipients)
     {
@@ -1182,11 +1183,13 @@ public class RecoveryKeyManager(
             return true;
         }
 
-        // A link or a recovery key has no key set, so it is not in the answer.
-        var sets = await encryptionLoginProvider.GetKeysAsync([.. recipients.Select(r => r.UserId)]);
+        // A link or a recovery key is no user, so it is not among the holders.
+        var active = (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).ToHashSet();
+        var holders = recipients.FindAll(r => active.Contains(r.UserId));
+        var sets = await encryptionLoginProvider.GetKeysAsync([.. holders.Select(r => r.UserId)]);
 
-        return recipients.Exists(r => sets.GetValueOrDefault(r.UserId) is { } set
-                                      && EncryptionKeyPairDtoHelper.TryParseKeyIds(set, r.UserId)?.Contains(r.PublicKeyId) == true);
+        return holders.Exists(r => sets.GetValueOrDefault(r.UserId) is { } set
+                                   && EncryptionKeyPairDtoHelper.TryParseKeyIds(set, r.UserId)?.Contains(r.PublicKeyId) == true);
     }
 
     /// <summary>At most <see cref="HeaderSize"/> bytes from the start of the stream: a storage may give it to the end of the file.</summary>

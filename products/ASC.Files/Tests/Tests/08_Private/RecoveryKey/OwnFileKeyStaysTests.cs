@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>DELETE files/{fileId}/access/own</c> answers 409 and keeps the caller's file key while nobody else could issue it
-/// again: another user with a key for a key pair they hold now, or a wrap for a recovery key that works.
+/// again: another active user with a key for a key pair they hold now, or a wrap for a recovery key that works.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -152,6 +152,42 @@ public class OwnFileKeyStaysTests(AspireAppFixture fixture) : RecoveryKeyTestBas
         (await StoredKeys(fileId, scene.Member.Id)).Should().Equal("member-key");
     }
 
+    /// <summary>
+    /// Disabling an account deletes its file keys. Here a trigger refuses that deletion, so the disabled account still
+    /// holds its key. The trigger names one file and one user, so parallel tests are not touched.
+    /// </summary>
+    [Fact]
+    public async Task AnotherHolderWhoIsDisabled_Is409_UntilTheyAreActiveAgain()
+    {
+        var (scene, fileId) = await FileOfTwoHolders();
+        var trigger = $"test_keep_disabled_key_{fileId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE DELETE ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF OLD.tenant_id = {TenantId} AND OLD.file_id = {fileId} AND OLD.user_id = '{scene.Member.Id}' THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            await ChangeStatus(scene.Member, EmployeeStatus.Terminated);
+
+            (await DeleteOwnAs(scene.RoomOwner, fileId)).Should().Be(409);
+            (await StoredKeys(fileId, scene.RoomOwner.Id)).Should().Equal("owner-key");
+            (await StoredKeys(fileId, scene.Member.Id)).Should().Equal(["member-key"], "the disabled account still holds its key");
+
+            await ChangeStatus(scene.Member, EmployeeStatus.Active);
+
+            (await DeleteOwnAs(scene.RoomOwner, fileId)).Should().Be(204);
+            (await StoredKeys(fileId, scene.RoomOwner.Id)).Should().BeEmpty();
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
     [Fact]
     public async Task ALinkAlone_Is409_AndTheKeyStays()
     {
@@ -232,6 +268,12 @@ public class OwnFileKeyStaysTests(AspireAppFixture fixture) : RecoveryKeyTestBas
         }, TestContext.Current.CancellationToken)).Response;
 
         return link.SharedLink.Id;
+    }
+
+    private async Task ChangeStatus(User user, EmployeeStatus status)
+    {
+        await _peopleClient.Authenticate(Owner);
+        await _userStatusApi.UpdateUserStatusAsync(status, new UpdateMembersRequestDto([user.Id], resendAll: false), TestContext.Current.CancellationToken);
     }
 
     // The route is not in the published SDK yet.

@@ -4623,9 +4623,9 @@ caller, whatever the body.
 ### Requirement: A file key nobody could issue again stays
 
 `DELETE files/{fileId}/access/own` MUST answer 409 and delete nothing when the caller holds a key of the file and nobody
-else could issue one: no other user, whatever their role, holds a key made for a key pair they hold now, and the file has no
-wrap for the `active` recovery key nor, during a change of the key, for the former one. The wrap of a link and a user's key
-set that cannot be read do not count. Of two holders who call at the same time, one keeps the key.
+else could issue one: no other active user, whatever their role, holds a key for a key pair they have now, and the file has
+no wrap for the `active` recovery key nor, during a change of it, for the former one. The wrap of a link and a key set that
+cannot be read do not count. Of two holders who call at the same time, one keeps the key.
 
 #### Scenario: The only holder
 
@@ -4651,6 +4651,11 @@ set that cannot be read do not count. Of two holders who call at the same time, 
 
 - **WHEN** the only other user with a key of the file deleted the key pair it was made for and created one under a new `id`
 - **THEN** the answer is 409, and after a key for the new pair is stored for that user it is 204
+
+#### Scenario: The other holder is disabled
+
+- **WHEN** the only other user with a key of a file without a wrap is disabled and their key is still stored
+- **THEN** the answer is 409 and the key stays, and once that user is active again it is 204
 
 #### Scenario: The other holder may only read
 
