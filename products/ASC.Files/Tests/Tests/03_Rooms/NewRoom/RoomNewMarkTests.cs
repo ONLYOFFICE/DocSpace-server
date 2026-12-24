@@ -59,6 +59,31 @@ public class RoomNewMarkTests(
         (await NewRoomInListAsync(room.Id)).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MemberAddedByAnotherSharingOperation_FindsTheRoomMarkedAsNew(bool inABatch)
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Shared");
+        var member = await InviteMember(EmployeeType.User);
+        List<FileShareParams> share = [new() { ShareTo = member.Id, Access = FileShare.Read }];
+
+        // Act
+        if (inABatch)
+        {
+            await _sharingApi.SetSecurityInfoAsync(new SecurityInfoRequestDto { FolderIds = [new(room.Id)], Share = share }, TestContext.Current.CancellationToken);
+        }
+        else
+        {
+            await _sharingApi.SetFolderSecurityInfoAsync(room.Id, new SecurityInfoSimpleRequestDto { Share = share }, TestContext.Current.CancellationToken);
+        }
+
+        // Assert
+        await _filesClient.Authenticate(member);
+        (await NewRoomInListAsync(room.Id)).Should().BeTrue();
+    }
+
     [Fact]
     public async Task Owner_InAGroupARoomAdminInvites_DoesNotFindTheirOwnRoomMarked()
     {

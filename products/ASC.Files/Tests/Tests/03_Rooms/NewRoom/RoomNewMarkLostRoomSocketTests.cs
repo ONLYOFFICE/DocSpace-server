@@ -149,22 +149,34 @@ public class RoomNewMarkLostRoomSocketTests(AspireAppFixture fixture) : SocketTe
         (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Read);
     }
 
+    /// <summary>
+    /// The invitation that follows is a sentinel: its <c>create-folder</c> comes after whatever the removal sent.
+    /// </summary>
     [Theory]
-    [InlineData(EmployeeType.DocSpaceAdmin)]
-    [InlineData(EmployeeType.User)]
-    public async Task RemovedGroup_ThatWasNotInTheRoom_SendsNothing(EmployeeType type)
+    [InlineData(EmployeeType.DocSpaceAdmin, true, 1)]
+    [InlineData(EmployeeType.User, true, 1)]
+    [InlineData(EmployeeType.User, false, 1)]
+    [InlineData(EmployeeType.User, true, 2)]
+    public async Task RemovedSubject_ThatWasNotInTheRoom_SendsNothing(EmployeeType type, bool throughAGroup, int timesListed)
     {
         var room = await CreateCustomRoom("Autotest Lost Never Held");
         var member = await InviteMember(type);
-        var groupId = await CreateGroupOf(member);
+        var subject = throughAGroup ? await CreateGroupOf(member) : member.Id;
         await using var socket = await ConnectAndWatch(member, room.ParentId, room.Id);
 
-        await SetAccess(room.Id, groupId, FileShare.None);
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations = [.. Enumerable.Range(0, timesListed).Select(_ => new RoomInvitation { Id = subject, Access = FileShare.None })],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
+        await SetAccess(room.Id, member.Id, FileShare.Read);
 
-        (await socket.ArrivesWithinAsync(ModifyFolder, OfFolder(room.Id), _noDeliveryWindow, TestContext.Current.CancellationToken))
-            .Should().BeFalse("the group had no access to lose");
-        (await socket.ArrivesWithinAsync(ChangeAccessRights, _ => true, TimeSpan.Zero, TestContext.Current.CancellationToken))
-            .Should().BeFalse("no role changed");
+        await WaitForModified(socket, "create", "folder", room.Id);
+        socket.CountOf(ModifyFolder, OfFolder(room.Id)).Should().Be(1, "only the invitation changed the room list");
+        socket.CountOf(ChangeAccessRights, _ => true).Should().Be(0, "no role changed");
     }
 
     [Fact]

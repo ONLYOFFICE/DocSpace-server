@@ -86,7 +86,7 @@ public class RoomNewMarkTemplateSocketTests(AspireAppFixture fixture) : SocketTe
     }
 
     [Fact]
-    public async Task ClosedAgain_WhenItWasNotPublic_SendsNothing()
+    public async Task Closed_WhenItWasSharedWithNobody_SendsNothing()
     {
         var templateId = await CreateTemplateAsync(false);
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
@@ -96,9 +96,15 @@ public class RoomNewMarkTemplateSocketTests(AspireAppFixture fixture) : SocketTe
         await using var roomAdminSocket = await ConnectAndWatch(roomAdmin, sectionId, templateId);
 
         await SetPublicAsync(templateId, false);
+        await SetPublicAsync(templateId, true);
 
-        (await HearsAnythingAsync(adminSocket, templateId)).Should().BeFalse("the template was not public before");
-        (await HearsAnythingAsync(roomAdminSocket, templateId)).Should().BeFalse("the template was not public before");
+        // Opening it comes after whatever the first call sent
+        foreach (var socket in new[] { adminSocket, roomAdminSocket })
+        {
+            await WaitForModified(socket, "create", "folder", templateId);
+            socket.CountOf(ModifyFolder, OfFolder(templateId)).Should().Be(1, "the template was shared with nobody before");
+            socket.CountOf(ChangeAccessRights, _ => true).Should().Be(0, "no role changed");
+        }
     }
 
     private static async Task<bool> HearsAnythingAsync(PortalSocket socket, int templateId)

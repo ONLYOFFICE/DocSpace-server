@@ -741,13 +741,14 @@ that account's clients. Losing the room, becoming its owner or its archiving SHA
 
 - **WHEN** a member who holds the room through a group is invited personally, or a second group with a higher role that holds them is invited
 - **THEN** they receive `change-access-rights-folder` with the new role
-- **AND** a second group with a lower role sends them nothing
+- **AND** a personal or group invitation that leaves their role the same or gives a lower role of a group sends them no role event
+- **AND** one request that changes the roles of several groups of a member tells them once, with the role that applies after it
 
 #### Scenario: Clients of a room template
 
 - **WHEN** `setPublicSettings` opens or closes a template to everyone, or a template is shared with a group
-- **THEN** a Room admin it concerns receives `create-folder` or `delete-folder`, and a User or a Guest receives nothing
-- **AND** closing a template that was not public sends nothing
+- **THEN** a Room admin who gets the template receives `create-folder`, one who loses it `delete-folder`, and a User or a Guest receives nothing
+- **AND** closing a template that was shared with nobody sends nothing
 
 #### Scenario: Groups and roles
 

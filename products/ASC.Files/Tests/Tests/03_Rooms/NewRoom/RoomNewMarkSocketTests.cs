@@ -179,6 +179,31 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
     }
 
     [Fact]
+    public async Task ChangedRolesOfTwoGroups_InOneRequest_TellTheirMemberOnce()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Both Groups");
+        var member = await InviteMember(EmployeeType.User);
+        var first = await CreateGroupOf(member);
+        var second = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, first, FileShare.Read);
+        await SetGroupAccess(room.Id, second, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations = [new RoomInvitation { Id = first, Access = FileShare.Comment }, new RoomInvitation { Id = second, Access = FileShare.Editing }],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Editing, "the role is told after the last change of the request");
+        await Task.Delay(_noDeliveryWindow, TestContext.Current.CancellationToken);
+        socket.CountOf(ChangeAccessRights, _ => true).Should().Be(1, "the role of the member is told once per request");
+    }
+
+    [Fact]
     public async Task InvitedGroup_WithAHigherRole_TellsItToAMemberWhoHeldTheRoom()
     {
         var room = await CreateCustomRoom("Autotest New Room Socket Higher Group");
@@ -204,9 +229,30 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
         await using var socket = await ConnectAndWatch(member, room.Id);
 
         await SetGroupAccess(room.Id, second, FileShare.Read);
+        await SetGroupAccess(room.Id, first, FileShare.Editing);
 
-        (await socket.ArrivesWithinAsync(ChangeAccessRights, _ => true, _noDeliveryWindow, TestContext.Current.CancellationToken))
-            .Should().BeFalse("the role of the first group still applies");
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Editing, "only the later change of the first group changed the role");
+        socket.CountOf(ChangeAccessRights, _ => true).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InvitedWithTheSameRole_TellsNothingToAMemberWhoHeldTheRoom(bool throughAGroup)
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Same Role");
+        var member = await InviteMember(EmployeeType.User);
+        // Records of one role are read by the name of the subject, so the second group would take the place of the first
+        var first = await CreateNamedGroupOf("Z", member);
+        var second = throughAGroup ? await CreateNamedGroupOf("A", member) : member.Id;
+        await SetGroupAccess(room.Id, first, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await SetGroupAccess(room.Id, second, FileShare.Read);
+        await SetGroupAccess(room.Id, second, FileShare.Editing);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Editing, "only the later change changed the role");
+        socket.CountOf(ChangeAccessRights, _ => true).Should().Be(1);
     }
 
     [Fact]
@@ -250,10 +296,15 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
             .Should().BeFalse("the member still holds the room");
     }
 
-    private async Task<Guid> CreateGroupOf(params User[] members)
+    private Task<Guid> CreateGroupOf(params User[] members)
+    {
+        return CreateNamedGroupOf("Autotest New Room Socket", members);
+    }
+
+    private async Task<Guid> CreateNamedGroupOf(string name, params User[] members)
     {
         return (await _groupApi.AddGroupAsync(
-            new GroupRequestDto([.. members.Select(m => m.Id)], Owner.Id, $"Autotest New Room Socket {Guid.NewGuid():N}"),
+            new GroupRequestDto([.. members.Select(m => m.Id)], Owner.Id, $"{name} {Guid.NewGuid():N}"),
             TestContext.Current.CancellationToken)).Response.Id;
     }
 
