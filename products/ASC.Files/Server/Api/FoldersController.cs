@@ -479,8 +479,8 @@ public abstract class FoldersController<T>(
     /// <remarks>
     /// Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for
     /// `GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes
-    /// data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the
-    /// default order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You
+    /// data of the caller only. It clears the new-item marks of the folder. The first page of a room also clears the
+    /// new-room mark of the caller, `newRoom`. It also saves a valid `sortBy` as the default order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You
     /// can repeat it. All conditions of `metadataFilters` must match. Without a template, conditions, and
     /// `filterValue`, the call lists the folder unfiltered. By default, the search covers the whole subtree. The AI
     /// rooms root lists rooms only. Use `count` and `startIndex` to page through the result. The `total` field counts

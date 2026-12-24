@@ -318,6 +318,11 @@ entry from the caller's favorites, recent and new marks and changes nobody else'
 - **THEN** the call succeeds (200, `true`)
 - **AND** a DocSpace admin outside a private room is refused (403, see `private-rooms`)
 
+#### Scenario: Marks of a room
+
+- **WHEN** the call takes the access of a room from its members, or a member leaves the room by it
+- **THEN** every account that loses the room also loses its new-room mark (see `room-types`)
+
 #### Scenario: Recipient removes the entry from their own list
 
 - **WHEN** a Guest, a User or a Room admin the file or folder was shared with at Read calls `removeSecurityInfo` for it

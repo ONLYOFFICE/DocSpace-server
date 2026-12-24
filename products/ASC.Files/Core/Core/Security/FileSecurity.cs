@@ -3543,7 +3543,9 @@ public class FileSecurity(
                 room.Pinned = true;
             }
 
-            if (newRooms.Contains(room.Id))
+            // The mark counts only while its account holds the room: a change of a portal group ends that without
+            // touching the room, and a DocSpace admin goes on listing it
+            if (newRooms.Contains(room.Id) && room.CreateBy != account && IsInvitation(room.ShareRecord))
             {
                 room.NewRoom = true;
             }
@@ -3570,6 +3572,22 @@ public class FileSecurity(
                 listedFolder.IsFavorite = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the calling account holds the room by an invitation of its own or of a group of it. The owner of the
+    /// room, a DocSpace admin who only sees it and a visitor through an external link do not.
+    /// </summary>
+    public async Task<bool> IsInvitedToRoomAsync<T>(Folder<T> room)
+    {
+        var account = authContext.CurrentAccount.ID;
+
+        return room.CreateBy != account && await GetPureSharesAsync(room, await GetUserSubjectsAsync(account)).AnyAsync(IsInvitation);
+    }
+
+    private static bool IsInvitation<T>(FileShareRecord<T> record)
+    {
+        return record is { IsLink: false, Share: not FileShare.None };
     }
 
     private async IAsyncEnumerable<FileEntry> GetSharesForMeAsync<T>(

@@ -115,6 +115,11 @@ deleted). Daily feed off SHALL stop the daily digest. Useful tips off SHALL stop
 after-registration marketing letters. A muted room, AI rooms included, SHALL be left out of its
 at-once letters, pushes and mentions.
 
+#### Scenario: Badges switched off
+
+- **WHEN** a member has switched badges off and is invited into a room
+- **THEN** the room list reports the room without the new-room mark (see `room-types`)
+
 #### Scenario: Room activity switched off
 
 - **WHEN** a member has switched room activity off and somebody shares a document with them or mentions them

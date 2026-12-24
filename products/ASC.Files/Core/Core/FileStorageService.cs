@@ -198,7 +198,7 @@ public class FileStorageService //: IFileStorageService
         var tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, null, authContext.CurrentAccount.ID).ToListAsync();
         folder.Pinned = tags.Any(r => r.Type == TagType.Pin);
         folder.IsFavorite = tags.Any(r => r.Type == TagType.Favorite);
-        folder.NewRoom = tags.Any(r => r.Type == TagType.NewRoom);
+        folder.NewRoom = tags.Any(r => r.Type == TagType.NewRoom) && await fileSecurity.IsInvitedToRoomAsync(folder);
         folder.Tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.Custom).ToListAsync();
 
         return folder;
@@ -228,7 +228,7 @@ public class FileStorageService //: IFileStorageService
 
         await fileMarker.RemoveMarkAsNewAsync(room);
 
-        if (room.NewRoom)
+        if (room is { IsRoom: true, RootFolderType: FolderType.VirtualRooms })
         {
             await fileMarker.RemoveNewRoomMarkAsync(room);
         }
@@ -4730,7 +4730,7 @@ public class FileStorageService //: IFileStorageService
         return link;
     }
 
-    public async Task<List<AceProcessingResult<T>>> SetAceObjectAsync<T>(AceCollection<T> aceCollection, bool notify, string culture = null, bool socket = true, bool beforeOwnerChange = false)
+    public async Task<List<AceProcessingResult<T>>> SetAceObjectAsync<T>(AceCollection<T> aceCollection, bool notify, string culture = null, bool socket = true, bool beforeOwnerChange = false, bool markAsNew = true)
     {
         List<AceProcessingResult<T>> results = [];
         var fileDao = daoFactory.GetFileDao<T>();
@@ -4743,7 +4743,7 @@ public class FileStorageService //: IFileStorageService
         {
             try
             {
-                var resultSetAceObject = await fileSharingAceHelper.SetAceObjectAsync(aceCollection.Aces, entry, notify, aceCollection.Message, culture, socket, beforeOwnerChange);
+                var resultSetAceObject = await fileSharingAceHelper.SetAceObjectAsync(aceCollection.Aces, entry, notify, aceCollection.Message, culture, socket, beforeOwnerChange, markAsNew);
                 results.Add(resultSetAceObject);
 
                 if (!resultSetAceObject.Changed)
@@ -5765,6 +5765,13 @@ public class FileStorageService //: IFileStorageService
 
                     await entryStatusManager.SetIsFavoriteFolderAsync(folder);
                 }
+
+                // Nobody finds their own room new, also when they hold it through a group as well
+                if (newFolder is { IsRoom: true, RootFolderType: FolderType.VirtualRooms })
+                {
+                    await fileMarker.RemoveNewRoomMarkAsync(newFolder, userInfo.Id);
+                }
+
                 var createByInfo = await userManager.GetUsersAsync(createBy);
                 await filesMessageService.SendAsync(MessageAction.RoomChangeOwner, newFolder, userInfo.Id.ToString(), userInfo.DisplayUserName(false, displayUserSettingsHelper), createByInfo.Id.ToString(), createByInfo.DisplayUserName(false, displayUserSettingsHelper));
 

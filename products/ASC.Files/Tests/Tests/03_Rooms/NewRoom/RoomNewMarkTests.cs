@@ -136,6 +136,28 @@ public class RoomNewMarkTests(
     }
 
     [Fact]
+    public async Task GroupInvitation_MarksTheRoomForAMemberWithAnotherNewRoomAndForOneWithout()
+    {
+        // Arrange
+        var first = await CreateCustomRoom("Autotest New Room Group First");
+        var second = await CreateCustomRoom("Autotest New Room Group Second");
+        var marked = await InviteMember(EmployeeType.User);
+        var unmarked = await InviteMember(EmployeeType.User);
+        await InviteToRoom(first.Id, marked, FileShare.Read);
+        var groupId = await CreateGroupOf(marked, unmarked);
+
+        // Act
+        await InviteGroupToRoom(second.Id, groupId, FileShare.Read);
+
+        // Assert
+        await _filesClient.Authenticate(marked);
+        (await NewRoomInListAsync(first.Id)).Should().BeTrue();
+        (await NewRoomInListAsync(second.Id)).Should().BeTrue();
+        await _filesClient.Authenticate(unmarked);
+        (await NewRoomInListAsync(second.Id)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task GroupInvitation_DoesNotMarkTheRoomForAMemberWhoAlreadyHeldIt()
     {
         // Arrange
@@ -155,6 +177,42 @@ public class RoomNewMarkTests(
         // Assert
         await _filesClient.Authenticate(member);
         (await NewRoomInListAsync(room.Id)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task JoiningThroughAnExternalLink_DoesNotMarkTheRoom()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreatePublicRoom("Autotest New Room Joined By Link");
+        var link = (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, TestContext.Current.CancellationToken)).Response;
+        var member = await InviteMember(EmployeeType.User);
+
+        // Act
+        await _filesClient.Authenticate(member);
+        await _sharingApi.GetExternalShareDataAsync(
+            link.SharedLink.RequestToken, folderId: room.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        (await NewRoomInListAsync(room.Id)).Should().BeFalse("the room is listed, without the mark");
+    }
+
+    [Fact]
+    public async Task JoiningAPortalGroupOfTheRoom_DoesNotMarkTheRoom()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Joined By Group");
+        var first = await InviteMember(EmployeeType.User);
+        var later = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(first);
+        await InviteGroupToRoom(room.Id, groupId, FileShare.Read);
+
+        // Act
+        await _groupApi.AddMembersToAsync(groupId, new MembersRequest([later.Id]), TestContext.Current.CancellationToken);
+
+        // Assert
+        await _filesClient.Authenticate(later);
+        (await NewRoomInListAsync(room.Id)).Should().BeFalse("the room is listed, without the mark");
     }
 
     [Fact]

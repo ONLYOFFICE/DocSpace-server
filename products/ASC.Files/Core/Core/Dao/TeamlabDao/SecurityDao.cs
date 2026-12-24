@@ -229,11 +229,12 @@ internal abstract class SecurityBaseDao<T>(
                 await filesDbContext.AddOrUpdateAsync(context => context.Security, toInsert);
                 await filesDbContext.SaveChangesAsync();
             }
-            catch (DbUpdateConcurrencyException)
+            catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || MetadataDao.IsDuplicateKey(e))
             {
                 // The record was deleted between the lookup and the UPDATE (a concurrent revoke of the
-                // same link). Upsert once more on a fresh context: the row is gone, so it is inserted -
-                // the same result as updating an unknown link id sequentially.
+                // same link), or another request inserted it between the lookup and the INSERT (the same
+                // invitation sent twice at once). Upsert once more on a fresh context: a deleted row is
+                // inserted, an inserted one is updated - the same result as the two requests in turn.
                 await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
                 await filesDbContext.AddOrUpdateAsync(context => context.Security, toInsert);
                 await filesDbContext.SaveChangesAsync();

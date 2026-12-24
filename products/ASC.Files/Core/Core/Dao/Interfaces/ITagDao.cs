@@ -63,6 +63,12 @@ public interface ITagDao<T>
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, FileEntry<T> fileEntry);
     Task<IEnumerable<Tag>> SaveTagsAsync(IEnumerable<Tag> tag, Guid createdBy = default);
     Task<IEnumerable<Tag>> SaveTagsAsync(Tag tag, Guid createdBy = default);
+
+    /// <summary>
+    /// Marks the room as new for each of the accounts (<see cref="TagType.NewRoom"/>). An invited group can bring in many
+    /// accounts, so the stored tags and links are read together and the missing ones are inserted together.
+    /// </summary>
+    Task SaveNewRoomMarksAsync(Folder<T> room, IEnumerable<Guid> accounts);
     IAsyncEnumerable<TagInfo> GetTagsInfoAsync(string searchText, TagType tagType, bool byName, int from = 0, int count = 0);
     IAsyncEnumerable<TagInfo> GetTagsInfoAsync(IEnumerable<string> names, TagType type);
     Task<TagInfo> SaveTagInfoAsync(TagInfo tagInfo);

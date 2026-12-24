@@ -1291,6 +1291,7 @@ inside the listed folders as a MarkAsRead operation.
 - **WHEN** a Read member marks one file, two files, or a subfolder holding a new file as read
 - **THEN** the answer holds a MarkAsRead operation and the room news no longer lists those files; marking again answers 200
 - **AND** marking the My documents root as read clears the news there and leaves the news of an unrelated room alone (bug 83509)
+- **AND** marking a room as read also ends the caller's new-room mark (see `room-types`)
 
 #### Scenario: Only the caller's marks
 

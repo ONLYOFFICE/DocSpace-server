@@ -253,7 +253,8 @@ public class Folder<T> : FileEntry<T>, IFolder
 
     /// <summary>
     /// Whether the reading account was added to the room and has not opened it since (a <see cref="TagType.NewRoom"/>
-    /// mark). Read for the rooms of a room listing (not of Favorites) and for a room read alone, false everywhere else.
+    /// mark). Read for the rooms of a room listing (not of Favorites) and for a folder read without opening it, false
+    /// everywhere else.
     /// </summary>
     public bool NewRoom { get; set; }
 

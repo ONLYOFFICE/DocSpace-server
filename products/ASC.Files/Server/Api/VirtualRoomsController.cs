@@ -435,8 +435,8 @@ public abstract class VirtualRoomsController<T>(
     /// Returns one room with its settings and the access level of the caller. Requires read access to the room. Other
     /// callers get 403. A DocSpace admin can read any room without an invitation, except a private room. An anonymous
     /// caller needs a valid external link to the room. Without one, the call returns 401. The call is read-only, except
-    /// for the new-item marks. It clears the marks of the caller in this room, so `newForMe` becomes 0. It also clears
-    /// the new-room mark of the caller, so `newRoom` becomes false. To read the new
+    /// for two kinds of marks of the caller. It clears the new-item marks in this room, so `newForMe` becomes 0. It
+    /// also clears the new-room mark, so `newRoom` is always false here. To read the new
     /// items first, use `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section,
     /// not a flag, shows that they are archived. The call returns 404 for a deleted or unknown room, or a room in a
     /// section the caller cannot see. If a string `id` points to a storage account that is not connected, the call
@@ -739,7 +739,8 @@ public abstract class VirtualRoomsController<T>(
     /// Changes the members of a room in one call, and returns the access of the listed subjects. The call can add,
     /// change, and remove members. Each entry names an account, a group, or the email of a person without an account.
     /// An `access` of `None` removes the subject from the room. A member removed from an AI project also loses the chat
-    /// threads they created there, with their files. Requires the room manager role in the room. Other
+    /// threads they created there, with their files. A new member finds the room marked as new, `newRoom`, until they
+    /// open it. Losing the room ends the mark. Requires the room manager role in the room. Other
     /// callers get 403. The call changes data, and you can repeat it with the same body. It skips a subject that
     /// already has the listed access, so a repeat sends no email. If `notify` is true, the portal emails the invitation
     /// with `message`. A person who got the same invitation or access email for this room recently gets no new one. A

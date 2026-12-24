@@ -702,7 +702,7 @@ page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the ro
 A room of the `Rooms`, `Forms` or private rooms section SHALL be reported with `newRoom: true` in the room list
 of an account that an invitation (`setRoomSecurity`) added to it and that has not opened it since. The mark is
 personal and has no expiry. Opening the room SHALL end it and send `update-folder` for the room to that account's
-clients; losing the room or its archiving SHALL end it without an event.
+clients. Losing the room, becoming its owner or its archiving SHALL end the mark as well.
 
 #### Scenario: An invited member finds the room marked
 
@@ -711,22 +711,29 @@ clients; losing the room or its archiving SHALL end it without an event.
 
 #### Scenario: Opening the room ends the mark
 
-- **WHEN** the invited User reads the room (`getRoomInfo`), lists the first page of its contents (`getFolderByFolderId`) or marks it as read (`markAsRead`)
-- **THEN** the User's room list reports the room with `newRoom: false`
-- **AND** another invited member who has not opened it still finds it marked
+- **WHEN** the invited User reads the room (`getRoomInfo`), lists the first page of its contents (`getFolderByFolderId`, `searchFolder`) or marks it as read (`markAsRead`)
+- **THEN** the User's room list reports the room with `newRoom: false`, and so does the answer of `getRoomInfo` itself
+- **AND** another invited member who has not opened it still finds it marked, a later page of the contents keeps the mark, and `getFolderInfo` reports it without ending it
 
 #### Scenario: Losing the room ends the mark
 
-- **WHEN** a marked member leaves the room, is removed from it personally or with a group, gets a Restrict record, loses it to `removeSecurityInfo`, or leaves the private rooms on becoming a guest
-- **THEN** the mark is gone without an event, and a member who still holds the room through another record keeps it
+- **WHEN** a marked member leaves the room, is removed from it personally or with a group, loses it to `removeSecurityInfo`, leaves the private rooms on becoming a guest, or becomes the owner of the room
+- **THEN** the mark is gone, also when a later entry of the same request is refused, and a member who still holds the room through another record keeps it
+- **AND** a DocSpace admin who goes on listing the room, unless it is private, receives `update-folder` for it
+- **AND** a DocSpace admin whose portal group is deleted or who leaves it is no longer reported the mark; no event is sent
 - **AND** an invitation into the room later marks it anew
 
 #### Scenario: Groups and roles
 
 - **WHEN** a group is invited into a room
-- **THEN** its members find the room marked, except the owner of the room, a member who already held it personally or through a group, and a member with a Restrict record of their own
+- **THEN** its members receive `create-folder` and find the room marked, except the account that invites, the owner of the room and a member who already held it personally or through a group
 - **AND** a change of a member's role does not mark the room again
-- **AND** a DocSpace admin who saw the room without being a member finds it marked once invited
+- **AND** a DocSpace admin who saw the room without being a member receives `create-folder` and finds it marked once invited
+
+#### Scenario: Access without an invitation
+
+- **WHEN** an account joins the room through a link, is added to a portal group that is already in the room, or gets the room from an import
+- **THEN** the room is listed with `newRoom: false`
 
 #### Scenario: Sections and settings
 

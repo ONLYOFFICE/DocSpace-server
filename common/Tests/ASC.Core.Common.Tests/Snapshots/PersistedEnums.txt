@@ -187,6 +187,7 @@ ASC.Files.Core.TagType.RecentByLink=512
 ASC.Files.Core.TagType.FromRoom=1024
 ASC.Files.Core.TagType.CustomFilter=2048
 ASC.Files.Core.TagType.PrimaryLinkRevoked=4096
+ASC.Files.Core.TagType.NewRoom=8192
 ASC.Files.Core.Thumbnail.Waiting=0
 ASC.Files.Core.Thumbnail.Created=1
 ASC.Files.Core.Thumbnail.Error=2

@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 
 /// <summary>
-/// How the new-room mark ends: opening the room ends it, so does losing the room or its archiving. A member who lost
-/// the room no longer lists it, so the losses are read through a DocSpace admin, who still lists every room.
+/// How the new-room mark ends: opening the room ends it, so does its archiving; and which answers report the mark
+/// without ending it. The accounts that lose the room are in <see cref="RoomNewMarkLossTests"/>.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Bug", "76802")]
@@ -150,62 +150,74 @@ public class RoomNewMarkEndTests(
     }
 
     [Fact]
-    public async Task RemovingTheMember_EndsTheMark()
+    public async Task GetRoomInfo_ByTheMember_AnswersWithoutTheMark()
     {
         // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Removed");
-        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
-        await InviteToRoom(room.Id, admin, FileShare.Read);
-
-        await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeTrue("the admin was invited and has not opened the room");
-
-        // Act
-        await _filesClient.Authenticate(Owner);
-        await InviteToRoom(room.Id, admin, FileShare.None);
-
-        // Assert
-        await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task RemovingTheGroup_EndsTheMarkOfItsMembers()
-    {
-        // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Group Removed");
-        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
-        await _filesClient.Authenticate(Owner);
-        var groupId = await CreateGroupOf(admin);
-        await InviteGroupToRoom(room.Id, groupId, FileShare.Read);
-
-        await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeTrue("the group brought the admin in");
-
-        // Act
-        await _filesClient.Authenticate(Owner);
-        await InviteGroupToRoom(room.Id, groupId, FileShare.None);
-
-        // Assert
-        await _filesClient.Authenticate(admin);
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task RemovingTheMember_WhoStillHoldsTheRoomThroughAGroup_KeepsTheMark()
-    {
-        // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Still Held");
+        var room = await CreateCustomRoom("Autotest New Room Answer");
         var member = await InviteMember(EmployeeType.User);
         await InviteToRoom(room.Id, member, FileShare.Read);
-        var groupId = await CreateGroupOf(member);
-        await InviteGroupToRoom(room.Id, groupId, FileShare.Read);
+        await _filesClient.Authenticate(member);
 
         // Act
-        await InviteToRoom(room.Id, member, FileShare.None);
+        var before = await NewRoomInFolderInfoAsync(room.Id);
+        var opened = await NewRoomAtAsync($"api/2.0/files/rooms/{room.Id}");
 
         // Assert
+        before.Should().BeTrue("the folder information reports the mark and does not end it");
+        opened.Should().BeFalse("the mark is cleared before the room is answered");
+    }
+
+    [Fact]
+    public async Task GetFolder_LaterPage_KeepsTheMark()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Later Page");
+        var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Read);
         await _filesClient.Authenticate(member);
+
+        // Act
+        await _foldersApi.GetFolderByFolderIdAsync(room.Id, startIndex: 1, count: 1, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
         (await NewRoomInListAsync(room.Id)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SearchFolder_OfTheRoomByTheMember_EndsTheMark()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Search");
+        var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        await _filesClient.Authenticate(member);
+
+        // Act
+        await _foldersApi.SearchFolderAsync(room.Id, new FolderMetadataSearch(), TestContext.Current.CancellationToken);
+
+        // Assert
+        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task FavoritesAndAFolderOfTheRoom_DoNotReportTheMark()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Places");
+        var folder = await CreateFolder("Autotest Folder", room.Id);
+        var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        await _filesClient.Authenticate(member);
+        await _filesOperationsApi.AddFavoritesAsync(
+            new BaseBatchRequestDto { FolderIds = [new BaseBatchRequestDtoAllOfFolderIds(room.Id)] }, TestContext.Current.CancellationToken);
+
+        // Act
+        var inFavorites = await NewRoomInListingAsync("api/2.0/files/@favorites", room.Id);
+        var ofTheFolder = await NewRoomInFolderInfoAsync(folder.Id);
+
+        // Assert
+        inFavorites.Should().BeFalse();
+        ofTheFolder.Should().BeFalse();
+        (await NewRoomInListAsync(room.Id)).Should().BeTrue("neither read opens the room");
     }
 }

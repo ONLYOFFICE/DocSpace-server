@@ -111,10 +111,10 @@ public class FolderDto<T> : FileEntryDto<T>
     /// <summary>
     /// Whether an invitation added the caller to the room and the caller has not opened it since, the state the room
     /// list marks as new. Filled in the room lists of the `Rooms`, `Forms` and private rooms sections and by
-    /// `GET api/2.0/files/folder/{folderId}` and `GET api/2.0/files/rooms/{id}`; false in every other response, such
-    /// as Favorites or the answer of a change to the room. Also false for the owner of the room, for a member who
-    /// already held it personally or through a group, for a room in another section, for a folder that is not a room,
-    /// and for an account that turned the badges off.
+    /// `GET api/2.0/files/folder/{folderId}`; false in every other response, such as Favorites, the answer of a change
+    /// to the room, or `GET api/2.0/files/rooms/{id}`, which opens the room. Also false for the owner of the room, for a
+    /// member who already held it personally or through a group, for an account that joined through a link, for a room
+    /// in another section, for a folder that is not a room, and for an account that turned the badges off.
     /// </summary>
     /// <example>true</example>
     public bool NewRoom { get; set; }

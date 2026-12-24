@@ -45,12 +45,15 @@ public abstract class RoomNewMarkTestBase(
     /// room is not in that list. The generated SDK predates the field, so it is read from the raw JSON of
     /// <c>GET /files/rooms</c>; every other call goes through the SDK.
     /// </summary>
-    protected async Task<bool?> NewRoomInListAsync(int roomId, string searchArea = "Active")
+    protected Task<bool?> NewRoomInListAsync(int roomId, string searchArea = "Active")
     {
-        var raw = new RawApiClient(_filesClient);
+        return NewRoomInListingAsync($"api/2.0/files/rooms?searchArea={searchArea}&count=100", roomId);
+    }
 
-        using var response = await raw.GetAsync($"api/2.0/files/rooms?searchArea={searchArea}&count=100", TestContext.Current.CancellationToken);
-        var content = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+    /// <summary>The <c>newRoom</c> field of the room as a listing reports it, or null when the listing does not hold it.</summary>
+    protected async Task<bool?> NewRoomInListingAsync(string url, int roomId)
+    {
+        var content = await ReadRawAsync(url);
 
         foreach (var folder in content.GetProperty("folders").EnumerateArray())
         {
@@ -61,6 +64,26 @@ public abstract class RoomNewMarkTestBase(
         }
 
         return null;
+    }
+
+    /// <summary>The <c>newRoom</c> field of one folder or room, read without opening it (<c>getFolderInfo</c>).</summary>
+    protected Task<bool> NewRoomInFolderInfoAsync(int folderId)
+    {
+        return NewRoomAtAsync($"api/2.0/files/folder/{folderId}");
+    }
+
+    /// <summary>The <c>newRoom</c> field of the folder or room the address answers with.</summary>
+    protected async Task<bool> NewRoomAtAsync(string url)
+    {
+        return (await ReadRawAsync(url)).GetProperty("newRoom").GetBoolean();
+    }
+
+    private async Task<JsonElement> ReadRawAsync(string url)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync(url, TestContext.Current.CancellationToken);
+
+        return await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
     }
 
     /// <summary>A portal group of the given members, managed by the owner of the portal.</summary>

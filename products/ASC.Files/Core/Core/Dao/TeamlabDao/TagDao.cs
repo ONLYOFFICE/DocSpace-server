@@ -430,6 +430,61 @@ internal abstract class BaseTagDao<T>(
         return result;
     }
 
+    public async Task SaveNewRoomMarksAsync(Folder<T> room, IEnumerable<Guid> accounts)
+    {
+        var marks = accounts.Distinct().Select(account => Tag.NewRoom(account, room)).ToList();
+
+        if (marks.Count == 0)
+        {
+            return;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await using (await _distributedLockProvider.TryAcquireLockAsync(GetLockKey(tenantId), TimeSpan.FromMinutes(5)))
+        {
+            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+            var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var internalFilesDbContext = await _dbContextFactory.CreateDbContextAsync();
+                await using var tx = await internalFilesDbContext.Database.BeginTransactionAsync();
+
+                await DeleteTagsBeforeSave(internalFilesDbContext, tenantId);
+
+                var entryId = (await MappingIdAsync(internalFilesDbContext, tenantId, room.Id, true)).ToString();
+                var stored = await internalFilesDbContext.TagsOfOwnersAsync(tenantId, marks.Select(m => m.Owner), marks[0].Name, TagType.NewRoom).ToListAsync();
+                var owners = stored.Select(t => t.Owner).ToHashSet();
+
+                var missing = marks
+                    .Where(m => !owners.Contains(m.Owner))
+                    .Select(m => new DbFilesTag { TenantId = tenantId, Name = m.Name, Owner = m.Owner, Type = m.Type })
+                    .ToList();
+
+                internalFilesDbContext.Tag.AddRange(missing);
+                await internalFilesDbContext.SaveChangesAsync();
+
+                var tagIds = stored.DistinctBy(t => t.Owner).Concat(missing).Select(t => t.Id).ToList();
+                var linked = await internalFilesDbContext.LinkedTagIdsAsync(tenantId, tagIds, entryId, FileEntryType.Folder).ToHashSetAsync();
+                var createOn = _tenantUtil.DateTimeToUtc(_tenantUtil.DateTimeNow());
+
+                internalFilesDbContext.TagLink.AddRange(tagIds.Where(id => !linked.Contains(id)).Select(id => new DbFilesTagLink
+                {
+                    TenantId = tenantId,
+                    TagId = id,
+                    EntryId = entryId,
+                    EntryType = FileEntryType.Folder,
+                    CreateBy = _authContext.CurrentAccount.ID,
+                    CreateOn = createOn
+                }));
+
+                await internalFilesDbContext.SaveChangesAsync();
+                await tx.CommitAsync();
+            });
+        }
+    }
+
     private async Task DeleteTagsBeforeSave(FilesDbContext filesDbContext, int tenantId)
     {
         var date = _tenantUtil.DateTimeNow().AddMonths(-1);

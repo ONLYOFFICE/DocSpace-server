@@ -157,6 +157,18 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesTag> TagsOfOwnersAsync(int tenantId, IEnumerable<Guid> owners, string name, TagType type)
+    {
+        return TagQueries.TagsOfOwnersAsync(this, tenantId, owners, name, type);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> LinkedTagIdsAsync(int tenantId, IEnumerable<int> tagIds, string entryId, FileEntryType entryType)
+    {
+        return TagQueries.LinkedTagIdsAsync(this, tenantId, tagIds, entryId, entryType);
+    }
+
+    [PreCompileQuery]
     public Task<int> DeleteTagAsync()
     {
         return TagQueries.DeleteTagAsync(this);
@@ -537,6 +549,18 @@ static file class TagQueries
                     .Where(r => r.Type == type)
                     .Select(r => r.Id)
                     .FirstOrDefault());
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, string, TagType, IAsyncEnumerable<DbFilesTag>> TagsOfOwnersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> owners, string name, TagType type) =>
+                ctx.Tag.Where(r => r.TenantId == tenantId && r.Type == type && r.Name == name && owners.Contains(r.Owner)));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, string, FileEntryType, IAsyncEnumerable<int>> LinkedTagIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> tagIds, string entryId, FileEntryType entryType) =>
+                ctx.TagLink
+                    .Where(r => r.TenantId == tenantId && tagIds.Contains(r.TagId) && r.EntryId == entryId && r.EntryType == entryType)
+                    .Select(r => r.TagId));
 
     public static readonly Func<FilesDbContext, Task<int>> DeleteTagAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
