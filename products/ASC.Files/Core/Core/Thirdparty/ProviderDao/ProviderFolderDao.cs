@@ -744,15 +744,15 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         {
             // a room has no mapping until it is tagged or shared, so the left join above is kept
             q1 = q1.Where(a => !filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                .Where(r => r.tag.Type == TagType.Custom)
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom)
                 .Any(t => t.EntryId == a.Hash));
         }
         else if (tags != null && tags.Any())
         {
             q1 = q.Join(mappings, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId })
                 .Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), r => r.HashId, t => t.EntryId, (result, tag) => new { result.account, result.HashId, tag.TagId })
-                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.account, result.HashId, tagInfo.Name })
-                .Where(r => tags.Contains(r.Name))
+                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.account, result.HashId, tagInfo.TenantId, tagInfo.Name })
+                .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => new { Account = r.account, Hash = r.HashId });
         }
 

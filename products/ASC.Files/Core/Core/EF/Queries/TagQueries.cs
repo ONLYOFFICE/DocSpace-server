@@ -234,9 +234,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<TagLinkData> TagLinkDataAsync(int tenantId, IEnumerable<string> entryIds, IEnumerable<int> entryTypes, Guid subject)
+    public IAsyncEnumerable<TagLinkData> TagLinkDataAsync(int tenantId, IEnumerable<string> filesId, IEnumerable<string> foldersId, Guid subject)
     {
-        return TagQueries.TagLinkDataAsync(this, tenantId, entryIds, entryTypes, subject);
+        return TagQueries.TagLinkDataAsync(this, tenantId, filesId, foldersId, subject);
     }
 
     [PreCompileQuery]
@@ -662,9 +662,9 @@ static file class TagQueries
                     .ExecuteDelete());
 
     public static readonly
-        Func<FilesDbContext, int, IEnumerable<string>, IEnumerable<int>, Guid, IAsyncEnumerable<TagLinkData>> TagLinkDataAsync =
+        Func<FilesDbContext, int, IEnumerable<string>, IEnumerable<string>, Guid, IAsyncEnumerable<TagLinkData>> TagLinkDataAsync =
             Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<string> entryIds, IEnumerable<int> entryTypes, Guid subject) =>
+            (FilesDbContext ctx, int tenantId, IEnumerable<string> filesId, IEnumerable<string> foldersId, Guid subject) =>
                 ctx.Tag
                     .Where(r => r.TenantId == tenantId)
                     .Join(ctx.TagLink, r => r.Id, l => l.TagId,
@@ -672,8 +672,9 @@ static file class TagQueries
                     .Where(r => r.Link.TenantId == r.Tag.TenantId)
                     .Where(r => r.Tag.Type == TagType.New)
                     .Where(x => x.Link.EntryId != null)
-                    //.Where(r => tags.Any(t => t.TenantId == r.Link.TenantId && t.EntryId == r.Link.EntryId && t.EntryType == (int)r.Link.EntryType)); ;
-                    .Where(r => entryIds.Contains(r.Link.EntryId) && entryTypes.Contains((int)r.Link.EntryType))
+                    // a file and a folder can have the same id, so each id is looked up with its own type
+                    .Where(r => r.Link.EntryType == FileEntryType.File && filesId.Contains(r.Link.EntryId)
+                                || r.Link.EntryType == FileEntryType.Folder && foldersId.Contains(r.Link.EntryId))
                     .Where(r => subject == Guid.Empty || r.Tag.Owner == subject));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, FileEntryType, string, Guid, DateTime, Task<int>>

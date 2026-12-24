@@ -2780,14 +2780,14 @@ internal class FolderDao(
         if (withoutTags)
         {
             query = query.Where(f => !filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                .Where(r => r.tag.Type == TagType.Custom).Any(t => t.EntryId == f.Id.ToString()));
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom).Any(t => t.EntryId == f.Id.ToString()));
         }
 
         if (searchByTags && !withSubfolders)
         {
             query = query.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag.TagId })
-                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, result.TagId, tagInfo.Name })
-                .Where(r => tags.Contains(r.Name))
+                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, result.TagId, tagInfo.TenantId, tagInfo.Name })
+                .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => r.folder).Distinct();
         }
         if (groupId.HasValue)
@@ -2818,8 +2818,8 @@ internal class FolderDao(
         if (searchByTags)
         {
             var q2 = q1.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tagLink) => new { folder, tagLink.TagId })
-                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tag) => new { result.folder, tag.Name })
-                .Where(r => tags.Contains(r.Name))
+                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tag) => new { result.folder, tag.TenantId, tag.Name })
+                .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => r.folder.Id).Distinct();
 
             subtree = GetFolderQuery(filesDbContext)
@@ -2944,7 +2944,7 @@ internal class FolderDao(
                 l.EntryId,
                 l.EntryType
             }), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
                             filesDbContext.Folders
                                 .Any(f => f.TenantId == tenantId && f.Id ==
                                     filesDbContext.Tree
@@ -2961,7 +2961,7 @@ internal class FolderDao(
                 {
                     t.TenantId, t.Type, t.Name, l.EntryId, l.EntryType
                 }), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
                             filesDbContext.Tree.Any(t => t.FolderId == Convert.ToInt32(r.tag.Name) &&
                                                          filesDbContext.Folders.Any(f =>
                                                              f.Id == t.ParentId && f.TenantId == tenantId && folderType.Contains(f.FolderType))))

@@ -696,7 +696,7 @@ static file class Queries
                 ctx.TagLink
                     .Where(l => l.TenantId == tenantId)
                     .Join(ctx.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                    .Where(r => r.tag.Type == TagType.Custom).Any(t => t.EntryId == entryId));
+                    .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom).Any(t => t.EntryId == entryId));
 
     public static readonly Func<FilesDbContext, int, IAsyncEnumerable<DbFilesTagLink>>
         TagLinksOfTenantAsync = EF.CompileAsyncQuery(

@@ -55,7 +55,8 @@ public class ThirdPartyRoomTagFilterTests
 
         foreach (var command in commands)
         {
-            Regex.IsMatch(command.Sql, @"`tenant_id` = @\w+").Should().BeTrue(command.Sql);
+            // every table of the statement is limited to the portal, a joined one too
+            Regex.Count(command.Sql, @"`tenant_id` = @\w+").Should().Be(Regex.Count(command.Sql, @"(FROM|JOIN) `files_"), command.Sql);
         }
     }
 
