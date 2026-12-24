@@ -165,6 +165,48 @@ public class WalletRenewalTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Fact]
+    public async Task Renewal_PortalIsNoLongerACustomerSinceItWasCached_ChargesNothing()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the stack keeps the customer with its card, and billing answers from now on that it has no such customer
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
+        Payments.On(PaymentService.Billing, "POST", "/billing/GetCustomerInfo", """{"Message":"error: cannot find portal"}""");
+
+        // Act and assert
+        await ShouldRenewWithoutAChargeAsync(askedBefore);
+    }
+
+    [Fact]
+    public async Task Renewal_BillingDoesNotGiveTheCustomerAgain_TopsUpFromTheCachedCard()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        Payments.CustomerUnavailable();
+
+        // Act
+        var calls = await WaitForRenewalAsync();
+
+        // Assert
+        calls.Should().ContainSingle(call => call.Route == "/billing/Deposit", "a failed request says nothing about the card known before it");
+        calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the subscription is renewed before its due date");
+    }
+
+    [Fact]
     public async Task Renewal_BillingDoesNotGiveTheCustomerAgain_DecidesByTheCachedOneAndKeepsIt()
     {
         // Arrange

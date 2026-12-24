@@ -395,6 +395,13 @@ public class WalletRenewalRulesTests
         WalletRenewalRules.NotCoveredMessage(Customer(status, delayed)).Should().Be(expected);
     }
 
+    [Fact]
+    public void TopUpOfAPortalBillingDoesNotKnow_IsRefused_AndTheMessageSaysSo()
+    {
+        WalletRenewalRules.AllowsTopUp(null).Should().BeFalse();
+        WalletRenewalRules.NotCoveredMessage(null).Should().Be("Insufficient balance, the wallet is not topped up: the customer could not be found");
+    }
+
     private static CustomerInfo Customer(PaymentMethodStatus status, bool delayed)
     {
         return new CustomerInfo { PortalId = "portal", Email = "payer@example.com", PaymentMethodStatus = status, IsDelayedPaymentMethod = delayed };

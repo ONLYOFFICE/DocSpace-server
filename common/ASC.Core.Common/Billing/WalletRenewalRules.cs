@@ -442,7 +442,8 @@ public static class WalletRenewalRules
     /// <summary>
     /// Whether the wallet may be topped up for the renewal from the customer's payment method: it has to be set and not
     /// expired, as for every other top-up, and not a delayed one, whose money reaches the wallet only once the transfer
-    /// settles. Otherwise the renewal is paid from what the wallet and the bonus already hold.
+    /// settles. Otherwise, and without a customer (null), the renewal is paid from what the wallet and the bonus already
+    /// hold.
     /// </summary>
     public static bool AllowsTopUp(CustomerInfo customer)
     {
@@ -462,8 +463,9 @@ public static class WalletRenewalRules
             return message;
         }
 
-        var reason = customer.PaymentMethodStatus switch
+        var reason = customer?.PaymentMethodStatus switch
         {
+            null => "the customer could not be found",
             PaymentMethodStatus.Set => "the payment method is a delayed one",
             PaymentMethodStatus.Expired => "the payment method has expired",
             _ => "the customer has no payment method"

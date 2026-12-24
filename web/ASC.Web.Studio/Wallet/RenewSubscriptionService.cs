@@ -582,9 +582,11 @@ public class RenewSubscriptionService(
                 if (!covered)
                 {
                     // The cached customer may be older than the payment method: one removed since must not be charged, and
-                    // one set since must be, as a renewal that is not covered is not tried again. When billing does not
-                    // give the customer now, the cached one decides.
-                    customerInfo = await tariffService.GetCustomerInfoAsync(data.TenantId, refresh: true) ?? customerInfo;
+                    // one set since must be, as a renewal that is not covered is not tried again. The refresh gives null
+                    // both for a failure, which leaves the customer in the cache to decide, and for an answer that there is
+                    // no such customer, which empties the cache: the second read tells them apart.
+                    customerInfo = await tariffService.GetCustomerInfoAsync(data.TenantId, refresh: true)
+                        ?? await tariffService.GetCustomerInfoAsync(data.TenantId);
                 }
 
                 // Without a payment method to charge, or with a delayed one, which is topped up manually, the renewal is

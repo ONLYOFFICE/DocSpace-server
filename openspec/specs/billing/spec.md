@@ -710,7 +710,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Wallet short of the price without a payment method
 
-- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and billing, asked for the customer again then, reports no payment method or an expired one, or does not answer while the cached customer has none
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and billing, asked for the customer again then, reports no such customer, no payment method or an expired one, or does not answer while the cached customer has no valid one
 - **THEN** no deposit is requested, nothing is paid and the failure letter is sent
 
 #### Scenario: Wallet covers the price without a payment method
