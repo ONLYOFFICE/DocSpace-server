@@ -98,6 +98,37 @@ public class SwaggerSuccessApiResponseFilterTests
     }
 
     /// <summary>
+    /// The runtime does not wrap the answers of a controller or an action marked with
+    /// <see cref="DisableResponseWrapperAttribute"/>, so the document gives the payload itself, and no wrapper of it.
+    /// </summary>
+    [Theory]
+    [InlineData("/unwrapped/dto")]
+    [InlineData("/probe/unwrapped")]
+    public void Filter_AnUnwrappedControllerOrAction_KeepsThePayload(string path)
+    {
+        var document = Generate(withFilter: true);
+
+        var schema = document.Paths[path].Operations![HttpMethod.Get].Responses!["200"].Content!.Values.First().Schema;
+
+        schema.Should().BeOfType<OpenApiSchemaReference>().Which.Reference.Id.Should().Be(nameof(SwaggerUnwrappedProbeDto));
+        document.Components!.Schemas!.Keys.Should().NotContain("SwaggerUnwrappedProbeWrapper");
+    }
+
+    /// <summary>
+    /// The filter marks an unwrapped operation in its metadata, which the document that is written must not show.
+    /// </summary>
+    [Fact]
+    public async Task Filter_TheMarkOfAnUnwrappedOperation_IsNotWritten()
+    {
+        var document = Generate(withFilter: true);
+        document.Paths["/probe/unwrapped"].Operations![HttpMethod.Get].Metadata.Should().ContainKey("x-unwrapped-response");
+
+        var json = await OpenApiSerializableExtensions.SerializeAsJsonAsync(document, OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
+
+        json.Should().Contain("/probe/unwrapped").And.NotContain("x-unwrapped-response");
+    }
+
+    /// <summary>
     /// A schema with no type is "any JSON value" only when it carries none of the keywords that constrain it. Each case
     /// sets one keyword on an otherwise empty schema; the response is then wrapped around that schema itself, so the
     /// keyword is kept, and is documented neither as <c>JsonValueWrapper</c> nor as <c>ObjectWrapper</c>.
@@ -245,6 +276,7 @@ public class SwaggerSuccessApiResponseFilterTests
             c.SwaggerDoc("v1", new OpenApiInfo { Title = "probe", Version = "v1" });
             if (withFilter)
             {
+                c.OperationFilter<SwaggerSuccessApiResponseFilter>();
                 c.DocumentFilter<SwaggerSuccessApiResponseFilter>();
             }
         });
@@ -269,6 +301,7 @@ public class SwaggerSuccessApiResponseFilterTests
         public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
         {
             feature.Controllers.Add(typeof(SwaggerProbeController).GetTypeInfo());
+            feature.Controllers.Add(typeof(SwaggerUnwrappedProbeController).GetTypeInfo());
         }
     }
 }
@@ -289,4 +322,24 @@ internal sealed class SwaggerProbeController : ControllerBase
 
     [HttpGet("dto")]
     public SwaggerProbeDto GetDto() => new();
+
+    [HttpGet("unwrapped")]
+    [DisableResponseWrapper]
+    public SwaggerUnwrappedProbeDto GetUnwrapped() => new();
+}
+
+/// <summary>A payload that is returned only without the envelope.</summary>
+public class SwaggerUnwrappedProbeDto
+{
+    /// <summary>A value.</summary>
+    public string? Name { get; set; }
+}
+
+[ApiController]
+[Route("unwrapped")]
+[DisableResponseWrapper]
+internal sealed class SwaggerUnwrappedProbeController : ControllerBase
+{
+    [HttpGet("dto")]
+    public SwaggerUnwrappedProbeDto GetDto() => new();
 }

@@ -217,11 +217,4 @@ public class BaseCommonLinkUtility
 
         return url.TrimEnd('/');
     }
-
-    public void Initialize(string serverUri, bool localhost = true)
-    {
-        var uri = new Uri(serverUri.Replace('*', 'x').Replace('+', 'x'));
-        _serverRoot = new UriBuilder(uri.Scheme, localhost ? LocalHost : uri.Host, uri.Port);
-        _vpath = "/" + uri.AbsolutePath.Trim('/');
-    }
 }

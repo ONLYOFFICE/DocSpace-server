@@ -60,8 +60,6 @@ public abstract class LdapHelper(ILogger<LdapHelper> logger, InstanceCrypto inst
 
     public abstract List<LdapObject> GetUsers(string filter = null, int limit = -1);
 
-    public abstract LdapObject GetUserBySid(string sid);
-
     public abstract bool CheckGroupDn(string groupDn);
 
     public abstract List<LdapObject> GetGroups(Criteria criteria = null);

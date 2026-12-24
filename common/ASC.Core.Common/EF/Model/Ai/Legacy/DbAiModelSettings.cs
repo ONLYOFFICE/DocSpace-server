@@ -65,14 +65,6 @@ public class DbAiModelSettings : BaseEntity
 /// </summary>
 public class AiModelCapabilities
 {
-    [JsonIgnore]
-    public static readonly AiModelCapabilities Default = new()
-    {
-        Vision = false,
-        ToolCalling = false,
-        Thinking = false
-    };
-
     /// <summary>
     /// Indicates whether the model supports image and vision input.
     /// </summary>

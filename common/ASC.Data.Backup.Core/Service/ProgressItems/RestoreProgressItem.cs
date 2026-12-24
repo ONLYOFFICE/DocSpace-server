@@ -344,9 +344,4 @@ public class RestoreProgressItem : BaseBackupProgressItem
             }
         }
     }
-
-    public override object Clone()
-    {
-        return MemberwiseClone();
-    }
 }

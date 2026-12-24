@@ -47,24 +47,6 @@ public class WebPathSettings
         }
     }
 
-    public string GetRelativePath(HttpContext httpContext, ILoggerFactory loggerFactory, string absolutePath)
-    {
-        if (!Uri.IsWellFormedUriString(absolutePath, UriKind.Absolute))
-        {
-            throw new ArgumentException($"bad path format {absolutePath} is not absolute");
-        }
-
-        var appender = _appenders.FirstOrDefault(x => absolutePath.Contains(x.Append) || (absolutePath.Contains(x.AppendSecure) && !string.IsNullOrEmpty(x.AppendSecure)));
-        if (appender == null)
-        {
-            return absolutePath;
-        }
-
-        return SecureHelper.IsSecure(httpContext, loggerFactory) && !string.IsNullOrEmpty(appender.AppendSecure) ?
-            absolutePath.Remove(0, appender.AppendSecure.Length) :
-            absolutePath.Remove(0, appender.Append.Length);
-    }
-
     public string GetPath(HttpContext httpContext, ILoggerFactory loggerFactory, string relativePath)
     {
         if (!string.IsNullOrEmpty(relativePath) && relativePath.StartsWith('~'))

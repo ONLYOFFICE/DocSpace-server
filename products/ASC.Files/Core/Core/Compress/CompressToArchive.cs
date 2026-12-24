@@ -114,11 +114,6 @@ public class CompressToArchive(
     }
 
     /// <summary>
-    /// Returns the resource title (does not affect the work of the class).
-    /// </summary>
-    public async Task<string> GetTitle() => await (await GetCompress()).GetTitle();
-
-    /// <summary>
     /// Returns the archive extension (does not affect the work of the class).
     /// </summary>
     public async Task<string> GetArchiveExtension() => await (await GetCompress()).GetArchiveExtension();

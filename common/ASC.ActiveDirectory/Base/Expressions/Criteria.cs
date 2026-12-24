@@ -37,52 +37,15 @@ namespace ASC.ActiveDirectory.Base.Expressions;
 /// </summary>
 public class Criteria : ICloneable
 {
-    private readonly CriteriaType _type;
     private readonly List<Expression> _expressions = [];
-    private readonly List<Criteria> _nestedCriteras = [];
 
     /// <summary>
     /// Constructor
     /// </summary>
-    /// <param name="type">Type of critera</param>
     /// <param name="expressions">Expressions</param>
-    public Criteria(CriteriaType type, params Expression[] expressions)
+    public Criteria(params Expression[] expressions)
     {
         _expressions.AddRange(expressions);
-        _type = type;
-    }
-
-    /// <summary>
-    /// Add nested expressions as And criteria
-    /// </summary>
-    /// <param name="expressions">Expressions</param>
-    /// <returns>Self</returns>
-    public Criteria And(params Expression[] expressions)
-    {
-        _nestedCriteras.Add(All(expressions));
-        return this;
-    }
-
-    /// <summary>
-    /// Add nested expressions as Or criteria
-    /// </summary>
-    ///  <param name="expressions">Expressions</param>
-    /// <returns>Self</returns>
-    public Criteria Or(params Expression[] expressions)
-    {
-        _nestedCriteras.Add(Any(expressions));
-        return this;
-    }
-
-    /// <summary>
-    /// Add nested Criteria
-    /// </summary>
-    /// <param name="nested"></param>
-    /// <returns>Self</returns>
-    public Criteria Add(Criteria nested)
-    {
-        _nestedCriteras.Add(nested);
-        return this;
     }
 
     /// <summary>
@@ -91,20 +54,8 @@ public class Criteria : ICloneable
     /// <returns>Criteria string</returns>
     public override string ToString()
     {
-        var criteria = "({0}{1}{2})";
         var expressions = _expressions.Aggregate(string.Empty, (current, expr) => current + expr);
-        var criterias = _nestedCriteras.Aggregate(string.Empty, (current, crit) => current + crit);
-        return string.Format(criteria, _type == CriteriaType.And ? "&" : "|", expressions, criterias);
-    }
-
-    /// <summary>
-    /// Group of Expression union as And
-    /// </summary>
-    /// <param name="expressions">Expressions</param>
-    /// <returns>new Criteria</returns>
-    public static Criteria All(params Expression[] expressions)
-    {
-        return new Criteria(CriteriaType.And, expressions);
+        return $"(|{expressions})";
     }
 
     /// <summary>
@@ -114,7 +65,7 @@ public class Criteria : ICloneable
     /// <returns>new Criteria</returns>
     public static Criteria Any(params Expression[] expressions)
     {
-        return new Criteria(CriteriaType.Or, expressions);
+        return new Criteria(expressions);
     }
 
     #region ICloneable Members
@@ -125,14 +76,10 @@ public class Criteria : ICloneable
     /// <returns>Clone object</returns>
     public object Clone()
     {
-        var cr = new Criteria(_type);
+        var cr = new Criteria();
         foreach (var ex in _expressions)
         {
             cr._expressions.Add(ex.Clone() as Expression);
-        }
-        foreach (var nc in _nestedCriteras)
-        {
-            cr._nestedCriteras.Add(nc.Clone() as Criteria);
         }
         return cr;
     }

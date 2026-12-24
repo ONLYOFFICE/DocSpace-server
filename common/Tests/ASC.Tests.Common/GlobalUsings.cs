@@ -77,6 +77,10 @@ global using Xunit;
 global using Xunit.Sdk;
 global using Xunit.v3;
 
+// Aliased, not imported: Api.Portal has a SettingsApi too.
+global using ApiSystemPortalApi = DocSpace.API.SDK.Api.APISystem.PortalApi;
+global using ApiSystemSettingsApi = DocSpace.API.SDK.Api.APISystem.SettingsApi;
+
 // Aliased, not imported: the AppHost namespace also has a `Constants` that would collide.
 global using AppHostConstants = ASC.AppHost.Configuration.Constants;
 global using AppPaths = ASC.AppHost.Configuration.AppPaths;

@@ -283,12 +283,6 @@ public partial class UserDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<InvitationLink> GetInvitationLinksAsync(int tenantId)
-    {
-        return Queries.GetInvitationLinksAsync(this, tenantId);
-    }
-
-    [PreCompileQuery]
     public Task<int> UpdateInvitationLinkAsync(int tenantId, Guid id, DateTime expiration, int? maxUseCount)
     {
         return Queries.UpdateInvitationLinkAsync(this, tenantId, id, expiration, maxUseCount);
@@ -624,12 +618,6 @@ static file class Queries
             (UserDbContext ctx, int tenantId, EmployeeType employeeType) =>
                 ctx.InvitationLinks
                     .FirstOrDefault(r => r.TenantId == tenantId && r.EmployeeType == employeeType));
-
-    public static readonly Func<UserDbContext, int, IAsyncEnumerable<InvitationLink>> GetInvitationLinksAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId) =>
-                ctx.InvitationLinks
-                    .Where(r => r.TenantId == tenantId));
 
     public static readonly Func<UserDbContext, int, Guid, DateTime, int?, Task<int>> UpdateInvitationLinkAsync =
         (UserDbContext ctx, int tenantId, Guid id, DateTime expiration, int? maxUseCount) =>

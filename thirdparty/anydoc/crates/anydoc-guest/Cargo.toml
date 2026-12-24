@@ -1,0 +1,22 @@
+[package]
+name = "anydoc-guest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+test-hooks = []
+
+[dependencies]
+anydoc-abi.workspace = true
+anydoc = "=0.2.5"
+pdf-inspector = "=1.27.2"
+
+[dev-dependencies]
+cfb = "=0.14.0"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }

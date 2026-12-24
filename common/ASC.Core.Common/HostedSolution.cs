@@ -37,7 +37,6 @@ namespace ASC.Core;
 [Scope]
 public class HostedSolution(ITenantService tenantService,
     IUserService userService,
-    IQuotaService quotaService,
     ITariffService tariffService,
     UserFormatter userFormatter,
     TenantManager clientTenantManager,
@@ -163,32 +162,6 @@ public class HostedSolution(ITenantService tenantService,
         await tenantService.RemoveTenantAsync(tenant);
     }
 
-    public async Task<string> CreateAuthenticationCookieAsync(CookieStorage cookieStorage, int tenantId, Guid userId)
-    {
-        var u = await userService.GetUserAsync(tenantId, userId);
-
-        return await CreateAuthenticationCookieAsync(cookieStorage, tenantId, u);
-    }
-
-    private async Task<string> CreateAuthenticationCookieAsync(CookieStorage cookieStorage, int tenantId, UserInfo user)
-    {
-        if (user == null)
-        {
-            return null;
-        }
-
-        var tenantSettings = await settingsManager.LoadAsync<TenantCookieSettings>(tenantId, Guid.Empty);
-        var expires = tenantSettings.IsDefault() ? DateTime.UtcNow.AddYears(1) : DateTime.UtcNow.AddMinutes(tenantSettings.LifeTime);
-        var userSettings = await settingsManager.LoadAsync<TenantCookieSettings>(tenantId, user.Id);
-
-        return await cookieStorage.EncryptCookieAsync(tenantId, user.Id, tenantSettings.Index, expires, userSettings.Index, 0);
-    }
-
-    public async Task<Tariff> GetTariffAsync(int tenant, bool withRequestToPaymentSystem = true)
-    {
-        return await tariffService.GetTariffAsync(tenant, withRequestToPaymentSystem);
-    }
-
     public async Task<TenantQuotaSettings> GetTenantQuotaSettings(int tenantId)
     {
         return await settingsManager.LoadAsync<TenantQuotaSettings>(tenantId, Guid.Empty);
@@ -197,30 +170,6 @@ public class HostedSolution(ITenantService tenantService,
     public async Task<TenantQuota> GetTenantQuotaAsync(int tenant)
     {
         return await clientTenantManager.GetTenantQuotaAsync(tenant);
-    }
-
-    public async Task<List<TenantQuotaRow>> FindTenantQuotaRowsAsync(int tenant)
-    {
-        return await clientTenantManager.FindTenantQuotaRowsAsync(tenant);
-    }
-
-    public async Task<IEnumerable<TenantQuota>> GetTenantQuotasAsync()
-    {
-        return await clientTenantManager.GetTenantQuotasAsync();
-    }
-
-    public async Task<TenantQuota> SaveTenantQuotaAsync(TenantQuota quota)
-    {
-        return await clientTenantManager.SaveTenantQuotaAsync(quota);
-    }
-
-    public async Task SetTariffAsync(int tenant, bool paid)
-    {
-        var quota = (await quotaService.GetTenantQuotasAsync()).FirstOrDefault(q => paid ? q.NonProfit : q.Trial);
-        if (quota != null)
-        {
-            await tariffService.SetTariffAsync(tenant, new Tariff { Quotas = [new Quota(quota.TenantId, 1)], DueDate = DateTime.MaxValue });
-        }
     }
 
     public async Task SetTariffAsync(int tenant, Tariff tariff)

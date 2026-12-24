@@ -34,7 +34,6 @@
 using System.Text.Json.Nodes;
 
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
-using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ASC.Api.Core.Extensions;
 
