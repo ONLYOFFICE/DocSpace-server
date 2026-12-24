@@ -31,22 +31,18 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
-using System.IO.Compression;
-using System.Net.NetworkInformation;
-using System.Text.Json.Nodes;
-
 namespace ASC.AppHost.Configuration;
 
 /// <summary>
 /// Meetings (MEET=true) and the team chat (CHAT=true) next to the portals of a development stack: ONLYOFFICE Meet (its
 /// one image and its portal gate) and ONLYOFFICE Chat. Both run the published images the Docker installation uses
 /// (buildtools/install/docker/.env), so no other repository is needed; MEET_PATH and CHAT_PATH build them from a
-/// checkout of `onlyoffice-meet` and `onlyoffice-chat` instead. One service of each serves every portal of the stack, a portal's meetings and
-/// chat are its own, and a portal registers itself in both on its first use. The router sends the services' routes
-/// on every portal host to them, and the sidebar pages are the system plugins `meet` and `chat` of the
-/// `docspace-plugins` repository, unpacked from their built archives or built from GitHub. For a computer of one's own only: the
-/// passwords are fixed.
+/// checkout of `onlyoffice-meet` and `onlyoffice-chat` instead. One service of each serves every portal of the stack, a
+/// portal's meetings and chat are its own, and a portal registers itself in both on its first use. The router sends the
+/// services' routes on every portal host to them, from the files of the Docker installation
+/// (buildtools/install/docker/config), and the sidebar pages are the system plugins `meet` and `chat` of the
+/// `docspace-plugins` repository, unpacked from their built archives or built from GitHub. A relative path in a setting
+/// is taken from the AppHost's folder. For a computer of one's own only: the passwords are fixed.
 /// </summary>
 public class MeetChatConfiguration(IDistributedApplicationBuilder builder, string basePath)
 {
@@ -56,8 +52,14 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// <summary>The media port of the meetings: neither the meeting stand's (10100) nor another stack's (10000).</summary>
     public const int MeetMediaPort = 10200;
 
-    /// <summary>The branch of docspace-plugins with the plugins `meet` and `chat`, until they are in its develop.</summary>
-    private const string DefaultPluginsRef = "feature/meet-chat";
+    /// <summary>
+    /// Where the plugins `meet` and `chat` are built from without PLUGINS_REF, the first that has them: develop of
+    /// docspace-plugins, or their own branch until it is merged there.
+    /// </summary>
+    private static readonly string[] _defaultPluginsRefs = ["develop", "feature/meet-chat"];
+
+    /// <summary>The services, by the names of their plugins and of their folders in buildtools/install/docker/config.</summary>
+    private static readonly string[] _services = ["meet", "chat"];
 
     private const string MeetContainer = "onlyoffice-meet";
     private const string GateContainer = "onlyoffice-meet-gate";
@@ -73,14 +75,16 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     private const string DeploymentId = "d0c5ace0-0000-4000-8000-00000000d0c5";
 
     /// <summary>The DocSpace API the services read a person's session from, through the router.</summary>
-    private static readonly string DocSpaceApi = $"http://{Constants.OpenRestyContainer}:{Constants.RestyPort}";
+    private static readonly string _docSpaceApi = $"http://{Constants.OpenRestyContainer}:{Constants.RestyPort}";
 
-    private static readonly string MeetingUrl = $"https://localhost:{MeetHttpsPort}";
+    private static readonly string _meetingUrl = $"https://localhost:{MeetHttpsPort}";
 
-    // The names the services have in the Docker installation (meet.yml), so that its files (config/meet) serve here too.
+    // The names the services have in the Docker installation (meet.yml, chat.yml), so that its files (config/meet,
+    // config/chat) serve here too.
     private const string MeetAlias = "meet-web";
     private const string GateAlias = "meet-gate";
     private const string TracksAlias = "meet-tracks";
+    private const string ChatAlias = "chat-server";
 
     private const string RecordingsVolume = "onlyoffice-meet-recordings";
     private const string TracksVolume = "onlyoffice-meet-tracks";
@@ -92,6 +96,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     private IResourceBuilder<ContainerResource>? _keys;
 
+    private static string WebPlugins(string basePath) => Path.Combine(basePath, "Data", "Studio", "webplugins");
+
     /// <summary>The settings of the Docker installation, shared with this stack.</summary>
     private string DockerDir => Path.Combine(basePath, "buildtools", "install", "docker");
 
@@ -100,6 +106,51 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>Where the generated configuration of the services is written; mounted read-only into their containers.</summary>
     private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "meet-chat")).FullName;
+
+    /// <summary>The folder a setting names, absolute, or null when the setting is missing or empty.</summary>
+    private string? ConfiguredPath(string key) =>
+        builder.Configuration[key] is { Length: > 0 } path ? Path.GetFullPath(path, builder.AppHostDirectory) : null;
+
+    /// <summary>An optional switch that is on by default; a value that says neither on nor off leaves it on, with a warning.</summary>
+    private bool OnUnlessSwitchedOff(string key)
+    {
+        switch (builder.Configuration[key]?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "true" or "1" or "yes" or "on":
+                return true;
+            case "false" or "0" or "no" or "off":
+                return false;
+            default:
+                Console.Error.WriteLine($"{key}: \"{builder.Configuration[key]}\" is neither true nor false, taken as true");
+                return true;
+        }
+    }
+
+    /// <summary>The router's files of a service: its routes (server-*.conf) and what it adds to the router's maps.</summary>
+    private string[] RouterFiles(string service)
+    {
+        var folder = Path.Combine(DockerDir, "config", service, "router");
+
+        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "*.conf"), .. Directory.GetFiles(folder, "*.map")] : [];
+    }
+
+    /// <summary>
+    /// Stops the start when the buildtools checkout is on a branch without the service: its containers would run with no
+    /// route to them.
+    /// </summary>
+    private void RequireRoutes(string service)
+    {
+        var conf = Path.Combine(basePath, "buildtools", "config", "nginx", "onlyoffice.conf");
+
+        if (RouterFiles(service).Length == 0
+            || !File.Exists(conf)
+            || !File.ReadLines(conf).Any(line => line.TrimStart().StartsWith("include /etc/nginx/includes/services/server-", StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                $"{service}: the buildtools checkout has no routes for it (install/docker/config/{service}/router and the include of "
+                + $"includes/services in config/nginx/onlyoffice.conf). Switch {Path.Combine(basePath, "buildtools")} to a branch that has them.");
+        }
+    }
 
     /// <summary>
     /// The image of a service, or null when it is built from the checkout <paramref name="pathKey"/> names:
@@ -113,7 +164,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             return image;
         }
 
-        if (builder.Configuration[pathKey] is { Length: > 0 } path)
+        if (ConfiguredPath(pathKey) is { } path)
         {
             if (!File.Exists(Path.Combine(path, dockerfile)))
             {
@@ -153,18 +204,27 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>
     /// The services' signing keys, made once into a volume: the gate's meeting and system keys (RSA) and the chat's
-    /// session key (Ed25519), each readable only by the user its service runs as.
+    /// session key (Ed25519), each readable only by the user its service runs as. Made by the openssl of the PostgreSQL
+    /// image the service runs next to, so nothing is downloaded at the start.
     /// </summary>
-    private IResourceBuilder<ContainerResource> Keys()
+    private IResourceBuilder<ContainerResource> Keys(IResourceBuilder<PostgresServerResource> postgres)
     {
-        return _keys ??= builder.AddContainer(KeysContainer, "alpine", "3.22")
+        if (_keys is not null)
+        {
+            return _keys;
+        }
+
+        var image = postgres.Resource.Annotations.OfType<ContainerImageAnnotation>().Last();
+
+        return _keys = builder.AddContainer(KeysContainer, image.Image, image.Tag ?? "latest")
+            .WithImageRegistry(image.Registry)
             .WithVolume("onlyoffice-meet-chat-keys", "/keys")
             .WithVolume(RecordingsVolume, "/recordings")
             .WithVolume(TracksVolume, "/tracks")
             .WithVolume(TranscriptsVolume, "/transcripts")
             .WithEntrypoint("/bin/sh")
             .WithArgs("-c",
-                "set -e; apk add --no-cache openssl >/dev/null; mkdir -p /keys/meet /keys/chat; " +
+                "set -e; mkdir -p /keys/meet /keys/chat; " +
                 "for k in login system; do [ -f /keys/meet/$k.key ] || openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /keys/meet/$k.key; " +
                 "openssl pkey -in /keys/meet/$k.key -pubout -out /keys/meet/$k.pub; done; " +
                 "[ -f /keys/chat/session.key ] || openssl genpkey -algorithm ED25519 -out /keys/chat/session.key; " +
@@ -192,10 +252,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// </summary>
     public MeetChatConfiguration AddMeet(bool chat)
     {
+        RequireRoutes("meet");
+
         var containerfile = Path.Combine("resources", "web-image", "Containerfile");
         var image = ServiceImage("meet", "MEET_IMAGE", "MEET_PATH", containerfile);
-        var recording = builder.Configuration.GetValue("MEET_RECORDING", true);
-        var transcripts = builder.Configuration.GetValue("MEET_TRANSCRIPTS", true);
+        var recording = OnUnlessSwitchedOff("MEET_RECORDING");
+        var transcripts = OnUnlessSwitchedOff("MEET_TRANSCRIPTS");
 
         var password = builder.AddParameter("onlyoffice-meet-postgres-password", "dev-only-meet-postgres", secret: true);
         // kept between runs, as the portals are: a portal keeps its tenant and its meetings
@@ -204,11 +266,13 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("POSTGRES_DB", "gate");
         var owner = $"postgresql://postgres:dev-only-meet-postgres@{GatePostgresContainer}:5432/gate";
 
+        var keys = Keys(postgres);
+
         // the gate builds the image (or takes the ready one), the meeting container then runs the same one
-        var gate = Image(GateContainer, image, () => builder.AddDockerfile(GateContainer, builder.Configuration["MEET_PATH"]!, containerfile)
+        var gate = Image(GateContainer, image, () => builder.AddDockerfile(GateContainer, ConfiguredPath("MEET_PATH")!, containerfile)
                 .WithImage(MeetContainer).WithImageTag("dev"))
             .WaitFor(postgres)
-            .WaitForCompletion(Keys())
+            .WaitForCompletion(keys)
             .WithContainerNetworkAlias(GateAlias)
             .WithVolume("onlyoffice-meet-chat-keys", "/keys", isReadOnly: true)
             .WithVolume(RecordingsVolume, "/recordings")
@@ -223,7 +287,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             // the control role: a portal of this stack registers itself on its first use
             .WithEnvironment("MEET_GATE_ADMIN_DATABASE_URL", $"postgresql://gate_admin:dev-only-gate-admin@{GatePostgresContainer}:5432/gate")
             .WithEnvironment("MEET_GATE_AUTO_PROVISION", "true")
-            .WithEnvironment("MEET_GATE_DOCSPACE_API_BASE_URL", DocSpaceApi)
+            .WithEnvironment("MEET_GATE_DOCSPACE_API_BASE_URL", _docSpaceApi)
             .WithEnvironment("MEET_GATE_DOCSPACE_DEPLOYMENT_ID", DeploymentId)
             .WithEnvironment("MEET_GATE_SIGNING_KEY_ID", "dev-login-1")
             .WithEnvironment("MEET_GATE_SIGNING_KEY_FILE", "/keys/meet/login.key")
@@ -233,7 +297,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MEET_GATE_SYSTEM_PUBLIC_KEYS", "dev-system-1=/keys/meet/system.pub")
             .WithEnvironment("MEET_GATE_TOKEN_ISSUER", "meet-gate")
             .WithEnvironment("MEET_GATE_TOKEN_AUDIENCE", "meet")
-            .WithEnvironment("MEET_GATE_MEETING_URL", MeetingUrl)
+            .WithEnvironment("MEET_GATE_MEETING_URL", _meetingUrl)
             // the portals are http://<alias>.docspace.localhost:8092 on a development stack
             .WithEnvironment("MEET_GATE_PORTAL_SCHEME", "http")
             .WithEnvironment("MEET_GATE_SIGNAL_API_URL", $"http://{MeetContainer}:5280")
@@ -272,7 +336,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             /* global config */
             // Written by the DocSpace AppHost (MeetChatConfiguration): sign-in with the portal's session through the portal gate.
             if (location.host === 'localhost:{{MeetHttpsPort}}') {
-                config.tokenAuthUrl = '{{MeetingUrl}}/gate/v1/authorize?room={room}&state={state}'
+                config.tokenAuthUrl = '{{_meetingUrl}}/gate/v1/authorize?room={room}&state={state}'
                     + '&code_challenge_method=S256&code_challenge={code_challenge}';
                 config.tokenAuthInline = true;
                 config.sso = {
@@ -285,45 +349,6 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             // a portal's meetings under /meet/ on its own host, and the recorder's page: the Docker installation's own
             + File.ReadAllText(MeetFile("custom-config.js")));
 
-        // The portal's meetings page has a header of its own, with the meeting's name: no watermark in the corner, whose
-        // link would leave the portal for the product's site.
-        var interfaceConfig = Path.Combine(GeneratedDir, "custom-interface_config.js");
-        File.WriteAllText(interfaceConfig,
-            """
-            /* global interfaceConfig */
-            // Written by the DocSpace AppHost (MeetChatConfiguration).
-            interfaceConfig.SHOW_JITSI_WATERMARK = false;
-
-            """);
-
-        var meetConf = Path.Combine(GeneratedDir, "custom-meet.conf");
-        File.WriteAllText(meetConf,
-            $"""
-            # Written by the DocSpace AppHost (MeetChatConfiguration): the gate's routes on the meeting host.
-            location = /gate/v1/authorize {"{"}
-                proxy_pass http://{GateContainer}:8100;
-                proxy_set_header Host $http_host;
-            {"}"}
-            location = /gate/v1/token {"{"}
-                proxy_pass http://{GateContainer}:8100;
-                proxy_set_header Host $http_host;
-            {"}"}
-            # the portal a meeting page in a portal's frame may talk to
-            location = /gate/v1/embedder {"{"}
-                proxy_pass http://{GateContainer}:8100;
-                proxy_set_header Host $http_host;
-            {"}"}
-            # a portal's meetings on its own host (/meet/): the gate names the tenant of the host the router forwarded
-            location = /_meet/host-tenant {"{"}
-                internal;
-                proxy_pass http://{GateContainer}:8100/gate/v1/host-tenant;
-                proxy_pass_request_body off;
-                proxy_set_header Content-Length "";
-            {"}"}
-            include /defaults/meet-portal-path.conf;
-
-            """);
-
         var certDir = DevCertificateGenerator.EnsureCertificate(basePath);
         var gateKeys = $"http://{GateContainer}:8101/gate/v1";
 
@@ -333,7 +358,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithContainerNetworkAlias(MeetAlias)
             .WithEnvironment("TZ", "UTC")
             .WithEnvironment("MEET_SERVICE", transcripts ? "all,transcriber" : "all")
-            .WithEnvironment("PUBLIC_URL", MeetingUrl)
+            .WithEnvironment("PUBLIC_URL", _meetingUrl)
             .WithEnvironment("JVB_PORT", MeetMediaPort.ToString(CultureInfo.InvariantCulture))
             // the addresses the browser sends media to: this computer, by its loopback address and by its address in the
             // local network, since Firefox never offers media to a loopback address
@@ -358,10 +383,11 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("XMPP_MODULES", recording ? "muc_size,persistent_lobby,cws_identity" : "muc_size,persistent_lobby")
             // Guests: without a session of the portal a person joins under the name they give, and waits in the
             // meeting's lobby, which every meeting opens, until a moderator lets them in; a token of the portal's
-            // people says lobby_bypass and goes straight in. A guest cannot start a meeting: they wait for its host.
+            // people says lobby_bypass and goes straight in. A guest waits for the host to start the meeting, unless
+            // it is a room's meeting that lets guests start it (MEET_GATE_GUEST_START).
             .WithEnvironment("ENABLE_GUESTS", "1")
-            // moderator_succession: a meeting whose last moderator is gone for 10 seconds gets the portal's person
-            // who has been in it longest as its moderator, never a guest
+            // moderator_succession: a meeting whose last moderator is gone (for the module's own delay) gets the portal's
+            // person who has been in it longest as its moderator, never a guest
             // cws_tracks: each participant's own sound is sent to the tracks service while a recorder is in the meeting
             .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation,token_lobby_autostart,token_lobby_bypass,moderator_succession"
                 + (recording && transcripts ? ",cws_tracks" : ""))
@@ -369,8 +395,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("XMPP_MUC_CONFIGURATION", "token_verification_allowlist = { \"guest.meet.jitsi\"; \"hidden.meet.jitsi\" }")
             .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
             .WithBindMount(config, "/config/custom-config.js", isReadOnly: true)
-            .WithBindMount(interfaceConfig, "/config/custom-interface_config.js", isReadOnly: true)
-            .WithBindMount(meetConf, "/config/nginx/custom-meet.conf", isReadOnly: true)
+            .WithBindMount(MeetFile("custom-interface_config.js"), "/config/custom-interface_config.js", isReadOnly: true)
+            // the gate's routes on the meeting host, and the tenant of a portal's meetings
+            .WithBindMount(MeetFile("custom-meet.conf"), "/config/nginx/custom-meet.conf", isReadOnly: true)
             .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.CrtFileName), "/config/keys/cert.crt", isReadOnly: true)
             .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.KeyFileName), "/config/keys/cert.key", isReadOnly: true)
             .WithContainerRuntimeArgs(
@@ -387,7 +414,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
         if (recording)
         {
-            AddRecorder(meet, transcripts);
+            AddRecorder(meet, keys, transcripts);
         }
 
         return this;
@@ -398,7 +425,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// joins the meeting and writes an .mp4, which the gate saves into the meeting's room, and, for the names in a
     /// transcript, each participant's own sound. One meeting is recorded at a time.
     /// </summary>
-    private void AddRecorder(IResourceBuilder<ContainerResource> meet, bool transcripts)
+    private void AddRecorder(IResourceBuilder<ContainerResource> meet, IResourceBuilder<ContainerResource> keys, bool transcripts)
     {
         meet
             .WithEnvironment("ENABLE_RECORDING", "true")
@@ -441,7 +468,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         meet.WithBindMount(MeetFile("custom-jicofo.conf"), "/config/custom-jicofo.conf", isReadOnly: true);
 
         Image(TracksContainer, PinnedImage("meet tracks", "MEET_TRACKS_IMAGE", "MEET_TRACKS_IMAGE"), null)
-            .WaitForCompletion(Keys())
+            .WaitForCompletion(keys)
             .WithContainerNetworkAlias(TracksAlias)
             .WithContainerRuntimeArgs("--memory", "512m")
             .WithEnvironment("TZ", "UTC")
@@ -500,6 +527,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// </summary>
     public MeetChatConfiguration AddChat()
     {
+        RequireRoutes("chat");
+
         var image = ServiceImage("chat", "CHAT_IMAGE", "CHAT_PATH", Path.Combine("rust", "Dockerfile"));
 
         var password = builder.AddParameter("onlyoffice-chat-postgres-password", "dev-only-chat-postgres", secret: true);
@@ -509,7 +538,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("POSTGRES_DB", "chat");
 
         // the migration builds the image (or takes the ready one), the chat then runs the same one
-        var migrate = Image(ChatMigrateContainer, image, () => builder.AddDockerfile(ChatMigrateContainer, Path.Combine(builder.Configuration["CHAT_PATH"]!, "rust"))
+        var migrate = Image(ChatMigrateContainer, image, () => builder.AddDockerfile(ChatMigrateContainer, Path.Combine(ConfiguredPath("CHAT_PATH")!, "rust"))
                 .WithImage(ChatContainer).WithImageTag("dev"))
             .WaitFor(postgres)
             .WithArgs("migrate")
@@ -519,7 +548,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
         Image(ChatContainer, image ?? $"{ChatContainer}:dev", null)
             .WaitForCompletion(migrate)
-            .WaitForCompletion(Keys())
+            .WaitForCompletion(Keys(postgres))
+            .WithContainerNetworkAlias(ChatAlias)
             .WithVolume("onlyoffice-meet-chat-keys", "/keys", isReadOnly: true)
             .WithEnvironment("CHAT_LISTEN", "0.0.0.0:8080")
             .WithEnvironment("CHAT_DATABASE_URL", $"postgresql://chat_app:dev-only-chat-app@{ChatPostgresContainer}:5432/chat")
@@ -527,7 +557,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("CHAT_SESSION_AUDIENCE", "onlyoffice-chat")
             .WithEnvironment("CHAT_SESSION_PUBLIC_KEY_FILE", "/keys/chat/session.pub")
             .WithEnvironment("CHAT_SESSION_PRIVATE_KEY_FILE", "/keys/chat/session.key")
-            .WithEnvironment("CHAT_DOCSPACE_API_BASE_URL", DocSpaceApi)
+            .WithEnvironment("CHAT_DOCSPACE_API_BASE_URL", _docSpaceApi)
             .WithEnvironment("CHAT_DOCSPACE_DEPLOYMENT_ID", DeploymentId)
             .WithEnvironment("CHAT_DOCSPACE_AUTO_PROVISION_MEMBERS", "true")
             // the control role: a portal of this stack gets a chat of its own on its first use
@@ -547,69 +577,39 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     }
 
     /// <summary>
-    /// The routes of the services on every portal host, as a file the router's server block includes
-    /// (includes/services/server-*.conf in buildtools/config/nginx/onlyoffice.conf). The services are reached by their
-    /// container names through the router's resolver, so the router starts whether they are up yet or not; the
-    /// server block's own headers already carry the portal's host and scheme (X-Forwarded-Host, X-Forwarded-Proto)
-    /// and the WebSocket upgrade.
+    /// The routes of the services on every portal host, the Docker installation's own files: the services have the same
+    /// names here. The router includes them (includes/services/ in buildtools/config/nginx/onlyoffice.conf) and reaches
+    /// the services through its resolver, so it starts whether they are up yet or not.
     /// </summary>
     public void Route(IResourceBuilder<ContainerResource> openResty, bool meet, bool chat)
     {
-        var routes = new StringBuilder("# Written by the DocSpace AppHost (MeetChatConfiguration).\n");
-
-        if (meet)
+        foreach (var file in Enabled(meet, chat).SelectMany(RouterFiles))
         {
-            // the Docker installation's own routes: the services have the same names here
-            routes.Append(File.ReadAllText(MeetFile("router", "server-meet.conf"))).Append('\n');
+            openResty.WithBindMount(file, $"/etc/nginx/includes/services/{Path.GetFileName(file)}", isReadOnly: true);
         }
+    }
 
-        if (chat)
+    private static IEnumerable<string> Enabled(bool meet, bool chat) => _services.Where(service => service == "meet" ? meet : chat);
+
+    /// <summary>
+    /// Removes the plugins an earlier start has installed for a service that is off now: their pages would lead nowhere.
+    /// </summary>
+    public static void RemovePlugins(string basePath, bool meet, bool chat)
+    {
+        foreach (var name in _services.Except(Enabled(meet, chat)))
         {
-            routes.Append(
-                $$"""
-                # the team chat: its web client, API and socket under /chat/
-                location = /chat {
-                    # relative: a scheme or a port in front of the router stays the browser's
-                    absolute_redirect off;
-                    return 301 /chat/;
+            try
+            {
+                if (MeetChatPlugins.Remove(WebPlugins(basePath), name))
+                {
+                    Console.WriteLine($"{name}: is off, its plugin is removed");
                 }
-                location ^~ /chat/ {
-                    set $chat_service http://{{ChatContainer}}:8080;
-                    rewrite ^/chat(/.*)$ $1 break;
-                    # an attachment up to the chat's own limit (CHAT_MAX_FILE_BYTES, 50 MiB)
-                    client_max_body_size 50m;
-                    proxy_pass $chat_service;
-                    proxy_read_timeout 1h;
-                }
-
-                """);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"{name}: is off, but its plugin was not removed: {e.Message}");
+            }
         }
-
-        if (meet)
-        {
-            // The portal's pages may let a frame of their own host use the camera: the meeting under /meet/, framed by
-            // the plugin's page (the router's Permissions-Policy, map $permissions_policy in onlyoffice.conf).
-            var policy = Path.Combine(GeneratedDir, "permissions-policy-meet.map");
-            File.WriteAllText(policy,
-                "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting under /meet/ needs the camera.\n"
-                + "~. \"autoplay=(), geolocation=(), camera=(self), interest-cohort=()\";\n");
-            openResty.WithBindMount(policy, "/etc/nginx/includes/services/permissions-policy-meet.map", isReadOnly: true);
-
-            // The meeting's own server says how long its files keep: its bundles carry the build's version (?v=) and
-            // are kept for a year, everything else under /meet/ is revalidated. The router's year-long caching of .js
-            // and .css would keep unversioned files after an update (map $cache_control in onlyoffice.conf; an empty
-            // value adds no header).
-            var cache = Path.Combine(GeneratedDir, "cache-control-meet.map");
-            File.WriteAllText(cache,
-                "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting's server decides for its bundles.\n"
-                + "~^/meet/[^?]*\\?(.*&)?v= \"\";\n"
-                + "~^/meet/ \"no-cache, no-transform\";\n");
-            openResty.WithBindMount(cache, "/etc/nginx/includes/services/cache-control-meet.map", isReadOnly: true);
-        }
-
-        var file = Path.Combine(GeneratedDir, "server-meet-chat.conf");
-        File.WriteAllText(file, routes.ToString());
-        openResty.WithBindMount(file, "/etc/nginx/includes/services/server-meet-chat.conf", isReadOnly: true);
     }
 
     /// <summary>
@@ -617,51 +617,45 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// plugins of the stack and switched on there, before the services start: they keep the list of plugins they read.
     /// The archive a checkout has built (`yarn install && yarn build` in the plugin's folder; PLUGINS_PATH, or the
     /// folder next to the stack's) goes first; without one the plugin is built in Docker from GitHub, at PLUGINS_REF.
+    /// A plugin that cannot be installed does not stop the start, and its copy of an earlier start stays.
     /// </summary>
-    public void InstallPlugins(params string[] names)
+    public void InstallPlugins(bool meet, bool chat)
     {
-        var plugins = builder.Configuration["PLUGINS_PATH"] ?? Path.GetFullPath(Path.Combine(basePath, "..", "docspace-plugins"));
-        var target = Path.Combine(basePath, "Data", "Studio", "webplugins");
+        var plugins = ConfiguredPath("PLUGINS_PATH") ?? Path.GetFullPath(Path.Combine(basePath, "..", "docspace-plugins"));
+        var target = WebPlugins(basePath);
 
-        foreach (var name in names)
+        foreach (var name in Enabled(meet, chat))
         {
-            var archive = Path.Combine(plugins, name, "dist", "plugin.zip");
+            var local = Path.Combine(plugins, name, "dist", "plugin.zip");
+            var archive = File.Exists(local) ? local : BuildPlugin(name);
+            var error = archive is null
+                ? "the docker build above failed"
+                : MeetChatPlugins.Install(archive, target, name, Path.Combine(GeneratedDir, "plugins", $"{name}.new"));
 
-            if (File.Exists(archive))
+            if (error is null)
             {
                 Console.WriteLine($"{name}: plugin {archive}");
-            }
-            else if (BuildPlugin(name) is { } built)
-            {
-                archive = built;
-            }
-            else
-            {
-                Console.Error.WriteLine(
-                    $"{name}: THE PLUGIN IS NOT INSTALLED, see the docker build above. Restart, or build it in {Path.Combine(plugins, name)} (yarn install && yarn build)");
                 continue;
             }
 
-            var folder = Path.Combine(target, name);
-
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
-
-            ZipFile.ExtractToDirectory(archive, folder);
-
-            var manifestPath = Path.Combine(folder, "config.json");
-            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
-            manifest["enabled"] = true;
-            File.WriteAllText(manifestPath, manifest.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            var state = Directory.Exists(Path.Combine(target, name))
+                ? "the plugin is not updated, the copy installed earlier stays"
+                : "THE PLUGIN IS NOT INSTALLED";
+            Console.Error.WriteLine(
+                $"{name}: {state} ({archive ?? "no archive"}: {error}). Restart, or build it in {Path.Combine(plugins, name)} (yarn install && yarn build)");
         }
     }
 
     /// <summary>The archive of a plugin built in Docker from GitHub, or null when the build failed.</summary>
     private string? BuildPlugin(string name)
     {
-        var reference = builder.Configuration["PLUGINS_REF"] is { Length: > 0 } set ? set : DefaultPluginsRef;
+        var references = builder.Configuration["PLUGINS_REF"] is { Length: > 0 } set ? new[] { set } : _defaultPluginsRefs;
+
+        return references.Select(reference => BuildPlugin(name, reference)).FirstOrDefault(archive => archive is not null);
+    }
+
+    private string? BuildPlugin(string name, string reference)
+    {
         var output = Path.Combine(GeneratedDir, "plugins", name);
         var archive = Path.Combine(output, "plugin.zip");
 

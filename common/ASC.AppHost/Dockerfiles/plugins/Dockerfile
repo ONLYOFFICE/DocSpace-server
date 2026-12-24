@@ -6,6 +6,7 @@ ARG PLUGINS_REF
 ARG PLUGIN
 ADD https://github.com/ONLYOFFICE/docspace-plugins.git#${PLUGINS_REF} /src
 WORKDIR /src/${PLUGIN}
+RUN test -f package.json || { echo "no plugin ${PLUGIN} at ${PLUGINS_REF}"; exit 1; }
 RUN yarn install --frozen-lockfile --ignore-engines && yarn build
 
 FROM scratch

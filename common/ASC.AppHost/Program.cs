@@ -297,7 +297,13 @@ if (chat)
     meetChat!.AddChat();
 }
 
-meetChat?.InstallPlugins([.. meet ? ["meet"] : Array.Empty<string>(), .. chat ? ["chat"] : Array.Empty<string>()]);
+meetChat?.InstallPlugins(meet, chat);
+
+// A test run has a storage of its own (AppPaths.GetTestStorageRoot) and leaves the development stack's plugins alone.
+if (!isIntegrationTest)
+{
+    MeetChatConfiguration.RemovePlugins(basePath, meet, chat);
+}
 
 IResourceBuilder<ExecutableResource>? startPackages = null;
 
