@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { basename, dirname, join } from "node:path";
-import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { read, run, tmp } from "./helpers.mjs";
+import { read, run, start, tmp } from "./helpers.mjs";
 
 const BOM = "\uFEFF";
 
@@ -103,18 +103,18 @@ test("revert --only: the chosen edit only; an edit someone changed later is name
     { was: "In order to change", became: "To change" },
     { was: "in the settings.", became: "in Settings." },
     { was: "# Quota", became: "# Room quota" },
-  ]);
+  ], { source: "# Quota\r\n\r\nThe owner sets it.\r\n\r\nIn order to change the quota of 50%, use `quota` in the settings.\r\nThe room is the room.\r\n" });
   apply(s);
   assert.deepEqual(statuses(s), ["applied", "applied", "applied"]);
   // the user rewrites the place of #3 after the skill, and adds a line elsewhere
-  writeFileSync(s.file, bytes(s.file).replace("# Room quota", "# Storage quota").replace("The room is", "Note.\r\nThe room is"));
+  writeFileSync(s.file, bytes(s.file).replace("# Room quota", "# Storage quota").replace("the room.", "the big room."));
   let r = run("edits.mjs", ["revert", `--log=${s.log}`, "--only=2"]);
   assert.match(r.stdout, /#2 reverted/);
   assert.ok(bytes(s.file).includes("To change") && bytes(s.file).includes("in the settings."));
   r = run("edits.mjs", ["revert", `--log=${s.log}`]);
   assert.match(r.stdout, /#1 reverted/);
   assert.match(r.stdout, /#3 not reverted/);
-  assert.ok(bytes(s.file).includes("# Storage quota") && bytes(s.file).includes("Note.\r\n") && bytes(s.file).includes("In order to change"));
+  assert.ok(bytes(s.file).includes("# Storage quota") && bytes(s.file).includes("the big room.") && bytes(s.file).includes("In order to change"));
   r = run("edits.mjs", ["revert", `--log=${s.log}`, "--only=2"]);
   assert.match(r.stdout, /#2 already reverted/);
 });
@@ -356,6 +356,123 @@ test("apply: plain text keeps its lines: an edit across a line break, a new line
   assert.equal(read(two.file), "Open the room settings\nShare the link with guests\n");
 });
 
+test("apply: Markdown: a number on a wrapped line of an item, a backslash in code, a list marker or a task box changed is undone (protect)", () => {
+  const dir = tmp();
+  const md = fileWith(dir, "a.md", [
+    "- The call returns",
+    "401. Nothing changes after it.",
+    "- Use the pattern `\\d+\\.txt` for the name.",
+    "",
+    "Steps:",
+    "",
+    "1. The call returns",
+    "404. Nothing is saved then.",
+    "3. [ ] Read the answer in order to go on.",
+    "",
+    "> The quote returns",
+    "402. Nothing is paid.",
+    "",
+  ].join("\n"));
+  const edits = [
+    ["401. Nothing", "403. Nothing"],
+    ["`\\d+\\.txt`", "`\\d+.txt`"],
+    ["404. Nothing", "405. Nothing"],
+    ["402. Nothing", "403. Nothing"],
+    ["- Use the", "* Use the"],
+    ["[ ] Read", "[x] Read"],
+    ["in order to go on", "to go on"],
+    ["Nothing changes after it", "Nothing changes later"],
+  ].map(([was, became], i) => ({ n: i + 1, file: md.file, was, became }));
+  const r = applyEdits(dir, { [md.file]: md.snap }, edits);
+  assert.deepEqual(logStatuses(r.log), [...Array(6).fill("protect"), "applied", "applied"]);
+});
+
+// A .cs file whose texts the form tests edit; each `was` below is in it once.
+const FORM_CS = [
+  "namespace X;",
+  "public class A",
+  "{",
+  "    /// <summary>",
+  "    /// Returns the file that the caller owns now.",
+  "    /// The answer is short and clear, &lt;b&gt; included.",
+  "    /// </summary>",
+  "    /// <param name=\"id\">The ID of the file, see <c>x</c>.</param>",
+  '    [SwaggerResponse(200, "The file that the caller owns", typeof(int))]',
+  '    [SwaggerResponse(404, @"The verbatim file is gone")]',
+  "    public int Get(int id) => 1;",
+  "}",
+  "",
+].join("\r\n");
+
+test("apply: C#: an edit that breaks a doc comment or a string literal is undone (protect)", () => {
+  const dir = tmp();
+  const cs = fileWith(dir, "A.cs", FORM_CS);
+  const cases = [
+    ["a line without ///", "owns now.\n", "owns now.\n    Broken line here.\n"],
+    ["a // line", "/// The answer is short", "// The answer is short"],
+    ["a //// line", "/// The answer is short", "//// The answer is short"],
+    ["a blank line in the comment", "owns now.\n", "owns now.\n\n"],
+    ["a line separator", "owns now.", "owns\u2028now."],
+    ["a bare quote", "The file that the caller owns\"", "The \"file\" that the caller owns\""],
+    ["a doubled quote in a regular literal", "The file that the caller owns\"", "The \"\"file\"\" that the caller owns\""],
+    ["an unknown escape", "The file that the caller owns\"", "The file\\d that the caller owns\""],
+    ["a line break in a literal", "The file that the caller owns\"", "The file\n that the caller owns\""],
+    ["an escaped quote in a verbatim literal", "The verbatim file", "The \\\"verbatim\\\" file"],
+    ["a closing quote lost", "is gone\")]", "is gone)]"],
+    ["a comment in place of code", "owns\", typeof(int))]", "owns\")] // typeof(int))]"],
+    ["a bare &", "short and clear", "short & clear"],
+    ["an entity XML does not know", "short and clear", "short&nbsp;and clear"],
+    ["a stray closing tag", "short and clear", "short </remarks> and clear"],
+    ["an unclosed tag", "short and clear", "<b>short and clear"],
+    ["a bare <", "short and clear", "short < clear"],
+    ["an attribute without quotes", "short and clear", "<b x=1>short</b> and clear"],
+    ["a closing tag lost", "file, see <c>x</c>.</param>", "file, see <c>x</c>."],
+  ];
+  const before = read(cs.file);
+  const r = applyEdits(dir, { [cs.file]: cs.snap }, cases.map(([, was, became], i) => ({ n: i + 1, file: cs.file, was, became })));
+  const log = JSON.parse(readFileSync(r.log, "utf8")).edits;
+  assert.deepEqual(log.map((e, i) => `${cases[i][0]}: ${e.status}`), cases.map(([name]) => `${name}: protect`));
+  assert.equal(read(cs.file), before);
+});
+
+test("apply: C#: entities, escaped quotes, verbatim quotes, balanced tags and rewrapped /// lines are applied", () => {
+  const dir = tmp();
+  const cs = fileWith(dir, "A.cs", FORM_CS);
+  const cases = [
+    ["Returns the file that the caller owns now.\n    /// The answer", "Returns the file\n    /// that the caller\n    /// owns. The answer"],
+    ["short and clear", "short &amp; <b>clear</b> &quot;now&quot; &#8212;"],
+    ["The file that the caller owns\"", "The \\\"file\\\" the caller owns // now\""],
+    ["The verbatim file", "The \"\"verbatim\"\" file"],
+    ["The ID of the file", "The file ID, \"it's\" one"],
+  ];
+  const r = applyEdits(dir, { [cs.file]: cs.snap }, cases.map(([was, became], i) => ({ n: i + 1, file: cs.file, was, became })));
+  assert.deepEqual(logStatuses(r.log), cases.map(() => "applied"), r.stdout);
+});
+
+test("apply: C#: a comment that was not XML before the edit can still be edited, but not broken further", () => {
+  const dir = tmp();
+  const cs = fileWith(dir, "A.cs", "/// <summary>Reads R&D files in order to show them.</summary>\npublic int A;\n");
+  const r = applyEdits(dir, { [cs.file]: cs.snap }, [
+    { n: 1, file: cs.file, was: "in order to show", became: "to show" },
+    { n: 2, file: cs.file, was: "to show them", became: "to show & sort them" },
+  ]);
+  assert.deepEqual(logStatuses(r.log), ["applied", "protect"]);
+});
+
+test("apply: HTML: an edit that leaves a tag open or adds a stray one is undone (protect)", () => {
+  const dir = tmp();
+  const html = fileWith(dir, "p.html", "<html><body>\n<p>Read <b>the guide</b> first, then open the room.\n<p>Share the link.</p>\n</body></html>\n");
+  const r = applyEdits(dir, { [html.file]: html.snap }, [
+    { n: 1, file: html.file, was: "the guide</b> first", became: "the guide first" },
+    { n: 2, file: html.file, was: "open the room", became: "open</i> the room" },
+    { n: 3, file: html.file, was: "open the room", became: "<em>open the room" },
+    { n: 4, file: html.file, was: "<b>the guide</b> first", became: "the guide first" },
+    { n: 5, file: html.file, was: "Share the link.", became: "Share the <em>link</em>." },
+    { n: 6, file: html.file, was: "open the room", became: "open <a href=\"x>the room" },
+  ]);
+  assert.deepEqual(logStatuses(r.log), ["protect", "protect", "protect", "applied", "applied", "protect"]);
+});
+
 test("apply: an edit in code that a task item, an ended list, a heading in a nested item or a quote leaves outside the text, or on an HTML block's line that holds no text of it, is refused (outside)", () => {
   const dir = tmp();
   const task = fileWith(dir, "task.md", "- [ ] Restart the service:\n\n      sudo systemctl restart docspace\n");
@@ -456,4 +573,520 @@ test("apply: overlapping occurrences make was ambiguous", () => {
   const a = fileWith(dir, "a.md", "Go ab ab ab now.\n");
   const r = applyEdits(dir, { [a.file]: a.snap }, [{ n: 1, file: a.file, was: "ab ab", became: "xy ab" }]);
   assert.deepEqual(logStatuses(r.log), ["ambiguous"]);
+});
+
+test("revert from another folder changes only the file apply edited, not one of the same name there", () => {
+  const dir = tmp();
+  const other = tmp();
+  const source = "In order to change the room, open it.\n";
+  const a = fileWith(dir, "doc.md", source);
+  const editsPath = join(dir, "edits.json");
+  writeFileSync(editsPath, JSON.stringify({ snapshots: { "doc.md": "doc.md.json" }, edits: [{ n: 1, file: "doc.md", was: "In order to change", became: "To change" }] }));
+  assert.equal(run("edits.mjs", ["apply", "--edits=edits.json", "--log=applied.json"], { cwd: dir }).status, 0);
+  const log = join(dir, "applied.json");
+  const real = realpathSync.native(a.file);
+  assert.equal(JSON.parse(read(log)).edits[0].file, real);
+  assert.deepEqual(JSON.parse(read(log)).snapshots, { [real]: join(realpathSync.native(dir), "doc.md.json") });
+  const same = join(other, "doc.md");
+  writeFileSync(same, "To change the room, open it.\n");
+  const r = run("edits.mjs", ["revert", `--log=${log}`], { cwd: other });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(read(same), "To change the room, open it.\n");
+  assert.equal(read(a.file), source);
+});
+
+test("one log, one file: applies from two folders record the same path, and one revert undoes both", () => {
+  const dir = tmp();
+  const source = "In order to change the room, the owner opens its settings.\n";
+  const a = fileWith(dir, "doc.md", source);
+  const log = join(dir, "applied.json");
+  const editsPath = join(dir, "first.json");
+  writeFileSync(editsPath, JSON.stringify({ snapshots: { "doc.md": a.snap }, edits: [{ n: 1, file: "doc.md", was: "In order to change", became: "To change" }] }));
+  run("edits.mjs", ["apply", `--edits=${editsPath}`, `--log=${log}`], { cwd: dir });
+  const spelled = process.platform === "win32" ? a.file.toUpperCase().replace(/\\/g, "/") : a.file;
+  applyEdits(dir, { [spelled]: a.snap }, [{ n: 2, file: spelled, was: "opens its", became: "opens the" }], log);
+  const { edits, snapshots } = JSON.parse(read(log));
+  assert.deepEqual(edits.map((e) => e.status), ["applied", "applied"]);
+  assert.equal(edits[0].file, edits[1].file);
+  assert.equal(Object.keys(snapshots).length, 1);
+  run("edits.mjs", ["revert", `--log=${log}`], { cwd: tmp() });
+  assert.equal(read(a.file), source);
+});
+
+test("revert: an edit an older log names by a relative path is refused, the others are reverted, exit 2", () => {
+  const dir = tmp();
+  const a = fileWith(dir, "a.md", "To change the room, open it.\n");
+  const b = fileWith(dir, "b.md", "To change the room, open it.\n");
+  const log = join(dir, "applied.json");
+  const edit = (n, file) => ({ n, file, was: "In order to change", became: "To change", status: "applied" });
+  // "/a.md" on Windows has no drive: it depends on the current one, like a relative path
+  const old = process.platform === "win32" ? ["a.md", a.file.replace(/^[A-Za-z]:/, "")] : ["a.md"];
+  writeFileSync(log, JSON.stringify({ edits: [...old.map((f, i) => edit(i + 2, f)), edit(1, b.file)] }));
+  const r = run("edits.mjs", ["revert", `--log=${log}`], { cwd: dir });
+  assert.equal(r.status, 2);
+  old.forEach((_, i) => assert.match(r.stdout, new RegExp(`#${i + 2} not reverted: .*not a full path`)));
+  assert.match(r.stdout, /#1 reverted/);
+  assert.equal(read(a.file), "To change the room, open it.\n");
+  assert.equal(read(b.file), "In order to change the room, open it.\n");
+  assert.deepEqual(JSON.parse(read(log)).edits.map((e) => !!e.reverted), [...old.map(() => false), true]);
+});
+
+test("revert: --only without numbers, or an argument that is not a flag, is a usage error and changes nothing", () => {
+  const s = setup([{ was: "In order to change", became: "To change" }]);
+  apply(s);
+  const text = bytes(s.file);
+  const log = bytes(s.log);
+  for (const args of [["--only="], ["--only"], ["--only= "], ["--only=,"], ["--only=abc"], ["--only=1,"], ["--only=1,x"], ["--only=1.5"], ["--only=-1"], ["--only=1;2"], ["--only=1,", "2"], ["1"]]) {
+    const r = run("edits.mjs", ["revert", `--log=${s.log}`, ...args]);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.equal(bytes(s.file), text, args.join(" "));
+    assert.equal(bytes(s.log), log, args.join(" "));
+  }
+  assert.match(run("edits.mjs", ["revert", `--log=${s.log}`, "--only=1, 7"]).stdout, /#7 not in the log[^]*#1 reverted/);
+});
+
+test("revert: a file that is gone or read-only is named and exits 2; the other files are reverted, its edit can be reverted later", () => {
+  const dir = tmp();
+  const source = "In order to change the room, open it.\n";
+  const files = ["a.md", "b.md", "c.md"].map((name) => fileWith(dir, name, source));
+  const r = applyEdits(dir, Object.fromEntries(files.map((f) => [f.file, f.snap])), files.map((f, i) => ({ n: i + 1, file: f.file, was: "In order to change", became: "To change" })));
+  assert.deepEqual(logStatuses(r.log), ["applied", "applied", "applied"]);
+  unlinkSync(files[0].file);
+  chmodSync(files[1].file, 0o444);
+  const reverted = () => JSON.parse(read(r.log)).edits.map((e) => !!e.reverted);
+  try {
+    const first = run("edits.mjs", ["revert", `--log=${r.log}`]);
+    assert.equal(first.status, 2);
+    assert.match(first.stdout, /#1 not reverted: .*ENOENT/);
+    assert.match(first.stdout, /#2 not reverted: .*(EPERM|EACCES)/);
+    assert.doesNotMatch(first.stdout, /#2 reverted/);
+    assert.match(first.stdout, /#3 reverted/);
+    assert.equal(read(files[2].file), source);
+    assert.deepEqual(reverted(), [false, false, true]);
+  } finally {
+    chmodSync(files[1].file, 0o644);
+  }
+  writeFileSync(files[0].file, "To change the room, open it.\n");
+  assert.equal(run("edits.mjs", ["revert", `--log=${r.log}`]).status, 0);
+  assert.deepEqual(files.map((f) => read(f.file)), [source, source, source]);
+  assert.deepEqual(reverted(), [true, true, true]);
+});
+
+// As many edits as there are parallel runs, each in a paragraph of its own; the long text keeps a run
+// between its read and its write long enough for the others to get in.
+const RUNS = 6;
+const longText = Array.from({ length: RUNS }, (_, i) => `In order to change room ${i}, open it and read all of its settings first.\n\n`).join("") + "The room keeps the files of a team and shows them to its members.\n\n".repeat(1500);
+
+test("parallel applies and reverts of one file with different logs lose no edit", async () => {
+  const dir = tmp();
+  const a = fileWith(dir, "a.md", longText);
+  const jobs = Array.from({ length: RUNS }, (_, i) => {
+    const edits = join(dir, `edits-${i}.json`);
+    writeFileSync(edits, JSON.stringify({ snapshots: { [a.file]: a.snap }, edits: [{ n: 1, file: a.file, was: `In order to change room ${i},`, became: `To change room ${i},` }] }));
+    return { edits, log: join(dir, `log-${i}.json`) };
+  });
+  const applied = await Promise.all(jobs.map((j) => start("edits.mjs", ["apply", `--edits=${j.edits}`, `--log=${j.log}`])));
+  assert.deepEqual(applied.map((r) => r.status), jobs.map(() => 0), applied.map((r) => r.stderr).join(""));
+  assert.deepEqual(jobs.flatMap((j) => logStatuses(j.log)), jobs.map(() => "applied"));
+  assert.ok(read(a.file) === longText.replaceAll("In order to change", "To change"), "an edit is lost in the text");
+  const back = await Promise.all(jobs.map((j) => start("edits.mjs", ["revert", `--log=${j.log}`])));
+  assert.deepEqual(back.map((r) => r.status), jobs.map(() => 0), back.map((r) => r.stderr).join(""));
+  assert.ok(read(a.file) === longText, "a revert is lost in the text");
+});
+
+test("parallel applies and reverts of different files with one log keep every edit in the log", async () => {
+  const dir = tmp();
+  const log = join(dir, "new", "applied.json");
+  const files = Array.from({ length: RUNS }, (_, i) => {
+    const f = fileWith(dir, `f${i}.md`, longText);
+    const edits = join(dir, `edits-${i}.json`);
+    writeFileSync(edits, JSON.stringify({ snapshots: { [f.file]: f.snap }, edits: [{ n: i, file: f.file, was: "In order to change room 0,", became: "To change room 0," }] }));
+    return { ...f, edits };
+  });
+  await Promise.all(files.map((f) => start("edits.mjs", ["apply", `--edits=${f.edits}`, `--log=${log}`])));
+  assert.deepEqual(JSON.parse(read(log)).edits.map((e) => e.n).sort(), files.map((_, i) => i));
+  await Promise.all(files.map((_, i) => start("edits.mjs", ["revert", `--log=${log}`, `--only=${i}`])));
+  assert.ok(JSON.parse(read(log)).edits.every((e) => e.reverted));
+  assert.ok(files.every((f) => read(f.file) === longText));
+});
+
+test("a BOM: the first line is read without it, and CRLF, LF and the BOM of each format survive apply and revert", () => {
+  const dir = tmp();
+  const files = [
+    fileWith(dir, "a.md", BOM + "# In order to start\r\n\r\nText.\r\n"),
+    fileWith(dir, "a.txt", BOM + "In order to start, open the room.\n"),
+    fileWith(dir, "A.cs", BOM + "/// <summary>In order to start.</summary>\r\npublic int A;\r\n"),
+    fileWith(dir, "a.html", BOM + "<html><body><p>In order to start.</p></body></html>\n"),
+  ];
+  const before = files.map((f) => readFileSync(f.file));
+  const r = applyEdits(dir, Object.fromEntries(files.map((f) => [f.file, f.snap])), files.map((f, i) => ({ n: i + 1, file: f.file, was: "In order to start", became: "To start" })));
+  assert.deepEqual(logStatuses(r.log), files.map(() => "applied"));
+  files.forEach((f, i) => assert.equal(read(f.file), before[i].toString("utf8").replace("In order to start", "To start")));
+  // the first line is a heading, not a paragraph that starts with the BOM
+  const map = join(dir, "map.json");
+  run("measure.mjs", [files[0].file, "--no-tools", "--type=reference", `--map=${map}`]);
+  assert.match(read(map), /"tag": ?"heading"/);
+  assert.doesNotMatch(read(map), /\uFEFF/);
+  run("edits.mjs", ["revert", `--log=${r.log}`]);
+  files.forEach((f, i) => assert.ok(readFileSync(f.file).equals(before[i])));
+});
+
+test("apply: escapes: a rewrite writes them as the source does, and its text reads back without them", () => {
+  const dir = tmp();
+  const md = fileWith(dir, "a.md", "In order to match a \\*star\\* or a \\_line\\_, read R&amp;D notes.\n");
+  const cs = fileWith(dir, "A.cs", '/// <summary>Reads R&amp;D files in order to show them.</summary>\n[SwaggerResponse(200, "The \\"live\\" file\\tin order to read", typeof(int))]\npublic int A;\n');
+  const r = applyEdits(dir, { [md.file]: md.snap, [cs.file]: cs.snap }, [
+    { n: 1, file: md.file, was: "In order to match a \\*star\\*", became: "To match a \\*star\\*" },
+    { n: 2, file: cs.file, was: "R&amp;D files in order to show", became: "R&amp;D files to show" },
+    { n: 3, file: cs.file, was: 'The \\"live\\" file\\tin order to read', became: 'The \\"live\\" file\\tto read' },
+    // the text of the plain view, without the escapes, is not in the source
+    { n: 4, file: md.file, was: "a *star*", became: "the *star*" },
+  ]);
+  assert.deepEqual(logStatuses(r.log), ["applied", "not-found", "applied", "applied"]);
+  const view = (f) => {
+    const text = join(dir, "text.txt");
+    run("measure.mjs", [f.file, "--no-tools", "--type=reference", `--text=${text}`]);
+    return read(text);
+  };
+  assert.match(view(md), /\[p\] To match a \*star\* or a _line_, read R&D notes\./);
+  assert.match(view(cs), /\[summary\] Reads R&D files to show them\./);
+  assert.match(view(cs), /\[response 200\] The "live" file to read/);
+});
+
+test("apply: Markdown: an edit that changes the nesting of a list item or of its paragraph, or a quote, is undone (protect); a rewrapped line is applied", () => {
+  const dir = tmp();
+  const md = fileWith(dir, "a.md", [
+    "- Outer item",
+    "  - Deep item with a tail",
+    "",
+    "    The deep item goes on.",
+    "- Next item",
+    "",
+    "> Quoted words here.",
+    "",
+    "> - Quoted item one",
+    "> - Quoted item two",
+    "",
+    "> > Quoted twice.",
+    "",
+    "- A long item that wraps",
+    "  over two lines.",
+    "",
+  ].join("\n"));
+  const cases = [
+    ["  - Deep item", "- Deep item", "protect"],
+    ["- Next item", "  - Next item", "protect"],
+    ["    The deep item goes", "  The deep item goes", "protect"],
+    ["> Quoted words", "Quoted words", "protect"],
+    ["> - Quoted item two", "- Quoted item two", "protect"],
+    ["> > Quoted twice", "> Quoted twice", "protect"],
+    ["- Outer item", "> - Outer item", "protect"],
+    ["wraps\n  over two", "wraps over\n    two", "applied"],
+    ["with a tail", "with\n    a tail", "applied"],
+  ];
+  const r = applyEdits(dir, { [md.file]: md.snap }, cases.map(([was, became], i) => ({ n: i + 1, file: md.file, was, became })));
+  assert.deepEqual(logStatuses(r.log), cases.map((c) => c[2]), r.stdout);
+});
+
+test("apply: an edit that breaks an entity, adds a script or a style, or hides words in a comment is undone (protect)", () => {
+  const dir = tmp();
+  const statusesOf = (name, source, cases) => {
+    const f = fileWith(dir, name, source);
+    const r = applyEdits(dir, { [f.file]: f.snap }, cases.map(([was, became], i) => ({ n: i + 1, file: f.file, was, became })), join(dir, `${name}.log`));
+    assert.deepEqual(logStatuses(r.log), cases.map((c) => c[2]), `${name}\n${r.stdout}`);
+  };
+  statusesOf("p.html", "<html><body>\n<p>Open&nbsp;the room now, R&amp;D has it. <!-- a note --> The end is near.</p>\n</body></html>\n", [
+    ["Open&nbsp;the", "Open&nbs;the", "protect"],
+    ["Open&nbsp;the", "Open&nbspthe", "protect"],
+    ["Open&nbsp;the", "Open&nbsp the", "protect"],
+    ["R&amp;D", "R&#99999999;D", "protect"],
+    ["the room now", "the room <script>x()</script>now", "protect"],
+    ["the room now", "the room <style>p{}</style>now", "protect"],
+    ["the room now", "the room <!-- now -->", "protect"],
+    ["<!-- a note --> The end", "<!-- a note The end -->", "protect"],
+    ["<!-- a note -->", "", "rejected"],
+    [" <!-- a note --> The", " The", "protect"],
+    ["Open&nbsp;the", "Open the", "applied"],
+    ["The end is", "The end &copy; &#8212; is", "applied"],
+  ]);
+  statusesOf("a.md", "Open&nbsp;the room now. See `<!--` and `<script>` in the guide.\n\nThe next words stay.\n", [
+    ["Open&nbsp;the", "Open&nbs;the", "protect"],
+    ["the room now", "the room <!-- now -->", "protect"],
+    ["The next words stay", "<!-- The next words --> Stay", "protect"],
+    ["The next words stay", "The next <script src=\"x\"></script> words stay", "protect"],
+    ["The next words stay", "The next <style media=\"x\">p{}</style> words stay", "protect"],
+    ["The next words stay", "The next\n<div hidden>\nwords stay", "protect"],
+    ["The next words stay", "The R&D words stay", "applied"],
+  ]);
+  statusesOf("A.cs", FORM_CS, [
+    ["short and clear", "short <!-- and clear -->", "protect"],
+    ["short and clear", "short <?and clear?>", "protect"],
+    ["short and clear", "short <script>and</script> clear", "protect"],
+    ["The verbatim file", "The <!-- verbatim --> file", "protect"],
+    ["The verbatim file", "The <script>x</script> file", "protect"],
+    ["short and clear", "clear and short", "applied"],
+  ]);
+});
+
+test("apply: an & that is no character reference is text, with a semicolon after its word too; a reference that breaks is undone (protect)", () => {
+  const dir = tmp();
+  const cases = [
+    ["AT&T, then", "AT&T; then", "applied"],
+    ["the R&D team, and", "the R&D; and", "applied"],
+    ["Open&nbsp;the", "Open&nbs;the", "protect"],
+    ["Q&amp;A", "Q&ampl;A", "protect"],
+    ["See the list", "See &#0; the list", "protect"],
+    ["line&#160;two", "line&#16;two", "protect"],
+    // names the skill does not list
+    ["the &alpha; mark", "the &alpa; mark", "protect"],
+    ["the &Omega; sign", "the &Omga; sign", "protect"],
+    ["the &alpha; mark is", "the &alpha; mark was", "applied"],
+    ["the &Omega; sign", "the sign", "applied"],
+  ];
+  const text = "Ask AT&T, then the R&D team, and go. Open&nbsp;the Q&amp;A page. See the list. On line&#160;two the &alpha; mark is next to the &Omega; sign.";
+  for (const [name, source] of [["a.md", `${text}\n`], ["p.html", `<html><body>\n<p>${text}</p>\n</body></html>\n`]]) {
+    const f = fileWith(dir, name, source);
+    const r = applyEdits(dir, { [f.file]: f.snap }, cases.map(([was, became], i) => ({ n: i + 1, file: f.file, was, became })), join(dir, `${name}.log`));
+    assert.deepEqual(logStatuses(r.log), cases.map((c) => c[2]), `${name}\n${r.stdout}`);
+  }
+});
+
+const undo = (s, ...args) => run("edits.mjs", ["revert", `--log=${s.log}`, ...args]);
+const undone = (s) => JSON.parse(read(s.log)).edits.map((e) => !!e.reverted);
+
+test("revert: a place that has its old text back is left as it is and counts as reverted", () => {
+  // [source, was, became]: the new text is part of the old one, at its start, middle and end
+  for (const [source, was, became] of [
+    ["The call is a very good one.\n", "very good one", "good one"],
+    ["In order to change the room, open it.\n", "In order to change", "to change"],
+    ["Open the room now, please, and go.\n", "room now, please, and", "room"],
+    ["Open the room at once, now.\n", "the room at once, now", "at once"],
+  ]) {
+    const s = setup([{ was, became }], { source });
+    apply(s);
+    assert.deepEqual(statuses(s), ["applied"], was);
+    writeFileSync(s.file, BOM + source); // undone by hand
+    const r = undo(s);
+    assert.equal(r.status, 0, was);
+    assert.match(r.stdout, /#1 already back/, was);
+    assert.equal(bytes(s.file), BOM + source, was);
+    assert.deepEqual(undone(s), [true], was);
+    assert.match(undo(s, "--only=1").stdout, /#1 already reverted/);
+    assert.equal(bytes(s.file), BOM + source, was);
+  }
+});
+
+test("revert: a deletion whose neighbours read like the old text is still reverted", () => {
+  for (const [source, was, became] of [
+    ["It is a very very good room.\n", "very very good", "very good"],
+    ["It is very very good.\n", "very good", "good"],
+    ["The the the room is open.\n", "The the the room", "The the room"],
+    ["a b a b a b c\n", "b a b c", "b c"],
+  ]) {
+    const s = setup([{ was, became }], { source });
+    apply(s);
+    assert.deepEqual(statuses(s), ["applied"], was);
+    assert.match(undo(s).stdout, /#1 reverted/, was);
+    assert.equal(bytes(s.file), BOM + source, was);
+    // the same in a longer text, with words of someone else before and after it
+    const longer = `So we can say this: ${source.trimEnd()} And that is all of it.\n`;
+    const t = setup([{ was, became }], { source: longer });
+    apply(t);
+    writeFileSync(t.file, bytes(t.file).replace(BOM, `${BOM}New words. `).trimEnd() + " More words.\n");
+    assert.match(undo(t).stdout, /#1 reverted/, was);
+    assert.equal(bytes(t.file), `${BOM}New words. ${longer.trimEnd()} More words.\n`, was);
+  }
+});
+
+const THREE = "The call is a very good one. It is really quite fast now. The room is a rather big one.\n";
+const THREE_EDITS = [
+  { was: "very good one", became: "good one" },
+  { was: "really quite fast", became: "fast" },
+  { was: "rather big one", became: "big one" },
+];
+
+test("revert: apply cut short after the log and before the file: nothing is inserted twice, for all edits and for one", () => {
+  for (const args of [[], ["--only=2"], ["--only=3"]]) {
+    const s = setup(THREE_EDITS, { source: THREE });
+    apply(s);
+    writeFileSync(s.file, BOM + THREE);
+    const r = undo(s, ...args);
+    assert.equal(r.status, 0);
+    assert.equal(bytes(s.file), BOM + THREE);
+    assert.deepEqual(undone(s), [1, 2, 3].map((n) => !args.length || args[0] === `--only=${n}`), r.stdout);
+  }
+});
+
+test("revert: revert cut short after the file and before the log: the next one inserts nothing twice", () => {
+  for (const args of [[], ["--only=2"], ["--only=1,3"]]) {
+    const s = setup(THREE_EDITS, { source: THREE });
+    apply(s);
+    // what the log holds when the file is written: read-only, so the write after the file fails
+    const applied = JSON.parse(read(s.log));
+    const text = bytes(s.file);
+    undo(s, ...args);
+    const reverted = bytes(s.file);
+    const log = JSON.parse(read(s.log));
+    log.edits.forEach((e, i) => { if (e.reverted) log.edits[i] = applied.edits[i]; });
+    writeFileSync(s.log, JSON.stringify(log));
+    undo(s, ...args);
+    assert.equal(bytes(s.file), reverted, args.join());
+    // and a revert of all still ends at the first text
+    undo(s);
+    assert.equal(bytes(s.file), BOM + THREE, args.join());
+    assert.notEqual(text, reverted);
+  }
+});
+
+test("revert: several edits of one place in a row are undone from any state between them", () => {
+  const source = "The call is a very very good one today.\n";
+  const edits = [
+    { was: "very very good one", became: "very good one" },
+    { was: "a very good one", became: "a good one" },
+    { was: "good one today", became: "one today" },
+  ];
+  const s = setup(edits, { source });
+  apply(s);
+  assert.deepEqual(statuses(s), ["applied", "applied", "applied"]);
+  assert.match(bytes(s.file), /is a one today/);
+  const log = read(s.log);
+  for (const state of ["a one today", "a good one today", "a very good one today", "a very very good one today"]) {
+    writeFileSync(s.file, `${BOM}The call is ${state}.\n`);
+    writeFileSync(s.log, log);
+    undo(s);
+    assert.equal(bytes(s.file), BOM + source, state);
+    assert.deepEqual(undone(s), [true, true, true], state);
+  }
+});
+
+test("revert: the old text at another place is not taken for this place", () => {
+  const source = "The call is a very good one.\n\nThe room stays.\n";
+  const s = setup([{ was: "very good one", became: "good one" }], { source });
+  apply(s);
+  // the place was rewritten, and the old text was written elsewhere
+  const other = `${BOM}The call is fine.\n\nThe room is a very good one, it stays.\n`;
+  writeFileSync(s.file, other);
+  const r = undo(s);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /#1 not reverted: the text next to its place changed/);
+  assert.equal(bytes(s.file), other);
+  assert.deepEqual(undone(s), [false]);
+  // the old text is back at its place, and the new one was written elsewhere
+  const back = `${BOM}The call is a very good one.\n\nThe room stays, a good one.\n`;
+  writeFileSync(s.file, back);
+  assert.match(undo(s).stdout, /#1 already back/);
+  assert.equal(bytes(s.file), back);
+});
+
+test("revert: a log of an earlier version, without the place of its edits, inserts nothing twice", () => {
+  const source = "The call is a very good one.\n";
+  const s = setup([{ was: "very good one", became: "good one" }], { source });
+  apply(s);
+  const log = JSON.parse(read(s.log));
+  const { n, file, was, became, status } = log.edits[0];
+  const old = JSON.stringify({ ...log, edits: [{ n, file, was, became, status }] });
+  writeFileSync(s.log, old);
+  undo(s);
+  assert.equal(bytes(s.file), BOM + source);
+  writeFileSync(s.log, old);
+  assert.match(undo(s).stdout, /#1 not reverted/);
+  assert.equal(bytes(s.file), BOM + source);
+});
+
+// Another edits.json for a file that has edits in the log already: a new snapshot, the same log.
+function applyMore(s, edits) {
+  const snap = join(s.dir, `more-${edits.map((e) => e.n).join("-")}-${Math.random().toString(36).slice(2)}.json`);
+  assert.equal(run("measure.mjs", [s.file, "--no-tools", `--json=${snap}`]).status, 0);
+  writeFileSync(s.editsPath, JSON.stringify({ snapshots: { [s.file]: snap }, edits: edits.map((e) => ({ file: s.file, ...e })) }));
+  assert.match(apply(s).stdout, new RegExp(`Applied ${edits.length} of ${edits.length}`));
+}
+
+test("revert: an edit reverted and applied again, then its neighbour reverted alone: the last revert takes it back, not \"already back\"", () => {
+  for (const eol of ["\n", "\r\n"]) {
+    const source = ["First we utilize the key.", "", "Second we perform a check of it.", ""].join(eol);
+    const s = setup([{ was: "utilize the key", became: "use the key" }, { was: "perform a check of", became: "check" }], { source });
+    apply(s);
+    undo(s, "--only=1");
+    applyMore(s, [{ n: 1, was: "utilize the key", became: "use the key" }]);
+    assert.match(undo(s, "--only=2").stdout, /#2 reverted/);
+    assert.ok(bytes(s.file).includes("we use the key.") && bytes(s.file).includes("perform a check of"));
+    assert.match(undo(s).stdout, /#1 reverted/);
+    assert.equal(bytes(s.file), BOM + source);
+  }
+});
+
+const TWO_KEYS = "Admins use the key daily and rotate it.\n\nUsers can utilize the key to sign in.\n";
+const TWO_KEYS_EDITS = [{ was: "use the key daily", became: "need it daily" }, { was: "utilize the key", became: "use the key" }];
+
+test("revert: the new text of an edit at another place is not taken for its place, on a second revert either", () => {
+  const s = setup(TWO_KEYS_EDITS, { source: TWO_KEYS });
+  apply(s);
+  writeFileSync(s.file, bytes(s.file).replace("can use the key", "can apply this key"));
+  const expected = BOM + TWO_KEYS.replace("utilize the key", "apply this key");
+  for (let k = 0; k < 2; k++) {
+    assert.match(undo(s).stdout, /#2 not reverted/);
+    assert.equal(bytes(s.file), expected);
+    assert.deepEqual(undone(s), [true, false]);
+  }
+  // the place rewritten, and its new text written in another paragraph
+  const d = setup([{ was: "utilize", became: "use" }], { source: "You can utilize the API here.\n\nThe second paragraph is short.\n" });
+  apply(d);
+  const other = `${BOM}You can call the API here.\n\nThe second paragraph is short, and people use it.\n`;
+  writeFileSync(d.file, other);
+  assert.match(undo(d).stdout, /#1 not reverted/);
+  assert.equal(bytes(d.file), other);
+});
+
+test("revert: a paragraph copied by hand with the edit in it leaves two places, and neither is changed", () => {
+  const paragraph = "First we utilize the key to open the room, then we close it again.\n";
+  const s = setup([{ was: "utilize the key", became: "use the key" }], { source: `${paragraph}\nThe last paragraph is short.\n` });
+  apply(s);
+  const copied = `${bytes(s.file)}\n${paragraph.replace("utilize", "use")}`;
+  writeFileSync(s.file, copied);
+  assert.match(undo(s).stdout, /#1 not reverted: the text around it fits 2 places/);
+  assert.equal(bytes(s.file), copied);
+  assert.deepEqual(undone(s), [false]);
+});
+
+test("revert --only: an edit whose text a later edit rewrote is refused by its number; a revert of all still undoes both", () => {
+  const source = "You utilize the key now.\n\nThey employ the key later.\n";
+  const s = setup([{ was: "utilize the key", became: "use the key" }], { source });
+  apply(s);
+  applyMore(s, [{ n: 2, was: "use the key", became: "take the key" }, { n: 3, was: "employ the key", became: "use the key" }]);
+  const before = bytes(s.file);
+  assert.match(undo(s, "--only=1").stdout, /#1 not reverted: a later edit, #2, changed its text/);
+  assert.equal(bytes(s.file), before);
+  undo(s);
+  assert.equal(bytes(s.file), BOM + source);
+  assert.deepEqual(undone(s), [true, true, true]);
+});
+
+test("revert by parts: a new text that is in the file twice after the first part is found at its own place", () => {
+  const s = setup(TWO_KEYS_EDITS, { source: TWO_KEYS });
+  apply(s);
+  assert.match(undo(s, "--only=1").stdout, /#1 reverted/);
+  assert.match(undo(s).stdout, /#2 reverted/);
+  assert.equal(bytes(s.file), BOM + TWO_KEYS);
+});
+
+test("revert: a change by hand 16 characters from the place leaves it certain, a nearer one does not", () => {
+  const source = "The first words of a long line, then we utilize the key 0123456789abcd and go on to the end of it.\n".replace("0123456789abcd", "abcdefghijklmn");
+  for (const [kept, certain] of [[16, true], [15, false]]) {
+    const s = setup([{ was: "utilize the key", became: "use the key" }], { source });
+    apply(s);
+    const at = bytes(s.file).indexOf("use the key") + "use the key".length + kept;
+    const changed = `${bytes(s.file).slice(0, at)}#${bytes(s.file).slice(at + 1)}`;
+    writeFileSync(s.file, changed);
+    assert.match(undo(s).stdout, certain ? /#1 reverted/ : /#1 not reverted: the text next to its place changed/, `${kept}`);
+    assert.equal(bytes(s.file), certain ? changed.replace("use the key", "utilize the key") : changed, `${kept}`);
+  }
+});
+
+test("revert: a file saved with the other line breaks is still reverted, with the breaks it has now", () => {
+  const source = "First we perform a check\nof the key here.\n\nThe second paragraph is short.\n";
+  const s = setup([{ was: "perform a check\nof the key", became: "check\nthe key" }], { source });
+  apply(s);
+  writeFileSync(s.file, bytes(s.file).replaceAll("\n", "\r\n"));
+  assert.match(undo(s).stdout, /#1 reverted/);
+  assert.equal(bytes(s.file), BOM + source.replaceAll("\n", "\r\n"));
 });

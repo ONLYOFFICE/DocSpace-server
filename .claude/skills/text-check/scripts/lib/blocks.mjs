@@ -1,6 +1,6 @@
 // Blocks: the unit every adapter produces and every other part of the skill reads.
 //
-// A block is { kind, sub, section, top, line, endLine, textLines?, parts, lead?, direct? }:
+// A block is { kind, sub, section, top, line, endLine, textLines?, marker?, nest?, parts, lead?, direct? }:
 //   kind     "prose" | "heading" | "label" | "alt" — only prose feeds the metrics, as in naturalness.mjs
 //   sub      the tag the judge sees: [p], [li], [summary], [param id] …
 //   section  the anchor the block sits under, printed as "=== #section"
@@ -9,6 +9,8 @@
 //   textLines  optional (HTML): the lines from line to endLine that hold the block's text or a protected
 //            token of it; a comment or a tag on a line of its own is not one of them, and edits.mjs
 //            keeps an edit off it
+//   marker   optional (Markdown): the marker of a list item with its number, and its task box
+//   nest     optional (Markdown): how many list items the block is in, and the same inside each quote ("1>0")
 //   parts    strings and protected tokens { protect, hidden? }; a hidden token (a link address) is
 //            guarded by --protect but never shown to the judge or counted in the metrics
 
@@ -75,13 +77,14 @@ export function tokens(blocks, extra = []) {
 
 // The protected tokens in their order, block by block, each block led by its kind and tag. An edit
 // may rephrase the prose around the tokens; it may not move one, swap two, or change what element a
-// block is (a [param] name, a [response] code, a heading level). Numbers are read from the joined
+// block is (a [param] name, a [response] code, a heading level, a list item's marker, the lists and quotes it
+// is in). Numbers are read from the joined
 // prose between tokens, as tokens() reads them. tags: false leaves the blocks out, for an adapter
 // whose tags come from a guess about the text, not from markup (plain text: [str], [p], [li]).
 export function tokenSequence(blocks, { tags = true } = {}) {
   const seq = [];
   for (const b of blocks) {
-    if (tags) seq.push(`BLOCK ${b.kind} ${b.sub}`);
+    if (tags) seq.push(`BLOCK ${b.kind} ${b.sub}${b.marker ? ` ${b.marker}` : ""}${b.nest === undefined ? "" : ` nested ${b.nest}`}`);
     let prose = "";
     const flush = () => {
       (prose.match(NUMBER) || []).forEach((n) => seq.push(`# ${n}`));

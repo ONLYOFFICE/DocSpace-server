@@ -3,7 +3,7 @@
 // protected tokens. Two additions, neither of which the onboard template uses: source lines
 // for the --map output and edits.mjs, and <label> as a short label like <button>.
 
-import { decodeEntities as decode } from "./inline.mjs";
+import { characterReferences, decodeEntities as decode, oneLine } from "./inline.mjs";
 
 const VOID = new Set(["img", "br", "hr", "meta", "link", "input", "source", "wbr", "col", "area"]);
 const SKIP_TAGS = new Set(["style", "script", "svg", "head", "title", "nav", "noscript", "template", "footer"]);
@@ -37,11 +37,13 @@ function parse(source) {
   // The comments and declarations are removed as naturalness.mjs removes them; `shift` maps a
   // position in the stripped text back to the source, for the line numbers.
   const removed = [];
+  const hidden = [];
   let html = "";
   let last = 0;
   for (const m of source.matchAll(/<!--[\s\S]*?-->/g)) {
     html += source.slice(last, m.index);
     removed.push([html.length, m[0].length]);
+    hidden.push(oneLine(m[0]));
     last = m.index + m[0].length;
   }
   html += source.slice(last);
@@ -52,6 +54,7 @@ function parse(source) {
   for (const m of stripped.matchAll(/<![^>]*>|<\?[^>]*>/g)) {
     html += stripped.slice(last, m.index);
     removed2.push([html.length, m[0].length]);
+    hidden.push(oneLine(m[0]));
     last = m.index + m[0].length;
   }
   html += stripped.slice(last);
@@ -64,6 +67,9 @@ function parse(source) {
 
   const root = { tag: "#root", cls: [], children: [] };
   const stack = [root];
+  // tags without their pair, for edits.mjs: an omitted </p> is one of them, before an edit and after it
+  const errors = [];
+  const leftOpen = (nodes) => nodes.forEach((n) => errors.push(`<${n.tag}> is not closed`));
   const re = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)|</g;
   let m;
   while ((m = re.exec(html))) {
@@ -72,6 +78,7 @@ function parse(source) {
       // end: the source offset after the last character of the text that is not white space, so a
       // comment after the text is left out (one inside it is in)
       const raw = m[4] ?? "<";
+      if (m[4] === undefined && /[a-zA-Z/]/.test(html[re.lastIndex] ?? "")) errors.push("a < that starts no whole tag");
       const tail = Math.max(raw.trimEnd().length, 1);
       top.children.push({ text: decode(raw), pos: toSource(m.index), end: toSource(m.index + tail - 1) + 1 });
       continue;
@@ -80,12 +87,16 @@ function parse(source) {
     const tag = rawTag.toLowerCase();
     if (close) {
       const i = stack.map((n) => n.tag).lastIndexOf(tag);
-      if (i > 0) stack.length = i;
+      if (i > 0) {
+        leftOpen(stack.slice(i + 1));
+        stack.length = i;
+      } else errors.push(`</${tag}> closes nothing`);
       continue;
     }
     if (SKIP_TAGS.has(tag) && !attrs.endsWith("/")) {
       const end = html.toLowerCase().indexOf(`</${tag}`, re.lastIndex);
       re.lastIndex = end < 0 ? html.length : html.indexOf(">", end) + 1;
+      hidden.push(oneLine(html.slice(m.index, re.lastIndex)));
       continue;
     }
     const cls = (attrs.match(/class\s*=\s*"([^"]*)"/)?.[1] ?? "").split(/\s+/).filter(Boolean);
@@ -93,6 +104,10 @@ function parse(source) {
     top.children.push(node);
     if (!VOID.has(tag) && !attrs.endsWith("/")) stack.push(node);
   }
+  leftOpen(stack.slice(1));
+  const { errors: broken, references, unknown } = characterReferences(html);
+  Object.assign(root, { errors: [...errors, ...broken], references, unknown });
+  root.hidden = hidden;
   return root;
 }
 
@@ -195,6 +210,7 @@ export function htmlAdapter(source) {
     blocks,
     extraTokens: [],
     emptySection: "hero",
+    form: { errors: root.errors, references: root.references, unknown: root.unknown, hidden: root.hidden },
     template: usesTemplate(root),
     declaredLang: (source.match(/<html[^>]*\slang\s*=\s*"([^"]+)"/i) || [])[1],
     inlineStyles: (source.match(/<[a-z][^>]*\sstyle\s*=/gi) || []).length,

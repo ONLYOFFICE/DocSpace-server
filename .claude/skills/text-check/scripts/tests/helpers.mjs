@@ -1,6 +1,6 @@
 // Shared helpers of the text-check tests: paths, running a script, a temporary folder.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -19,6 +19,14 @@ export const tmp = () => mkdtempSync(join(tmpdir(), "text-check-test-"));
 export function run(script, args, options = {}) {
   const p = spawnSync(process.execPath, [join(SCRIPTS, script), ...args], { encoding: "utf8", ...options });
   return { status: p.status, stdout: p.stdout, stderr: p.stderr };
+}
+
+// The same without waiting for it, for scripts that run at one time; resolves to { status, stdout, stderr }.
+export function start(script, args, options = {}) {
+  const p = spawn(process.execPath, [join(SCRIPTS, script), ...args], options);
+  const out = { stdout: "", stderr: "" };
+  for (const k of ["stdout", "stderr"]) p[k].setEncoding("utf8").on("data", (s) => (out[k] += s));
+  return new Promise((done, fail) => p.on("error", fail).on("close", (status) => done({ status, ...out })));
 }
 
 // Blocks of a source text as the judge sees them: [{ tag, text, section }].

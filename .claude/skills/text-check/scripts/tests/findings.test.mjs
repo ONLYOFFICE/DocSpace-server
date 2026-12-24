@@ -73,11 +73,19 @@ test("a quote whose occurrences overlap is not unique; a missing text file exits
   assert.doesNotMatch(r.stderr, /at .*\.mjs:\d+/);
 });
 
-test("order and count: severity 2 first, at most 25", () => {
+test("order and count: the output has severity 2 first, in the reply's order; over 25 is named", () => {
   const s1 = { ...ok, rule: "S2", severity: 1, rewrite: null };
-  assert.deepEqual(check([s1, ok]).checked.problems, ["a severity 2 finding comes after a severity 1 one"]);
+  const second = { ...ok, quote: "The room keeps", why: "second" };
+  const r = check([{ ...s1, why: "a" }, { ...ok, why: "b" }, { ...s1, why: "c" }, second]);
+  assert.deepEqual(r.checked.problems, []);
+  assert.doesNotMatch(r.stdout, /ALL:/);
+  assert.deepEqual(r.checked.findings.map((f) => f.why), ["b", "second", "a", "c"]);
+  // the numbers of the messages are those of the output: #3 overlaps the quote of #1
+  assert.match(r.stdout, /#3 S2 severity 1: quote overlaps the quote of #1/);
   assert.deepEqual(check(Array(25).fill(s1)).checked.problems, []);
-  assert.deepEqual(check(Array(26).fill(s1)).checked.problems, ["26 findings, over the limit of 25"]);
+  const over = check(Array(26).fill(s1));
+  assert.deepEqual(over.checked.problems, ["26 findings, over the limit of 25"]);
+  assert.match(over.stdout, /^ALL: 26 findings, over the limit of 25$/m);
 });
 
 test("the rubric's type switches", () => {
@@ -112,4 +120,23 @@ test("the agent text-judge carries judge.md word for word", () => {
 test("parseReply takes the array even when text follows it", () => {
   assert.deepEqual(parseReply('[{"a":1}] trailing'), [{ a: 1 }]);
   assert.equal(parseReply("{}"), null);
+});
+
+test("parseReply: a bracketed note before or after the array, or inside a quote, is not the findings", () => {
+  const list = [{ ...ok, quote: 'see [1] and "x]" [', why: "a [2] note" }];
+  const bare = JSON.stringify(list, null, 2);
+  for (const raw of [bare, `${bare}\nSee note [1].`, `Note [1]: ${bare}`, `[1] first\n${bare}\n[2] last ["a"]`, `An [open bracket and "a quote\n${bare}`, `Before [].\n${bare}`]) assert.deepEqual(parseReply(raw), list, raw);
+  // a fence that holds no findings does not hide the array outside it
+  assert.deepEqual(parseReply("```\n[1]\n```\n" + bare), list);
+  assert.deepEqual(parseReply("```json\n" + bare + "\n```\nSee [1]."), list);
+  assert.deepEqual(problems(check(null, "reference", `${JSON.stringify([ok])}\nSee note [1].`)), [""]);
+});
+
+test("parseReply: an empty array is no findings; a list of anything else, or a broken array, is no answer", () => {
+  assert.deepEqual(parseReply("[]"), []);
+  assert.deepEqual(parseReply("Nothing to fix.\n```json\n[]\n```\nSee [1]."), []);
+  assert.equal(parseReply("See note [1]."), null);
+  // the array is cut short, and a quote in it holds []: this is not an empty answer
+  assert.equal(parseReply('[{"quote": "the list [] is empty", "why": "x"},'), null);
+  assert.equal(parseReply('[{"quote": "a"}, 5]'), null);
 });

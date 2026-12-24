@@ -44,7 +44,9 @@ export function which(name) {
   return null;
 }
 
-function run(bin, args, options = {}) {
+// Runs a tool and waits; a cmd shim (npm installs vacuum.cmd) goes through the shell, which spawnSync
+// alone does not do.
+export function run(bin, args, options = {}) {
   const shim = /\.(cmd|bat)$/i.test(bin);
   if (shim && [bin, ...args].some((a) => /[&|<>^%"]/.test(a)))
     return { error: new Error(`${bin} is a cmd shim and an argument holds one of & | < > ^ % "; point the variable at the binary itself`) };

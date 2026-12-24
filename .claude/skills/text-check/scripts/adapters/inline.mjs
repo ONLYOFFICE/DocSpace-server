@@ -69,3 +69,35 @@ export const decodeEntities = (s) =>
   s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) =>
     e[0] === "#" ? fromRef(m, e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m,
   );
+
+// The names decodeEntities leaves alone, but a browser shows as a character.
+const MORE_ENT = "AMP LT GT QUOT copy COPY reg REG trade euro pound yen cent curren sect para deg plusmn times divide frac12 frac14 frac34 sup1 sup2 sup3 micro not iexcl iquest ordf ordm acute cedil macr uml shy ensp emsp hairsp numsp zwj zwnj lrm rlm sbquo bdquo lsaquo rsaquo dagger Dagger permil prime Prime uarr darr harr lArr rArr hArr minus lowast le ge ne equiv asymp infin radic sum prod part int check cross starf phone hyphen dash horbar lbrace rbrace lbrack rbrack lpar rpar lowbar num percnt dollar excl quest colon semi comma period sol bsol vert verbar ast plus equals commat Hat grave tilde NewLine Tab".split(" ");
+const LETTER_ENT = /^[A-Za-z]{1,2}(?:acute|grave|circ|tilde|uml|cedil|ring|slash|caron|lig|breve|ogon|macr|dot)$/;
+const isEntity = (name) => name in ENT || MORE_ENT.includes(name) || LETTER_ENT.test(name);
+// A number that is a character: no control character but a tab or a line break, and no half of a pair.
+const isCharacter = (n) => n <= 0x10ffff && (n >= 32 || n === 9 || n === 10 || n === 13) && n !== 127 && !(n >= 0xd800 && n <= 0xdfff);
+
+// The character references of a text, for the `form` of a file (edits.mjs), one entry per place:
+//   references  the ones that are a character
+//   unknown     "&word;" of no name known here: text, such as "AT&T;", a reference of another name, or a
+//               reference an edit broke
+//   errors      a number that is no character, or a number or a known name without its semicolon
+export function characterReferences(source) {
+  const found = { references: [], unknown: [], errors: [] };
+  for (const [ref, name, semicolon] of source.matchAll(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*)(;?)/gi)) {
+    const number = name[0] === "#" ? (/^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1))) : null;
+    const known = number === null ? isEntity(name) : isCharacter(number);
+    // "&nbspthe": a name of decodeEntities run into the next word
+    if (!semicolon && (known || number !== null || Object.keys(ENT).some((k) => k.length > 3 && name.startsWith(k)))) found.errors.push(`${ref} has no semicolon`);
+    else if (semicolon && known) found.references.push(ref);
+    else if (semicolon && number === null) found.unknown.push(ref);
+    else if (semicolon) found.errors.push(`${ref} is no character`);
+  }
+  return found;
+}
+
+export const oneLine = (s) => s.replace(/\s+/g, " ").trim();
+// The parts of a marked-up text a reader does not see: comments, instructions, and elements such as
+// <script>. For the `form` of a file: an edit may not change them, add one or take one away.
+const HIDDEN = /<!--[\s\S]*?(?:-->|$)|<\?[\s\S]*?(?:\?>|$)|<(script|style|template|noscript|iframe|svg|head)(?=[\s/>])[\s\S]*?(?:<\/\1\s*>|$)/gi;
+export const hiddenIn = (text) => (text.match(HIDDEN) || []).map(oneLine);

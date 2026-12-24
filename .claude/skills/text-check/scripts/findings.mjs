@@ -3,7 +3,7 @@
  * The mechanical half of the author's check of the judge's answer. It does not judge
  * meaning or facts — that stays with the author; it catches what a script can:
  *
- *   - the reply holds one JSON array of findings, at most MAX_FINDINGS, severity 2 first;
+ *   - the reply holds one JSON array of findings, at most MAX_FINDINGS (an "ALL:" line otherwise);
  *   - every finding has section, quote, rule, severity, why, rewrite;
  *   - the rule is on for the text type, and its severity is the rubric's;
  *   - the quote occurs exactly once in the text the judge read, and overlaps no earlier finding's
@@ -13,9 +13,11 @@
  * Usage:
  *   node findings.mjs --text=text.txt --findings=reply.txt --type=<type> [--out=checked.json]
  *
- * The reply may be the judge's raw answer (a fenced json block) or bare JSON. --out writes the
- * findings with a `problems` list each. Exit code: 0, or 2 on a usage error, a reply with no array or
- * a run that fails (a missing file).
+ * The reply may be the judge's raw answer (a fenced json block) or bare JSON, with text around it.
+ * The findings are put in order, severity 2 first and otherwise as in the reply; the numbers in the output
+ * are those of that order. --out writes the findings with a `problems` list each, and in `problems` of its
+ * own the "ALL:" line. Exit code: 0, or 2 on a usage error, a reply with no array of findings or a run
+ * that fails (a missing file).
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -55,25 +57,44 @@ const count = (hay, needle) => {
   return n;
 };
 
-export function parseReply(raw) {
-  const fenced = raw.match(/```(?:json)?\s*\n([\s\S]*?)\n```/);
-  const body = fenced ? fenced[1] : raw;
-  for (const m of body.matchAll(/\[/g)) {
-    try {
-      const v = JSON.parse(body.slice(m.index).replace(/\s*$/, ""));
-      if (Array.isArray(v)) return v;
-    } catch {
-      // try a shorter tail: the array may be followed by text
-      const end = body.lastIndexOf("]");
-      try {
-        const v = JSON.parse(body.slice(m.index, end + 1));
-        if (Array.isArray(v)) return v;
-      } catch {
-        // next [
-      }
-    }
+// The text from the bracket at `start` to the one that closes it, brackets in JSON strings not counted,
+// or null when nothing closes it.
+function bracketed(s, start) {
+  let depth = 0;
+  for (let i = start, inString = false; i < s.length; i++) {
+    const c = s[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === "[") depth++;
+    else if (c === "]" && --depth === 0) return s.slice(start, i + 1);
   }
   return null;
+}
+
+// The first array of objects in the text: a note such as [1] around the answer is an array too, but
+// not of findings. An empty array is an answer only where there is no object at all; next to one it can
+// be a piece of a broken answer.
+function findingsIn(s) {
+  let empty = null;
+  for (const m of s.matchAll(/\[/g)) {
+    let v;
+    try {
+      v = JSON.parse(bracketed(s, m.index));
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(v)) continue;
+    if (!v.length) empty = v;
+    else if (v.every((f) => f && typeof f === "object" && !Array.isArray(f))) return v;
+  }
+  return s.includes("{") ? null : empty;
+}
+
+export function parseReply(raw) {
+  const fenced = raw.match(/```(?:json)?\s*\n([\s\S]*?)\n```/);
+  return (fenced && findingsIn(fenced[1])) ?? findingsIn(raw);
 }
 
 function main() {
@@ -81,14 +102,13 @@ function main() {
   if (!flags.text || !flags.findings || !flags.type) usage("Usage: node findings.mjs --text=text.txt --findings=reply.txt --type=<type> [--out=checked.json]");
   if (!TYPES.includes(flags.type)) usage(`--type is one of ${TYPES.join(", ")}`);
   const text = readFileSync(flags.text, "utf8");
-  const findings = parseReply(readFileSync(flags.findings, "utf8"));
-  if (!findings) usage(`${flags.findings} holds no JSON array`);
+  const reply = parseReply(readFileSync(flags.findings, "utf8"));
+  if (!reply) usage(`${flags.findings} holds no JSON array`);
+  const findings = [...reply].sort((a, b) => (b.severity === 2) - (a.severity === 2));
   const rubric = rubricFor(flags.type);
 
   const general = [];
   if (findings.length > MAX_FINDINGS) general.push(`${findings.length} findings, over the limit of ${MAX_FINDINGS}`);
-  const firstOne = findings.findIndex((f) => f.severity === 1);
-  if (firstOne >= 0 && findings.slice(firstOne).some((f) => f.severity === 2)) general.push("a severity 2 finding comes after a severity 1 one");
 
   const spans = [];
   findings.forEach((f, i) => {

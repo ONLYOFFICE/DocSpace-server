@@ -3,9 +3,11 @@
 // properties and enum members) and the description strings of [SwaggerResponse(code, "…")].
 // <see cref>, <see langword>, <paramref>, <typeparamref>, <c>, <code>, routes such as GET api/2.0/… and
 // status codes go into ⟦ ⟧; <see href> keeps its text as prose and its address hidden.
-// <example>, <inheritdoc>, <include> and <seealso> at the top of a comment never reach the judge.
+// <example>, <inheritdoc>, <include> and <seealso> at the top of a comment never reach the judge, nor does
+// commented-out code: an attribute or a /// line inside a comment or a string is no text.
 
-import { protectInline, decodeEntities } from "./inline.mjs";
+import { protectInline, decodeEntities, hiddenIn } from "./inline.mjs";
+import { csharpForm, lexCsharp } from "../lib/csharp-lex.mjs";
 
 const PROSE_ELEMENTS = new Set(["summary", "remarks", "param", "typeparam", "returns", "value", "exception"]);
 const OPTS = { statusCodes: true };
@@ -126,9 +128,11 @@ function memberAfter(lines, i) {
   return "";
 }
 
-function unescapeLiteral(s, verbatim) {
-  if (verbatim) return s.replace(/""/g, '"');
-  return s.replace(/\\(u[0-9a-fA-F]{4}|.)/g, (m, c) =>
+// The text of a string literal: its token of lexCsharp says how it is written.
+function literalText(literal, { verbatim, raw }) {
+  if (raw) return literal.slice(raw, -raw);
+  if (verbatim) return literal.slice(2, -1).replace(/""/g, '"');
+  return literal.slice(1, -1).replace(/\\(u[0-9a-fA-F]{4}|.)/g, (m, c) =>
     c[0] === "u" && c.length === 5 ? String.fromCharCode(parseInt(c.slice(1), 16)) : { n: "\n", t: "\t", r: "", 0: "" }[c] ?? c,
   );
 }
@@ -136,12 +140,24 @@ function unescapeLiteral(s, verbatim) {
 export function csharpAdapter(source) {
   const lines = source.split(/\r?\n/);
   const blocks = [];
+  const lexed = lexCsharp(source);
+  const lineBreaks = [...source.matchAll(/\n/g)].map((b) => b.index);
+  const docLines = new Set();
+  // the source with its comments as spaces and its literals as quotes, every character at its place
+  let code = "";
+  let line = 0;
+  for (const t of lexed.tokens) {
+    while (line < lineBreaks.length && lineBreaks[line] < t.from) line++;
+    if (t.kind === "doc") docLines.add(line);
+    code += source.slice(code.length, t.from) + (t.kind === "string" || t.kind === "char" ? '"' : " ").repeat(t.to - t.from);
+  }
+  code += source.slice(code.length);
 
   for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*\/\/\//.test(lines[i])) continue;
+    if (!docLines.has(i)) continue;
     const start = i;
     const content = [];
-    while (i < lines.length && /^\s*\/\/\//.test(lines[i])) {
+    while (docLines.has(i)) {
       content.push(lines[i].replace(/^\s*\/\/\/ ?/, ""));
       i++;
     }
@@ -160,12 +176,15 @@ export function csharpAdapter(source) {
     i--;
   }
 
-  const re = /\bSwaggerResponse\s*\(\s*([^,()]+?)\s*,\s*(@?)"((?:[^"\\]|\\.|"")*)"/g;
-  let m;
-  while ((m = re.exec(source))) {
+  const hidden = [];
+  const strings = new Map(lexed.tokens.filter((t) => t.kind === "string" && !t.interpolated).map((t) => [t.from, t]));
+  for (const m of code.matchAll(/\bSwaggerResponse\s*\(\s*([^,()"]+?)\s*,\s*(?=")/g)) {
+    const literal = strings.get(m.index + m[0].length);
+    if (!literal) continue;
     const line = (source.slice(0, m.index).match(/\n/g) || []).length;
-    const text = unescapeLiteral(m[3], m[2] === "@");
+    const text = literalText(source.slice(literal.from, literal.to), literal);
     if (!text.trim()) continue;
+    hidden.push(...hiddenIn(text));
     const member = memberAfter(lines, line);
     blocks.push({
       kind: "prose",
@@ -173,11 +192,12 @@ export function csharpAdapter(source) {
       section: member,
       top: member,
       line: line + 1,
-      endLine: line + 1 + (m[0].match(/\n/g) || []).length,
+      endLine: line + 1 + (source.slice(m.index, literal.to).match(/\n/g) || []).length,
       parts: protectInline(text, OPTS),
     });
   }
 
   blocks.sort((a, b) => a.line - b.line);
-  return { blocks, extraTokens: [], emptySection: "file" };
+  const form = csharpForm(source, lexed);
+  return { blocks, extraTokens: [], emptySection: "file", form: { ...form, hidden: [...form.docs.flatMap(hiddenIn), ...hidden] } };
 }

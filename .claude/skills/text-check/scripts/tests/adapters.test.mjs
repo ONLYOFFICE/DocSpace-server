@@ -45,6 +45,46 @@ test("markdown: a nested link does not restart the outer parse", () => {
   assert.equal(blocks[0].text, "A b c ⟦d⟧ e f.");
 });
 
+test("markdown: a badge, an image inside a link, keeps both addresses as hidden tokens and shows no text", () => {
+  const view = (source) => {
+    const { blocks, tokens } = fromSource(source, "markdown");
+    return [blocks.map((b) => b.text), Object.keys(tokens).sort()];
+  };
+  const both = ["LINK https://a.example/c.svg", "LINK https://a.example/go"];
+  assert.deepEqual(view("[![Build](https://a.example/c.svg)](https://a.example/go) Text goes here.\n"), [["Text goes here."], both]);
+  assert.deepEqual(view('[![Build](https://a.example/c.svg "The (last) build")](https://a.example/go "Go") Text.\n'), [["Text."], both]);
+  assert.deepEqual(view("[![Build](https://a.example/c.svg) the build](https://a.example/go) is green.\n"), [["the build is green."], both]);
+  assert.deepEqual(view("Text [![A](a.svg)](a) and [![B](b.svg)](b).\n"), [["Text and ."], ["LINK a", "LINK a.svg", "LINK b", "LINK b.svg"]]);
+  assert.deepEqual(view("Text [![A][img]][go] and [![B](b.svg)][go].\n"), [["Text and ."], ["LINK [go]", "LINK [img]", "LINK b.svg"]]);
+  // a paragraph of badges alone has no text for the judge, and its addresses are guarded all the same
+  assert.deepEqual(view("[![Build](https://a.example/c.svg)](https://a.example/go)\n\n> ![B](b.svg)\n"), [[], ["LINK b.svg", ...both]]);
+  assert.equal(fromSource("> ![B](b.svg)\n", "markdown").tokens["LINK b.svg"], 1);
+  // an image in brackets that are no link stays an image, and a plain link keeps its text
+  assert.deepEqual(view("Text [![A](a.svg) in brackets] and [b](b).\n"), [["Text [ in brackets] and b."], ["LINK a.svg", "LINK b"]]);
+});
+
+test("markdown: the stars of a path or a glob stay, emphasis markers go", () => {
+  const text = (source) => fromSource(source + "\n", "markdown").blocks[0].text.replace(/[⟦⟧]/g, "");
+  for (const glob of [
+    "Read .claude/rules/** and products/**/x.cs before the work.",
+    "Read .claude/rules/**, products/**, and common/**.",
+    "Read products/**/x.cs and common/**/y.cs now.",
+    "Read **/*.cs, **/*.ts and (**/*.md) or (**/*.py).",
+    "Read products/*/Tests and common/*/Tests, web/*.cs and sdk/*.cs.",
+    "Read *.cs and *.ts files.",
+  ]) assert.equal(text(glob), glob);
+  for (const [source, plain] of [
+    ["A **bold** and *slanted* word, ***both***.", "A bold and slanted word, both."],
+    ["Open **src/** and **src/**, then */tmp/x*.", "Open src/ and src/, then /tmp/x."],
+    ["**/api/2.0/files** is a route.", "/api/2.0/files is a route."],
+    ["**See `x/**` now**, and **[a](b/**) c**.", "See x/** now, and a c."],
+    ["The **`rules/`** folder and **a/`b`/** too.", "The rules/ folder and a/b/ too."],
+    ["**[link *in* it](x)** ends.", "link in it ends."],
+  ]) assert.equal(text(source), plain);
+  // a star written as an escape in a link's text stays there as well
+  assert.equal(text("See [the rules/** folder](x) and [a \\*b\\*](y)."), "See the rules/** folder and a *b*.");
+});
+
 test("markdown: a wrapped line starting with '401.' continues the paragraph; '1.' starts a list", () => {
   const wrapped = fromSource("A caller without a link gets\n401. Pass the link instead.\n", "markdown");
   assert.deepEqual(wrapped.blocks.map((b) => b.text), ["A caller without a link gets 401. Pass the link instead."]);
@@ -54,6 +94,36 @@ test("markdown: a wrapped line starting with '401.' continues the paragraph; '1.
   const doc = JSON.stringify({ openapi: "3.0.1", info: { title: "t", version: "1" }, paths: { "/a": { put: { description: "A caller gets\r\n401. Pass the link.", responses: {} } } } });
   const desc = fromSource(doc, "openapi").blocks.filter((b) => b.sub === "description").map((b) => b.text);
   assert.deepEqual(desc, ["A caller gets ⟦401⟧. Pass the link."]);
+});
+
+test("markdown: a wrapped line of a list item or a quote starting with '401.' continues it, unless it is the next item of a numbered list", () => {
+  const view = (source) => fromSource(source, "markdown").blocks.map((b) => `${b.sub}: ${b.text}`);
+  assert.deepEqual(view("- The call returns\n401. Nothing changes.\n- Two.\n"), ["li: The call returns 401. Nothing changes.", "li: Two."]);
+  assert.deepEqual(view("- The call returns\n  401) Nothing changes.\n"), ["li: The call returns 401) Nothing changes."]);
+  assert.deepEqual(view("- One.\n  - The call returns\n    401. Nothing changes.\n"), ["li: One.", "li: The call returns 401. Nothing changes."]);
+  assert.deepEqual(view("1. The call returns\n   401. Nothing changes.\n2. Two.\n"), ["li: The call returns 401. Nothing changes.", "li: Two."]);
+  assert.deepEqual(view("> The call returns\n> 401. Nothing changes.\n"), ["blockquote: The call returns 401. Nothing changes."]);
+  assert.deepEqual(view("> - The call returns\n> 401. Nothing changes.\n"), ["li: The call returns 401. Nothing changes."]);
+  // another delimiter is another list, which only 1 may start inside a paragraph
+  assert.deepEqual(view("1. The call returns\n401) Nothing changes.\n"), ["li: The call returns 401) Nothing changes."]);
+  // still items: the next one of a numbered list at any level, a list started by 1, any item after a blank line
+  assert.deepEqual(view("1. One.\n2. Two.\n   1) In.\n   2) Next.\n3. Three.\n"), ["li: One.", "li: Two.", "li: In.", "li: Next.", "li: Three."]);
+  assert.deepEqual(view("- One.\n  1. In.\n  2. Next.\n"), ["li: One.", "li: In.", "li: Next."]);
+  assert.deepEqual(view("- One.\n\n5. Five.\n"), ["li: One.", "li: Five."]);
+});
+
+test("markdown: a backslash inside a code span or an autolink stays; outside it is an escape", () => {
+  const text = (source) => fromSource(source, "markdown").blocks.map((b) => b.text).join("\n");
+  assert.equal(text("Use `\\d+\\.txt` here.\n"), "Use ⟦\\d+\\.txt⟧ here.");
+  assert.equal(text("Use ``a\\`b\\.c`` here.\n"), "Use ⟦a\\`b\\.c⟧ here.");
+  assert.equal(text("Use `a\\` and b\\.\n"), "Use ⟦a\\⟧ and b.");
+  assert.equal(text("Read [the `a\\.b` rule](https://x.example) first.\n"), "Read the ⟦a\\.b⟧ rule first.");
+  assert.equal(text("Open <https://x.example/a\\_b> now.\n"), "Open ⟦https://x.example/a\\_b⟧ now.");
+  assert.equal(text("A \\`plain\\` word, 5 \\* 3 and [a \\*b\\* c](https://x.example).\n"), "A `plain` word, 5 * 3 and a *b* c.");
+  // a run of backticks closes only with a run of the same length
+  assert.equal(text("Type ``` or `x` here.\n"), "Type ``` or ⟦x⟧ here.");
+  // GFM takes the backslash off an escaped pipe of a table cell before it reads the code span
+  assert.equal(text("| Code |\n|---|\n| `a\\|b\\.c` |\n"), "Code\n⟦a|b\\.c⟧");
 });
 
 test("markdown: code inside a list item never reaches the judge, indented from the item's text", async () => {
@@ -240,6 +310,19 @@ test("every adapter: a block's line range holds all of its words", () => {
   for (const [format, source] of cases) assertLineRanges(format, source, format);
 });
 
+test("every adapter: the exact lines a block starts and ends on", () => {
+  const ranges = (format, source) => fromSource(source, format).blocks.map((b) => `${b.sub} ${b.line}-${b.endLine}`);
+  assert.deepEqual(ranges("markdown", read(fixture("sample.md"))), [
+    "h1 6-6", "p 8-9", "h2 13-13", "li 15-15", "li 16-16", "li 17-17", "li 19-19", "li 20-20", "li 21-21",
+    "cell 27-27", "cell 27-27", "cell 29-29", "cell 29-29", "cell 30-30", "cell 30-30", "blockquote 32-33", "p 35-35", "h2 41-41", "p 43-43",
+  ]);
+  assert.deepEqual(ranges("markdown", "\r\nOne\r\ntwo.\r\n\r\n- A\r\n  b\r\n\r\nTitle\r\n===\r\n"), ["p 2-3", "li 5-6", "h1 8-8"]);
+  assert.deepEqual(ranges("plain", read(fixture("sample.txt"))), ["p 1-1", "p 3-3", "li 4-4", "li 5-5", "p 7-7"]);
+  assert.deepEqual(ranges("plain", "\nTo start, open\nthe room and read it.\n- An item\nthat goes on.\n"), ["p 2-3", "li 4-5"]);
+  assert.deepEqual(ranges("csharp", '/// <summary>\n/// One\n/// two.\n/// </summary>\n/// <param name="a">\n/// Three.</param>\n[SwaggerResponse(200, "Four.")]\npublic void A(int a) {}\n'), ["summary 1-4", "param a 5-6", "response 200 7-7"]);
+  assert.deepEqual(ranges("html", "<html><body>\n<h1>One</h1>\n<p>\nTwo\nthree.\n</p>\n</body></html>\n"), ["h1 2-2", "p 3-5"]);
+});
+
 test("inline: a numeric reference up to U+10FFFF is decoded, one past it stays as written", () => {
   assert.equal(decodeEntities("&#1114111;"), String.fromCodePoint(0x10ffff));
   assert.equal(decodeEntities("&#x10FFFF;"), String.fromCodePoint(0x10ffff));
@@ -283,6 +366,32 @@ test("csharp: doc comment elements, <para> and <list>, SwaggerResponse strings; 
   assert.ok(all.includes("see the quota guide for"), "<see href> keeps its text");
   assert.equal(blocks.find((b) => b.tag === "param roomId").section, "GetQuotaAsync");
   assert.equal(blocks.find((b) => b.text === "The quota is exceeded.").section, "Exceeded");
+});
+
+test("csharp: text in a comment, a string or a //// line is not extracted; // inside a string is no comment", async () => {
+  const source = [
+    "#region Don't break here",
+    "/// <summary>The live summary.</summary>",
+    '[SwaggerResponse(200, "See https://example.com/a // b", typeof(int))]',
+    '// [SwaggerResponse(404, "Commented one.")]',
+    '/* [SwaggerResponse(405, "Commented two.")]',
+    "/// <summary>Commented three.</summary>",
+    '[SwaggerResponse(406, "Commented four.")] */',
+    '[HttpGet("a//b")] [SwaggerResponse(201, "Live after a URL.")] // [SwaggerResponse(407, "Commented five.")]',
+    "[SwaggerResponse(202, @\"Live \"\"verbatim\"\" C:\\\")]",
+    "public string Get(char c = '\"') => @\"",
+    "/// <summary>In a string.</summary>",
+    '[SwaggerResponse(408, ""In a string."")]";',
+    "//// <summary>Commented six.</summary>",
+    'public string B => $"{(c ? "/*" : $"{x}//")}{{"; // it\'s',
+    '[SwaggerResponse(203, "Live at the end.")]',
+    "public int C() => 1;",
+    "",
+  ].join("\n");
+  const blocks = await judgeView("csharp", source);
+  assert.deepEqual(blocks.map((b) => b.tag), ["summary", "response 200", "response 201", "response 202", "response 203"]);
+  assert.equal(blocks[1].text, "See ⟦https://example.com/a⟧ // b");
+  assert.match(blocks[3].text, /^Live "verbatim" /);
 });
 
 test("csharp: a see href address is protected and hidden", () => {

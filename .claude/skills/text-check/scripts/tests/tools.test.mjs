@@ -5,10 +5,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { read, run, tmp, SKILL } from "./helpers.mjs";
-import { findVale, valeStylesPath, runVale, VALE_CANARY, findTextstatPython, runTextstat, findVacuum, runVacuum, VACUUM_ARGS } from "../tools.mjs";
+import { findVale, valeStylesPath, runVale, VALE_CANARY, findTextstatPython, runTextstat, findVacuum, runVacuum, VACUUM_ARGS, run as runTool } from "../tools.mjs";
 
 const vale = findVale();
 const valeReady = vale && existsSync(join(valeStylesPath(vale) || "?", "Microsoft"));
@@ -96,10 +95,15 @@ test("vacuum: spectral-report accepts --no-update-check and refuses a flag it do
   const doc = join(dir, "doc.json");
   writeFileSync(doc, JSON.stringify({ openapi: "3.0.1", info: { title: "x", version: "1" }, paths: {} }));
   assert.ok(VACUUM_ARGS.includes("--no-update-check"));
-  const ok = spawnSync(vacuum, [...VACUUM_ARGS, doc], { encoding: "utf8" });
+  // the wrapper of tools.mjs starts a vacuum.cmd too; a vacuum that did not start refuses nothing
+  const ok = runTool(vacuum, [...VACUUM_ARGS, doc]);
+  assert.equal(ok.error, undefined);
   assert.equal(ok.status, 0, ok.stderr);
-  const bad = spawnSync(vacuum, ["spectral-report", "--no-such-flag", "-q", "-n", "-o", doc], { encoding: "utf8" });
+  const bad = runTool(vacuum, ["spectral-report", "--no-such-flag", "-q", "-n", "-o", doc]);
+  assert.equal(bad.error, undefined);
+  assert.equal(typeof bad.status, "number");
   assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr + bad.stdout, /unknown flag: --no-such-flag/);
 });
 
 test("Vale: .vale.ini pins a release of the Microsoft style", () => {

@@ -86,7 +86,7 @@ Severity 1 — real but survivable; a rewrite only when it is obvious, and the c
   it does: what it returns, changes, refuses.
 - **R11 more than one step per sentence** (instruction) — one sentence carries two or more actions
   the reader has to do in order ("open the file, set the flag and rerun the build"); the fix gives
-  each step its own sentence or list item.
+  each step its own sentence inside the same item or paragraph, never a new list item.
 - **S7 length out of line** (ui-strings) — a string much longer or shorter than its neighbors of the
   same kind (buttons, menu items, messages), so it breaks the layout or the pattern.
 
@@ -105,6 +105,8 @@ A rewrite replaces only the quoted span, and must:
   in `why` what is missing;
 - be written in the language of the text and read naturally to a native speaker of it — not a
   sentence-by-sentence translation of an English idea;
+- stay inside its line of the text file: list items and paragraphs are neither added nor removed, so a
+  rewrite has no line break, and `""` never deletes a whole line;
 - keep the register of the text: plain, concrete, no new flourishes.
 
 Severity 1 findings carry a suggestion only when it is obvious; otherwise `rewrite: null`.
@@ -122,7 +124,7 @@ most 25 (drop severity 1 first when over).
     "rule": "R6",
     "severity": 2,
     "why": "one short line, in the report language",
-    "rewrite": "the replacement for the quote, in the language of the text; \"\" to delete it; null when you cannot fix it"
+    "rewrite": "the replacement for the quote, in the language of the text; \"\" to delete part of a line; null when you cannot fix it"
   }
 ]
 ```

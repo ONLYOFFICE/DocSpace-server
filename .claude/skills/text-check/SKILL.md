@@ -98,7 +98,9 @@ node "${CLAUDE_SKILL_DIR}/scripts/findings.mjs" --text=<w>/text.txt --findings=<
 (for a part, `--text=` is the part file). A finding with problems is not applied as it stands: a quote
 that is not unique, not in the text or overlaps another finding's quote, a rewrite that loses a `⟦ ⟧`
 token or adds a number, a rule that is off for the type. Fix it yourself when the fix is clear,
-otherwise drop it and say so in the report.
+otherwise drop it and say so in the report. An `ALL:` line says that the reply is over the judge's limit,
+which it names: take that many from the top and name in the report how many you left out. The script puts
+severity 2 first, so the least important ones are those left out; its numbers follow the checked file.
 
 ## 3. Check the proposals against the facts
 
@@ -112,6 +114,9 @@ for every severity 1 finding that has a rewrite:
 - `rewrite: null` on a severity 2 finding is a question about a fact. Answer it from the code or the
   document and write the fix, or leave the sentence and say why in the report.
 - A finding that is really about a fact being wrong is not this skill's job: name the neighbour.
+- **For a `.cs` file**, read `.claude/rules/openapi-endpoint-docs.md` before writing any edit, and
+  `.claude/rules/openapi-dto-docs.md` too when the text belongs to a parameter, a DTO property or an enum
+  member. A rewrite that breaks their limits or forms is corrected or dropped.
 
 Severity 1 findings with a rewrite are applied like the others: the judge gives one only when the
 fix is obvious, and a reader who asked to improve the text expects the small fixes too. Severity 1
@@ -146,17 +151,17 @@ node "${CLAUDE_SKILL_DIR}/scripts/measure.mjs" <file> --baseline=<w>/before.json
 
 (with the same `--type=` and `--lang=` as the first measure, when they were given).
 
-`edits.mjs` applies an edit only when its `was` occurs exactly once and lies within the source lines
-of one extracted block — in HTML only on lines that hold its text, not on a comment or a tag on a line
-of its own (status `outside` otherwise) — and its `became` will be found again. It undoes
-at once an edit that loses, adds, moves or swaps a protected token (a `⟦ ⟧` string, a link address
-of Markdown or of a `<see href>`, a number) or changes a tag the markup gives a block; in plain
-text, which has no tags, it undoes an edit whose `was` spans a line break, one that adds a line
-break, and one that changes a list marker or its number: status `protect`. The check is by line: code or markup on a line of the block, an HTML `href` among them, is
-guarded only by those tokens and the tag (`references/formats.md`). A file that is not UTF-8 is not
-edited. An edit that comes back `not-found`, `ambiguous` or `outside` was mapped wrong — fix `was` and
-apply that edit again in a new `edits.json` with the same `--log=<w>/applied.json`, which adds it to
-the log, or leave it out and say so. The second measure must report the protected tokens unchanged; it also prints the
+`edits.mjs` applies an edit only when its `was` occurs exactly once and lies within the source lines of
+one extracted block (status `outside` otherwise), and its `became` will be found again. It undoes at once
+an edit that loses, adds, moves or swaps a protected token (a `⟦ ⟧` string, a link address, a number), or
+breaks the markup or the form it guards in that format: status `protect`. `references/formats.md` says
+for each format what is guarded and what is not noticed; check the latter yourself. A file that is not
+UTF-8 is not edited.
+
+An edit that comes back `not-found`, `ambiguous` or `outside` was mapped wrong — fix `was` and apply that
+edit again in a new `edits.json` with the same `--log=<w>/applied.json`, which adds it to the log, or leave
+it out and say so. Runs on the same file or log wait for each other; one that gives up waiting exits 2 with
+that file unchanged. The second measure must report the protected tokens unchanged; it also prints the
 numbers that moved.
 
 ## 5. Report
@@ -171,8 +176,12 @@ of the text.
 3. Severity 1 findings without a rewrite and the remaining Vale alerts, as a list, not applied.
 4. The numbers that moved, before → after (from `report-after.txt`).
 5. The tools that were MISSING or FAILED, and a neighbour's job you noticed, one line each.
-6. For pasted text: the whole corrected text.
-7. Last line, in the language of the conversation: if you want to undo the edits, say so in your next
+6. For a `.cs` file with an applied edit of a published text (a controller, a DTO, an enum): the OpenAPI
+   documents that are out of date now — the service's own `*_2.0.json` (for a shared library, that of every
+   service that publishes the type) and the merged `docspace-backend.yaml`. This skill does not regenerate
+   them: `openapi-desc-opt` or `generate-sdk` does.
+7. For pasted text: the whole corrected text.
+8. Last line, in the language of the conversation: if you want to undo the edits, say so in your next
    message — all of them, or by number.
 
 ## 6. Undo
@@ -184,9 +193,17 @@ node "${CLAUDE_SKILL_DIR}/scripts/edits.mjs" revert --log=<w>/applied.json      
 node "${CLAUDE_SKILL_DIR}/scripts/edits.mjs" revert --log=<w>/applied.json --only=3,5  # by number
 ```
 
-An edit is turned back only where its new text is still in the file exactly once; one that was
-changed again since (by the user or anyone) is named and left alone. Report what was reverted and
-what was not.
+An edit is turned back only where the text around it is still the recorded one. An edit that cannot be is
+named with the reason and left alone: its place, or the text right next to it, was changed since, two
+places look the same, or a later edit that stays rewrote its text (revert that one too). `already back`
+means that the file does not hold the edit any more, since its old text was put back by hand or a run was
+cut short: the file stays as it is, and the edit counts as reverted. One limit: nearly the same text
+elsewhere in the file can be taken for a place rewritten by hand, and is then changed or called
+`already back`. If the user edited the file since, ask them to look at the result. The command works from any
+folder: the log holds full paths. Exit 2 with `not reverted` lines means a file could not be reached; the
+other files are reverted, and the same command takes the rest once the file is back. A log of an earlier
+version can name a file by a relative path: write the full path of the file that was edited into the log,
+never a guess. Report what was reverted and what was not.
 
 Without the log (another session), do the same by hand from the numbered list of the report: for each
 edit, replace its new text with the old one with the Edit tool when the new text occurs exactly once,
