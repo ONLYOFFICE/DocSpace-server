@@ -225,9 +225,9 @@ public class MessageSettingsController(
     /// Sends an email with a join link to the address in the request. This is the self-registration behind the
     /// register link of the sign-in page. First, the portal needs a trusted-domain policy, which
     /// `POST api/2.0/settings/maildomainsettings` saves. Without one, the call returns 405 to every caller. The
-    /// `enabledJoin` field of `GET api/2.0/settings` shows whether the portal has such a policy. Anyone can
-    /// call this endpoint without signing in. The call returns 400 if `email` is not a valid ASCII address or
-    /// already belongs to a member. It also returns 400 if the address is outside the trusted domains of the policy. The invitee becomes a
+    /// `enabledJoin` field of `GET api/2.0/settings` shows whether the portal has such a policy. Anyone can call this
+    /// endpoint without signing in. The call returns 400 if `email` is not a valid ASCII address or already belongs to
+    /// a member. It also returns 400 if the address is outside the trusted domains of the policy. The invitee becomes a
     /// member only after following the link. The trusted-domain settings make the new member a user or a room admin.
     /// When the portal's paid places are taken, the new member is always a user. If the installation limits
     /// invitations, each sent email spends one of `invitationLimit`. A success returns a localized confirmation

@@ -163,7 +163,8 @@ public abstract class SecurityController<T>(
     /// manage access to the file. Other callers get 403. The call changes data, and you can repeat it with the same
     /// body. It skips subjects the caller may not share with. It also skips deactivated accounts, deleted groups, and
     /// files outside My documents and rooms. If `notify` is true, the portal emails the accounts about the change. An
-    /// account that recently got an email about the same access to this file gets no new one. A new `sharingMessage` does not change that. The call returns the new rights of the listed subjects. A repeat skips subjects that
+    /// account that recently got an email about the same access to this file gets no new one. A new `sharingMessage`
+    /// does not change that. The call returns the new rights of the listed subjects. A repeat skips subjects that
     /// already have the listed access, so it sends no email. A repeated `None` changes nothing but returns the rights
     /// of the other listed subjects. An empty `share` or an unknown file changes nothing and returns an empty list. To
     /// change several entries in one call, use `PUT api/2.0/files/share`. The call returns 400 for an invalid or too
@@ -391,17 +392,17 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
 {
     /// <remarks>
     /// Changes the owner of the listed rooms and files to one account. The caller must be the owner of each listed
-    /// entry or a DocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any role
-    /// works. The call changes data, one entry at a time. It stops at the first entry it may not change, and earlier
-    /// entries stay changed. An entry that the account already owns stays unchanged, so you can repeat the call. The
-    /// previous owner stays in a transferred room as its room manager. A transferred file gets a new version by the new
-    /// owner. The call skips third-party files. The call returns 403 if the new owner is not an active DocSpace admin
-    /// or room admin. It also returns 403 for a private room if the new owner has no encryption keys. It also returns
-    /// 403 for a folder that is not a room, or a file outside the common section. A file that is locked or being edited
-    /// also returns 403. If the new owner lacks keys to some encrypted files of a private room, the call returns 409.
-    /// To find these files, use `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are added, repeat
-    /// the call. Without `userId`, the call returns 400. It also returns 400 for a numeric id that is not a 32-bit
-    /// integer. A string file id that points to a storage account that is not connected also returns 400.
+    /// entry or a DocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any
+    /// role works. The call changes data, one entry at a time. It stops at the first entry it may not change, and
+    /// earlier entries stay changed. An entry that the account already owns stays unchanged, so you can repeat the
+    /// call. The previous owner stays in a transferred room as its room manager. A transferred file gets a new version
+    /// by the new owner. The call skips third-party files. The call returns 403 if the new owner is not an active
+    /// DocSpace admin or room admin. It also returns 403 for a private room if the new owner has no encryption keys. It
+    /// also returns 403 for a folder that is not a room, or a file outside the common section. A file that is locked or
+    /// being edited also returns 403. If the new owner lacks keys to some encrypted files of a private room, the call
+    /// returns 409. To find these files, use `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are
+    /// added, repeat the call. Without `userId`, the call returns 400. It also returns 400 for a numeric id that is not
+    /// a 32-bit integer. A string file id that points to a storage account that is not connected also returns 400.
     /// </remarks>
     /// <summary>Change the room or file owner</summary>
     /// <path>api/2.0/files/owner</path>
@@ -545,16 +546,17 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     }
 
     /// <remarks>
-    /// Returns the room or file that an external share link points at. It also returns the link status. Anyone can call it
-    /// without signing in. The call changes data, and you can repeat it. For a signed-in caller, the first valid call
-    /// adds the entry to their lists. For a visitor, it opens an anonymous session that later requests with
+    /// Returns the room or file that an external share link points at. It also returns the link status. Anyone can call
+    /// it without signing in. The call changes data, and you can repeat it. For a signed-in caller, the first valid
+    /// call adds the entry to their lists. For a visitor, it opens an anonymous session that later requests with
     /// the same token reuse. The call reports a refused link in `status`, not with an HTTP error code. So read
-    /// `status` first. The status is invalid for an unknown token. It is also invalid for a link to an archived or trashed entry. It
-    /// is expired for a link past its expiration date. For a protected link, the status asks for a password. To send
-    /// it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room gets no password
-    /// request. If the portal forbids sharing outside it, a public link is denied to an anonymous visitor. A link of an
-    /// item in a private room has `isPrivate` true. It asks for a proof until the visitor sends one, with or without a
-    /// password. Until then, only room members get the ids and titles of the linked entry and of the item inside it.
+    /// `status` first. The status is invalid for an unknown token. It is also invalid for a link to an archived or
+    /// trashed entry. It is expired for a link past its expiration date. For a protected link, the status asks for a
+    /// password. To send it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room
+    /// gets no password request. If the portal forbids sharing outside it, a public link is denied to an anonymous
+    /// visitor. A link of an item in a private room has `isPrivate` true. It asks for a proof until the visitor sends
+    /// one, with or without a password. Until then, only room members get the ids and titles of the linked entry and of
+    /// the item inside it.
     /// </remarks>
     /// <summary>Resolve an external share link</summary>
     /// <path>api/2.0/files/share/{key}</path>

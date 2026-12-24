@@ -153,8 +153,10 @@ public class DeleteBatchRequestDto : FileOperationRequestBaseDto
     public bool DeleteAfter { get; set; }
 
     /// <summary>
-    /// Where the deleted items go: `false` moves them to the Trash of the caller, from which they can be restored,
-    /// `true` removes them at once and for good.
+    /// Where the deleted items go. With `false`, they move to the Trash of the caller, from where they can be restored.
+    /// With `true`, they are deleted at once and for good. Items in the Trash or in a connected storage are deleted for
+    /// good either way. So are the encrypted files of a private room. The root folder of a connected storage, or a room
+    /// in it, is only disconnected. A room needs `true`.
     /// </summary>
     /// <example>false</example>
     public bool Immediately { get; set; }
@@ -201,7 +203,9 @@ public class DeleteFileRequest
     public bool DeleteAfter { get; set; }
 
     /// <summary>
-    /// Where the file goes: `false` moves it to the trash, from where it can be restored, `true` deletes it for good.
+    /// Where the file goes. With `false`, it moves to the trash, from where it can be restored. With `true`, it is
+    /// deleted for good. A file in the trash or in a connected storage is deleted for good either way. So is an
+    /// encrypted file of a private room.
     /// </summary>
     /// <example>false</example>
     public bool Immediately { get; set; }

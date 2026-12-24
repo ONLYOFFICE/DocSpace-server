@@ -436,15 +436,16 @@ public class UserController(
     /// invite a room admin, and only the portal owner can invite a DocSpace admin. The `Guest` type and a portal that
     /// does not allow inviting members also return 403. For an address that already has an account, the call sends no
     /// email. It links that account to the caller and raises its type if needed. The call changes data. A repeated call
-    /// sends no new emails, since the accounts then exist. The seat check of the repeated call still counts each
-    /// room admin and DocSpace admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation to its
-    /// address soon after the first sends no email. The first link still works. If the invitations need more paid seats
-    /// than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if the tariff is
-    /// restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a malformed or
-    /// punycode address, or for the address of a disabled account. An address linked to a third-party profile of
-    /// another account also returns 400. The call handles the addresses in order. So a 400 or 403 in the middle leaves
-    /// the earlier invitations sent. The call returns every pending account that the caller can see, not only the new
-    /// ones. The portal limits the rate of these calls. To send an invitation again, use `PUT api/2.0/people/invite`.
+    /// sends no new emails, since the accounts then exist. The seat check of the repeated call still counts each room
+    /// admin and DocSpace admin in the body. So a repeat can return 402. If the pending account was deleted, a new
+    /// invitation to its address soon after the first sends no email. The first link still works. If the invitations
+    /// need more paid seats than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if
+    /// the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a
+    /// malformed or punycode address, or for the address of a disabled account. An address linked to a third-party
+    /// profile of another account also returns 400. The call handles the addresses in order. So a 400 or 403 in the
+    /// middle leaves the earlier invitations sent. The call returns every pending account that the caller can see, not
+    /// only the new ones. The portal limits the rate of these calls. To send an invitation again, use `PUT
+    /// api/2.0/people/invite`.
     /// </remarks>
     /// <summary>
     /// Invite users
@@ -1916,9 +1917,9 @@ public class UserController(
 
     /// <remarks>
     /// Changes the email address of an account, or sends a link that confirms the change. If the caller is not a
-    /// DocSpace admin, the call emails a link to the new address. The address changes only when the user follows
-    /// the link to `PUT api/2.0/people/{userId}/email`. A DocSpace admin changes the address of any account immediately. The
-    /// call then marks the account not activated, ends its sessions, and emails it activation instructions. If a
+    /// DocSpace admin, the call emails a link to the new address. The address changes only when the user follows the
+    /// link to `PUT api/2.0/people/{userId}/email`. A DocSpace admin changes the address of any account immediately.
+    /// The call then marks the account not activated, ends its sessions, and emails it activation instructions. If a
     /// DocSpace admin changes the address back to one that recently got activation instructions, the call sends
     /// nothing. The link of that email still works. Any signed-in user can call it for their own account. Another
     /// account requires a DocSpace admin, and other callers get 403. Only the portal owner can change the address of
@@ -2695,16 +2696,15 @@ public class UserController(
     /// admin also gets 403 for a guest they are not related to, such as one another member invited. The `Guest` type
     /// also returns 403 if the portal does not allow inviting guests. Only the portal owner can change a DocSpace
     /// admin. For another caller, the call returns 400. The call also returns 400 for a system or disabled account, or
-    /// for the account of the caller. The
-    /// recipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,
-    /// other than the account. Otherwise the call returns 400. A new guest leaves every private room. The recipient
-    /// gets its own private rooms. Its file keys and key pair are deleted, and a later type change restores none of
-    /// it. If the recipient lacks an encryption key or a key of an encrypted file there, the call returns 403. The
-    /// call queues work. While the job runs, a repeated call returns its state and starts nothing. After the job ends,
-    /// a repeat starts a new job, which emails the caller again. Poll `GET api/2.0/people/type/progress/{userId}`
-    /// until `isCompleted` is true. To cancel the job, use `PUT api/2.0/people/type/terminate`. A failure inside the
-    /// job shows in `error` of the progress, not as a status code. Terminating the job after it took a user out of
-    /// private rooms brings back no room, key, or key pair.
+    /// for the account of the caller. The recipient is `reassignUserId`, or the caller if it is empty. It must be an
+    /// active room admin or DocSpace admin, other than the account. Otherwise the call returns 400. A new guest leaves
+    /// every private room. The recipient gets its own private rooms. Its file keys and key pair are deleted, and a
+    /// later type change restores none of it. If the recipient lacks an encryption key or a key of an encrypted file
+    /// there, the call returns 403. The call queues work. While the job runs, a repeated call returns its state and
+    /// starts nothing. After the job ends, a repeat starts a new job, which emails the caller again. Poll `GET
+    /// api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job, use `PUT
+    /// api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a status code.
+    /// Terminating the job after it took a user out of private rooms brings back no room, key, or key pair.
     /// </remarks>
     /// <summary>Start updating user type</summary>
     /// <path>api/2.0/people/type</path>
@@ -3305,10 +3305,10 @@ public class UserControllerAdditional<T>(
     /// set to `All`, they also see guests with access. The `shared` field is also true for the owner and for an account
     /// with a record that denies access. A user sees only the accounts they work with. These are the owners and members
     /// of the user's rooms, directly or through a group. The user also sees accounts with their own record on the room
-    /// that gives them access. For another account, a user gets only the id, names, email, avatars, type flags, status, and `shared`.
-    /// Only a DocSpace admin can filter by the `inviterId` of another account. For other callers, the call ignores such
-    /// an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups together, use `GET
-    /// api/2.0/accounts/room/{id}/search`.
+    /// that gives them access. For another account, a user gets only the id, names, email, avatars, type flags, status,
+    /// and `shared`. Only a DocSpace admin can filter by the `inviterId` of another account. For other callers, the
+    /// call ignores such an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups
+    /// together, use `GET api/2.0/accounts/room/{id}/search`.
     /// </remarks>
     /// <summary>
     /// Search users for a room

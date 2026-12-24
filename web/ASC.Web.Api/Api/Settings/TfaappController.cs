@@ -125,8 +125,9 @@ public class TfaappController(
     /// send the repeat without the new session cookie. A repeat with a spent backup code returns 400. On the first
     /// activation, it also generates the backup codes. It returns `true` for the first activation, and `false` if an
     /// app was already linked. If the authenticator method is off on the portal, the call checks no code and returns
-    /// `false`. If the code is wrong, the call returns 400. If the account exceeds the portal login attempt limit
-    /// within a minute, the call returns 403. The call works even when the portal payment is overdue.
+    /// `false`. If the code is wrong, the call returns 400. The portal's login attempt limit also applies to these
+    /// codes. Over the limit, the call returns 403 for one minute after the last counted attempt. The call works even
+    /// when the portal payment is overdue.
     /// </remarks>
     /// <summary>Validate the TFA code</summary>
     /// <path>api/2.0/settings/tfaapp/validate</path>
@@ -160,9 +161,9 @@ public class TfaappController(
     /// phone while the account has no activated number. After that, it authorizes the phone. With the authenticator
     /// method, the call changes data. It issues a new confirmation key and sets it as a cookie. Earlier keys stay valid
     /// for one hour by default. The link activates an app while none is linked. Once one is linked, it verifies a code.
-    /// The call can also unlink the app. It does so if the app was linked over a day ago and the latest TFA
-    /// change turned TFA off. To send the code from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy,
-    /// use `GET api/2.0/settings/tfaapp`.
+    /// The call can also unlink the app. It does so if the app was linked over a day ago and the latest TFA change
+    /// turned TFA off. To send the code from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal
+    /// policy, use `GET api/2.0/settings/tfaapp`.
     /// </remarks>
     /// <summary>Get TFA confirmation data</summary>
     /// <path>api/2.0/settings/tfaapp/confirm</path>

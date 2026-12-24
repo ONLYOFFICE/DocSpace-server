@@ -143,17 +143,19 @@ public class OperationController(
     /// <remarks>
     /// Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the
     /// Trash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in
-    /// the Trash, in a private room, or on a third-party storage. The call deletes a folder with all its content.
-    /// Requires the right to delete each listed item. Other callers get 403. In a room, a room manager can delete any
-    /// item, and a content creator only their own. The call queues work, and a deletion for good cannot be undone.
-    /// Repeat `GET api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a
-    /// status code. Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash.
-    /// It moves the items restored in the meantime to the Trash again. After a deletion for good, a repeated call
-    /// returns 404. The call returns the delete operations of the caller, including the new one. An empty selection
-    /// queues nothing and returns the existing operations. To empty the Trash, use `PUT
-    /// api/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for
-    /// editing. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,
-    /// the call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
+    /// the Trash or on a third-party storage. The same applies to the encrypted files of a private room. By default,
+    /// its subfolders move to the Trash. For the root folder of a storage, or a room in it, the job only disconnects
+    /// the storage. The call deletes a folder with all its content. Requires the right to delete each listed item.
+    /// Other callers get 403. In a room, a room manager can delete any item, and a content creator only their own. The
+    /// call queues work, and a deletion for good cannot be undone. Repeat `GET api/2.0/files/fileops` until `finished`
+    /// is true. A failure on one item shows in `error`, not as a status code. Do not repeat the call. A repeat deletes
+    /// for good the items that the first call moved to the Trash. It moves the items restored in the meantime to the
+    /// Trash again. After a deletion for good, a repeated call returns 404. The call returns the delete operations of
+    /// the caller, including the new one. An empty selection queues nothing and returns the existing operations. To
+    /// empty the Trash, use `PUT api/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by
+    /// another user or open for editing. It also returns 403 for a room when `immediately` is false. If a listed file
+    /// or folder does not exist, the call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer,
+    /// the call returns 400.
     /// </remarks>
     /// <summary>Delete files and folders</summary>
     /// <path>api/2.0/files/fileops/delete</path>
@@ -248,8 +250,8 @@ public class OperationController(
 
     /// <remarks>
     /// Returns the background file operations of the caller that still run or have an unread result. The list starts
-    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and document builder jobs. Anyone
-    /// can call it without signing in. Each caller sees only their own operations. An anonymous caller sees the
+    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and document builder jobs.
+    /// Anyone can call it without signing in. Each caller sees only their own operations. An anonymous caller sees the
     /// operations of their external link session. This is the call to poll. Repeat it until `finished` is true. A
     /// finished operation appears in one answer only, here or in the answer of the call that started it. So an empty
     /// list means nothing is left to report, not that the work failed. An unknown `id` returns an empty list. To read
@@ -401,12 +403,13 @@ public class OperationController(
     /// name of the original with a number added. The call copies a folder with its content. Requires the right to
     /// create content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing
     /// or Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.
-    /// Do not repeat this call. Each call adds one more copy of every item. The call returns the duplicate operations
-    /// of the caller, including the new one. An empty selection queues nothing and returns the existing operations.
-    /// To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item
-    /// in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call
-    /// returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or `fileIds` is
-    /// not a 32-bit integer, the call returns 400.
+    /// Do not repeat this call. Each call adds one more copy of every item, except a skill in an Instructions room. The
+    /// portal does not copy such a skill, and the operation gives the reason in `error`. The call returns the duplicate
+    /// operations of the caller, including the new one. An empty selection queues nothing and returns the existing
+    /// operations. To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for
+    /// an item in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404.
+    /// The call returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or
+    /// `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Duplicate files and folders</summary>
     /// <path>api/2.0/files/fileops/duplicate</path>

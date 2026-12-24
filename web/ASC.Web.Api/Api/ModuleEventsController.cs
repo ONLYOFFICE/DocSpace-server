@@ -34,10 +34,9 @@
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// Lets integration modules - the server side of a mail, chat or task application embedded in DocSpace - push
-/// real-time events to the portal's browsers over the socket connection they already have.
-/// A module authenticates with its own key, not with a user's credentials, and reaches only the portals its key is
-/// configured for.
+/// Lets integration modules - the server side of a mail, chat or task application embedded in DocSpace - push real-time
+/// events to the portal's browsers over the socket connection they already have. A module authenticates with its own
+/// key, not with a user's credentials, and reaches only the portals its key is configured for.
 /// </remarks>
 /// <name>portal</name>
 [Scope]

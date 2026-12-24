@@ -112,10 +112,11 @@ public class AuthenticationController(
     /// `token`, and `sms` or `tfa` shows the checked factor. To get a new SMS code, use `POST
     /// api/2.0/authentication/sendsms`. The call returns 401 for a wrong, empty, or expired code. It also returns 401
     /// if the user has no second factor. After too many wrong SMS codes, even a right one returns 401, by default for
-    /// up to 10 minutes. When the number of app code attempts exceeds the portal's login attempt limit, the call
-    /// returns 401 until one minute passes without attempts. A wrong password or an unknown user also returns 401.
-    /// The call returns 403 for a disabled user or too many failed password attempts. A rejected key in `confirmData`
-    /// returns 404. If `confirmData.email` is not an email address, the call returns 400.
+    /// up to 10 minutes. The portal's login attempt limit also applies to app codes. Over the limit, the call returns
+    /// 401 for one minute after the last counted attempt. The portal does not count attempts over the limit. A wrong
+    /// password or an unknown user also returns 401. The call returns 403 for a disabled user or too many failed
+    /// password attempts. A rejected key in `confirmData` returns 404. If `confirmData.email` is not an email address,
+    /// the call returns 400.
     /// </remarks>
     /// <summary>
     /// Authenticate a user by code
@@ -481,10 +482,10 @@ public class AuthenticationController(
     /// caller, the call is read-only. It does not accept an invitation or sign anyone in. A signed-in caller with a
     /// room's shared invitation link joins that room with the link's role. The call also counts one use of that link.
     /// A repeated call changes nothing. For a signed-in caller, a valid invitation link returns `UserExisted` instead
-    /// of `Ok`. Perform the action of the link only when the result is `Ok`. For an invitation, use
-    /// `POST api/2.0/people` with `fromInviteLink`. For a sign-in link, use `POST api/2.0/authentication` with
-    /// `confirmData`. If the portal's IP restrictions block the caller, an invitation link returns 403. The call
-    /// returns 400 if `email` is not a valid email address.
+    /// of `Ok`. Perform the action of the link only when the result is `Ok`. For an invitation, use `POST
+    /// api/2.0/people` with `fromInviteLink`. For a sign-in link, use `POST api/2.0/authentication` with `confirmData`.
+    /// If the portal's IP restrictions block the caller, an invitation link returns 403. The call returns 400 if
+    /// `email` is not a valid email address.
     /// </remarks>
     /// <summary>
     /// Check a confirmation link

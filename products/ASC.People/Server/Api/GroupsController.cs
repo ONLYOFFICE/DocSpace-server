@@ -567,8 +567,9 @@ public class GroupController(
     /// <summary>
     /// The members and the manager of a group, taken before a membership call so that <see cref="PublishIfChangedAsync"/>
     /// can tell whether the call changed anything: `group.updated` is sent only for a real change. Null when no
-    /// subscription listens to `group.updated`: the snapshot reads every member of the group, a cost only an event justifies.
-    /// Null as well when it cannot be read: the webhook is best effort and must not stop the membership call.
+    /// subscription listens to `group.updated`: the snapshot reads every member of the group, a cost only an event
+    /// justifies. Null as well when it cannot be read: the webhook is best effort and must not stop the membership
+    /// call.
     /// </summary>
     private async Task<(Guid Manager, HashSet<Guid> Members)?> GetMembershipAsync(GroupInfo group)
     {

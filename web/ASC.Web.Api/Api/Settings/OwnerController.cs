@@ -121,8 +121,10 @@ public class OwnerController(
     /// new `ownerId`, use `GET api/2.0/settings` as a signed-in user. After this call, only the new owner can start the
     /// next transfer. If no user has the ID in `ownerId`, the call returns 404. If the new owner is a guest or not
     /// active, the call returns 403. It also returns 403 if the `encemail` of the link does not name the portal owner.
-    /// If promoting the new owner needs a paid seat that the portal lacks, the call returns 402. The call also returns
-    /// 402 when the new owner needs promoting and the tariff is restricted. The `restricted` field of `GET api/2.0/portal/tariff` shows this. Then ownership does not move. Without `ownerId`, the call returns 400.
+    /// If promoting the new owner needs a paid seat that the portal lacks, the call returns 402. It also returns 402
+    /// for a promotion that takes a paid seat if the tariff is restricted. The `restricted` field of `GET
+    /// api/2.0/portal/tariff` shows such a tariff. After a 402, ownership does not move. Without `ownerId`, the call
+    /// returns 400.
     /// </remarks>
     /// <summary>
     /// Confirm the portal owner change

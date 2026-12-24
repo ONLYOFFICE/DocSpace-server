@@ -345,8 +345,7 @@ public abstract class FilesController<T>(
     /// availability check can still return `true` then. If the new file exceeds the storage quota, the call returns
     /// 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if `templateId` is a
     /// number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A guest without My
-    /// documents gets 404 for it. To create the file in the caller's own section, use
-    /// `POST api/2.0/files/@my/file`.
+    /// documents gets 404 for it. To create the file in the caller's own section, use `POST api/2.0/files/@my/file`.
     /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
     /// The user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.
     /// </remarks>
@@ -378,9 +377,9 @@ public abstract class FilesController<T>(
     /// Requires the right to create files in the folder. Other callers get 403. The call changes data. Do not repeat
     /// it. Each call adds a file or a version. If the folder does not exist, the call returns 404. If the content
     /// exceeds the maximum upload size or the storage quota, the call returns 402. If `content` is missing, the call
-    /// returns 400. To create the file in the caller's own section, use `POST api/2.0/files/@my/html`.
-    /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
-    /// The user has to free up space there first.
+    /// returns 400. To create the file in the caller's own section, use `POST api/2.0/files/@my/html`. If the folder is
+    /// in a full connected storage other than SharePoint, the call returns 400. The user has to free up space there
+    /// first.
     /// </remarks>
     /// <summary>
     /// Create an HTML file
@@ -434,7 +433,8 @@ public abstract class FilesController<T>(
     /// <remarks>
     /// Queues the deletion of a file. It returns the file operations of the caller, including this one. By default,
     /// the call moves the file to the trash, where you can restore it. With `immediately=true`, the call deletes the
-    /// file for good. It always deletes for good a file in the trash, an encrypted file, or a third-party file.
+    /// file for good. It always deletes for good a file in the trash or on a third-party storage. The same applies to
+    /// an encrypted file of a private room.
     /// Requires the right to delete the file. Other callers get 403, including an editor. A room manager has this
     /// right, and a content creator has it for their own files. The call queues work. Do not repeat it. A repeat
     /// after the move to the trash deletes the file for good. The file may still be there when the response arrives.
@@ -895,17 +895,18 @@ public abstract class FilesController<T>(
     /// `expirationDate` is over 10 years ahead. If no file has this id, the call returns 404. The address is in
     /// `sharedTo.shareLink`. To change the link, use `PUT api/2.0/files/file/{id}/links`. On an item of a private room, a
     /// link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. It may also carry `linkSecretWraps`, the
-    /// link's secret wrapped for the room owner and room managers. Such a link is read-only and takes `passwordRequired`
-    /// instead of `password`. A new link without `passwordRequired` asks for a password. Only a file link with
-    /// `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
-    /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
-    /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers create links. Other
-    /// callers get 403. Such a link without key fields also returns 403. One with other access or with `denyDownload` also
-    /// returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the
-    /// portal setting for them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts
-    /// downloading also close them. Then the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
-    /// base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A
-    /// wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400.
+    /// link's secret wrapped for the room owner and room managers. Such a link is read-only and takes
+    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. Only a file
+    /// link with `expirationDate` may set `passwordRequired` to false. On other items, the call ignores
+    /// `passwordRequired`, `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof,
+    /// through `POST api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers
+    /// create links. Other callers get 403. Such a link without key fields also returns 403. One with other access or
+    /// with `denyDownload` also returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such
+    /// links are closed while the portal setting for them or the encrypted rooms app is off. An archived room and a
+    /// Virtual Data Room that restricts downloading also close them. Then the call returns 403. It returns 400 if
+    /// `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also
+    /// returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for anybody but the room owner and
+    /// room managers also returns 400.
     /// </remarks>
     /// <summary>
     /// Create the file primary external link
@@ -1343,8 +1344,8 @@ public abstract class FilesController<T>(
 
     /// <remarks>
     /// Stores the file keys that let the named users open a file of an end-to-end encrypted private room. Each entry
-    /// names the account, the public key, and the key encrypted with it. The portal therefore never gets the plain key. Before
-    /// the call, encrypt the key for each recipient with the public key from `GET
+    /// names the account, the public key, and the key encrypted with it. The portal therefore never gets the plain key.
+    /// Before the call, encrypt the key for each recipient with the public key from `GET
     /// api/2.0/files/file/{fileId}/publickeys`. The call replaces the keys of the named accounts and keeps all other
     /// keys. Requires read access to the file and the right to create content in the room. Other callers get 403. The
     /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also

@@ -81,10 +81,10 @@ public class VirtualRoomsInternalController(
     private readonly AuthContext _authContext = authContext;
 
     /// <remarks>
-    /// Creates a room in the Rooms section and returns it. For an Instructions room, a Knowledge room, or an AI project,
-    /// the call uses the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace
-    /// admin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest
-    /// gets 402. It replaces only the 403 for the user type, not the other 403s. For AI rooms, the AI agent limit
+    /// Creates a room in the Rooms section and returns it. For an Instructions room, a Knowledge room, or an AI
+    /// project, the call uses the AI rooms section instead. You cannot change `roomType` after this call. Requires a
+    /// DocSpace admin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a
+    /// guest gets 402. It replaces only the 403 for the user type, not the other 403s. For AI rooms, the AI agent limit
     /// applies instead. The call changes data. Do not repeat it. Each call creates another room. A repeat with the same
     /// `logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The call
     /// adds the tag names that the portal does not have yet. A public room and a form filling room get a primary
@@ -255,8 +255,8 @@ public class VirtualRoomsInternalController(
 
     /// <remarks>
     /// Returns the progress of the job that `POST api/2.0/files/rooms/fromtemplate` started for your account. Any
-    /// signed-in user can call it. The call shows only the job of your own account. The call is read-only. This is the call to poll.
-    /// Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}`
+    /// signed-in user can call it. The call shows only the job of your own account. The call is read-only. This is the
+    /// call to poll. Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}`
     /// to read the room. The record stays after the job ends, until you start the next job. The body is empty if
     /// your account has no record. It is also empty if the portal cannot read the job queue. So an empty body does
     /// not prove that no job was started.
@@ -437,9 +437,9 @@ public abstract class VirtualRoomsController<T>(
     /// caller needs a valid external link to the room. Without one, the call returns 401. The call is read-only, except
     /// for the new-item marks. It clears the marks of the caller in this room, so `newForMe` becomes 0. To read the new
     /// items first, use `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section
-    /// shows that they are archived; there is no separate flag. The call returns 404 for a deleted or unknown room, or a room in a
-    /// section the caller cannot see. If a string `id` points to a storage account that is not connected, the call
-    /// returns 400. To find room IDs, use `GET api/2.0/files/rooms`.
+    /// shows that they are archived; there is no separate flag. The call returns 404 for a deleted or unknown room, or
+    /// a room in a section the caller cannot see. If a string `id` points to a storage account that is not connected,
+    /// the call returns 400. To find room IDs, use `GET api/2.0/files/rooms`.
     /// </remarks>
     /// <summary>Get room information</summary>
     /// <path>api/2.0/files/rooms/{id}</path>
@@ -623,14 +623,15 @@ public abstract class VirtualRoomsController<T>(
 
 
     /// <remarks>
-    /// Starts a background job that deletes a room with all its contents, and returns the job record. The job does
-    /// not move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. Requires the right
-    /// to delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks
-    /// it again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is
-    /// true. You can also read the record by its `id`. The portal keeps the record until you read it once after the
-    /// job ends. The job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat
-    /// after the job ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to
-    /// a storage account that is not connected, the call returns 400.
+    /// Starts a background job that deletes a room with all its contents, and returns the job record. The job does not
+    /// move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. For a room
+    /// in a third-party storage, the job only disconnects the storage, and the files stay in it. Requires the right to
+    /// delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks it
+    /// again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is true. You
+    /// can also read the record by its `id`. The portal keeps the record until you read it once after the job ends. The
+    /// job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat after the job
+    /// ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to a storage
+    /// account that is not connected, the call returns 400.
     /// </remarks>
     /// <summary>Remove a room</summary>
     /// <path>api/2.0/files/rooms/{id}</path>
@@ -1222,9 +1223,9 @@ public abstract class VirtualRoomsController<T>(
     /// Pins a room to the top of the room list of the caller, and returns the room. Other members do not see the pin.
     /// Pinned rooms stay above other rooms with any sort or filter. Their order among themselves stays the same.
     /// Archiving removes the pin, so pin an unarchived room again. Requires read access to the room. Other callers
-    /// get 403. A guest can pin it too, and so can a DocSpace admin without an invitation. The call changes data, and you can
-    /// repeat it. By default, an account can pin up to 10 rooms. AI agents and AI rooms have their own limits. Over
-    /// the limit, the call returns 403. To free a place, use `PUT api/2.0/files/rooms/{id}/unpin`. An archived room
+    /// get 403. A guest can pin it too, and so can a DocSpace admin without an invitation. The call changes data, and
+    /// you can repeat it. By default, an account can pin up to 10 rooms. AI agents and AI rooms have their own limits.
+    /// Over the limit, the call returns 403. To free a slot, use `PUT api/2.0/files/rooms/{id}/unpin`. An archived room
     /// or a folder that is not a room also returns 403. If the room does not exist, the call returns 404. If a
     /// string `id` points to a storage account that is not connected, the call returns 400.
     /// </remarks>
@@ -1295,11 +1296,11 @@ public abstract class VirtualRoomsController<T>(
     /// <remarks>
     /// Renumbers the items directly in a room from 1, without gaps or repeats, and returns the room. The items keep
     /// their order. The call moves, renames, copies, or deletes nothing. Files and folders share one sequence. The
-    /// call does not change the numbers inside subfolders. In rooms with `indexing` turned on, lists
-    /// follow this order. A room without indexing also accepts it. Requires the room manager role in the
-    /// room. Other callers get 403. An archived room also returns 403. The call changes data, and you can repeat it.
-    /// A second call changes nothing. If the room does not exist or was deleted, the call returns 404. If a string
-    /// `id` points to a storage account that is not connected, the call returns 400.
+    /// call does not change the numbers inside subfolders. In rooms with `indexing` turned on, lists follow this order.
+    /// A room without indexing also accepts it. Requires the room manager role in the room. Other callers get 403. An
+    /// archived room also returns 403. The call changes data, and you can repeat it. A second call changes nothing. If
+    /// the room does not exist or was deleted, the call returns 404. If a string `id` points to a storage account that
+    /// is not connected, the call returns 400.
     /// </remarks>
     /// <summary>Reorder room contents</summary>
     /// <path>api/2.0/files/rooms/{id}/reorder</path>
@@ -1618,11 +1619,11 @@ public class VirtualRoomsCommonController(
     /// <remarks>
     /// Returns whether any room still has the named tag. Run it before you delete the tag from the catalog. Requires a
     /// DocSpace admin. Other callers get 403. The call is read-only. It returns `true` if at least one active or
-    /// archived room has the tag. In that case, `DELETE api/2.0/files/tags` also removes the tag from those rooms. After you
-    /// remove the tag from its last room, the call returns `false`. If the last room with the tag is deleted, the
-    /// portal deletes the tag too. Then the call returns 404. Send the name in the path and also as the `tagName` query
-    /// parameter. The call reads only the query value. On MySQL, the name match ignores case. If no tag has this name,
-    /// or the query has no `tagName`, the call returns 404.
+    /// archived room has the tag. In that case, `DELETE api/2.0/files/tags` also removes the tag from those rooms.
+    /// After you remove the tag from its last room, the call returns `false`. If the last room with the tag is deleted,
+    /// the portal deletes the tag too. Then the call returns 404. Send the name in the path and also as the `tagName`
+    /// query parameter. The call reads only the query value. On MySQL, the name match ignores case. If no tag has this
+    /// name, or the query has no `tagName`, the call returns 404.
     /// </remarks>
     /// <summary>Check room tag usage</summary>
     /// <path>api/2.0/files/tags/{tagName}/haslinks</path>
@@ -1717,9 +1718,9 @@ public class VirtualRoomsCommonController(
 
     /// <remarks>
     /// Starts a background job that exports the index of a room to a spreadsheet, and returns the job. The room must
-    /// have indexing turned on. Requires a DocSpace admin or a room manager of this room. Other callers
-    /// get 403. It also returns 403 if the folder is not a room, the room is archived, or indexing is turned off. The
-    /// call queues work. Each account has one export job. If an earlier job still runs, the call returns that job and
+    /// have indexing turned on. Requires a DocSpace admin or a room manager of this room. Other callers get 403. It
+    /// also returns 403 if the folder is not a room, the room is archived, or indexing is turned off. The call queues
+    /// work. Each account has one export job. If an earlier job still runs, the call returns that job and
     /// starts nothing. So a repeated call during the export changes nothing. After the job ends, a new call replaces it
     /// with a new job, which saves another spreadsheet. Repeat `GET api/2.0/files/rooms/indexexport` until
     /// `isCompleted` is true. Then read `status` to tell success from failure or cancellation. The portal saves the
@@ -1794,8 +1795,9 @@ public class VirtualRoomsCommonController(
     /// for a failed or cancelled job. So read `status` for the result and `error` for the message. The `percentage`
     /// field changes in large steps and does not show the remaining time. After a successful export, `resultFileId`,
     /// `resultFileName`, and `resultFileUrl` point to the spreadsheet in the My documents section of the caller. If the
-    /// account has no job, or the job was cancelled, the response body is null. The job stays after completion until the next
-    /// export replaces it.
+    /// account has no job, the response body is null. After a cancellation, it is null at first. Then a job that was
+    /// running can appear again, with `isCompleted` true and a cancelled `status`. The portal deletes the record of a
+    /// finished or cancelled job a short time later. The next export also replaces it.
     /// </remarks>
     /// <summary>Get the room index export</summary>
     /// <path>api/2.0/files/rooms/indexexport</path>
@@ -1817,8 +1819,9 @@ public class VirtualRoomsCommonController(
     /// acts only on the caller's own job, so you cannot stop the job of another account. The call changes data. If the
     /// caller has no job, the call changes nothing, so you can repeat it. The cancellation is asynchronous. A job that
     /// is already saving the file may still finish. A spreadsheet saved before the cancellation stays in the My
-    /// documents section of the caller. After this call, `GET api/2.0/files/rooms/indexexport` returns an empty body
-    /// until a new export starts. The response has no body and does not say whether a job was running.
+    /// documents section of the caller. After the cancellation, `GET api/2.0/files/rooms/indexexport` returns an empty
+    /// body at first. A job that was running can then appear there as cancelled for a short time. The response has no
+    /// body and does not say whether a job was running.
     /// </remarks>
     /// <summary>Terminate the room index export</summary>
     /// <path>api/2.0/files/rooms/indexexport</path>

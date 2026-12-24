@@ -66,7 +66,7 @@ public class ApiKeysController(
     [Tags("Api keys")]
     [SwaggerResponse(200, "The new API key, with the full secret in the key field", typeof(ApiKeyResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `name`, the name is empty or longer than 30 characters, `expiresInDays` is outside 1-365, or the permissions array is empty or contains a scope the portal does not know")]
-    [SwaggerResponse(403, "The caller is a guest, or the portal limits developer tools to administrators")]
+    [SwaggerResponse(403, "The caller is a guest, or the portal limits developer tools to DocSpace admins")]
     [HttpPost]
     [EnableRateLimiting(RateLimiterPolicy.SensitiveApi)]
     public async Task<ApiKeyResponseDto> CreateApiKey(CreateApiKeyRequestDto apiKey)
@@ -248,7 +248,7 @@ public class ApiKeysController(
     [Tags("Api keys")]
     [SwaggerResponse(200, "True if the key was changed, false if it was left untouched because it has already expired", typeof(bool))]
     [SwaggerResponse(400, "The request body cannot be read, the name is empty, made of whitespace only or longer than 30 characters, or the permissions array is empty or contains a scope the portal does not know")]
-    [SwaggerResponse(403, "The caller is not a DocSpace admin, and either the key belongs to another member or developer tools are limited to administrators")]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin, and either the key belongs to another member or developer tools are limited to DocSpace admins")]
     [SwaggerResponse(404, "The portal has no key with this ID")]
     [HttpPut("{keyId:guid}")]
     public async Task<bool> UpdateApiKey(UpdateApiKeyRequestDto requestDto)

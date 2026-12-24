@@ -506,11 +506,11 @@ public class SettingsController(
     /// <remarks>
     /// Changes the access rights that the sharing dialog offers the calling account by default. The body is an array
     /// of access rights, not an object. Any signed-in user can call it. The call changes data, and you can repeat it
-    /// with the same body. The portal keeps `FillForms`, `CustomFilter`, and `Review` from the array. Then it adds
-    /// whichever of `ReadWrite` and `Comment` comes first in the array. If the array has neither, it adds `Read`.
-    /// So the response can be shorter than the request and have another order. An empty array clears the setting,
-    /// and the call then returns `Read` alone. If a value is not an access right, the call returns 400. Existing
-    /// shares do not change.
+    /// with the same body. The portal keeps `FillForms`, `CustomFilter`, `Review`, and `ReadWrite` from the array. It
+    /// keeps `Comment` only if the array has no `ReadWrite`. If the array has neither `ReadWrite` nor `Comment`, the
+    /// portal adds `Read`. So the response can be shorter than the request and have another order. An empty array
+    /// clears the setting, and the call then returns `Read` alone. If a value is not an access right, the call returns
+    /// 400. Existing shares do not change.
     /// </remarks>
     /// <summary>Change the default access rights</summary>
     /// <path>api/2.0/files/settings/dafaultaccessrights</path>
@@ -650,8 +650,8 @@ public class SettingsController(
     /// <remarks>
     /// Changes whether the calling account sees rooms arranged by room groups. It returns the value that is now
     /// stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same body. Only
-    /// the app acts on the setting. The room groups under `api/2.0/files/group` and the list of
-    /// `GET api/2.0/files/rooms` stay the same either way. To read the value, use the `organizeRoomsGrouping` field
+    /// the app acts on the setting. The room groups under `api/2.0/files/group` and the list of `GET
+    /// api/2.0/files/rooms` stay the same either way. To read the value, use the `organizeRoomsGrouping` field
     /// of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Organize rooms grouping</summary>

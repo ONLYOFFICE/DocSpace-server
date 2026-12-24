@@ -34,15 +34,14 @@
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// This section covers the first step of connecting an external account to a portal: getting the OAuth 2.0 consent
-/// URL that a client opens so
-/// that a user can grant this portal access to their Google, Dropbox, DocuSign, Box, OneDrive, WordPress or GitHub
-/// account. Nothing is stored here and no token is issued. The single public operation only assembles the address of
-/// the provider's own consent page out of the client id, secret and redirect URI that an administrator has saved for
-/// the portal with `POST api/2.0/settings/authservice`. The provider sends the user back to this portal's
-/// `thirdparty/{provider}/code` page with the authorization code in the URL fragment, and the code is then handed to
-/// the module that needs the account - a storage connection takes it as `token` in `POST api/2.0/files/thirdparty`.
-/// The operation is open to any signed-in portal user and needs no administrative right.
+/// This section covers the first step of connecting an external account to a portal: getting the OAuth 2.0 consent URL
+/// that a client opens so that a user can grant this portal access to their Google, Dropbox, DocuSign, Box, OneDrive,
+/// WordPress or GitHub account. Nothing is stored here and no token is issued. The single public operation only
+/// assembles the address of the provider's own consent page out of the client id, secret and redirect URI that an
+/// administrator has saved for the portal with `POST api/2.0/settings/authservice`. The provider sends the user back to
+/// this portal's `thirdparty/{provider}/code` page with the authorization code in the URL fragment, and the code is
+/// then handed to the module that needs the account - a storage connection takes it as `token` in `POST
+/// api/2.0/files/thirdparty`. The operation is open to any signed-in portal user and needs no administrative right.
 /// </remarks>
 /// <name>thirdparty</name>
 [Scope]

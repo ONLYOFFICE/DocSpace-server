@@ -224,15 +224,15 @@ public class LicenseController(
     /// license upload. Anyone can call it without signing in. The call is read-only, except that its tariff read may
     /// start the 30-day trial. It returns `true` only for an Enterprise installation whose license file is not on disk
     /// yet. The editing service must also have no trial running. While that trial runs, the call returns `false`. The
-    /// wizard then completes without a file. The portal's trial then ends no later than the editing service's trial.
+    /// wizard then completes without a file. The portal's trial then ends by the day the editing service's trial ends.
     /// If the portal's own trial already ended, the call still returns `true`. It asks the editing service only
     /// about its trial, not the active license. It reuses the editing service's answer for up to 15 minutes. While the
-    /// service does not answer, the call uses its last answer for up to 3 days. Without any earlier answer, the call treats the
-    /// service as having no trial. It returns `false` on a SaaS or open-source installation, which needs no license. It
-    /// also returns `false` if the portal lets anyone in without an account, or hides the pricing section. The same
-    /// applies to an installation set up from cloud image metadata. So `false` does not mean the portal has a license.
-    /// An uploaded file makes the answer `false` only once it is activated, not on upload. To activate it, use `POST
-    /// api/2.0/settings/license/accept`. The call works while the portal is unpaid.
+    /// service does not answer, the call uses its last answer for up to 3 days. Without any earlier answer, the call
+    /// treats the service as having no trial. It returns `false` on a SaaS or open-source installation, which needs no
+    /// license. It also returns `false` if the portal lets anyone in without an account, or hides the pricing section.
+    /// The same applies to an installation set up from cloud image metadata. So `false` does not mean the portal has a
+    /// license. An uploaded file makes the answer `false` only once it is activated, not on upload. To activate it, use
+    /// `POST api/2.0/settings/license/accept`. The call works while the portal is unpaid.
     /// </remarks>
     /// <summary>Check if a license is required</summary>
     /// <path>api/2.0/settings/license/required</path>

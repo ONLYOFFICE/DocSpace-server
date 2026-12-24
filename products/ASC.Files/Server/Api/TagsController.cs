@@ -185,8 +185,8 @@ public class TagsControllerCommon(FileStorageService fileStorageService,
 
     /// <remarks>
     /// Deletes the favorite marks of the calling account from files and folders. The call takes the ids from the
-    /// query, not from a body. Repeat `fileIds` and `folderIds` once per id. The `fileIds[]` form also works. A
-    /// number is a portal id; a string is an id in a connected third-party storage. The entries
+    /// query, not from a body. Repeat `fileIds` and `folderIds` once per id. The `fileIds[]` form also works. A number
+    /// is the id of a portal file or folder. A string is an id in a connected third-party storage. The entries
     /// themselves stay unchanged and no longer appear in `GET api/2.0/files/@favorites`. Marks of other users stay.
     /// Any signed-in user can call it. The call skips items without read access. The call changes data. You can
     /// repeat it with the same query. It returns `true` even when it deletes nothing. To delete the entries

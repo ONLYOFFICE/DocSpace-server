@@ -131,8 +131,8 @@ public class SsoController(
     /// call it. The call is read-only. The values are SAML URNs and algorithm URIs, so copy them into the
     /// configuration as they are. The save call `POST api/2.0/settings/ssov2` stores these fields without checks.
     /// So a misspelled value fails only later, at sign-in. The list is the same for every portal and changes only
-    /// with a new release. So you can cache it. For a configuration with the usual values, use
-    /// `GET api/2.0/settings/ssov2/default`.
+    /// with a new release. So you can cache it. For a configuration with the usual values, use `GET
+    /// api/2.0/settings/ssov2/default`.
     /// </remarks>
     /// <summary>
     /// Get the SSO settings constants
@@ -168,7 +168,7 @@ public class SsoController(
     /// <path>api/2.0/settings/ssov2</path>
     [Tags("Settings / SSO")]
     [SwaggerResponse(200, "The SSO settings as they were stored, with the login label and the user type normalised", typeof(SsoSettingsDto))]
-    [SwaggerResponse(400, "The serialized settings are empty, are not valid JSON, have a value of the wrong type, or do not contain an SSO configuration object. The `idpSettings` object is missing or has an empty entity ID. The SSO URL is missing, or the SSO or SLO URL is not an absolute HTTP or HTTPS address. The `fieldMapping` object is missing or has an empty first name, last name or email attribute.")]
+    [SwaggerResponse(400, "The serialized settings are empty, are not valid JSON, have a value of the wrong type, or do not contain an SSO configuration object; the `idpSettings` object is missing or has an empty entity ID; the SSO URL is missing, or the SSO or SLO URL is not an absolute HTTP or HTTPS address; or the `fieldMapping` object is missing or has an empty first name, last name or email attribute")]
     [SwaggerResponse(402, "The portal is a cloud one, and its pricing plan has no single sign-on option or the SSO section is not enabled for it")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPost("")]

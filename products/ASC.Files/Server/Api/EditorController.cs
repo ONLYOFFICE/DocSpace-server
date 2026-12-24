@@ -175,14 +175,14 @@ public abstract class EditorController<T>(
     }
 
     /// <remarks>
-    /// Starts filling of a PDF form in a form-filling room. It returns the form. The portal saves the room, the
-    /// title, the account that started filling, and the original form id on the file. The portal then collects later submissions
-    /// for this form. For any other file, the call changes nothing and returns the file. A caller who cannot read the
-    /// file gets 403, whatever the file is. Requires a role in the room other than `FillForms`, or the right to edit
-    /// the room. Other callers get 403. The call changes data, and you can repeat it. A repeated call makes the caller
-    /// the starting account and takes the title from the current file name. The call also returns 403 for an encrypted
-    /// file. If the file does not exist, the call returns 404. To build a spreadsheet of the submitted answers, use
-    /// `POST api/2.0/files/file/{fileId}/xlsx`.
+    /// Starts filling of a PDF form in a form-filling room. It returns the form. The portal saves the room, the title,
+    /// the account that started filling, and the original form id on the file. The portal then collects later
+    /// submissions for this form. For any other file, the call changes nothing and returns the file. A caller who
+    /// cannot read the file gets 403, whatever the file is. Requires a role in the room other than `FillForms`, or the
+    /// right to edit the room. Other callers get 403. The call changes data, and you can repeat it. A repeated call
+    /// makes the caller the starting account and takes the title from the current file name. The call also returns 403
+    /// for an encrypted file. If the file does not exist, the call returns 404. To build a spreadsheet of the submitted
+    /// answers, use `POST api/2.0/files/file/{fileId}/xlsx`.
     /// </remarks>
     /// <summary>
     /// Start filling a form
@@ -204,9 +204,9 @@ public abstract class EditorController<T>(
     /// Keeps an editing session on the file alive, or ends it. An editor app calls it repeatedly while a document is
     /// open. In `docKeyForTrack`, pass the key that `POST api/2.0/files/file/{fileId}/startedit` returned. If the key
     /// matches neither the current revision nor the edited one, the call returns 403. The call tracks each `tabId`
-    /// separately, so several tabs and users can edit one file. With `isFinish` false, the call refreshes the entry of this tab,
-    /// and the file stays marked as edited. With `isFinish` true, the call deletes the entry of this tab. A refresh
-    /// requires the right to edit, review, comment, fill forms, or edit filters. Other callers get 403. An
+    /// separately, so several tabs and users can edit one file. With `isFinish` false, the call refreshes the entry of
+    /// this tab, and the file stays marked as edited. With `isFinish` true, the call deletes the entry of this tab. A
+    /// refresh requires the right to edit, review, comment, fill forms, or edit filters. Other callers get 403. An
     /// anonymous caller needs an external link. Without a link, it gets 401. A refresh through a link that does not
     /// allow editing also returns 401. The call changes the session, not the document. You can repeat it. On
     /// success, `key` is true and `value` is empty. A failure returns an error code, not a false `key`. If the file
@@ -522,11 +522,11 @@ public abstract class EditorController<T>(
     /// task, the original form, and whether the report file is new. Pass the id of the original form, or of an XLSX
     /// or CSV result file in the Complete folder. For a result file, the portal finds the form behind it. Before this
     /// call, start filling the form with `PUT api/2.0/files/file/{fileId}/startfilling`. The form must still be in
-    /// the room that started it. Requires a DocSpace admin, or the room manager or content creator role in the room. Other
-    /// callers get 403. It also returns 403 if form filling has not started or the room is not a form-filling room.
-    /// The call changes data and queues work. A repeated call during a run returns that run. After the run, a repeated
-    /// call rebuilds the spreadsheet in the same file. If that file was deleted or moved, the call creates a new one.
-    /// Then `isNewFile` is true. The spreadsheet is not ready when the response arrives. To track it, poll
+    /// the room that started it. Requires a DocSpace admin, or the room manager or content creator role in the room.
+    /// Other callers get 403. It also returns 403 if form filling has not started or the room is not a form-filling
+    /// room. The call changes data and queues work. A repeated call during a run returns that run. After the run, a
+    /// repeated call rebuilds the spreadsheet in the same file. If that file was deleted or moved, the call creates a
+    /// new one. Then `isNewFile` is true. The spreadsheet is not ready when the response arrives. To track it, poll
     /// `GET api/2.0/files/file/{fileId}/xlsx` with the id of the original form. When the task completes, take the file
     /// from the task. If the file or the form behind a result file does not exist, the call returns 404.
     /// </remarks>

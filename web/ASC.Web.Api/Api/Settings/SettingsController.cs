@@ -761,10 +761,10 @@ public partial class SettingsController(
     }
 
     /// <remarks>
-    /// Returns whether a recalculation of user storage runs on the portal. Requires the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have. Other callers are refused. Poll it until it
-    /// returns false. It returns true while the recalculation runs, and false when it is
-    /// complete or never started.
+    /// Returns whether a recalculation of user storage runs on the portal. Requires the EditPortalSettings permission,
+    /// which the portal owner and DocSpace admins have. Other callers are refused. This is the call to poll. Repeat it
+    /// until it returns false. It returns true while the recalculation runs, and false when it is complete or never
+    /// started.
     /// </remarks>
     /// <summary>
     /// Check the quota recalculation
@@ -814,12 +814,12 @@ public partial class SettingsController(
     /// license file is still required if that trial is not in force or already ended. It is also required if the
     /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns 400
     /// and does not complete the wizard. Sign the request with the confirmation token of the setup wizard. The account
-    /// the token was issued for also needs the EditPortalSettings permission. Other callers get 403. Take the token from
-    /// `wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call returns
-    /// 409. If the email changes, the owner must confirm the new address. It returns the wizard settings with
-    /// `completed` set. The call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It also
-    /// returns 400 if the new password is the owner's current password. A license that is invalid or starts later also
-    /// returns 400.
+    /// the token was issued for also needs the EditPortalSettings permission. Other callers get 403. Take the token
+    /// from `wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call
+    /// returns 409. If the email changes, the owner must confirm the new address. It returns the wizard settings with
+    /// `completed` set. The call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It
+    /// also returns 400 if the new password is the owner's current password. A license that is invalid or starts later
+    /// also returns 400.
     /// </remarks>
     /// <summary>Complete the Wizard settings</summary>
     /// <path>api/2.0/settings/wizard/complete</path>

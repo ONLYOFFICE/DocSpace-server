@@ -106,21 +106,22 @@ public class DocsController(
     /// edit access. Each target folder needs the right to create files. Without these rights, the call also returns 403.
     /// It also returns 403 if a replaced file is locked, open in an editor, or in the trash. A file or folder in a
     /// private room or a room with a watermark also returns 403. The call queues work and returns the started operation.
-    /// Do not repeat it. A caller can run one script at a time. A new call while an earlier script is queued or running
-    /// returns 403. After a run ends, each call runs the script again. It saves new files under free names. In a room,
-    /// the portal notifies the room members about each new file. It adds a new version to each replaced file. To track
-    /// the run, poll `GET api/2.0/files/fileops` with the returned `id` until `finished` is true. Then `files` lists the
-    /// saved files, including those saved before a failure. A replaced file appears with its new version. On a failure,
-    /// `error` gives the reason. The portal stops a build after 10 minutes and reports it as failed. The portal saves
-    /// files missing from `outputs` in `folderId` or the folder of the opened file. A script can call SaveFile in a loop
-    /// and build the name in code. Such a file cannot be listed in `outputs`. Give each file a different name. Of
-    /// files saved under one name, only one is stored. A loop cannot create or close a document. So create one before the loop and clear it with
-    /// `Api.GetDocument().RemoveAllElements()`. A run that saves more than 20 files fails and stores none. To only change
-    /// the format of a file, use `POST api/2.0/docs/converter`. The call returns 400 if the script has more than 20
-    /// OpenFile or SaveFile calls. It also returns 400 for an `outputs` key that the script never saves. It also returns 400 if an `outputs`
-    /// entry has both `fileId` and `folderId`, or neither. A replaced file keeps its title, so an entry with `fileId`
-    /// and `title` returns 400. It also returns 400 if the saved name has another extension than the file at `fileId`. A
-    /// malformed script or argument also returns 400, and so does a saved file with no target folder. The call returns 404
+    /// Do not repeat it. A caller can run one script or form fill at a time. A new call while an earlier one is queued
+    /// or running returns 403. After a run ends, each call runs the script again. It saves new files under free names.
+    /// In a room, the portal notifies the room members about each new file. It adds a new version to each replaced
+    /// file. To track the run, poll `GET api/2.0/files/fileops` with the returned `id` until `finished` is true. Then
+    /// `files` lists the saved files, including those saved before a failure. A replaced file appears with its new
+    /// version. On a failure, `error` gives the reason. The portal stops a build after 10 minutes and reports it as
+    /// failed. The portal saves files missing from `outputs` in `folderId` or the folder of the opened file. A script
+    /// can call SaveFile in a loop and build the name in code. Such a file cannot be listed in `outputs`. Give each
+    /// file a different name. Of files saved under one name, only one is stored. A loop cannot create or close a
+    /// document. So create one before the loop and clear it with `Api.GetDocument().RemoveAllElements()`. A run that
+    /// saves more than 20 files fails and stores none. To only change the format of a file, use `POST
+    /// api/2.0/docs/converter`. The call returns 400 if the script has more than 20 OpenFile or SaveFile calls. It also
+    /// returns 400 for an `outputs` key that the script never saves. It also returns 400 if an `outputs` entry has both
+    /// `fileId` and `folderId`, or neither. A replaced file keeps its title, so an entry with `fileId` and `title`
+    /// returns 400. It also returns 400 if the saved name has another extension than the file at `fileId`. A malformed
+    /// script or argument also returns 400, and so does a saved file with no target folder. The call returns 404
     /// if an opened or replaced file, or a target folder, does not exist. The call returns these codes before it queues
     /// the script.
     /// </remarks>
@@ -131,7 +132,7 @@ public class DocsController(
     [Tags("Docs")]
     [SwaggerResponse(200, "The queued document builder operation to poll", typeof(FileOperationDto))]
     [SwaggerResponse(400, "The script or the argument is malformed or too long, the script calls OpenFile or SaveFile too often, the script or the argument contains an `http` or `https` address, an `outputs` entry breaks the rules above, or a saved file has no target folder")]
-    [SwaggerResponse(403, "You cannot edit or copy a file the script opens or write a result, a file the script opens, the file to replace or a target folder lies in a private room or in a room with a watermark, the file to replace is locked, being edited or in the trash, or another script of yours is still queued or running")]
+    [SwaggerResponse(403, "You cannot edit or copy a file the script opens or write a result, a file the script opens, the file to replace or a target folder lies in a private room or in a room with a watermark, the file to replace is locked, being edited or in the trash, or another script or form fill of yours is still queued or running")]
     [SwaggerResponse(404, "A file the script opens or replaces, or a target folder, does not exist")]
     [HttpPost("builder")]
     public async Task<FileOperationDto> RunBuilderScript(RunBuilderScriptRequestDto inDto)

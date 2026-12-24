@@ -37,8 +37,8 @@ namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
 /// Portal applications are the feature modules declared in the installation configuration, such as `ai-rooms` or
-/// `docs-cloud`. Every portal stores an enabled flag and a JSON settings document for each of them.
-/// Any signed-in user can read an application. Changing one requires the EditPortalSettings permission.
+/// `docs-cloud`. Every portal stores an enabled flag and a JSON settings document for each of them. Any signed-in user
+/// can read an application. Changing one requires the EditPortalSettings permission.
 /// </remarks>
 [Scope]
 [ApiEndpoint("apps")]

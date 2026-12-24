@@ -60,13 +60,12 @@ public class ConnectionsController(
 {
     /// <remarks>
     /// Returns the active connections of the calling user on this portal. Each item is an active sign-in from the last
-    /// year. The one exception, for a request without a cookie, is described below.
-    /// Any signed-in user can call it, including a guest. The list never shows
-    /// other users' connections, even to a DocSpace admin. The call is read-only. Items come newest first. If the
-    /// request has a portal cookie, its connection comes first. That item shows the browser, platform, IP address, and
-    /// location of this request. The `loginEvent` field holds the ID of that connection. Without the cookie, for
-    /// example with a token in the `Authorization` header, `loginEvent` is 0. Without the cookie and with no active
-    /// connections, the list has one item for this request. To end one connection, pass its `id` to `PUT
+    /// year. Any signed-in user can call it, including a guest. The list never shows other users' connections, even to
+    /// a DocSpace admin. The call is read-only. Items come newest first. If the request has a portal cookie, its
+    /// connection comes first. That item shows the browser, platform, IP address, and location of this request. The
+    /// `loginEvent` field holds the ID of that connection. Without the cookie, for example with a token in the
+    /// `Authorization` header, `loginEvent` is 0. Without the cookie and with no active connections, the list has one
+    /// item for this request. To end one connection, pass its `id` to `PUT
     /// api/2.0/security/activeconnections/logout/{loginEventId}`.
     /// </remarks>
     /// <summary>
@@ -157,6 +156,7 @@ public class ConnectionsController(
 
     /// <remarks>
     /// Ends all active connections of the calling user and returns a link to set a new password.
+    /// Use it after a suspicious sign-in.
     /// Any signed-in user can call it for their own account, including a guest.
     /// To end the connections of another user, use `PUT api/2.0/security/activeconnections/logoutall/{userId}`.
     /// Every token and cookie issued to the user before the call stops working.
