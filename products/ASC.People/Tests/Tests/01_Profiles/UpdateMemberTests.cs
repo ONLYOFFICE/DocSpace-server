@@ -152,6 +152,19 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         updated.Response.LastName.Should().Be("O’Brien");
     }
 
+    /// <summary>The straight apostrophe (U+0027) is accepted in a name and stored as sent ("O'Brien").</summary>
+    [Fact]
+    public async Task UpdateMember_NameWithStraightApostrophe_ShouldPersistName()
+    {
+        var updated = await _profilesApi.UpdateMemberAsync(
+            Owner.Id.ToString(),
+            new UpdateMemberRequestDto { FirstName = "Liam", LastName = "O'Brien" },
+            TestContext.Current.CancellationToken);
+
+        updated.Response.FirstName.Should().Be("Liam");
+        updated.Response.LastName.Should().Be("O'Brien");
+    }
+
     /// <summary>
     /// A full stop stays refused in a name, initials included: with it a name could carry a domain
     /// ("example.com") into the letters the portal sends.

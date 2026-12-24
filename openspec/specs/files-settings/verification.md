@@ -191,6 +191,7 @@ None of those specs was edited.
 | **Unlocking a password-protected link** | | |
 | `InvalidPassword`, `Ok` | `T/04_Security/RoomShareTests.cs::ExternalLinkWithPassword_CheckInvalidPassword_ReturnsOk` | TEST-CONFIRMED [run: PASS] |
 | Attempt limit 403 | `T/04_Security/ExternalSharePasswordLimitTests.cs::ApplyExternalSharePassword_MoreWrongAttemptsThanAllowed_BlocksTheLinkWith403` (sixth wrong attempt and then the right password 403), `ApplyExternalSharePassword_RightPassword_IsNotCountedAsAnAttempt` (right passwords not counted) | TEST-CONFIRMED [run: PASS] |
+| Scenario "Attempts that name different addresses": counted together, then 403 with the right password | `T/04_Security/ExternalSharePasswordLimitTests.cs::ApplyExternalSharePassword_WrongAttemptsFromDifferentQueryAddresses_StillBlockTheLink` | TEST-CONFIRMED |
 
 ## Differences between the yaml and the server
 

@@ -198,6 +198,25 @@ public class TfaMandatoryRolesTests(
     }
 
     [Fact]
+    public async Task MandatoryRoles_OnTheRouteWithALink_GiveACallerOfAListedTypeTheirLinkAtATrustedAddress()
+    {
+        // Arrange - the owner counts as a DocSpace admin. Without the role the trusted address leaves the caller exempt
+        // and the route answers an empty string (TfaOwnerGuardTests.UpdateTfaSettingsLink_AppWithCallerOnTrustedAddress_ReturnsEmptyString)
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        using var saved = await _webApi.PutAsync(
+            "api/2.0/settings/tfaappwithlink",
+            new { type = "App", trustedIps = _anyIpTrustedRanges, mandatoryRoles = new[] { "DocSpaceAdmin" } },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _webApi.ReadAsync<string>(saved, TestContext.Current.CancellationToken))
+            .Should().NotBeNullOrEmpty("the caller's type is listed, so the trusted address does not exempt them");
+    }
+
+    [Fact]
     public async Task MandatoryRoles_StringThatIsNoTypeName_OnTheRouteThatReadsOnlyId_Returns400()
     {
         // Act - PUT settings/tfaappnewapp binds the same body, so its reader refuses the element there too

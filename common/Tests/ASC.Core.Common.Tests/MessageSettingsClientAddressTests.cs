@@ -46,13 +46,13 @@ public class MessageSettingsClientAddressTests
     private const string ConnectionAgent = "ConnectionAgent/1.0";
     private const string NamedAgent = "NamedAgent/2.0";
 
-    private static DefaultHttpContext NewContext(string? headerName = null, string? headerValue = null)
+    private static DefaultHttpContext NewContext(string? headerName = null, string? headerValue = null, string namedIp = NamedIp)
     {
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Parse(ConnectionIp);
         context.Request.Headers.UserAgent = ConnectionAgent;
         context.Request.QueryString = new QueryString(
-            $"?request-x-real-ip={Uri.EscapeDataString(NamedIp)}&request-user-agent={Uri.EscapeDataString(NamedAgent)}");
+            $"?request-x-real-ip={Uri.EscapeDataString(namedIp)}&request-user-agent={Uri.EscapeDataString(NamedAgent)}");
 
         if (headerName != null)
         {
@@ -79,6 +79,37 @@ public class MessageSettingsClientAddressTests
         MessageSettings.UseCallbackClient(context);
 
         MessageSettings.GetIP(context.Request).Should().Be(NamedIp);
+        MessageSettings.GetUAHeader(context.Request).Should().Be(NamedAgent);
+    }
+
+    [Theory]
+    [InlineData("2001:db8::7")]
+    [InlineData("::ffff:203.0.113.7")]
+    public void GetIP_VerifiedCallback_TakesAnIPv6AddressToo(string named)
+    {
+        var context = NewContext(namedIp: named);
+
+        MessageSettings.UseCallbackClient(context);
+
+        MessageSettings.GetIP(context.Request).Should().Be(named);
+    }
+
+    /// <summary>
+    /// The callback's URL is believed for an address only: any other value of the parameter leaves the record with
+    /// the connection's address. The user agent of the same URL is still taken.
+    /// </summary>
+    [Theory]
+    [InlineData("not-an-address")]
+    [InlineData("203.0.113.7, 198.51.100.1")]
+    [InlineData("203.0.113.7<script>")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public void GetIP_VerifiedCallbackWhoseAddressIsNotAnAddress_KeepsTheConnectionsAddress(string named)
+    {
+        var context = NewContext(namedIp: named);
+
+        MessageSettings.UseCallbackClient(context);
+
+        MessageSettings.GetIP(context.Request).Should().Be(ConnectionIp);
         MessageSettings.GetUAHeader(context.Request).Should().Be(NamedAgent);
     }
 

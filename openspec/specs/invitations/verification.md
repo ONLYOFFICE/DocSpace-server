@@ -65,7 +65,8 @@ through its link" is removed.
 | Field length validation 400 | `PT/01_Profiles/AddMemberTests.cs::AddMember_LongFirstAndLastName_ShouldReturnValidationError, AddMember_LongEmail_ShouldReturnValidationError` | TEST-CONFIRMED [run: PASS] |
 | Link-local avatar URL refused (403), bug 81491 | PT/01_Profiles/AddMemberTests.cs::AddMember_LinkLocalAvatarUrl_ShouldBeRejectedForSsrfProtection | TEST-CONFIRMED [run: PASS] |
 | No free paid seat → created as User | UC::AddMember; yaml `addMember` description | CODE-ONLY |
-| Scenario "Invitation mailed after a direct add": the invitation with an activation link goes out also when a password is given; activation Pending | UC::AddMember (calls `UserManagerWrapper.AddUserAsync` with `afterInvite` = `fromInviteLink`, `notify` = true); `web/ASC.Web.Core/Users/UserManagerWrapper.cs::AddUserAsync` (no link: activation Pending, then `StudioNotifyService.UserInfoActivationAsync`, letter `user_activation_v1`); `common/Tests/ASC.Notify.Tests/Onboarding/SaasUserActivationLetterTests.cs` renders that letter but no test reads the mailbox after `addMember` | CODE-ONLY |
+| Scenario "Invitation mailed after a direct add": the returned and the stored profile are Active with activation Pending | PT/01_Profiles/AddMemberTests.cs::AddMember_WithAPassword_IsActiveWithItsEmailActivationPending | TEST-CONFIRMED |
+| … the invitation with an activation link goes out also when a password is given | UC::AddMember (calls `UserManagerWrapper.AddUserAsync` with `afterInvite` = `fromInviteLink`, `notify` = true); `web/ASC.Web.Core/Users/UserManagerWrapper.cs::AddUserAsync` (no link: activation Pending, then `StudioNotifyService.UserInfoActivationAsync`, letter `user_activation_v1`); `common/Tests/ASC.Notify.Tests/Onboarding/SaasUserActivationLetterTests.cs` renders that letter but no test reads the mailbox after `addMember` | CODE-ONLY |
 
 ## Adding an account without a letter
 
@@ -73,7 +74,7 @@ through its link" is removed.
 |---|---|---|
 | Hidden `POST /people/active` creates an account of the requested type, a guest included | UC::AddMemberAsActivated (`IgnoreApi`); `common/Tests/ASC.Tests.Common/Data/Invitations.cs::InviteGuestAsync`; PT/00_Regressions/GuestTest.cs::CreateGuest_ShouldCreateGuestSuccessfully (asserts `isVisitor`, not the activation status) | TEST-CONFIRMED |
 | No letter is sent | UC::AddMemberAsActivated (calls `AddUserAsync` with `notify` = false) | CODE-ONLY |
-| Status Active, activation Pending (not Activated) | UC::AddMemberAsActivated (calls `AddUserAsync` with `afterInvite` = false, which sets activation Pending; `UserInfo.Status` defaults to Active) | CODE-ONLY |
+| Status Active, activation Pending (not Activated) | PT/01_Profiles/AddMemberTests.cs::AddMemberAsActivated_Guest_IsActiveWithItsEmailActivationPending; UC::AddMemberAsActivated (calls `AddUserAsync` with `afterInvite` = false) | TEST-CONFIRMED |
 
 ## Account statuses Pending invite, Active and Disabled
 

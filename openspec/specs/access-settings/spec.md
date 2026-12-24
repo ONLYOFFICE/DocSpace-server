@@ -355,6 +355,25 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 - **THEN** the answer is 200
 - **AND** the owner's sign-in from an address in `trustedIps` answers `tfa` true and no token
 
+### Requirement: The address a sign-in is decided by
+
+The exemption of `trustedIps`, the count of failed sign-ins and the address in the login history SHALL take the address of the request's connection, as the proxies the installation trusts forward it. An address a request names for itself in another way SHALL NOT be taken in its place.
+
+#### Scenario: Trusted address named by the request
+
+- **WHEN** a sign-in comes from an address outside `trustedIps` and names an address of `trustedIps` for itself
+- **THEN** sign-in answers `tfa` true and no token
+
+#### Scenario: Failed sign-ins that name different addresses
+
+- **WHEN** the failed sign-ins of one account come from one address and each names another address for itself
+- **THEN** they are counted together, and the sign-in after `attemptCount` of them answers 403
+
+#### Scenario: Address in the login history
+
+- **WHEN** a sign-in names an address for itself
+- **THEN** the login history does not record that address
+
 ### Requirement: Policy change with a confirmation link
 
 `updateTfaSettingsLink` SHALL apply the same checks and changes as `updateTfaSettings` and SHALL answer 200 with the caller's own confirmation link, or with an empty string when the method was switched off or the caller is exempt.

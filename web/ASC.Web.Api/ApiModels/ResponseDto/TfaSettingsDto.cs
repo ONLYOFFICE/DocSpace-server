@@ -68,7 +68,7 @@ public class TfaSettingsDto
     /// <summary>
     /// Whether this method is the portal's current policy. At most one entry can have it set, and none has it
     /// while the portal challenges nobody. It says nothing about the caller's own account, which may be exempt
-    /// through `trustedIps` or forced through `mandatoryUsers`.
+    /// through `trustedIps` or forced through `mandatoryUsers`, `mandatoryGroups` or `mandatoryRoles`.
     /// </summary>
     /// <example>true</example>
     public required bool Enabled { get; set; }

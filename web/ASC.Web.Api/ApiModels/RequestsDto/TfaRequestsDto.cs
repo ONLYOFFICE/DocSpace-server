@@ -74,25 +74,26 @@ public class TfaRequestsDto
     public List<string> TrustedIps { get; set; }
 
     /// <summary>
-    /// The accounts that must pass the challenge whatever their address, by portal user ID. This is the whole list
-    /// that is to hold afterwards - leaving it out clears it rather than keeping it - and naming the portal owner is
-    /// refused unless the caller is the owner.
+    /// The accounts that must pass the challenge even from an address in `trustedIps`, by portal user ID. This is
+    /// the whole list that is to hold afterwards - leaving it out clears it rather than keeping it - and naming the
+    /// portal owner is refused unless the caller is the owner.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryUsers { get; set; }
 
     /// <summary>
-    /// The groups whose members must pass the challenge whatever their address, by group ID. This is the whole list
-    /// that is to hold afterwards - leaving it out clears it rather than keeping it.
+    /// The groups whose members must pass the challenge even from an address in `trustedIps`, by group ID. This is
+    /// the whole list that is to hold afterwards - leaving it out clears it rather than keeping it.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryGroups { get; set; }
 
     /// <summary>
-    /// The user types whose accounts must pass the challenge whatever their address, each element one type. A type
-    /// is the exact type of the account: a room admin is not a DocSpace admin, and the portal owner counts as a
-    /// DocSpace admin. This is the whole list that is to hold afterwards - leaving it out clears it rather than
-    /// keeping it.
+    /// The user types whose accounts must pass the challenge even from an address in `trustedIps`. Each element
+    /// is one of `DocSpaceAdmin`, `RoomAdmin`, `User` and `Guest`; `All` is not the type of an account and is not
+    /// a valid element. A type is the exact type of the account: a room admin is not a DocSpace admin, and the
+    /// portal owner counts as a DocSpace admin. This is the whole list that is to hold afterwards - leaving it out
+    /// clears it rather than keeping it.
     /// </summary>
     /// <example>["DocSpaceAdmin", "RoomAdmin"]</example>
     [JsonConverter(typeof(UserTypeListJsonConverter))]

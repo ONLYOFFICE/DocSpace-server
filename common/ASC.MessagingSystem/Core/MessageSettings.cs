@@ -92,16 +92,19 @@ public class MessageSettings
     /// what the callback does: the address for each record, the user agent for a record built from the request (one
     /// built from the copied headers keeps the user agent the request came with). Call it only once the callback has
     /// passed its checks, the key and, where the document server signs its requests, the token: any other request can
-    /// name these parameters itself, and its address and user agent stay those of the connection.
+    /// name these parameters itself, and its address and user agent stay those of the connection. A value of the
+    /// address parameter that is not an IP address is not taken either, and the records keep the connection's address.
     /// </summary>
     public static void UseCallbackClient(HttpContext context)
     {
         var query = context.Request.Query;
 
+        // the URL is believed for an address only: without a signature secret the key is the callback's whole check,
+        // and any other text would go into the records as it is
         string ip = query[CallbackClientIpParameter];
-        if (!string.IsNullOrEmpty(ip))
+        if (IPAddress.TryParse(ip, out var address))
         {
-            context.Items[_callbackClientIpKey] = ip;
+            context.Items[_callbackClientIpKey] = address.ToString();
         }
 
         string userAgent = query[CallbackClientUserAgentParameter];
