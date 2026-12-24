@@ -85,9 +85,10 @@ strings are not read: an attribute or a `///` line inside `//`, `////`, `/* */` 
 - A doc comment is XML: write `&` as `&amp;` and `<` as `&lt;`, and close every tag.
 - A `[SwaggerResponse]` string is a C# literal: escape `"` as `\"` (or `""` in a verbatim `@"…"`).
 - An edit that breaks either comes back `protect`: a line without its `///`, a comment that is no longer
-  XML, an open or cut literal, an unknown escape, a change of the code around the texts. Only the words
-  of that code are not compared: `typeof(A)` changed to `typeof(B)` passes. A `<!-- -->` or a `<script>`
-  added to a doc comment or to a `[SwaggerResponse]` string, or changed there, comes back `protect` too.
+  XML, an open or cut literal, an unknown escape, a change of the code around the texts, its comments
+  and its other strings included. Only the words of that code are not compared: `typeof(A)` changed to
+  `typeof(B)` passes. A `<!-- -->` or a `<script>` added to a doc comment or to a `[SwaggerResponse]`
+  string, or changed there, comes back `protect` too.
 - `<example>`, `<inheritdoc>`, `<include>` and `<seealso>` at the top of a comment are not read.
 
 ## OpenAPI document (`.json`, `.yaml`, `.yml` with an `openapi` or `swagger` key)

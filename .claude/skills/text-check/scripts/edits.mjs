@@ -24,8 +24,8 @@
  * text has no tags, and its lines stay instead: an edit stays within one line, adds no line break and
  * keeps each list marker with its number. In Markdown the lists and quotes a text is in stay too (nest,
  * lib/blocks.mjs). The form of a file that is not plain text stays whole (formDiff): its comments and
- * scripts, its character references, and in a .cs or an HTML file its markup. An edit that changes any of
- * these is undone at once (status "protect"). The check is by line: code or markup that shares a line with
+ * scripts, its character references, in a .cs or an HTML file its markup, and in a .cs file the strings of
+ * the code that are no text. An edit that changes any of these is undone at once (status "protect"). The check is by line: code or markup that shares a line with
  * a block's text is guarded only by the protected tokens, the block's tag and the form. Line breaks of
  * `was` and `became` follow the file's own (CRLF or LF). The log is written before each file: an existing
  * log is added to, so a second apply with the same --log is reverted with the first. The log names each

@@ -177,6 +177,7 @@ export function csharpAdapter(source) {
   }
 
   const hidden = [];
+  const described = new Set();
   const strings = new Map(lexed.tokens.filter((t) => t.kind === "string" && !t.interpolated).map((t) => [t.from, t]));
   for (const m of code.matchAll(/\bSwaggerResponse\s*\(\s*([^,()"]+?)\s*,\s*(?=")/g)) {
     const literal = strings.get(m.index + m[0].length);
@@ -184,6 +185,7 @@ export function csharpAdapter(source) {
     const line = (source.slice(0, m.index).match(/\n/g) || []).length;
     const text = literalText(source.slice(literal.from, literal.to), literal);
     if (!text.trim()) continue;
+    described.add(literal);
     hidden.push(...hiddenIn(text));
     const member = memberAfter(lines, line);
     blocks.push({
@@ -199,5 +201,7 @@ export function csharpAdapter(source) {
 
   blocks.sort((a, b) => a.line - b.line);
   const form = csharpForm(source, lexed);
-  return { blocks, extraTokens: [], emptySection: "file", form: { ...form, hidden: [...form.docs.flatMap(hiddenIn), ...hidden] } };
+  // the comments, directives, strings and characters of the code: no text of the file, so an edit may not change them
+  const kept = lexed.tokens.filter((t) => t.kind !== "doc" && !described.has(t)).map((t) => source.slice(t.from, t.to));
+  return { blocks, extraTokens: [], emptySection: "file", form: { ...form, hidden: [...form.docs.flatMap(hiddenIn), ...hidden, ...kept] } };
 }

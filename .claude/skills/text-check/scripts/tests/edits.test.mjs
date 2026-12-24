@@ -449,6 +449,45 @@ test("apply: C#: entities, escaped quotes, verbatim quotes, balanced tags and re
   assert.deepEqual(logStatuses(r.log), cases.map(() => "applied"), r.stdout);
 });
 
+test("apply: C#: a comment, a directive or a string of the code on a line of the text is not rewritten (protect)", () => {
+  const dir = tmp();
+  const cs = fileWith(dir, "A.cs", [
+    "public class C",
+    "{",
+    "    [SwaggerResponse(200, \"The file in order one\", typeof(int))] // keep this note",
+    "    [SwaggerResponse(400, \"The body in order two\", typeof(int))] /* keep block */",
+    "    [SwaggerResponse(404, // keep inner",
+    "        \"The file in order three\")]",
+    "    [SwaggerResponse(409, \"The file in order four\")] [Route(\"api/keep\")]",
+    "    [SwaggerResponse(410, \"The file in order five\", ContentTypes = new[] { @\"text/keep\" })]",
+    "    [SwaggerResponse(423,",
+    "#region keep region",
+    "        \"The file in order six\")]",
+    "#endregion",
+    "    [Separator('k')] [SwaggerResponse(429, \"The file in order seven\")]",
+    "    public int A;",
+    "}",
+    "",
+  ].join("\n"));
+  const kept = [
+    ["a // comment", "// keep this note", "// drop this note"],
+    ["a // comment with the text", "one\", typeof(int))] // keep this", "one now\", typeof(int))] // drop this"],
+    ["a /* */ comment", "/* keep block */", "/* drop block */"],
+    ["a comment inside the attribute", "// keep inner", "// drop inner"],
+    ["a string of another attribute", "api/keep", "api/drop"],
+    ["a string of a named argument", "text/keep", "text/drop"],
+    ["a directive", "#region keep region", "#region drop region"],
+    ["a character", "'k'", "'d'"],
+  ];
+  const texts = ["one", "two", "three", "four", "five", "six", "seven"].map((w) => [`the text ${w}`, `in order ${w}`, `number ${w}`]);
+  const cases = [...kept, ...texts];
+  const before = read(cs.file);
+  const r = applyEdits(dir, { [cs.file]: cs.snap }, cases.map(([, was, became], i) => ({ n: i + 1, file: cs.file, was, became })));
+  const log = JSON.parse(readFileSync(r.log, "utf8")).edits;
+  assert.deepEqual(log.map((e, i) => `${cases[i][0]}: ${e.status}`), [...kept.map(([name]) => `${name}: protect`), ...texts.map(([name]) => `${name}: applied`)]);
+  assert.equal(read(cs.file), texts.reduce((s, [, was, became]) => s.replace(was, became), before));
+});
+
 test("apply: C#: a comment that was not XML before the edit can still be edited, but not broken further", () => {
   const dir = tmp();
   const cs = fileWith(dir, "A.cs", "/// <summary>Reads R&D files in order to show them.</summary>\npublic int A;\n");
