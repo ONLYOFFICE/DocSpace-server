@@ -270,6 +270,24 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshCustomerInfoAsync_TellsAFailureFromAnAnswerThatThereIsNoCustomer()
+    {
+        // nothing is cached, as when the entry has expired, so the cache cannot tell the two apart
+        _billingAnswer = Failure;
+        (await _tariffService.RefreshCustomerInfoAsync(TenantId)).Should().Be(((CustomerInfo?)null, false));
+
+        _billingAnswer = () => Reply(HttpStatusCode.OK, """{"Message":"error: cannot find portal"}""");
+        (await _tariffService.RefreshCustomerInfoAsync(TenantId)).Should().Be(((CustomerInfo?)null, true));
+
+        _billingAnswer = () => Customer(delayed: false);
+        var (customer, answered) = await _tariffService.RefreshCustomerInfoAsync(TenantId);
+
+        answered.Should().BeTrue();
+        customer.Should().NotBeNull("the cached answer that there is no customer is passed by");
+        customer.Email.Should().Be("owner@example.com");
+    }
+
+    [Fact]
     public async Task GetCustomerInfoAsync_EarlierAnswerCannotBeRead_KeepsTheNewAnswerAndTellsTheClients()
     {
         // A card is remembered and billing answers card again, so only a failed read of the earlier answer can tell the

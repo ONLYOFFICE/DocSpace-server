@@ -196,12 +196,15 @@ public class WalletRenewalTests(AspireAppFixture fixture) : BaseTest(fixture)
         await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
 
         await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
         Payments.CustomerUnavailable();
 
         // Act
         var calls = await WaitForRenewalAsync();
 
         // Assert
+        calls.TakeWhile(call => call.Route != "/billing/Deposit").Count(call => call.Route == "/billing/GetCustomerInfo")
+            .Should().BeGreaterThan(askedBefore, "the renewal asked for the customer again before the top-up, and got no answer");
         calls.Should().ContainSingle(call => call.Route == "/billing/Deposit", "a failed request says nothing about the card known before it");
         calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the subscription is renewed before its due date");
     }

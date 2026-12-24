@@ -1557,14 +1557,33 @@ public class TariffService(
 
     public async Task<CustomerInfo> GetCustomerInfoAsync(int tenantId, bool refresh = false)
     {
+        var (customerInfo, _) = await ReadCustomerInfoAsync(tenantId, refresh);
+
+        return customerInfo;
+    }
+
+    public async Task<(CustomerInfo Customer, bool Answered)> RefreshCustomerInfoAsync(int tenantId)
+    {
+        return await ReadCustomerInfoAsync(tenantId, refresh: true);
+    }
+
+    /// <summary>
+    /// The billing customer of the portal, from the cache unless <paramref name="refresh"/>, and whether the billing
+    /// service answered this read; a customer from the cache is not such an answer.
+    /// </summary>
+    private async Task<(CustomerInfo Customer, bool Answered)> ReadCustomerInfoAsync(int tenantId, bool refresh)
+    {
         var cacheKey = GetBillingCustomerCacheKey(tenantId);
 
         var customerInfo = refresh ? null : await GetFromCache<CustomerInfo>(cacheKey);
 
         if (customerInfo != null)
         {
-            return customerInfo.IsDefault() ? null : customerInfo;
+            return (customerInfo.IsDefault() ? null : customerInfo, false);
         }
+
+        // Billing answers "cannot find" for a portal that is not its customer: an answer, unlike a failure
+        var answered = false;
 
         await using (await distributedLockProvider.TryAcquireLockAsync($"{cacheKey}_lock"))
         {
@@ -1572,14 +1591,11 @@ public class TariffService(
 
             if (customerInfo != null)
             {
-                return customerInfo.IsDefault() ? null : customerInfo;
+                return (customerInfo.IsDefault() ? null : customerInfo, false);
             }
 
             if (billingClient.Configured)
             {
-                // Billing answers "cannot find" for a portal that is not its customer: an answer, unlike a failure
-                var answered = false;
-
                 try
                 {
                     var portalId = await coreSettings.GetKeyAsync(tenantId);
@@ -1608,7 +1624,7 @@ public class TariffService(
             }
         }
 
-        return customerInfo;
+        return (customerInfo, answered);
     }
 
     private static readonly FusionCacheEntryOptions _delayedPaymentMethodReadOptions = new()

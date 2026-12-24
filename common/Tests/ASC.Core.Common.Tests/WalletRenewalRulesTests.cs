@@ -396,6 +396,17 @@ public class WalletRenewalRulesTests
     }
 
     [Fact]
+    public void CustomerAfterRefresh_OnlyAnAnswerOfBillingReplacesTheKnownCustomer()
+    {
+        var known = Customer(PaymentMethodStatus.Set, delayed: false);
+        var current = Customer(PaymentMethodStatus.None, delayed: false);
+
+        WalletRenewalRules.CustomerAfterRefresh(known, current, answered: true).Should().BeSameAs(current);
+        WalletRenewalRules.CustomerAfterRefresh(known, null, answered: true).Should().BeNull("billing has no such customer");
+        WalletRenewalRules.CustomerAfterRefresh(known, null, answered: false).Should().BeSameAs(known, "a failure is no answer");
+    }
+
+    [Fact]
     public void TopUpOfAPortalBillingDoesNotKnow_IsRefused_AndTheMessageSaysSo()
     {
         WalletRenewalRules.AllowsTopUp(null).Should().BeFalse();

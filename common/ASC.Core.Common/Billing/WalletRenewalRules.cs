@@ -451,6 +451,16 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
+    /// The customer that decides on the top-up of a renewal once billing was asked again: the one billing answered with,
+    /// null when it has no such customer, or the <paramref name="known"/> one, read earlier in the renewal, when billing
+    /// gave no answer.
+    /// </summary>
+    public static CustomerInfo CustomerAfterRefresh(CustomerInfo known, CustomerInfo current, bool answered)
+    {
+        return answered ? current : known;
+    }
+
+    /// <summary>
     /// The message, for the log, of a renewal the wallet and the bonus do not cover: it names why the wallet was not
     /// topped up when <see cref="AllowsTopUp"/> refused it.
     /// </summary>
