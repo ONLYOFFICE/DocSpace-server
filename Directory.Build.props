@@ -160,4 +160,62 @@
                             Condition="'%(Extension)' == '.pdb'" />
     </ItemGroup>
   </Target>
+  <!--
+    Local builds: copy package and project references into bin/ as hard links, not as copies.
+    Every service and test project used to get its own copy of the same files (the NuGet DLLs and the
+    native runtimes of SkiaSharp, Magick.NET, librdkafka, SQLite...): 1.6 GB in bin/Debug of
+    ASC.Web.Api, 1.2-2.5 GB in each of the other service and test projects, about 40 GB per tree
+    (measured 2026-12-21; after this change 326 MB, of which 3 MB are files of its own). A hard link
+    costs no space. MSBuild's Copy replaces an existing link
+    instead of writing through it, with or without UseHardlinksIfPossible, so neither a package update
+    nor a rebuilt library changes the NuGet cache or another project's bin/. Only the reference
+    copies (CopyLocal) are linked: a project's own output is still copied from obj/. Off on CI, in
+    `dotnet publish` and in a build with its own output folder (-o): packages want real files. Also off with -p:DocSpaceUseHardLinks=false. Where a link cannot
+    be made (a NuGet cache on another volume) the Copy task documents a fallback to a plain copy; the
+    test below does not cover that case.
+    Pinned, with DocSpaceTrimNativeRuntimes below, by .claude/scripts/test-bin-size-targets.sh.
+  -->
+  <PropertyGroup Condition="'$(DocSpaceUseHardLinks)' == ''">
+    <DocSpaceUseHardLinks>true</DocSpaceUseHardLinks>
+    <!--
+      OutputPath is empty here unless it came from the command line: a build into a folder of its own
+      (`dotnet build -o`, as buildtools/install/common/build-services.sh builds the Migration Runner into
+      a package folder) gets real files for every platform, like a publish.
+    -->
+    <DocSpaceUseHardLinks Condition="'$(_IsPublishing)' == 'true' OR '$(OutputPath)' != '' OR '$(OutDir)' != ''
+        OR ('$(CI)' != '' AND '$(CI)' != 'false') OR '$(TF_BUILD)' != '' OR '$(GITHUB_ACTIONS)' != ''
+        OR '$(ContinuousIntegrationBuild)' == 'true'">false</DocSpaceUseHardLinks>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DocSpaceUseHardLinks)' == 'true'">
+    <CreateHardLinksForCopyLocalIfPossible>true</CreateHardLinksForCopyLocalIfPossible>
+  </PropertyGroup>
+  <!--
+    Local builds: native runtime assets only for the platforms this machine runs them on. A build with
+    no RuntimeIdentifier copies runtimes/<rid>/ of every package for every platform the package ships
+    (38 folders in ASC.Web.Api: android, ios, browser-wasm, s390x, loongarch64...), 27 GB of the 40 GB
+    of bin/ in one tree (measured 2026-12-21). Kept: the SDK's own platform (win-x64 on a Windows x64 machine) with its family (win, unix,
+    osx...), and linux-<same arch> with linux and unix, because the docker mode of the AppHost
+    (Docker=true, ProjectConfigurator.AddProjectDocker) runs bin/Debug of each service in a Debian
+    container (mcr.microsoft.com/dotnet/aspnet). deps.json still lists every platform; the host
+    resolves only the assets of the platform it runs on, and those are kept.
+    Off when a RuntimeIdentifier is set (the SDK already picks one platform), in `dotnet publish`, on
+    CI, in a build with its own output folder (-o), and with -p:DocSpaceTrimNativeRuntimes=false, e.g. to run a bin/ copied to another platform.
+  -->
+  <PropertyGroup Condition="'$(DocSpaceTrimNativeRuntimes)' == ''">
+    <DocSpaceTrimNativeRuntimes>$(DocSpaceUseHardLinks)</DocSpaceTrimNativeRuntimes>
+    <DocSpaceTrimNativeRuntimes Condition="'$(RuntimeIdentifier)' != ''">false</DocSpaceTrimNativeRuntimes>
+  </PropertyGroup>
+  <Target Name="DocSpaceTrimNativeRuntimes" AfterTargets="ResolvePackageAssets"
+          Condition="'$(DocSpaceTrimNativeRuntimes)' == 'true' AND '$(NETCoreSdkRuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <_DocSpaceSdkRid>$(NETCoreSdkRuntimeIdentifier)</_DocSpaceSdkRid>
+      <_DocSpaceSdkOs>$(_DocSpaceSdkRid.Substring(0, $(_DocSpaceSdkRid.LastIndexOf('-'))))</_DocSpaceSdkOs>
+      <_DocSpaceSdkArch>$(_DocSpaceSdkRid.Substring($([MSBuild]::Add($(_DocSpaceSdkRid.LastIndexOf('-')), 1))))</_DocSpaceSdkArch>
+      <_DocSpaceKeptRids>;$(_DocSpaceSdkRid);$(_DocSpaceSdkOs);linux-$(_DocSpaceSdkArch);linux;unix;any;</_DocSpaceKeptRids>
+    </PropertyGroup>
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+                                    Condition="'%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != '' AND !$(_DocSpaceKeptRids.Contains(';%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier);'))" />
+    </ItemGroup>
+  </Target>
 </Project>
