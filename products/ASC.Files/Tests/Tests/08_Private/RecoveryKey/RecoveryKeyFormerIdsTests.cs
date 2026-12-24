@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// The id of a recovery key that was replaced or deleted stays reserved: no link takes it, and the revocation of a link leaves the
-/// file keys stored under it.
+/// The id of a recovery key that was replaced or deleted stays reserved: no link takes it, no file key is written under it, and
+/// the revocation of a link leaves the file keys stored under it.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -51,7 +51,7 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
         await AssertNoLinkUnder(fileId, first);
 
         var current = await Replaced();
-        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = current })))
+        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = current, startedOn = DateTime.UtcNow.AddMinutes(-1) })))
         {
             ((int)verified.StatusCode).Should().Be(200);
         }
@@ -79,7 +79,7 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
 
         await AssertNoLinkUnder(fileId, deleted);
         var next = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
-        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = next })))
+        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = next, startedOn = DateTime.UtcNow.AddMinutes(-1) })))
         {
             ((int)verified.StatusCode).Should().Be(200);
         }
@@ -94,7 +94,7 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
     /// a link that exists.
     /// </summary>
     [Fact]
-    public async Task ARevokedLinkUnderAFormerId_LeavesTheFileKeys_AndAnotherLinkTakesItsOwnAlong()
+    public async Task ALinkUnderAFormerId_GetsNoFileKey_AndItsRevocationLeavesTheStoredOnes()
     {
         var room = await CreateRoomAsOwner();
         var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
@@ -105,6 +105,8 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
         (await WriteFileKeys(fileId, (reserved, "link-key"), (other, "link-key"))).Skipped.Should().BeEmpty();
         await Execute($"UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.FormerKeys[0].Id', '{reserved}') " +
                       $"WHERE TenantID = {TenantId} AND ID = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a';");
+
+        (await WriteFileKeys(fileId, (reserved, "newer-key"), (other, "newer-key"))).Skipped.Should().Equal(reserved);
 
         await RevokeFileLink(fileId, reserved);
         await RevokeFileLink(fileId, other);
@@ -127,7 +129,7 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
         await Execute($"UPDATE webstudio_settings SET Data = JSON_REMOVE(Data, '$.CreatedOn', '$.FormerKeys[0].PhraseMayBeKnown') " +
                       $"WHERE TenantID = {TenantId} AND ID = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a';");
 
-        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = current })))
+        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = current, startedOn = DateTime.UtcNow.AddMinutes(-1) })))
         {
             ((int)verified.StatusCode).Should().Be(200);
         }
@@ -139,6 +141,87 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
         reported.GetProperty("id").GetGuid().Should().Be(former);
         reported.GetProperty("phraseMayBeKnown").GetBoolean().Should().BeFalse();
         await AssertNoLinkUnder(fileId, former);
+    }
+
+    /// <summary>
+    /// A write of file keys stores none under the id of a key that is not active, nor under an id nobody has, whether the
+    /// writer opens the room as a member or on a link of it. The member's own key is stored next to them.
+    /// </summary>
+    [Theory]
+    [InlineData("replaced", false)]
+    [InlineData("replaced", true)]
+    [InlineData("deleted", false)]
+    [InlineData("deleted", true)]
+    [InlineData("disabled", false)]
+    [InlineData("disabled", true)]
+    public async Task AFileKeyUnderTheIdOfAKeyThatIsNotActive_IsSkipped_AndTheMembersIsStored(string state, bool onLink)
+    {
+        var member = await InviteWithKeys(EmployeeType.User);
+        var room = await CreateRoomAsOwner();
+        await InviteToRoom(room.Id, member, FileShare.ContentCreator);
+        var single = await UploadEncryptedFile(room.Id, "single.docx");
+        var batched = await UploadEncryptedFile(room.Id, "batched.docx");
+        var proof = Proof.New();
+        string token;
+        using (var link = await PutRoomLink(room.Id, new LinkBody { LinkProofHash = proof.Hash }))
+        {
+            ((int)link.StatusCode).Should().Be(200);
+            token = (await SharedLinkOf(link)).GetProperty("requestToken").GetString()!;
+        }
+
+        var reserved = await KeyIn(state);
+        var nobody = Guid.NewGuid();
+        await _filesClient.Authenticate(member);
+        var cookies = onLink ? await OpenLinkSession(token, proof) : [];
+        Task<T> Call<T>(Func<Task<T>> call) => onLink ? CallOnLink(token, cookies, call) : call();
+
+        var written = await Call(() => WriteFileKeys(single, (member.Id, "member-key"), (reserved, Wrap(member.Id)), (nobody, "nobody-key")));
+        var items = await Call(() => WriteBatch(batched, (member.Id, "member-key"), (reserved, Wrap(member.Id)), (nobody, "nobody-key")));
+
+        written.Status.Should().Be(200);
+        written.Skipped.Should().BeEquivalentTo([reserved, nobody]);
+        items.EnumerateArray().Should().ContainSingle().Which.GetProperty("skippedUserIds").EnumerateArray().Select(e => e.GetGuid())
+            .Should().BeEquivalentTo([reserved, nobody]);
+        (await RowsUnder(member.Id)).Should().Be(2);
+        (await RowsUnder(reserved)).Should().Be(0);
+        (await RowsUnder(nobody)).Should().Be(0);
+        foreach (var fileId in new[] { single, batched })
+        {
+            (await _filesApi.GetEncryptionInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response.FileKeys
+                .Should().ContainSingle().Which.PrivateKeyEnc.Should().Be("member-key");
+        }
+    }
+
+    /// <summary>The id of a recovery key the portal owner made and then replaced, deleted or disabled.</summary>
+    private async Task<Guid> KeyIn(string state)
+    {
+        var id = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        if (state == "replaced")
+        {
+            await Replaced();
+
+            return id;
+        }
+
+        (await SetKeyState("disable", id)).Status.Should().Be(200);
+        if (state == "deleted")
+        {
+            using var deletion = await SendRawPrivacyRoomRequest(HttpMethod.Delete, CreatePath, JsonSerializer.Serialize(new { id, passwordHash = Initializer.GetClientPassword(Owner.Password) }));
+            ((int)deletion.StatusCode).Should().Be(204);
+        }
+
+        return id;
+    }
+
+    /// <summary>A batch write of one file: the items of the answer.</summary>
+    private async Task<JsonElement> WriteBatch(int fileId, params (Guid UserId, string Wrap)[] keys)
+    {
+        var raw = new RawApiClient(_filesClient);
+        var body = new[] { new { fileId, keys = keys.Select(k => new { userId = k.UserId, publicKeyId = k.UserId, privateKeyEnc = k.Wrap }) } };
+        using var response = await raw.PutAsync("api/2.0/files/access", body, TestContext.Current.CancellationToken);
+        ((int)response.StatusCode).Should().Be(200);
+
+        return await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
     }
 
     private async Task<Guid> Replaced()

@@ -43,7 +43,7 @@ public class RecoveryKeyCoverage
 
     public required int UncoveredFiles { get; init; }
 
-    /// <summary>The files whose wrap is newer than the last finished verification; every wrapped one while there was none.</summary>
+    /// <summary>The files whose wrap is newer than the start of the last finished verification; every wrapped one while there was none.</summary>
     public required int UncheckedFiles { get; init; }
 
     /// <summary>The files with a wrap for the former key and none for the current one.</summary>
@@ -51,7 +51,7 @@ public class RecoveryKeyCoverage
 
     public required List<RecoveryKeyRoomCoverage> Rooms { get; init; }
 
-    /// <summary>The time of the last finished verification of the current key, or null while it has none.</summary>
+    /// <summary>When the last finished verification of the current key began, or null while it has none.</summary>
     public DateTime? VerifiedOn { get; init; }
 }
 
@@ -69,7 +69,7 @@ public class RecoveryKeyRoomCoverage
 
     public int UncoveredFiles { get; init; }
 
-    /// <summary>The files whose wrap is newer than the last finished verification; every wrapped one while there was none.</summary>
+    /// <summary>The files whose wrap is newer than the start of the last finished verification; every wrapped one while there was none.</summary>
     public int UncheckedFiles { get; init; }
 
     /// <summary>The files with a wrap for the former key and none for the current one.</summary>
@@ -86,8 +86,11 @@ public class RecoveryKeyRoomCoverage
     public bool OwnerDisabled { get; set; }
 }
 
-/// <summary>One page of the private rooms of the portal, in ascending order of the room id, and their number.</summary>
-public record RecoveryKeyRoomsPage(int Total, bool HasMore, List<RecoveryKeyRoomCoverage> Rooms, DateTime? VerifiedOn);
+/// <summary>
+/// One page of the private rooms of the portal, in ascending order of the room id, their number, and the UTC time of the
+/// server before they were read.
+/// </summary>
+public record RecoveryKeyRoomsPage(int Total, bool HasMore, List<RecoveryKeyRoomCoverage> Rooms, DateTime? VerifiedOn, DateTime ReadOn);
 
 /// <summary>A private room in Rooms with the files that need recovery for a user, and those of them with a wrap.</summary>
 public class RecoveryRoom

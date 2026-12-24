@@ -625,8 +625,18 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             : ((int)response.StatusCode, default);
     }
 
-    /// <summary><c>setRecoveryKeyVerified</c> for this key id.</summary>
-    protected Task<(int Status, JsonElement Answer)> Verified(Guid keyId) => Verified(JsonSerializer.Serialize(new { id = keyId }));
+    /// <summary>
+    /// <c>setRecoveryKeyVerified</c> for this key id and a verification that began at <paramref name="startedOn"/>; without
+    /// one, with the time of the room list, which the current caller must be allowed to read.
+    /// </summary>
+    protected async Task<(int Status, JsonElement Answer)> Verified(Guid keyId, string? startedOn = null) =>
+        await Verified(JsonSerializer.Serialize(new { id = keyId, startedOn = startedOn ?? await ReadOn() }));
+
+    /// <summary><c>readOn</c> of the room list as sent.</summary>
+    protected async Task<string> ReadOn() => (await RecoveryRoute("rooms")).Answer.GetProperty("readOn").GetString()!;
+
+    /// <summary>A time a verification could have begun at, for a caller who may not read the room list.</summary>
+    protected static string AMinuteAgo() => DateTime.UtcNow.AddMinutes(-1).ToString("O", CultureInfo.InvariantCulture);
 
     /// <summary><c>verifiedOn</c> of an answer as sent, or null when the answer has none.</summary>
     protected static string? VerifiedOn(JsonElement answer) =>

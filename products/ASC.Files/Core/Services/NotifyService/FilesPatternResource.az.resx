@@ -326,7 +326,7 @@ Təşkilatınızın bərpa administratoru $AdministratorName bərpa administrato
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Bərpa açarı əvəz edildi
 
-Təşkilatınızın bərpa administratoru $AdministratorName portalınızın bərpa açarını əvəz etdi. Əgər faylların əvvəlki açar üçün yaradılmış bərpa məlumatları varsa, siz onları portalın parametrlərində silənə qədər qalır. Silməzdən əvvəl bu faylların yeni açar üçün bərpa məlumatlarının olduğunu yoxlayın.</value>
+Təşkilatınızın bərpa administratoru $AdministratorName portalınızın bərpa açarını əvəz etdi. Əgər faylların əvvəlki açar üçün yaradılmış bərpa məlumatları varsa, portal sahibi onları portalın parametrlərində silənə qədər qalır. Silinmədən əvvəl bu faylların yeni açar üçün bərpa məlumatlarının olduğunu yoxlayın.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Otağın bərpa məlumatları silindi

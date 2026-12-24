@@ -33,9 +33,9 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// <c>PUT privacyroom/recoveryKey/verified</c> stores the server's UTC time for the current recovery key; the coverage
-/// summary and the room list report it as <c>verifiedOn</c> until the key is replaced. An archived room does not stop
-/// it; another key's id is 409 and a missing one 400.
+/// <c>PUT privacyroom/recoveryKey/verified</c> stores the time a verification began, the <c>readOn</c> of its first page of
+/// the room list, for the current recovery key; the coverage summary and the room list report it as <c>verifiedOn</c> until
+/// the key is replaced. An archived room does not stop it; another key's id is 409, a missing id or time 400.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -54,18 +54,47 @@ public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBa
     }
 
     [Fact]
-    public async Task TheTime_IsStoredInUtc_AndTheSummaryAndTheRoomListReportIt()
+    public async Task TheTimeTheVerificationBegan_IsStored_AndTheSummaryAndTheRoomListReportIt()
     {
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         (await ReportedTimes()).Should().Be((null, null));
 
-        var (status, answer) = await Verified(keyId);
+        var startedOn = await ReadOn();
+
+        var (status, answer) = await Verified(keyId, startedOn);
 
         status.Should().Be(200);
         answer.GetProperty("id").GetGuid().Should().Be(keyId);
-        var verifiedOn = VerifiedOn(answer)!;
-        DateTimeOffset.Parse(verifiedOn, CultureInfo.InvariantCulture).UtcDateTime.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(10));
-        (await ReportedTimes()).Should().Be((verifiedOn, verifiedOn));
+        VerifiedOn(answer).Should().Be(startedOn);
+        (await ReportedTimes()).Should().Be((startedOn, startedOn));
+    }
+
+    [Fact]
+    public async Task NoTime_NoDate_AndATimeToCome_Are400_AndTheStoredTimeStays()
+    {
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var stored = VerifiedOn((await Verified(keyId)).Answer);
+
+        (await Verified(JsonSerializer.Serialize(new { id = keyId }))).Status.Should().Be(400);
+        (await Verified(keyId, "no date")).Status.Should().Be(400);
+        (await Verified(keyId, DateTime.UtcNow.AddHours(1).ToString("O", CultureInfo.InvariantCulture))).Status.Should().Be(400);
+
+        (await ReportedTimes()).Should().Be((stored, stored));
+    }
+
+    [Fact]
+    public async Task AVerificationThatBeganEarlier_ReportedLater_KeepsTheLaterTime()
+    {
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var earlier = await ReadOn();
+        var later = await ReadOn();
+
+        var first = await Verified(keyId, later);
+        var second = await Verified(keyId, earlier);
+
+        (first.Status, VerifiedOn(first.Answer)).Should().Be((200, later));
+        (second.Status, VerifiedOn(second.Answer)).Should().Be((200, later));
+        (await ReportedTimes()).Should().Be((later, later));
     }
 
     [Fact]
@@ -93,7 +122,7 @@ public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBa
 
         (await Verified(former)).Status.Should().Be(409);
         (await Verified(Guid.NewGuid())).Status.Should().Be(409);
-        (await Verified("{}")).Status.Should().Be(400);
+        (await Verified(JsonSerializer.Serialize(new { startedOn = await ReadOn() }))).Status.Should().Be(400);
 
         (await ReportedTimes()).Should().Be((null, null));
     }
@@ -116,7 +145,7 @@ public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         var outsider = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(outsider);
-        (await Verified(keyId)).Status.Should().Be(403);
+        (await Verified(keyId, AMinuteAgo())).Status.Should().Be(403);
         (await ReportedTimes()).Should().Be((null, null));
 
         var listed = await InviteContact(EmployeeType.DocSpaceAdmin);

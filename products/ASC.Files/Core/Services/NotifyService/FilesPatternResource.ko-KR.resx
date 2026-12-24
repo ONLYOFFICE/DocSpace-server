@@ -326,7 +326,7 @@ $Message</value>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. 복구 키가 교체되었습니다
 
-조직의 복구 관리자인 $AdministratorName 님이 포털의 복구 키를 교체했습니다. 파일에 이전 키용으로 생성된 복구 데이터가 있으면 포털 설정에서 삭제할 때까지 그대로 유지됩니다. 삭제하기 전에 해당 파일에 새 키용 복구 데이터가 있는지 확인하세요.</value>
+조직의 복구 관리자인 $AdministratorName 님이 포털의 복구 키를 교체했습니다. 파일에 이전 키용으로 생성된 복구 데이터가 있으면 포털 소유자가 포털 설정에서 삭제할 때까지 그대로 유지됩니다. 삭제하기 전에 해당 파일에 새 키용 복구 데이터가 있는지 확인하세요.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. 방의 복구 데이터가 삭제되었습니다

@@ -127,6 +127,39 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await CurrentKeyId()).Should().Be(former);
     }
 
+    /// <summary>The limits of these routes are never weaker than the default of the sign-in: 5 attempts in 60 seconds, and a block of 60.</summary>
+    [Fact]
+    public async Task ASignInThatToleratesMore_DoesNotLoosenTheLimits()
+    {
+        var created = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        await SetSignInLimits(attemptCount: 100, seconds: 1);
+        for (var i = 0; i < 5; i++)
+        {
+            ErrorType((await ReplaceWithError(WrongPassword)).Answer).Should().Be(RefusedType);
+        }
+
+        // Each wait is longer than the check period and the block of the sign-in.
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        ErrorType((await ReplaceWithError(RightPassword)).Answer).Should().Be(BlockedType);
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        ErrorType((await ReplaceWithError(RightPassword)).Answer).Should().Be(BlockedType);
+
+        (await CurrentKeyId()).Should().Be(created);
+    }
+
+    [Fact]
+    public async Task ASignInThatToleratesLess_TightensTheLimits()
+    {
+        await CreateRecoveryKeyAsOwner();
+        await SetSignInLimits(attemptCount: 2, seconds: 60);
+        for (var i = 0; i < 2; i++)
+        {
+            ErrorType((await ReplaceWithError(WrongPassword)).Answer).Should().Be(RefusedType);
+        }
+
+        ErrorType((await ReplaceWithError(RightPassword)).Answer).Should().Be(BlockedType);
+    }
+
     /// <summary>
     /// The attempts are counted per caller, whatever address they come from. The services trust <c>X-Forwarded-For</c>
     /// from the loopback the test client comes from, so the header is the address of the call. Another caller at the last
@@ -245,6 +278,13 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
     /// <summary>A replacement by the current caller with this password hash: the status and the whole answer.</summary>
     private Task<(int Status, JsonElement Answer)> ReplaceWithError(string passwordHash) =>
         ReplaceRecoveryKey(new { publicKey = NewPublicKey(), passwordHash });
+
+    /// <summary>Sets the limits of the sign-in of the portal, the period and the block to the same time, as the owner.</summary>
+    private async Task SetSignInLimits(int attemptCount, int seconds)
+    {
+        await _webApiClient.Authenticate(Owner);
+        await _loginSettingsApi.UpdateLoginSettingsAsync(new LoginSettingsRequestDto(attemptCount: attemptCount, blockTime: seconds, checkPeriod: seconds), TestContext.Current.CancellationToken);
+    }
 
     private void SetAddress(string address)
     {

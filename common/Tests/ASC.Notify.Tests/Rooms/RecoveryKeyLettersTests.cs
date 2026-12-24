@@ -36,7 +36,7 @@ namespace ASC.Notify.Tests.Rooms;
 /// <summary>
 /// Who the Files notify client queues a letter about the recovery key for, on the letter host's real services
 /// (<see cref="RoomLetterRecipientsTests"/>): the former owner of a room that got another owner, the portal owner
-/// about a change somebody else made, the recovery administrators about a disabled key and a new portal owner about the key. One e-mail with no subscription check; none to a disabled account or to the one
+/// and the recovery administrators about a change somebody else made, and a new portal owner about the key. One e-mail with no subscription check; none to a disabled account or to the one
 /// who made the call. A room is named by its link and never by its title.
 /// </summary>
 [Collection(nameof(NotifyQueueCollection))]
@@ -79,15 +79,15 @@ public class RecoveryKeyLettersTests
     }
 
     [Fact]
-    public async Task ThePortalOwner_GetsOneEmailForEachChange_SomebodyElseMade()
+    public async Task ARecipient_GetsOneEmailForEachChange_SomebodyElseMade()
     {
         using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
         var (_, _, administrator, room) = await CastAsync(scope);
         var client = RoomLetterRecipientsTests.Client(scope);
 
-        await client.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>(administrator.Id);
-        await client.SendRecoveryKeyChangedAsync<RecoveryKeyReplacedNotifyAction>(administrator.Id);
-        await client.SendRecoveryKeyChangedAsync<RecoveryKeyAdminsChangedNotifyAction>(administrator.Id);
+        await client.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>(scope.Tenant.OwnerId, administrator.Id);
+        await client.SendRecoveryKeyChangedAsync<RecoveryKeyReplacedNotifyAction>(scope.Tenant.OwnerId, administrator.Id);
+        await client.SendRecoveryKeyChangedAsync<RecoveryKeyAdminsChangedNotifyAction>(scope.Tenant.OwnerId, administrator.Id);
         await client.SendRecoveryKeyWrapsDeletedAsync(room, administrator.Id);
 
         var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
@@ -111,7 +111,7 @@ public class RecoveryKeyLettersTests
         var room = RoomLetterRecipientsTests.NewRoom(scope, FolderType.CustomRoom);
         var client = RoomLetterRecipientsTests.Client(scope);
 
-        await client.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>(scope.Tenant.OwnerId);
+        await client.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>(scope.Tenant.OwnerId, scope.Tenant.OwnerId);
         await client.SendRecoveryKeyWrapsDeletedAsync(room, scope.Tenant.OwnerId);
 
         (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().BeEmpty();
@@ -192,7 +192,7 @@ public class RecoveryKeyLettersTests
     }
 
     [Fact]
-    public async Task EachChangeOfAnAdministrator_TellsThePortalOwner_AndADisabledKeyTheOtherAdministratorsToo()
+    public async Task EachChangeOfAnAdministrator_TellsThePortalOwnerAndTheOtherListedAdministrators()
     {
         using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
         var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
@@ -207,11 +207,45 @@ public class RecoveryKeyLettersTests
             var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
             letters.Select(l => (l.NotifyAction.GetType(), l.Recipient.ID)).Should().Equal(
                 (typeof(RecoveryKeyCreatedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyCreatedNotifyAction), $"{other.Id}"),
                 (typeof(RecoveryKeyReplacedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyReplacedNotifyAction), $"{other.Id}"),
                 (typeof(RecoveryKeyAdminsChangedNotifyAction), $"{scope.Tenant.OwnerId}"),
                 (typeof(RecoveryKeyAdminsChangedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyAdminsChangedNotifyAction), $"{other.Id}"),
                 (typeof(RecoveryKeyDisabledNotifyAction), $"{scope.Tenant.OwnerId}"),
                 (typeof(RecoveryKeyDisabledNotifyAction), $"{other.Id}"));
+        });
+    }
+
+    [Fact]
+    public async Task EachChangeOfThePortalOwner_TellsTheListedAdministrators_AndNotTheOneWhoLeftTheList()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
+        var settings = scope.Services.GetRequiredService<SettingsManager>();
+        await WithListedAdministratorsAsync(scope, async (first, second) =>
+        {
+            var security = scope.Services.GetRequiredService<SecurityContext>();
+            await security.SetUserPasswordHashAsync(scope.Tenant.OwnerId, Password);
+            await security.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, scope.Tenant.OwnerId);
+
+            var publicKey = PublicKey();
+            await manager.CreateAsync(PublicKey(), Password);
+            await manager.ReplaceAsync(publicKey, Password, phraseMayBeKnown: false);
+            // The same key and the same list again change nothing, so they tell nobody.
+            await manager.ReplaceAsync(publicKey, Password, phraseMayBeKnown: false);
+            await manager.SetAdminsAsync([first.Id, second.Id], Password);
+            await settings.SaveAsync(new RecoveryKeyAdminsSettings { UserIds = [first.Id] });
+            await manager.SetAdminsAsync([second.Id], Password);
+
+            var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
+            letters.Select(l => (l.NotifyAction.GetType(), l.Recipient.ID)).Should().Equal(
+                (typeof(RecoveryKeyCreatedNotifyAction), $"{first.Id}"),
+                (typeof(RecoveryKeyCreatedNotifyAction), $"{second.Id}"),
+                (typeof(RecoveryKeyReplacedNotifyAction), $"{first.Id}"),
+                (typeof(RecoveryKeyReplacedNotifyAction), $"{second.Id}"),
+                (typeof(RecoveryKeyAdminsChangedNotifyAction), $"{second.Id}"));
         });
     }
 
@@ -225,6 +259,21 @@ public class RecoveryKeyLettersTests
             await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
 
             (await ManagerWithoutTheFirstLetter(scope).DisableAsync(key.Id, Password)).State.Should().Be(RecoveryKeyState.Disabled);
+
+            (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().ContainSingle()
+                .Which.Recipient.ID.Should().Be($"{other.Id}", "the owner's letter is the first one");
+        });
+    }
+
+    [Fact]
+    public async Task ALetterAboutTheListThatCannotBeQueued_DoesNotStopTheOtherLetters_NorTheChange()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        await WithListedAdministratorsAsync(scope, async (caller, other) =>
+        {
+            await scope.Services.GetRequiredService<SettingsManager>().SaveAsync(new RecoveryKeyAdminsSettings { UserIds = [caller.Id] });
+
+            (await ManagerWithoutTheFirstLetter(scope).SetAdminsAsync([caller.Id, other.Id], Password)).Should().BeEquivalentTo([caller.Id, other.Id]);
 
             (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().ContainSingle()
                 .Which.Recipient.ID.Should().Be($"{other.Id}", "the owner's letter is the first one");

@@ -65,7 +65,7 @@ public class RecoveryKeyCoverageDto
     public required int FormerKeyFiles { get; set; }
 
     /// <summary>
-    /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
+    /// When the last full verification of the wraps of the current recovery key began. Absent while it has never
     /// been verified.
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>

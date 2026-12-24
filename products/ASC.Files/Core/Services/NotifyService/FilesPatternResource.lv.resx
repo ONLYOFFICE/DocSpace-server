@@ -326,7 +326,7 @@ $AdministratorName, jūsu organizācijas atkopšanas administrators, mainīja at
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Atkopšanas atslēga ir aizstāta
 
-$AdministratorName, jūsu organizācijas atkopšanas administrators, aizstāja jūsu portāla atkopšanas atslēgu. Ja failiem ir iepriekšējai atslēgai izveidoti atkopšanas dati, tie saglabājas, līdz izdzēsīsiet tos portāla iestatījumos. Pirms dzēšanas pārbaudiet, vai šiem failiem ir atkopšanas dati jaunajai atslēgai.</value>
+$AdministratorName, jūsu organizācijas atkopšanas administrators, aizstāja jūsu portāla atkopšanas atslēgu. Ja failiem ir iepriekšējai atslēgai izveidoti atkopšanas dati, tie saglabājas, līdz portāla īpašnieks tos izdzēsīs portāla iestatījumos. Pirms dzēšanas pārbaudiet, vai šiem failiem ir atkopšanas dati jaunajai atslēgai.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Izdzēsti telpas atkopšanas dati

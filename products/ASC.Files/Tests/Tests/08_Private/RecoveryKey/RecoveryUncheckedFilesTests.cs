@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>uncheckedFiles</c> of the coverage summary and of the room list: the files whose wrap was stored after the last
-/// verification of the key, every wrapped file while there was none. The dates are compared as moments, whatever time zone
+/// verification of the key began, every wrapped file while there was none. The dates are compared as moments, whatever time zone
 /// the portal is set to.
 /// </summary>
 [Trait("Category", "CRUD")]
@@ -70,6 +70,22 @@ public class RecoveryUncheckedFilesTests(AspireAppFixture fixture) : RecoveryKey
         (await Unchecked()).Should().Be((0, 0));
 
         (await WriteFileKeys(files[2], (keyId, Wrap(Owner.Id)))).Status.Should().Be(200);
+
+        (await Unchecked()).Should().Be((1, 1));
+    }
+
+    [Fact]
+    public async Task AWrapStoredWhileTheVerificationRuns_Counts_AndAnOlderOneDoesNot()
+    {
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var (_, _, files) = await OwnerRoomWithFiles(keyId, files: 2, covered: 1);
+        await ExecuteSql($"UPDATE files_file_keys SET create_on = create_on - INTERVAL 2 SECOND WHERE user_id = '{keyId}';");
+        var startedOn = await ReadOn();
+        (await WriteFileKeys(files[1], (keyId, Wrap(Owner.Id)))).Status.Should().Be(200);
+        // The dates of the wraps have whole seconds: the verification ends in a later one than the wrap was stored in.
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        (await Verified(keyId, startedOn)).Status.Should().Be(200);
 
         (await Unchecked()).Should().Be((1, 1));
     }

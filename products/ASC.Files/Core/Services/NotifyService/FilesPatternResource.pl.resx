@@ -326,7 +326,7 @@ $AdministratorName, administrator odzyskiwania w Twojej organizacji, zmienił(a)
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Klucz odzyskiwania został zastąpiony
 
-$AdministratorName, administrator odzyskiwania w Twojej organizacji, zastąpił(a) klucz odzyskiwania Twojego portalu. Jeśli pliki mają dane odzyskiwania utworzone dla poprzedniego klucza, pozostaną one do czasu, aż usuniesz je w ustawieniach portalu. Zanim je usuniesz, sprawdź, czy te pliki mają dane odzyskiwania dla nowego klucza.</value>
+$AdministratorName, administrator odzyskiwania w Twojej organizacji, zastąpił(a) klucz odzyskiwania Twojego portalu. Jeśli pliki mają dane odzyskiwania utworzone dla poprzedniego klucza, pozostaną one do czasu, aż właściciel portalu usunie je w ustawieniach portalu. Przed usunięciem sprawdź, czy te pliki mają dane odzyskiwania dla nowego klucza.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Usunięto dane odzyskiwania pokoju

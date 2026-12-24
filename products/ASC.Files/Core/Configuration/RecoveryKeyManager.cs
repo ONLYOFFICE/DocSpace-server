@@ -138,7 +138,7 @@ public class RecoveryKeyManager(
         }, async key =>
         {
             await RecordAsync(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), [key.Id.ToString()]);
-            await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>);
+            await QueueLettersAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>);
             await AnnounceAsync(key);
         });
     }
@@ -181,7 +181,7 @@ public class RecoveryKeyManager(
         }, async key =>
         {
             await RecordAsync(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString(), phraseMayBeKnown ? "true" : "false"]);
-            await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyReplacedNotifyAction>);
+            await QueueLettersAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyReplacedNotifyAction>);
             await AnnounceAsync(key);
         });
     }
@@ -433,6 +433,7 @@ public class RecoveryKeyManager(
     public async Task<RecoveryKeyRoomsPage> GetRecoveryKeyRoomsAsync(int afterRoomId, int count)
     {
         var key = await DemandRecoveryKeyAsync();
+        var readOn = DateTime.UtcNow;
 
         var (total, rooms) = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoveragePageAsync(key.Id, FormerIdOf(key), key.VerifiedOn, afterRoomId, count + 1);
         var page = rooms.Count > count ? rooms[..count] : rooms;
@@ -447,7 +448,7 @@ public class RecoveryKeyManager(
             }
         }
 
-        return new RecoveryKeyRoomsPage(total, rooms.Count > count, page, key.VerifiedOn);
+        return new RecoveryKeyRoomsPage(total, rooms.Count > count, page, key.VerifiedOn, readOn);
     }
 
     /// <summary>
@@ -547,14 +548,21 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Stores the server's UTC time as the time of the last finished verification of the key <paramref name="keyId"/> and
-    /// returns the key with it; after the checks of <see cref="DemandRecoveryKeyAsync"/>.
+    /// Stores <paramref name="startedOn"/>, the UTC time a finished verification of the key <paramref name="keyId"/> began,
+    /// and returns the key with it; after the checks of <see cref="DemandRecoveryKeyAsync"/>. No time, or one later than
+    /// the server's, is 400. A later stored time stays, so a wrap stored after it is still unchecked.
     /// </summary>
-    public async Task<RecoveryKeySettings> SetVerifiedAsync(Guid? keyId)
+    public async Task<RecoveryKeySettings> SetVerifiedAsync(Guid? keyId, DateTime? startedOn)
     {
         await DemandRecoveryKeyAsync();
 
-        return await SetTimeAsync(keyId, key => key with { VerifiedOn = DateTime.UtcNow }, MessageAction.RecoveryKeyVerified);
+        // A value that is no date is read as the first moment there is.
+        if (startedOn is not { } began || began == DateTime.MinValue || began > DateTime.UtcNow)
+        {
+            throw new ArgumentException(null, nameof(startedOn));
+        }
+
+        return await SetTimeAsync(keyId, key => key.VerifiedOn >= began ? key : key with { VerifiedOn = began }, MessageAction.RecoveryKeyVerified);
     }
 
     /// <summary>
@@ -629,18 +637,8 @@ public class RecoveryKeyManager(
             var now = DateTime.UtcNow;
 
             return current with { State = RecoveryKeyState.Disabled, DisabledBy = authContext.CurrentAccount.ID, DisabledOn = now, DeletesOn = now + deletionDelay.Value, DeletionNoticeOn = null };
-        }, MessageAction.RecoveryKeyDisabled, async (key, callerId) =>
-        {
-            // Each in its own catch: one that cannot be queued does not take the letters of the others. The owner's goes before
-            // the list is read, so a list that cannot be read costs the letters of the administrators alone.
-            var ownerId = tenantManager.GetCurrentTenant().OwnerId;
-            await QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDisabledAsync(ownerId, key.DeletesOn.Value, callerId));
-
-            foreach (var adminId in RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains))
-            {
-                await QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDisabledAsync(adminId, key.DeletesOn.Value, callerId));
-            }
-        });
+        }, MessageAction.RecoveryKeyDisabled,
+            (key, _) => QueueLettersAsync((recipientId, callerId) => notifyClient.SendRecoveryKeyDisabledAsync(recipientId, key.DeletesOn.Value, callerId)));
     }
 
     /// <summary>
@@ -1171,14 +1169,14 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Whether the key of a file can come from one of its <paramref name="recipients"/>: the active recovery key, the former
-    /// one of an open change, or an active user who holds the key pair now. The role of the user is not asked: one who may
-    /// only read issues the key once the role is raised. A link does not count, nor a key set that cannot be read, nor a
-    /// disabled user, whose file keys are deleted only after the account is disabled.
+    /// Whether the key of a file can come from one of its <paramref name="recipients"/>: the active recovery key, or an active
+    /// user who holds the key pair now. The role of the user is not asked: one who may only read issues the key once the role
+    /// is raised. A link does not count, nor a key set that cannot be read, nor a disabled user, whose file keys are deleted
+    /// only after the account is disabled.
     /// </summary>
     private async Task<bool> CanBeIssuedAgainAsync(List<FileKeys> recipients)
     {
-        if (await ReadAsync() is { State: RecoveryKeyState.Active } key && recipients.Exists(r => r.UserId == key.Id || r.UserId == FormerIdOf(key)))
+        if (await ReadAsync() is { State: RecoveryKeyState.Active } key && recipients.Exists(r => r.UserId == key.Id))
         {
             return true;
         }
@@ -1291,6 +1289,25 @@ public class RecoveryKeyManager(
         {
             logger.WarningRecoveryKeyLetterNotQueued(e);
         }
+    }
+
+    /// <summary>
+    /// The letter <paramref name="send"/> makes for a recipient and the caller, to the portal owner and to each recovery
+    /// administrator on the list as it is now. Each in its own catch: one that cannot be queued does not take the letters
+    /// of the others, and a list that cannot be read costs the letters of the administrators alone.
+    /// </summary>
+    private async Task QueueLettersAsync(Func<Guid, Guid, Task> send)
+    {
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        await QueueLetterAsync(callerId => send(ownerId, callerId));
+
+        await QueueLetterAsync(async callerId =>
+        {
+            foreach (var adminId in RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains))
+            {
+                await QueueLetterAsync(_ => send(adminId, callerId));
+            }
+        });
     }
 
     /// <summary>An event of a change of the key, stored in the call after the change; one that was not stored is logged.</summary>
@@ -1567,7 +1584,7 @@ public class RecoveryKeyManager(
             var removed = change.stored.Except(change.sent).ToList();
             await RecordAsync(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent.Concat(removed).ToList()),
                 [AuditIds(change.sent), AuditIds(removed)]);
-            await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyAdminsChangedNotifyAction>);
+            await QueueLettersAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyAdminsChangedNotifyAction>);
             await AnnounceAdminsAsync([ownerId, .. change.sent, .. change.stored]);
         });
 
@@ -1675,10 +1692,11 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// The caller's own password as the sign-in checks it: absent is 400; then the attempts, counted under the caller's
-    /// id alone, whatever address they come from, with the limits of the sign-in, so another caller's attempts never block
-    /// this one. A wrong password is recorded, a blocked attempt is not. Blocked attempts throw
-    /// <see cref="RecoveryKeyPasswordBlockedException"/>, a wrong password <see cref="RecoveryKeyPasswordRefusedException"/>,
-    /// both 403: the caller is signed in and stays so. Another user's password, the owner's included, is a wrong one.
+    /// id alone, whatever address they come from, with the limits of the sign-in or its default ones, whichever are stricter,
+    /// so another caller's attempts never block this one. A wrong password is recorded, a blocked attempt is not. Blocked
+    /// attempts throw <see cref="RecoveryKeyPasswordBlockedException"/>, a wrong password
+    /// <see cref="RecoveryKeyPasswordRefusedException"/>, both 403: the caller is signed in and stays so. Another user's
+    /// password, the owner's included, is a wrong one.
     /// </summary>
     private async Task DemandPasswordAsync(string passwordHash)
     {

@@ -395,8 +395,8 @@ public class FileSecurity(
 
     /// <summary>
     /// The pairs whose user may read the file. For a check of many users: the share records of a file are read at most once
-    /// for all its users, and the links the users remember in one read for all of them. The files keep the access and the
-    /// share record they came with.
+    /// for all its users, and the links the users remember in one read for all of them. The link of the request counts for the
+    /// caller alone. The files keep the access and the share record they came with.
     /// </summary>
     public async Task<HashSet<(T FileId, Guid UserId)>> FilterReadersAsync<T>(IReadOnlyCollection<(File<T> File, Guid UserId)> pairs)
     {
@@ -443,7 +443,7 @@ public class FileSecurity(
             var includeAvailableLinks = IncludesAvailableLinks(file, userId, (await GetCallerFactsAsync(userId)).IsDocSpaceAdmin);
             if (!subjectsOf.TryGetValue((userId, includeAvailableLinks), out var subjects))
             {
-                subjects = subjectsOf[(userId, includeAvailableLinks)] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, rememberedOf[userId]);
+                subjects = subjectsOf[(userId, includeAvailableLinks)] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, rememberedOf[userId], userId == authContext.CurrentAccount.ID);
             }
 
             return subjects;
@@ -4280,7 +4280,8 @@ public class FileSecurity(
     /// <param name="userId">The account.</param>
     /// <param name="includeAvailableLinks">Whether the links the account remembers are among its subjects.</param>
     /// <param name="rememberedLinks">The ids those links' tags name, when the caller has read them.</param>
-    private async Task<List<OrderedSubject>> GetUserOrderedSubjectsAsync<T>(Guid userId, bool includeAvailableLinks = false, IEnumerable<Guid> rememberedLinks = null)
+    /// <param name="includeRequestLink">Whether the link the request came on is among its subjects.</param>
+    private async Task<List<OrderedSubject>> GetUserOrderedSubjectsAsync<T>(Guid userId, bool includeAvailableLinks = false, IEnumerable<Guid> rememberedLinks = null, bool includeRequestLink = true)
     {
         // priority order
         // User, Group, admin, everyone
@@ -4304,7 +4305,7 @@ public class FileSecurity(
             result.Add(new(Constants.GroupEveryone.ID, SubjectOrderType.Group));
         }
 
-        var linkId = await externalShare.GetLinkIdAsync();
+        var linkId = includeRequestLink ? await externalShare.GetLinkIdAsync() : Guid.Empty;
 
         var remembered = new List<Guid>();
         if (includeAvailableLinks && rememberedLinks != null)
@@ -4325,7 +4326,7 @@ public class FileSecurity(
         // ExternalShare keeps the answer per id for the request or operation, so later entries do not ask again
         var shareKeyLinks = await externalShare.GetShareKeyLinkIdsAsync(remembered);
 
-        var shareKeyLinkId = await externalShare.GetShareKeyLinkIdAsync();
+        var shareKeyLinkId = includeRequestLink ? await externalShare.GetShareKeyLinkIdAsync() : Guid.Empty;
         if (shareKeyLinkId != Guid.Empty)
         {
             shareKeyLinks.Add(shareKeyLinkId);

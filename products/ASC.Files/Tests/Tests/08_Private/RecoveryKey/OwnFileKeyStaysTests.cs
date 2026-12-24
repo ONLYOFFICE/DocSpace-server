@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>DELETE files/{fileId}/access/own</c> answers 409 and keeps the caller's file key while nobody else could issue it
-/// again: another active user with a key for a key pair they hold now, or a wrap for a recovery key that works.
+/// again: another active user with a key for a key pair they hold now, or a wrap for the active recovery key.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -74,19 +74,23 @@ public class OwnFileKeyStaysTests(AspireAppFixture fixture) : RecoveryKeyTestBas
     }
 
     [Fact]
-    public async Task AWrapForTheFormerKey_Is204_AndAFileWithoutAWrap409()
+    public async Task AWrapForTheFormerKeyAlone_Is409_UntilAWrapForTheCurrentKeyIsStored()
     {
         var scene = await RecoveryRoomOfAnother();
-        var wrapped = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
-        var unwrapped = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: false);
+        var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         await _filesClient.Authenticate(Owner);
-        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
+        var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200);
+        var currentId = replaced.GetProperty("id").GetGuid();
 
-        (await DeleteOwnAs(scene.Member, wrapped)).Should().Be(204);
-        (await DeleteOwnAs(scene.Member, unwrapped)).Should().Be(409);
+        (await DeleteOwnAs(scene.Member, fileId)).Should().Be(409);
+        (await StoredKeys(fileId, scene.Member.Id)).Should().Equal("member-key");
 
-        (await StoredKeys(wrapped, scene.Member.Id)).Should().BeEmpty();
-        (await StoredKeys(unwrapped, scene.Member.Id)).Should().Equal("member-key");
+        await _filesClient.Authenticate(scene.RoomOwner);
+        (await WriteFileKeys(fileId, (currentId, Wrap(scene.RoomOwner.Id)))).Status.Should().Be(200);
+        (await StoredKeys(fileId, currentId)).Should().ContainSingle();
+        (await DeleteOwnAs(scene.Member, fileId)).Should().Be(204);
+        (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();
     }
 
     [Fact]

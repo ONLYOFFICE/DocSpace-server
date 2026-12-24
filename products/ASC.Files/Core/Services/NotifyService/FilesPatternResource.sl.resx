@@ -326,7 +326,7 @@ $AdministratorName, skrbnik za obnovitev v vaši organizaciji, je spremenil(-a) 
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Obnovitveni ključ je bil zamenjan
 
-$AdministratorName, skrbnik za obnovitev v vaši organizaciji, je zamenjal(-a) obnovitveni ključ vašega portala. Če imajo datoteke podatke za obnovitev, ustvarjene za prejšnji ključ, ti ostanejo, dokler jih ne izbrišete v nastavitvah portala. Preden jih izbrišete, preverite, ali imajo te datoteke podatke za obnovitev za novi ključ.</value>
+$AdministratorName, skrbnik za obnovitev v vaši organizaciji, je zamenjal(-a) obnovitveni ključ vašega portala. Če imajo datoteke podatke za obnovitev, ustvarjene za prejšnji ključ, ti ostanejo, dokler jih lastnik portala ne izbriše v nastavitvah portala. Pred izbrisom preverite, ali imajo te datoteke podatke za obnovitev za novi ključ.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Podatki za obnovitev sobe so bili izbrisani

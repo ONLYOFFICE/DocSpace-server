@@ -326,7 +326,7 @@ $AdministratorName, administrator de recuperare al organizației dvs., a modific
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Cheia de recuperare a fost înlocuită
 
-$AdministratorName, administrator de recuperare al organizației dvs., a înlocuit cheia de recuperare a portalului dvs. Dacă există fișiere cu date de recuperare create pentru cheia anterioară, acestea se păstrează până când le ștergeți în setările portalului. Înainte de a le șterge, verificați dacă aceste fișiere au date de recuperare pentru noua cheie.</value>
+$AdministratorName, administrator de recuperare al organizației dvs., a înlocuit cheia de recuperare a portalului dvs. Dacă există fișiere cu date de recuperare create pentru cheia anterioară, acestea se păstrează până când proprietarul portalului le șterge în setările portalului. Înainte de ștergere, verificați dacă aceste fișiere au date de recuperare pentru noua cheie.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Au fost șterse date de recuperare ale unei săli

@@ -265,8 +265,8 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Returns how many encrypted files of the private rooms of the portal have a wrap for the recovery key. It also
     /// lists the rooms that still have files without one, in ascending order of `roomId`. The totals cover all private
-    /// rooms, archived ones included, whatever the page. The files whose wrap is newer than the last verification are
-    /// counted in `uncheckedFiles`. The files that have a wrap for the former key only are counted in `formerKeyFiles`.
+    /// rooms, archived ones included, whatever the page. The files whose wrap is newer than the start of the last
+    /// verification are counted in `uncheckedFiles`. The files that have a wrap for the former key only are counted in `formerKeyFiles`.
     /// They are also part of `uncoveredFiles`. Use `startIndex` and `count` to read the list in pages. A room leaves
     /// the list when its last file gets a wrap. So read all pages before you store wraps. The list shows room titles.
     /// It shows them also when the caller is not a member. Only a recovery administrator can call it, the portal owner
@@ -509,10 +509,12 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Returns one page of the private rooms of the portal for a recovery administrator. Each room has its owner, the
     /// state of the owner's account and four counts. It counts the encrypted files of the room in `totalFiles`, and
-    /// those without a wrap in `uncoveredFiles`. The files whose wrap is newer than the last verification are counted
-    /// in `uncheckedFiles`. The files that have a wrap for the former key only are counted in `formerKeyFiles`.
+    /// those without a wrap in `uncoveredFiles`. The files whose wrap is newer than the start of the last verification are
+    /// counted in `uncheckedFiles`. The files that have a wrap for the former key only are counted in `formerKeyFiles`.
     /// Archived rooms and rooms without files are listed too. The rooms come in ascending order of `roomId`. While
-    /// `hasMore` is true, send the last `roomId` as `afterRoomId` for the next page. The caller need not be a member of
+    /// `hasMore` is true, send the last `roomId` as `afterRoomId` for the next page. The field `readOn` is the time of
+    /// the server before it read the page. A verification that starts here is recorded with
+    /// `PUT api/2.0/privacyroom/recoveryKey/verified` and the `readOn` of its first page. The caller need not be a member of
     /// a room. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in
     /// with an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not
     /// self-hosted, every caller gets 403. The call is read-only. It returns 404 while the private rooms app is off. A
@@ -523,7 +525,7 @@ public class PrivacyRoomControllerCommon(
     /// Get rooms of the recovery key
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey/rooms</path>
-    [SwaggerResponse(200, "One page of the private rooms of the portal, with the time of the last verification", typeof(RecoveryKeyRoomsDto))]
+    [SwaggerResponse(200, "One page of the private rooms of the portal, with the time it was read and that of the last verification", typeof(RecoveryKeyRoomsDto))]
     [SwaggerResponse(400, "`count` or `afterRoomId` is out of range or not a number")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, or the portal has no active recovery key")]
@@ -815,21 +817,22 @@ public class PrivacyRoomControllerCommon(
 
     /// <remarks>
     /// Records that a verification of the wraps of the recovery key finished. Send it after every private room was
-    /// checked, archived rooms included. Send the id of the key the verification checked in `id`. The server stores its own
-    /// time, and the answer returns it. After this call, `verifiedOn` of `GET api/2.0/privacyroom/recoveryKey/rooms`
-    /// shows that time. The coverage summary shows it too. A replaced key starts without a time. Only a recovery
-    /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth
-    /// token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403.
-    /// The call changes data. You can repeat it, and each call stores a later time. If `id` is not the current recovery
-    /// key, the call returns 409. A missing `id` returns 400. It returns 404 while the private rooms app is off. A
-    /// portal without an active recovery key also returns 404. If the time cannot be saved, the call returns 500.
+    /// checked, archived rooms included. Send the id of the key the verification checked in `id`. Send the time it began in
+    /// `startedOn`. Take it from `readOn` of the first page of `GET api/2.0/privacyroom/recoveryKey/rooms` it read. The
+    /// answer returns the stored time. After this call, `verifiedOn` of that route shows it. The coverage summary shows it too. A replaced key
+    /// starts without a time. Only a recovery administrator can call it, the portal owner included. Other callers get 403.
+    /// A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403.
+    /// The call changes data. You can repeat it. A time earlier than the stored one changes nothing, and the answer returns
+    /// the stored one. If `id` is not the current recovery key, the call returns 409. A missing `id` returns 400. A
+    /// `startedOn` that is missing, unreadable or later than the time of the server also returns 400. The call returns 404 while the private
+    /// rooms app is off. A portal without an active recovery key also returns 404. If the time cannot be saved, the call returns 500.
     /// </remarks>
     /// <summary>
     /// Record a recovery key verification
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey/verified</path>
     [SwaggerResponse(200, "The time of the verification is stored for the key", typeof(RecoveryKeyVerifiedDto))]
-    [SwaggerResponse(400, "`id` is missing")]
+    [SwaggerResponse(400, "`id` or `startedOn` is missing, or `startedOn` is unreadable or later than the time of the server")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, or the portal has no active recovery key")]
     [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
@@ -838,7 +841,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/verified")]
     public async Task<RecoveryKeyVerifiedDto> SetRecoveryKeyVerified([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyVerifiedRequestDto inDto)
     {
-        return verificationMapper.Map(await recoveryKeyManager.SetVerifiedAsync(inDto?.Id));
+        return verificationMapper.Map(await recoveryKeyManager.SetVerifiedAsync(inDto?.Id, inDto?.StartedOn?.UtcTime));
     }
 
     /// <remarks>

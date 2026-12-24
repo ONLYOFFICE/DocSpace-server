@@ -326,7 +326,7 @@ $AdministratorName, administrateur de récupération de votre organisation, a mo
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. La clé de récupération a été remplacée
 
-$AdministratorName, administrateur de récupération de votre organisation, a remplacé la clé de récupération de votre portail. Si des fichiers ont des données de récupération créées pour l'ancienne clé, elles sont conservées jusqu'à ce que vous les supprimiez dans les paramètres du portail. Avant de les supprimer, vérifiez que ces fichiers ont des données de récupération pour la nouvelle clé.</value>
+$AdministratorName, administrateur de récupération de votre organisation, a remplacé la clé de récupération de votre portail. Si des fichiers ont des données de récupération créées pour l'ancienne clé, elles sont conservées jusqu'à ce que le propriétaire du portail les supprime dans les paramètres du portail. Avant la suppression, vérifiez que ces fichiers ont des données de récupération pour la nouvelle clé.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Des données de récupération d'une salle ont été supprimées

@@ -326,7 +326,7 @@ $AdministratorName, amministratore di recupero della tua organizzazione, ha modi
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. La chiave di recupero è stata sostituita
 
-$AdministratorName, amministratore di recupero della tua organizzazione, ha sostituito la chiave di recupero del tuo portale. Se alcuni file hanno dati di recupero creati per la chiave precedente, questi restano finché non li elimini nelle impostazioni del portale. Prima di eliminarli, verifica che questi file abbiano dati di recupero per la nuova chiave.</value>
+$AdministratorName, amministratore di recupero della tua organizzazione, ha sostituito la chiave di recupero del tuo portale. Se alcuni file hanno dati di recupero creati per la chiave precedente, questi restano finché il proprietario del portale non li elimina nelle impostazioni del portale. Prima dell'eliminazione, verifica che questi file abbiano dati di recupero per la nuova chiave.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Sono stati eliminati dati di recupero di una stanza

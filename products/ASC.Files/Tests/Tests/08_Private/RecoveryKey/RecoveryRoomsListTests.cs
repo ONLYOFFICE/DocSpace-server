@@ -100,6 +100,20 @@ public class RecoveryRoomsListTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
+    public async Task EachPage_NamesTheTimeOfTheServerBeforeItWasRead()
+    {
+        await CreateRecoveryKeyAsOwner();
+        var before = DateTimeOffset.UtcNow;
+
+        var first = DateTimeOffset.Parse(await ReadOn(), CultureInfo.InvariantCulture);
+        var second = DateTimeOffset.Parse(await ReadOn(), CultureInfo.InvariantCulture);
+
+        // The services run on the machine of the test, so the clocks are one.
+        first.Should().BeOnOrAfter(before);
+        second.Should().BeOnOrAfter(first).And.BeOnOrBefore(DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
     public async Task TheStateOfTheOwnersAccount_IsReported()
     {
         var disabled = await RecoveryRoomOfAnother();

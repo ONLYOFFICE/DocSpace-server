@@ -51,11 +51,18 @@ public class RecoveryKeyRoomsDto
     public required bool HasMore { get; set; }
 
     /// <summary>
-    /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
+    /// When the last full verification of the wraps of the current recovery key began. Absent while it has never
     /// been verified.
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public ApiDateTime VerifiedOn { get; set; }
+
+    /// <summary>
+    /// The time of the server before it read the rooms of the page. A verification that begins with this page is
+    /// recorded with this value.
+    /// </summary>
+    /// <example>2026-12-24T09:30:00.0000000+03:00</example>
+    public required ApiDateTime ReadOn { get; set; }
 
     /// <summary>
     /// The rooms of the page, in ascending order of `roomId`. Empty when no room is left after `afterRoomId`.
@@ -98,6 +105,8 @@ public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTime
     {
         return value is { } date ? apiDateTimeHelper.Get(date) : null;
     }
+
+    private ApiDateTime MapDate(DateTime value) => apiDateTimeHelper.Get(value);
 }
 
 /// <summary>
@@ -303,7 +312,7 @@ public class RecoveryKeyWrapsDeletedDto
 }
 
 /// <summary>
-/// The recovery key whose wraps were verified, and when.
+/// The recovery key whose wraps were verified, and when the verification began.
 /// </summary>
 public class RecoveryKeyVerifiedDto
 {
@@ -314,7 +323,7 @@ public class RecoveryKeyVerifiedDto
     public required Guid Id { get; set; }
 
     /// <summary>
-    /// When the verification was recorded.
+    /// When the verification began. A later time of another verification that was stored before is returned instead.
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public required ApiDateTime VerifiedOn { get; set; }

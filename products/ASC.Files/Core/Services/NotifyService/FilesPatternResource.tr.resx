@@ -326,7 +326,7 @@ Kuruluşunuzun kurtarma yöneticisi $AdministratorName, kurtarma yöneticileri l
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Kurtarma anahtarı değiştirildi
 
-Kuruluşunuzun kurtarma yöneticisi $AdministratorName, portalınızın kurtarma anahtarını yenisiyle değiştirdi. Dosyaların önceki anahtar için oluşturulmuş kurtarma verileri varsa, siz bunları portal ayarlarında silene kadar kalır. Silmeden önce bu dosyaların yeni anahtar için kurtarma verilerinin olduğunu kontrol edin.</value>
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, portalınızın kurtarma anahtarını yenisiyle değiştirdi. Dosyaların önceki anahtar için oluşturulmuş kurtarma verileri varsa, portal sahibi bunları portal ayarlarında silene kadar kalır. Silmeden önce bu dosyaların yeni anahtar için kurtarma verilerinin olduğunu kontrol edin.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Bir odanın kurtarma verileri silindi

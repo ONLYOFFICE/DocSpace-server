@@ -68,6 +68,21 @@ public class LoginSettings : ISettings<LoginSettings>
         };
     }
 
+    /// <summary>
+    /// These settings with each value not weaker than its default: no more attempts, no shorter period and no shorter block.
+    /// </summary>
+    public LoginSettings NotWeakerThanDefault()
+    {
+        var def = GetDefault();
+
+        return new LoginSettings
+        {
+            AttemptCount = Math.Min(AttemptCount, def.AttemptCount),
+            BlockTime = Math.Max(BlockTime, def.BlockTime),
+            CheckPeriod = Math.Max(CheckPeriod, def.CheckPeriod)
+        };
+    }
+
     public DateTime LastModified { get; set; }
 
     public bool IsDefault

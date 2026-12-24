@@ -326,7 +326,7 @@ $AdministratorName, herstelbeheerder van uw organisatie, heeft de lijst met hers
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. De herstelsleutel is vervangen
 
-$AdministratorName, herstelbeheerder van uw organisatie, heeft de herstelsleutel van uw portaal vervangen. Als bestanden herstelgegevens hebben die voor de vorige sleutel zijn gemaakt, blijven die bewaard totdat u ze verwijdert in de instellingen van het portaal. Controleer voordat u ze verwijdert of deze bestanden herstelgegevens voor de nieuwe sleutel hebben.</value>
+$AdministratorName, herstelbeheerder van uw organisatie, heeft de herstelsleutel van uw portaal vervangen. Als bestanden herstelgegevens hebben die voor de vorige sleutel zijn gemaakt, blijven die bewaard totdat de portaaleigenaar ze verwijdert in de instellingen van het portaal. Controleer vóór de verwijdering of deze bestanden herstelgegevens voor de nieuwe sleutel hebben.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Herstelgegevens van een kamer zijn verwijderd

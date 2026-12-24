@@ -115,7 +115,8 @@ public class BruteForceLoginManager(
 
     /// <summary>
     /// Counts an attempt of <paramref name="login"/> and refuses it when the attempts are blocked or <paramref name="user"/>
-    /// is nobody. The attempts are counted per login and address, or with <paramref name="anyAddress"/> per login alone.
+    /// is nobody. The attempts are counted per login and address, or with <paramref name="anyAddress"/> per login alone and
+    /// with limits not weaker than the default ones.
     /// </summary>
     public async Task<UserInfo> AttemptAsync(string login, RecaptchaType recaptchaType, string recaptchaResponse, UserInfo user, bool anyAddress = false)
     {
@@ -144,7 +145,8 @@ public class BruteForceLoginManager(
 
             if (!recaptchaPassed)
             {
-                settings = new LoginSettingsWrapper(await settingsManager.LoadAsync<LoginSettings>());
+                var stored = await settingsManager.LoadAsync<LoginSettings>();
+                settings = new LoginSettingsWrapper(anyAddress ? stored.NotWeakerThanDefault() : stored);
                 var checkTime = now.Subtract(settings.CheckPeriod);
 
                 history = await GetFromCache<List<DateTime>>(historyCacheKey) ?? [];

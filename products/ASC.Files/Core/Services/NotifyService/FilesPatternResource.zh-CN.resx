@@ -325,7 +325,7 @@ $__AuthorName 删除了 AI 代理：$RoomTitle</value>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. 恢复密钥已更换
 
-您组织的恢复管理员 $AdministratorName 更换了您门户的恢复密钥。如果有文件的恢复数据是为旧密钥创建的，这些数据会一直保留，直到您在门户设置中将其删除。删除之前，请检查这些文件是否有适用于新密钥的恢复数据。</value>
+您组织的恢复管理员 $AdministratorName 更换了您门户的恢复密钥。如果有文件的恢复数据是为旧密钥创建的，这些数据会一直保留，直到门户所有者在门户设置中将其删除。删除之前，请检查这些文件是否有适用于新密钥的恢复数据。</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. 房间的恢复数据已删除

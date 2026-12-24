@@ -326,7 +326,7 @@ $AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat die
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Der Wiederherstellungsschlüssel wurde ersetzt
 
-$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat den Wiederherstellungsschlüssel Ihres Portals ersetzt. Falls Dateien Wiederherstellungsdaten haben, die für den früheren Schlüssel erstellt wurden, bleiben diese erhalten, bis Sie sie in den Einstellungen des Portals löschen. Prüfen Sie vor dem Löschen, ob diese Dateien Wiederherstellungsdaten für den neuen Schlüssel haben.</value>
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat den Wiederherstellungsschlüssel Ihres Portals ersetzt. Falls Dateien Wiederherstellungsdaten haben, die für den früheren Schlüssel erstellt wurden, bleiben diese erhalten, bis der Portalbesitzer sie in den Einstellungen des Portals löscht. Prüfen Sie vor dem Löschen, ob diese Dateien Wiederherstellungsdaten für den neuen Schlüssel haben.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Wiederherstellungsdaten eines Raums wurden gelöscht

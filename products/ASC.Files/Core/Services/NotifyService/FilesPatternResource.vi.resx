@@ -326,7 +326,7 @@ $AdministratorName, quản trị viên khôi phục của tổ chức bạn, đ�
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Khóa khôi phục đã được thay thế
 
-$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã thay thế khóa khôi phục của cổng của bạn. Nếu có tệp có dữ liệu khôi phục được tạo cho khóa trước, dữ liệu đó vẫn được giữ cho đến khi bạn xóa trong phần cài đặt cổng. Trước khi xóa, hãy kiểm tra rằng các tệp này có dữ liệu khôi phục cho khóa mới.</value>
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã thay thế khóa khôi phục của cổng của bạn. Nếu có tệp có dữ liệu khôi phục được tạo cho khóa trước, dữ liệu đó vẫn được giữ cho đến khi chủ sở hữu cổng xóa trong phần cài đặt cổng. Trước khi xóa, hãy kiểm tra rằng các tệp này có dữ liệu khôi phục cho khóa mới.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Đã xóa dữ liệu khôi phục của một phòng

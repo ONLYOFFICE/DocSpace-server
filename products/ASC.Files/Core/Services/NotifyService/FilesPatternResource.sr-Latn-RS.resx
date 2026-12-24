@@ -326,7 +326,7 @@ $AdministratorName, administrator za oporavak u vašoj organizaciji, promenio/la
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Ključ za oporavak je zamenjen
 
-$AdministratorName, administrator za oporavak u vašoj organizaciji, zamenio/la je ključ za oporavak vašeg portala. Ako datoteke imaju podatke za oporavak napravljene za prethodni ključ, ti podaci ostaju dok ih ne izbrišete u podešavanjima portala. Pre nego što ih izbrišete, proverite da li te datoteke imaju podatke za oporavak za novi ključ.</value>
+$AdministratorName, administrator za oporavak u vašoj organizaciji, zamenio/la je ključ za oporavak vašeg portala. Ako datoteke imaju podatke za oporavak napravljene za prethodni ključ, ti podaci ostaju dok ih vlasnik portala ne izbriše u podešavanjima portala. Pre brisanja proverite da li te datoteke imaju podatke za oporavak za novi ključ.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Izbrisani su podaci za oporavak sobe

@@ -1457,7 +1457,7 @@ public class FilesControllerCommon(
         {
             // An item over the limit is refused below: no recipient of it is read.
             plan = await fileStorageService.PlanFileKeysWriteAsync(
-                [.. items.Select(i => (i.FileId, i.Keys.Count > BatchItemKeysLimit ? [] : FileStorageService.PlannedRecipients(i.Keys)))], recoveryKey);
+                [.. items.Select(i => (i.FileId, i.Keys.Count > BatchItemKeysLimit ? [] : FileStorageService.PlannedRecipients(i.Keys)))]);
         }
         catch (FileKeysStoreException e)
         {
@@ -1586,9 +1586,9 @@ public class FilesControllerCommon(
     /// caller. So a member of the room can issue the key again. No other key of the file is deleted. The call returns
     /// 409 and deletes nothing when nobody else could issue the key again. Another active user counts when they hold a key
     /// of the file for a key pair they have now. Their role in the room does not matter. If it does not let them add
-    /// files, raise it before they issue the key. A wrap for the active recovery key also counts. During a change of the
-    /// recovery key, a wrap for the former key counts too. The key of an external link does not count. After a 409,
-    /// repeat the call once the file has such a key or wrap. Requires read access to the file. Other callers get 403. On
+    /// files, raise it before they issue the key. A wrap for the active recovery key also counts. A wrap for a former
+    /// recovery key does not count, nor does the key of an external link. After a 409, repeat the call once the file has
+    /// such a key or wrap. Requires read access to the file. Other callers get 403. On
     /// an installation that is not self-hosted, every caller gets 403. The call changes data. You can repeat it, and it
     /// returns 204 also when no key is stored. If no file has this id, the call returns 404. The call returns 400 for a
     /// file that is not an encrypted file of a private room. It returns 403 for a file of an archived room.

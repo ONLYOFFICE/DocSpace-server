@@ -326,7 +326,7 @@ $AdministratorName, správce obnovení vaší organizace, změnil(a) seznam spr�
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Obnovovací klíč byl nahrazen
 
-$AdministratorName, správce obnovení vaší organizace, nahradil(a) obnovovací klíč vašeho portálu. Pokud mají soubory data pro obnovení vytvořená pro předchozí klíč, zůstanou zachována, dokud je neodstraníte v nastavení portálu. Než je odstraníte, zkontrolujte, zda tyto soubory mají data pro obnovení pro nový klíč.</value>
+$AdministratorName, správce obnovení vaší organizace, nahradil(a) obnovovací klíč vašeho portálu. Pokud mají soubory data pro obnovení vytvořená pro předchozí klíč, zůstanou zachována, dokud je vlastník portálu neodstraní v nastavení portálu. Před odstraněním zkontrolujte, zda tyto soubory mají data pro obnovení pro nový klíč.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Data pro obnovení místnosti byla odstraněna

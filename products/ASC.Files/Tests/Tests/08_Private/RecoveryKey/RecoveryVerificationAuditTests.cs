@@ -128,7 +128,7 @@ public class RecoveryVerificationAuditTests(AspireAppFixture fixture) : Recovery
         await _filesClient.Authenticate(outsider);
         (await RecoveryRoute($"rooms/{scene.RoomId}/wraps")).Status.Should().Be(403);
         (await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(outsider.Password), wrapped)).Status.Should().Be(403);
-        (await Verified(scene.RecoveryKeyId)).Status.Should().Be(403);
+        (await Verified(scene.RecoveryKeyId, AMinuteAgo())).Status.Should().Be(403);
 
         (await AuditRows(HeadersRead)).Should().BeEmpty();
         (await AuditRows(WrapsDeleted)).Should().BeEmpty();

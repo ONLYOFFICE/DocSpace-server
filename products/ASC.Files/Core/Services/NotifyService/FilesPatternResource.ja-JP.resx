@@ -326,7 +326,7 @@ $__AuthorName がAIエージェントを削除しました： $RoomTitle</value>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. 復元キーが交換されました
 
-組織の復元管理者である $AdministratorName さんが、ポータルの復元キーを交換しました。以前のキー用に作成された復元データがあるファイルについては、ポータルの設定で削除するまでそのデータが残ります。削除する前に、これらのファイルに新しいキー用の復元データがあることを確認してください。</value>
+組織の復元管理者である $AdministratorName さんが、ポータルの復元キーを交換しました。以前のキー用に作成された復元データがあるファイルについては、ポータル所有者がポータルの設定で削除するまでそのデータが残ります。削除する前に、これらのファイルに新しいキー用の復元データがあることを確認してください。</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. ルームの復元データが削除されました

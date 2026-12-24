@@ -55,7 +55,7 @@ public record RecoveryKeySettings : ISettings<RecoveryKeySettings>
     public DateTime? CreatedOn { get; init; }
 
     /// <summary>
-    /// The server's UTC time of the last finished verification of the wraps for this key, or null while it has none. A
+    /// The server's UTC time at which the last finished verification of the wraps for this key began, or null while it has none. A
     /// replacement stores a new record without it.
     /// </summary>
     public DateTime? VerifiedOn { get; init; }

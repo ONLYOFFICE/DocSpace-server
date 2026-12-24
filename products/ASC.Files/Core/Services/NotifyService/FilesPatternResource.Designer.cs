@@ -327,7 +327,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         /// <summary>
         ///   Looks up a localized string similar to h1. The recovery key was replaced
         ///
-        ///$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. The former key can no longer be used..
+        ///$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. If files have recovery data made for the former key, it stays until the portal owner deletes it in the settings of the portal. Before the deletion, check that these files have recovery data for the new key..
         /// </summary>
         public static string pattern_RecoveryKeyReplaced {
             get {

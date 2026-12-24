@@ -326,7 +326,7 @@ $AdministratorName, administrator rikuperimi i organizatës suaj, ndryshoi list�
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Çelësi i rikuperimit u zëvendësua
 
-$AdministratorName, administrator rikuperimi i organizatës suaj, zëvendësoi çelësin e rikuperimit të portalit tuaj. Nëse ka skedarë me të dhëna rikuperimi të krijuara për çelësin e mëparshëm, ato mbeten derisa t'i fshini te cilësimet e portalit. Para se t'i fshini, kontrolloni që këta skedarë të kenë të dhëna rikuperimi për çelësin e ri.</value>
+$AdministratorName, administrator rikuperimi i organizatës suaj, zëvendësoi çelësin e rikuperimit të portalit tuaj. Nëse ka skedarë me të dhëna rikuperimi të krijuara për çelësin e mëparshëm, ato mbeten derisa pronari i portalit t'i fshijë te cilësimet e portalit. Para fshirjes, kontrolloni që këta skedarë të kenë të dhëna rikuperimi për çelësin e ri.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. U fshinë të dhënat e rikuperimit të një dhome

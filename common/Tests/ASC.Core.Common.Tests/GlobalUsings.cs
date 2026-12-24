@@ -323,6 +323,7 @@ global using LegacyAiProvidersMigrationGate = ASC.AI.Migration.LegacyAiProviders
 global using LicenseQuotaResponseDto = ASC.ApiSystem.Models.LicenseQuotaResponseDto;
 global using LoginProfile = ASC.FederatedLogin.Profile.LoginProfile;
 global using LoginProfileTransport = ASC.FederatedLogin.Profile.LoginProfileTransport;
+global using LoginSettings = ASC.Web.Core.Utility.Settings.LoginSettings;
 global using MachinePseudoKeys = ASC.Security.Cryptography.MachinePseudoKeys;
 global using MessagesRepository = ASC.MessagingSystem.Data.MessagesRepository;
 global using MigrationApiInfo = ASC.Migration.Core.Models.Api.MigrationApiInfo;

@@ -111,7 +111,8 @@ public class RecoveryKeyReplacedLetterTests : LetterTestBase<RecoveryKeyReplaced
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
         letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The recovery key was replaced");
-        letter.Body.Should().Contain("The recovery key was replaced").And.Contain("a recovery administrator of your organization");
+        letter.Body.Should().Contain("The recovery key was replaced").And.Contain("a recovery administrator of your organization")
+            .And.Contain("until the portal owner deletes it");
     }
 }
 

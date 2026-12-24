@@ -326,7 +326,7 @@ $AdministratorName, administrador de recuperación de su organización, ha modif
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Se ha sustituido la clave de recuperación
 
-$AdministratorName, administrador de recuperación de su organización, ha sustituido la clave de recuperación de su portal. Si hay archivos con datos de recuperación creados para la clave anterior, esos datos se conservan hasta que usted los elimine en los ajustes del portal. Antes de eliminarlos, compruebe que esos archivos tienen datos de recuperación para la nueva clave.</value>
+$AdministratorName, administrador de recuperación de su organización, ha sustituido la clave de recuperación de su portal. Si hay archivos con datos de recuperación creados para la clave anterior, esos datos se conservan hasta que el propietario del portal los elimine en los ajustes del portal. Antes de la eliminación, compruebe que esos archivos tienen datos de recuperación para la nueva clave.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Se han eliminado datos de recuperación de una sala

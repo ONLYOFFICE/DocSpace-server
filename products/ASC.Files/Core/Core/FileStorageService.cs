@@ -5934,7 +5934,7 @@ public class FileStorageService //: IFileStorageService
         }
 
         var entries = keys.ToList();
-        var plan = await PlanFileKeysWriteAsync([(fileId, PlannedRecipients(entries))], recoveryKey);
+        var plan = await PlanFileKeysWriteAsync([(fileId, PlannedRecipients(entries))]);
 
         return await SetEncryptionInfoAsync(fileId, entries, recoveryKey, plan, null, null);
     }
@@ -6024,8 +6024,9 @@ public class FileStorageService //: IFileStorageService
 
         foreach (var k in entries)
         {
-            // A working link that covers the file is a recipient too: its wrap is a file-key row under the link id.
-            if (plan.RecipientReads.Contains((fileId, k.UserId)) || coveringLinks.Contains(k.UserId))
+            // A working link that covers the file is a recipient too: its wrap is a file-key row under the link id. The id of a
+            // recovery key, former ones included, is no recipient here, whatever has the same id.
+            if (!plan.ReservedIds.Contains(k.UserId) && (plan.RecipientReads.Contains((fileId, k.UserId)) || coveringLinks.Contains(k.UserId)))
             {
                 accepted.Add(k);
             }
@@ -6098,7 +6099,7 @@ public class FileStorageService //: IFileStorageService
     /// stored. A failure of the store is a <see cref="FileKeysStoreException"/>. The plan holds no refusal: each file is
     /// refused or written by <see cref="SetEncryptionInfoAsync{T}(T, List{FileKeyData}, RecoveryKeySettings, FileKeysWritePlan{T}, ISet{T}, RecoveryKeyWraps)"/>.
     /// </summary>
-    public Task<FileKeysWritePlan<T>> PlanFileKeysWriteAsync<T>(IReadOnlyCollection<(T FileId, List<Guid> RecipientIds)> items, RecoveryKeySettings recoveryKey)
+    public Task<FileKeysWritePlan<T>> PlanFileKeysWriteAsync<T>(IReadOnlyCollection<(T FileId, List<Guid> RecipientIds)> items)
     {
         return FileKeysStoreException.RunAsync(async () =>
         {
@@ -6143,9 +6144,10 @@ public class FileStorageService //: IFileStorageService
 
             var writable = files.Where(f => plan.RoomOfFile.TryGetValue(f.Id, out var room) && plan.RoomsTheCallerCreatesIn.Contains(room.Id)).ToList();
             var recipientsOf = items.GroupBy(i => i.FileId).ToDictionary(g => g.Key, g => g.SelectMany(i => i.RecipientIds).ToHashSet());
+            plan.ReservedIds = await recoveryKeyManager.ReadReservedIdsAsync();
             var pairs = writable
                 .SelectMany(f => recipientsOf[f.Id]
-                    .Where(id => !HoldsRecoveryWrap(recoveryKey, f) || id != recoveryKey.Id)
+                    .Where(id => !plan.ReservedIds.Contains(id))
                     .Select(id => (File: f, UserId: id)))
                 .ToList();
 
@@ -6374,6 +6376,9 @@ public class FileStorageService //: IFileStorageService
 
         /// <summary>The rooms whose access the caller may change, read only where another recipient's key is stored.</summary>
         public HashSet<T> RoomsTheCallerManages { get; } = [];
+
+        /// <summary>The ids of the recovery key and of the former ones: no member and no link has them.</summary>
+        public HashSet<Guid> ReservedIds { get; set; } = [];
 
         /// <summary>The pairs of a file and a recipient who reads it.</summary>
         public HashSet<(T FileId, Guid UserId)> RecipientReads { get; set; } = [];

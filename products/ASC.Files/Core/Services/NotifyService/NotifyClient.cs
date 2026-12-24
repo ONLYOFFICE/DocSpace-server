@@ -393,12 +393,13 @@ public class NotifyClient(
     public const string RecoveryKeyObject = "RecoveryKey";
 
     /// <summary>
-    /// Queues the letter <typeparamref name="TAction"/> to the portal owner about a change of the recovery key or of the list
-    /// of recovery administrators that <paramref name="administratorId"/> made (<see cref="SendByOrganizationAsync{TAction}"/>).
+    /// Queues the letter <typeparamref name="TAction"/> to <paramref name="recipientId"/> about a change of the recovery key or
+    /// of the list of recovery administrators that <paramref name="administratorId"/> made
+    /// (<see cref="SendByOrganizationAsync{TAction}"/>).
     /// </summary>
-    public Task SendRecoveryKeyChangedAsync<TAction>(Guid administratorId) where TAction : RecoveryKeyChangedNotifyAction
+    public Task SendRecoveryKeyChangedAsync<TAction>(Guid recipientId, Guid administratorId) where TAction : RecoveryKeyChangedNotifyAction
     {
-        return SendByOrganizationAsync<TAction>(tenantManager.GetCurrentTenant().OwnerId, administratorId, RecoveryKeyObject,
+        return SendByOrganizationAsync<TAction>(recipientId, administratorId, RecoveryKeyObject,
             (action, administratorName) => action.Init(administratorName));
     }
 

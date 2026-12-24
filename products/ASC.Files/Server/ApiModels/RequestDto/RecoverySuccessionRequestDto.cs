@@ -356,4 +356,11 @@ public class SetRecoveryKeyVerifiedRequestDto
     /// </summary>
     /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
     public Guid? Id { get; set; }
+
+    /// <summary>
+    /// When the verification began: the `readOn` of the first page of `GET api/2.0/privacyroom/recoveryKey/rooms` it
+    /// read. Send the value back unchanged, with its offset.
+    /// </summary>
+    /// <example>2026-12-24T09:30:00.0000000+03:00</example>
+    public ApiDateTime StartedOn { get; set; }
 }

@@ -326,7 +326,7 @@ $AdministratorName, organisaatiosi palautuksen järjestelmänvalvoja, muutti pal
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Palautusavain korvattiin
 
-$AdministratorName, organisaatiosi palautuksen järjestelmänvalvoja, korvasi portaalisi palautusavaimen. Jos tiedostoilla on aiemmalle avaimelle luotuja palautustietoja, ne säilyvät, kunnes poistat ne portaalin asetuksissa. Tarkista ennen poistamista, että näillä tiedostoilla on palautustiedot uudelle avaimelle.</value>
+$AdministratorName, organisaatiosi palautuksen järjestelmänvalvoja, korvasi portaalisi palautusavaimen. Jos tiedostoilla on aiemmalle avaimelle luotuja palautustietoja, ne säilyvät, kunnes portaalin omistaja poistaa ne portaalin asetuksissa. Tarkista ennen poistamista, että näillä tiedostoilla on palautustiedot uudelle avaimelle.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Huoneen palautustietoja poistettiin
