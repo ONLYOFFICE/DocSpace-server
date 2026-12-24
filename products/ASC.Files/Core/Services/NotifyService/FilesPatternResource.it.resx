@@ -323,6 +323,30 @@ $__AuthorName ha eliminato l'agente IA: $RoomTitle</value>
 
 $AdministratorName, amministratore di recupero della tua organizzazione, ha modificato l'elenco degli amministratori di recupero. Puoi controllare l'elenco nelle impostazioni del tuo portale.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. È stata creata una chiave di recupero
+
+$AdministratorName, amministratore di recupero della tua organizzazione, ha creato una chiave di recupero per le stanze crittografate del tuo portale. Con questa chiave, gli amministratori di recupero possono restituire l'accesso ai file preparati per il recupero quando un utente perde la propria chiave di cifratura. Chiunque possieda le 24 parole di questa chiave può aprire quei file.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. La chiave di recupero verrà eliminata a breve
+
+La chiave di recupero del tuo portale è disattivata. Il $DeletesOn la chiave e tutti i dati di recupero creati per essa verranno eliminati dal portale e non sarà più possibile restituire l'accesso ai file con questa chiave. Le copie del database create prima di allora contengono ancora i dati di recupero. Per conservare la chiave, attivala prima di allora nelle impostazioni del portale.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. La chiave di recupero è stata disattivata
+
+$AdministratorName ha disattivato la chiave di recupero del tuo portale. Finché è disattivata, i nuovi file non vengono preparati per il recupero e l'accesso non può essere restituito. Fino al $DeletesOn il proprietario del portale può riattivare la chiave nelle impostazioni del portale. In quella data la chiave e tutti i dati di recupero creati per essa verranno eliminati dal portale. Le copie del database create prima di allora contengono ancora i dati di recupero.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Il tuo portale ha una chiave di recupero
+
+Ora sei il proprietario di un portale che ha una chiave di recupero. Con questa chiave, gli amministratori di recupero possono restituire l'accesso ai file preparati per il recupero quando un utente perde la propria chiave di cifratura. Chiunque possieda le 24 parole di questa chiave può aprire quei file. Il portale non memorizza le parole: chiedi alle persone che le custodiscono di consegnartele.
+
+#if($DeletesOn != "")
+La chiave è disattivata, quindi ora non è possibile restituire l'accesso. Verrà eliminata il $DeletesOn, a meno che tu non la attivi prima di allora nelle impostazioni del portale. Le copie del database create prima di allora contengono ancora i dati di recupero.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. La chiave di recupero è stata sostituita
 

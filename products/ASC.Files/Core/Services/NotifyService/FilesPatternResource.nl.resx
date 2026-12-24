@@ -323,6 +323,30 @@ $__AuthorName heeft de AI-agent verwijderd: $RoomTitle</value>
 
 $AdministratorName, herstelbeheerder van uw organisatie, heeft de lijst met herstelbeheerders gewijzigd. U kunt de lijst controleren in de instellingen van uw portaal.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Er is een herstelsleutel gemaakt
+
+$AdministratorName, herstelbeheerder van uw organisatie, heeft een herstelsleutel gemaakt voor de versleutelde kamers van uw portaal. Met deze sleutel kunnen herstelbeheerders de toegang tot voor herstel voorbereide bestanden teruggeven wanneer een gebruiker zijn versleutelingssleutel kwijtraakt. Iedereen die de 24 woorden van deze sleutel in handen heeft, kan die bestanden openen.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. De herstelsleutel wordt binnenkort verwijderd
+
+De herstelsleutel van uw portaal is uitgeschakeld. Op $DeletesOn worden de sleutel en alle herstelgegevens die ervoor zijn gemaakt uit het portaal verwijderd en kan de toegang tot bestanden er niet meer mee worden teruggegeven. Kopieën van de database die daarvóór zijn gemaakt, bevatten de herstelgegevens nog steeds. Als u de sleutel wilt behouden, schakelt u deze daarvóór in bij de instellingen van het portaal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. De herstelsleutel is uitgeschakeld
+
+$AdministratorName heeft de herstelsleutel van uw portaal uitgeschakeld. Zolang de sleutel is uitgeschakeld, worden nieuwe bestanden niet voorbereid voor herstel en kan de toegang niet worden teruggegeven. Tot $DeletesOn kan de portaaleigenaar de sleutel weer inschakelen in de instellingen van het portaal. Op die datum worden de sleutel en alle herstelgegevens die ervoor zijn gemaakt uit het portaal verwijderd. Kopieën van de database die daarvóór zijn gemaakt, bevatten de herstelgegevens nog steeds.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Uw portaal heeft een herstelsleutel
+
+U bent nu eigenaar van een portaal met een herstelsleutel. Met deze sleutel kunnen herstelbeheerders de toegang tot voor herstel voorbereide bestanden teruggeven wanneer een gebruiker zijn versleutelingssleutel kwijtraakt. Iedereen die de 24 woorden van deze sleutel in handen heeft, kan die bestanden openen. Het portaal slaat de woorden niet op: vraag de personen die ze bewaren om ze aan u over te dragen.
+
+#if($DeletesOn != "")
+De sleutel is uitgeschakeld, dus de toegang kan nu niet worden teruggegeven. De sleutel wordt op $DeletesOn verwijderd, tenzij u deze daarvóór inschakelt in de instellingen van het portaal. Kopieën van de database die daarvóór zijn gemaakt, bevatten de herstelgegevens nog steeds.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. De herstelsleutel is vervangen
 

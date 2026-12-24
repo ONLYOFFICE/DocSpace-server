@@ -323,6 +323,30 @@ $__AuthorName excluiu o agente de IA: $RoomTitle</value>
 
 $AdministratorName, administrador de recuperação da sua organização, alterou a lista de administradores de recuperação. Você pode verificar a lista nas configurações do seu portal.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Uma chave de recuperação foi criada
+
+$AdministratorName, administrador de recuperação da sua organização, criou uma chave de recuperação para as salas criptografadas do seu portal. Com esta chave, os administradores de recuperação podem devolver o acesso a arquivos preparados para recuperação quando um usuário perde a chave de criptografia dele. Quem tiver as 24 palavras desta chave pode abrir esses arquivos.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. A chave de recuperação será excluída em breve
+
+A chave de recuperação do seu portal está desativada. Na data definida ($DeletesOn), a chave e todos os dados de recuperação criados para ela serão excluídos do portal, e não será mais possível devolver o acesso a arquivos com ela. As cópias do banco de dados feitas antes disso ainda contêm os dados de recuperação. Para manter a chave, ative-a antes disso nas configurações do portal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. A chave de recuperação foi desativada
+
+$AdministratorName desativou a chave de recuperação do seu portal. Enquanto ela estiver desativada, os novos arquivos não são preparados para recuperação e o acesso não pode ser devolvido. Até a data definida ($DeletesOn), o proprietário do portal pode reativar a chave nas configurações do portal. Nessa data, a chave e todos os dados de recuperação criados para ela serão excluídos do portal. As cópias do banco de dados feitas antes disso ainda contêm os dados de recuperação.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Seu portal tem uma chave de recuperação
+
+Agora você é o proprietário de um portal que tem uma chave de recuperação. Com esta chave, os administradores de recuperação podem devolver o acesso a arquivos preparados para recuperação quando um usuário perde a chave de criptografia dele. Quem tiver as 24 palavras desta chave pode abrir esses arquivos. O portal não armazena as palavras: peça às pessoas que as guardam que as entreguem a você.
+
+#if($DeletesOn != "")
+A chave está desativada, portanto o acesso não pode ser devolvido agora. Ela será excluída na data definida ($DeletesOn), a menos que você a ative antes disso nas configurações do portal. As cópias do banco de dados feitas antes disso ainda contêm os dados de recuperação.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. A chave de recuperação foi substituída
 

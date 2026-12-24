@@ -323,6 +323,30 @@ $__AuthorName hat den KI-Agenten gelöscht: $RoomTitle</value>
 
 $AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat die Liste der Wiederherstellungsadministratoren geändert. Sie können die Liste in den Einstellungen Ihres Portals prüfen.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Ein Wiederherstellungsschlüssel wurde erstellt
+
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat einen Wiederherstellungsschlüssel für die verschlüsselten Räume Ihres Portals erstellt. Mit diesem Schlüssel können Wiederherstellungsadministratoren den Zugriff auf für die Wiederherstellung vorbereitete Dateien zurückgeben, wenn ein Benutzer seinen Verschlüsselungsschlüssel verliert. Wer auch immer die 24 Wörter dieses Schlüssels besitzt, kann diese Dateien öffnen.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Der Wiederherstellungsschlüssel wird bald gelöscht
+
+Der Wiederherstellungsschlüssel Ihres Portals ist deaktiviert. Am $DeletesOn werden der Schlüssel und alle dafür erstellten Wiederherstellungsdaten aus dem Portal gelöscht, und der Zugriff auf Dateien kann damit nicht mehr zurückgegeben werden. Davor erstellte Kopien der Datenbank enthalten die Wiederherstellungsdaten weiterhin. Um den Schlüssel zu behalten, aktivieren Sie ihn vorher in den Einstellungen des Portals.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Der Wiederherstellungsschlüssel wurde deaktiviert
+
+$AdministratorName hat den Wiederherstellungsschlüssel Ihres Portals deaktiviert. Solange er deaktiviert ist, werden neue Dateien nicht für die Wiederherstellung vorbereitet, und es kann kein Zugriff zurückgegeben werden. Bis $DeletesOn kann der Portalbesitzer den Schlüssel in den Einstellungen des Portals wieder aktivieren. An diesem Datum werden der Schlüssel und alle dafür erstellten Wiederherstellungsdaten aus dem Portal gelöscht. Davor erstellte Kopien der Datenbank enthalten die Wiederherstellungsdaten weiterhin.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Ihr Portal hat einen Wiederherstellungsschlüssel
+
+Sie sind jetzt Besitzer eines Portals, das einen Wiederherstellungsschlüssel hat. Mit diesem Schlüssel können Wiederherstellungsadministratoren den Zugriff auf für die Wiederherstellung vorbereitete Dateien zurückgeben, wenn ein Benutzer seinen Verschlüsselungsschlüssel verliert. Wer auch immer die 24 Wörter dieses Schlüssels besitzt, kann diese Dateien öffnen. Das Portal speichert die Wörter nicht: Bitten Sie die Personen, die sie aufbewahren, sie Ihnen zu übergeben.
+
+#if($DeletesOn != "")
+Der Schlüssel ist deaktiviert, daher kann der Zugriff jetzt nicht zurückgegeben werden. Er wird am $DeletesOn gelöscht, sofern Sie ihn nicht vorher in den Einstellungen des Portals aktivieren. Davor erstellte Kopien der Datenbank enthalten die Wiederherstellungsdaten weiterhin.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Der Wiederherstellungsschlüssel wurde ersetzt
 

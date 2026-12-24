@@ -216,7 +216,8 @@ public class RecoveryKeyExistsDisabledLetterTests : LetterTestBase<RecoveryKeyEx
 
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
-        letter.Body.Should().Contain(RecoveryKeyLetter.WhoOpensFiles).And.Contain("The key is disabled").And.Contain("2030");
+        letter.Body.Should().Contain(RecoveryKeyLetter.WhoOpensFiles).And.Contain("The key is disabled, so access cannot be returned now").And.Contain("2030")
+            .And.Contain(RecoveryKeyLetter.CopiesKeepTheData);
     }
 }
 

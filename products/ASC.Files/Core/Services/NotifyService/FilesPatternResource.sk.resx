@@ -323,6 +323,30 @@ $Message</value>
 
 $AdministratorName, správca obnovenia vašej organizácie, zmenil(a) zoznam správcov obnovenia. Zoznam môžete skontrolovať v nastaveniach svojho portálu.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Bol vytvorený obnovovací kľúč
+
+$AdministratorName, správca obnovenia vašej organizácie, vytvoril(a) obnovovací kľúč pre šifrované miestnosti vášho portálu. S týmto kľúčom môžu správcovia obnovenia vrátiť prístup k súborom pripraveným na obnovenie, keď používateľ stratí svoj šifrovací kľúč. Ktokoľvek, kto má 24 slov tohto kľúča, môže tieto súbory otvoriť.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Obnovovací kľúč bude čoskoro odstránený
+
+Obnovovací kľúč vášho portálu je deaktivovaný. V stanovenom termíne ($DeletesOn) budú kľúč a všetky údaje na obnovenie vytvorené preň odstránené z portálu a prístup k súborom už pomocou neho nebude možné vrátiť. Kópie databázy vytvorené pred týmto dátumom stále obsahujú údaje na obnovenie. Ak chcete kľúč zachovať, aktivujte ho pred týmto dátumom v nastaveniach portálu.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Obnovovací kľúč bol deaktivovaný
+
+$AdministratorName deaktivoval(a) obnovovací kľúč vášho portálu. Kým je kľúč deaktivovaný, nové súbory sa nepripravujú na obnovenie a prístup nemožno vrátiť. Do stanoveného termínu ($DeletesOn) môže vlastník portálu kľúč znova aktivovať v nastaveniach portálu. K tomuto dátumu budú kľúč a všetky údaje na obnovenie vytvorené preň odstránené z portálu. Kópie databázy vytvorené pred týmto dátumom stále obsahujú údaje na obnovenie.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Váš portál má obnovovací kľúč
+
+Teraz ste vlastníkom portálu, ktorý má obnovovací kľúč. S týmto kľúčom môžu správcovia obnovenia vrátiť prístup k súborom pripraveným na obnovenie, keď používateľ stratí svoj šifrovací kľúč. Ktokoľvek, kto má 24 slov tohto kľúča, môže tieto súbory otvoriť. Portál tieto slová neukladá: požiadajte osoby, ktoré ich uchovávajú, aby vám ich odovzdali.
+
+#if($DeletesOn != "")
+Kľúč je deaktivovaný, takže prístup teraz nemožno vrátiť. V stanovenom termíne ($DeletesOn) bude odstránený, ak ho pred týmto dátumom neaktivujete v nastaveniach portálu. Kópie databázy vytvorené pred týmto dátumom stále obsahujú údaje na obnovenie.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Obnovovací kľúč bol nahradený
 

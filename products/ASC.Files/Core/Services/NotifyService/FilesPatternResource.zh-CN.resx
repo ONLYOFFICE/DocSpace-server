@@ -322,6 +322,30 @@ $__AuthorName 删除了 AI 代理：$RoomTitle</value>
 
 您组织的恢复管理员 $AdministratorName 更改了恢复管理员列表。您可以在门户设置中查看该列表。</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. 已创建恢复密钥
+
+您组织的恢复管理员 $AdministratorName 为您门户的加密房间创建了恢复密钥。有了此密钥，当用户丢失其加密密钥时，恢复管理员可以归还对已为恢复做好准备的文件的访问权限。任何持有此密钥 24 个单词的人都可以打开这些文件。</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. 恢复密钥即将被删除
+
+您门户的恢复密钥已停用。该密钥以及为其创建的所有恢复数据将于 $DeletesOn 从门户中删除，此后无法再用它归还对文件的访问权限。在此之前制作的数据库副本中仍包含恢复数据。如需保留密钥，请在此之前在门户设置中启用它。</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. 恢复密钥已停用
+
+$AdministratorName 停用了您门户的恢复密钥。在密钥停用期间，新文件不会为恢复做准备，也无法归还访问权限。在 $DeletesOn 之前，门户所有者可以在门户设置中重新启用密钥。届时，该密钥以及为其创建的所有恢复数据将从门户中删除。在此之前制作的数据库副本中仍包含恢复数据。</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. 您的门户有恢复密钥
+
+您现在是一个拥有恢复密钥的门户的所有者。有了此密钥，当用户丢失其加密密钥时，恢复管理员可以归还对已为恢复做好准备的文件的访问权限。任何持有此密钥 24 个单词的人都可以打开这些文件。门户不存储这些单词：请让保管这些单词的人将其移交给您。
+
+#if($DeletesOn != "")
+密钥已停用，因此目前无法归还访问权限。除非您在此之前在门户设置中启用它，否则它将于 $DeletesOn 被删除。在此之前制作的数据库副本中仍包含恢复数据。
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. 恢复密钥已更换
 

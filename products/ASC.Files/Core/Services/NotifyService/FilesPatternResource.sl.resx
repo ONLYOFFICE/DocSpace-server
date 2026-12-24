@@ -323,6 +323,30 @@ $Message</value>
 
 $AdministratorName, skrbnik za obnovitev v vaši organizaciji, je spremenil(-a) seznam skrbnikov za obnovitev. Seznam lahko preverite v nastavitvah svojega portala.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Ustvarjen je bil obnovitveni ključ
+
+$AdministratorName, skrbnik za obnovitev v vaši organizaciji, je ustvaril(-a) obnovitveni ključ za šifrirane sobe vašega portala. S tem ključem lahko skrbniki za obnovitev vrnejo dostop do datotek, pripravljenih za obnovitev, ko uporabnik izgubi svoj šifrirni ključ. Kdor koli ima 24 besed tega ključa, lahko te datoteke odpre.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Obnovitveni ključ bo kmalu izbrisan
+
+Obnovitveni ključ vašega portala je onemogočen. Ob določenem roku ($DeletesOn) bodo ključ in vsi podatki za obnovitev, ustvarjeni zanj, izbrisani s portala in z njim ne bo več mogoče vrniti dostopa do datotek. Kopije podatkovne zbirke, izdelane pred tem datumom, še vedno vsebujejo podatke za obnovitev. Če želite ključ ohraniti, ga pred tem datumom omogočite v nastavitvah portala.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Obnovitveni ključ je bil onemogočen
+
+$AdministratorName je onemogočil(-a) obnovitveni ključ vašega portala. Dokler je onemogočen, se nove datoteke ne pripravljajo za obnovitev in dostopa ni mogoče vrniti. Do določenega roka ($DeletesOn) lahko lastnik portala ključ znova omogoči v nastavitvah portala. Na ta datum bodo ključ in vsi podatki za obnovitev, ustvarjeni zanj, izbrisani s portala. Kopije podatkovne zbirke, izdelane pred tem datumom, še vedno vsebujejo podatke za obnovitev.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Vaš portal ima obnovitveni ključ
+
+Zdaj ste lastnik portala, ki ima obnovitveni ključ. S tem ključem lahko skrbniki za obnovitev vrnejo dostop do datotek, pripravljenih za obnovitev, ko uporabnik izgubi svoj šifrirni ključ. Kdor koli ima 24 besed tega ključa, lahko te datoteke odpre. Portal besed ne shranjuje: prosite osebe, ki jih hranijo, naj vam jih predajo.
+
+#if($DeletesOn != "")
+Ključ je onemogočen, zato dostopa zdaj ni mogoče vrniti. Ob določenem roku ($DeletesOn) bo izbrisan, razen če ga pred tem datumom omogočite v nastavitvah portala. Kopije podatkovne zbirke, izdelane pred tem datumom, še vedno vsebujejo podatke za obnovitev.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Obnovitveni ključ je bil zamenjan
 

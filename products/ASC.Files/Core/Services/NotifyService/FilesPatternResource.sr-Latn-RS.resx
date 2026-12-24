@@ -323,6 +323,30 @@ $__AuthorName je obrisao AI agenta: $RoomTitle</value>
 
 $AdministratorName, administrator za oporavak u vašoj organizaciji, promenio/la je listu administratora za oporavak. Listu možete proveriti u podešavanjima svog portala.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Kreiran je ključ za oporavak
+
+$AdministratorName, administrator za oporavak u vašoj organizaciji, kreirao/la je ključ za oporavak za šifrovane sobe vašeg portala. Uz ovaj ključ administratori za oporavak mogu da vrate pristup datotekama pripremljenim za oporavak kada korisnik izgubi svoj ključ za šifrovanje. Svako ko ima 24 reči ovog ključa može da otvori te datoteke.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Ključ za oporavak će uskoro biti izbrisan
+
+Ključ za oporavak vašeg portala je onemogućen. U zakazano vreme ($DeletesOn) ključ i svi podaci za oporavak napravljeni za njega biće izbrisani sa portala i pristup datotekama više neće moći da se vrati pomoću njega. Kopije baze podataka napravljene pre toga i dalje sadrže podatke za oporavak. Da biste zadržali ključ, omogućite ga pre toga u podešavanjima portala.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Ključ za oporavak je onemogućen
+
+$AdministratorName je onemogućio/la ključ za oporavak vašeg portala. Dok je onemogućen, nove datoteke se ne pripremaju za oporavak i pristup ne može da se vrati. Do zakazanog vremena ($DeletesOn) vlasnik portala može ponovo da omogući ključ u podešavanjima portala. Tog datuma ključ i svi podaci za oporavak napravljeni za njega biće izbrisani sa portala. Kopije baze podataka napravljene pre toga i dalje sadrže podatke za oporavak.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Vaš portal ima ključ za oporavak
+
+Sada ste vlasnik portala koji ima ključ za oporavak. Uz ovaj ključ administratori za oporavak mogu da vrate pristup datotekama pripremljenim za oporavak kada korisnik izgubi svoj ključ za šifrovanje. Svako ko ima 24 reči ovog ključa može da otvori te datoteke. Portal ne čuva te reči: zamolite osobe koje ih čuvaju da vam ih predaju.
+
+#if($DeletesOn != "")
+Ključ je onemogućen, pa pristup sada ne može da se vrati. Biće izbrisan u zakazano vreme ($DeletesOn), osim ako ga pre toga ne omogućite u podešavanjima portala. Kopije baze podataka napravljene pre toga i dalje sadrže podatke za oporavak.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Ključ za oporavak je zamenjen
 

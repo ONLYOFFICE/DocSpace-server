@@ -323,6 +323,30 @@ $__AuthorName a supprimé l'agent IA : $RoomTitle</value>
 
 $AdministratorName, administrateur de récupération de votre organisation, a modifié la liste des administrateurs de récupération. Vous pouvez vérifier la liste dans les paramètres de votre portail.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Une clé de récupération a été créée
+
+$AdministratorName, administrateur de récupération de votre organisation, a créé une clé de récupération pour les salles chiffrées de votre portail. Avec cette clé, les administrateurs de récupération peuvent rendre l'accès aux fichiers préparés pour la récupération lorsqu'un utilisateur perd sa clé de chiffrement. Toute personne détenant les 24 mots de cette clé peut ouvrir ces fichiers.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. La clé de récupération sera bientôt supprimée
+
+La clé de récupération de votre portail est désactivée. Le $DeletesOn, la clé et toutes les données de récupération créées pour elle seront supprimées du portail, et l'accès aux fichiers ne pourra plus être rendu avec cette clé. Les copies de la base de données réalisées avant cette date contiennent toujours les données de récupération. Pour conserver la clé, activez-la avant cette date dans les paramètres du portail.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. La clé de récupération a été désactivée
+
+$AdministratorName a désactivé la clé de récupération de votre portail. Tant qu'elle est désactivée, les nouveaux fichiers ne sont pas préparés pour la récupération et l'accès ne peut pas être rendu. Jusqu'au $DeletesOn, le propriétaire du portail peut réactiver la clé dans les paramètres du portail. À cette date, la clé et toutes les données de récupération créées pour elle seront supprimées du portail. Les copies de la base de données réalisées avant cette date contiennent toujours les données de récupération.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Votre portail possède une clé de récupération
+
+Vous êtes désormais propriétaire d'un portail qui possède une clé de récupération. Avec cette clé, les administrateurs de récupération peuvent rendre l'accès aux fichiers préparés pour la récupération lorsqu'un utilisateur perd sa clé de chiffrement. Toute personne détenant les 24 mots de cette clé peut ouvrir ces fichiers. Le portail ne stocke pas ces mots : demandez aux personnes qui les conservent de vous les remettre.
+
+#if($DeletesOn != "")
+La clé est désactivée, l'accès ne peut donc pas être rendu pour le moment. Elle sera supprimée le $DeletesOn, sauf si vous l'activez avant cette date dans les paramètres du portail. Les copies de la base de données réalisées avant cette date contiennent toujours les données de récupération.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. La clé de récupération a été remplacée
 

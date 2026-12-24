@@ -323,6 +323,30 @@ $__AuthorName fshi agjentin AI: $RoomTitle</value>
 
 $AdministratorName, administrator rikuperimi i organizatës suaj, ndryshoi listën e administratorëve të rikuperimit. Mund ta kontrolloni listën te cilësimet e portalit tuaj.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. U krijua një çelës rikuperimi
+
+$AdministratorName, administrator rikuperimi i organizatës suaj, krijoi një çelës rikuperimi për dhomat e enkriptuara të portalit tuaj. Me këtë çelës, administratorët e rikuperimit mund të kthejnë qasjen në skedarët e përgatitur për rikuperim kur një përdorues humbet çelësin e vet të enkriptimit. Kushdo që ka 24 fjalët e këtij çelësi mund t'i hapë ata skedarë.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Çelësi i rikuperimit do të fshihet së shpejti
+
+Çelësi i rikuperimit i portalit tuaj është i çaktivizuar. Në datën e caktuar ($DeletesOn) çelësi dhe të gjitha të dhënat e rikuperimit të krijuara për të do të fshihen nga portali dhe qasja në skedarë nuk do të mund të kthehet më me të. Kopjet e bazës së të dhënave të bëra para kësaj i përmbajnë ende të dhënat e rikuperimit. Për ta mbajtur çelësin, aktivizojeni para kësaj te cilësimet e portalit.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Çelësi i rikuperimit u çaktivizua
+
+$AdministratorName çaktivizoi çelësin e rikuperimit të portalit tuaj. Për sa kohë është i çaktivizuar, skedarët e rinj nuk përgatiten për rikuperim dhe qasja nuk mund të kthehet. Deri në datën e caktuar ($DeletesOn) pronari i portalit mund ta aktivizojë përsëri çelësin te cilësimet e portalit. Në atë datë çelësi dhe të gjitha të dhënat e rikuperimit të krijuara për të do të fshihen nga portali. Kopjet e bazës së të dhënave të bëra para kësaj i përmbajnë ende të dhënat e rikuperimit.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Portali juaj ka një çelës rikuperimi
+
+Tani jeni pronari i një portali që ka një çelës rikuperimi. Me këtë çelës, administratorët e rikuperimit mund të kthejnë qasjen në skedarët e përgatitur për rikuperim kur një përdorues humbet çelësin e vet të enkriptimit. Kushdo që ka 24 fjalët e këtij çelësi mund t'i hapë ata skedarë. Portali nuk i ruan fjalët: kërkojuni personave që i mbajnë t'jua dorëzojnë.
+
+#if($DeletesOn != "")
+Çelësi është i çaktivizuar, prandaj qasja nuk mund të kthehet tani. Ai do të fshihet në datën e caktuar ($DeletesOn), përveç nëse e aktivizoni para kësaj te cilësimet e portalit. Kopjet e bazës së të dhënave të bëra para kësaj i përmbajnë ende të dhënat e rikuperimit.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Çelësi i rikuperimit u zëvendësua
 

@@ -323,6 +323,30 @@ $__AuthorName a șters agentul IA: $RoomTitle</value>
 
 $AdministratorName, administrator de recuperare al organizației dvs., a modificat lista administratorilor de recuperare. Puteți verifica lista în setările portalului dvs.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. A fost creată o cheie de recuperare
+
+$AdministratorName, administrator de recuperare al organizației dvs., a creat o cheie de recuperare pentru sălile criptate ale portalului dvs. Cu această cheie, administratorii de recuperare pot reda accesul la fișierele pregătite pentru recuperare atunci când un utilizator își pierde cheia de criptare. Oricine deține cele 24 de cuvinte ale acestei chei poate deschide acele fișiere.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Cheia de recuperare va fi ștearsă în curând
+
+Cheia de recuperare a portalului dvs. este dezactivată. La data stabilită ($DeletesOn), cheia și toate datele de recuperare create pentru ea vor fi șterse din portal, iar accesul la fișiere nu va mai putea fi redat cu ea. Copiile bazei de date făcute înainte de această dată conțin în continuare datele de recuperare. Pentru a păstra cheia, activați-o înainte de această dată în setările portalului.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Cheia de recuperare a fost dezactivată
+
+$AdministratorName a dezactivat cheia de recuperare a portalului dvs. Cât timp este dezactivată, fișierele noi nu sunt pregătite pentru recuperare, iar accesul nu poate fi redat. Până la data stabilită ($DeletesOn), proprietarul portalului poate reactiva cheia în setările portalului. La această dată, cheia și toate datele de recuperare create pentru ea vor fi șterse din portal. Copiile bazei de date făcute înainte de această dată conțin în continuare datele de recuperare.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Portalul dvs. are o cheie de recuperare
+
+Sunteți acum proprietarul unui portal care are o cheie de recuperare. Cu această cheie, administratorii de recuperare pot reda accesul la fișierele pregătite pentru recuperare atunci când un utilizator își pierde cheia de criptare. Oricine deține cele 24 de cuvinte ale acestei chei poate deschide acele fișiere. Portalul nu stochează cuvintele: cereți persoanelor care le păstrează să vi le predea.
+
+#if($DeletesOn != "")
+Cheia este dezactivată, așa că accesul nu poate fi redat acum. Va fi ștearsă la data stabilită ($DeletesOn), dacă nu o activați înainte de această dată în setările portalului. Copiile bazei de date făcute înainte de această dată conțin în continuare datele de recuperare.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Cheia de recuperare a fost înlocuită
 

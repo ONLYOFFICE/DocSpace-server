@@ -323,6 +323,30 @@ $Message</value>
 
 Kuruluşunuzun kurtarma yöneticisi $AdministratorName, kurtarma yöneticileri listesini değiştirdi. Listeyi portalınızın ayarlarında kontrol edebilirsiniz.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Bir kurtarma anahtarı oluşturuldu
+
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, portalınızın şifreli odaları için bir kurtarma anahtarı oluşturdu. Bu anahtarla kurtarma yöneticileri, bir kullanıcı şifreleme anahtarını kaybettiğinde kurtarma için hazırlanmış dosyalara erişimi geri verebilir. Bu anahtarın 24 kelimesini elinde bulunduran herkes o dosyaları açabilir.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Kurtarma anahtarı yakında silinecek
+
+Portalınızın kurtarma anahtarı devre dışı. $DeletesOn tarihinde anahtar ve onun için oluşturulan tüm kurtarma verileri portaldan silinecek ve dosyalara erişim artık bu anahtarla geri verilemeyecek. Veritabanının bundan önce alınmış kopyaları kurtarma verilerini hâlâ içerir. Anahtarı korumak için bundan önce portal ayarlarında etkinleştirin.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Kurtarma anahtarı devre dışı bırakıldı
+
+$AdministratorName, portalınızın kurtarma anahtarını devre dışı bıraktı. Anahtar devre dışıyken yeni dosyalar kurtarma için hazırlanmaz ve erişim geri verilemez. $DeletesOn tarihine kadar portal sahibi anahtarı portal ayarlarında yeniden etkinleştirebilir. Bu tarihte anahtar ve onun için oluşturulan tüm kurtarma verileri portaldan silinecek. Veritabanının bundan önce alınmış kopyaları kurtarma verilerini hâlâ içerir.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Portalınızın bir kurtarma anahtarı var
+
+Artık kurtarma anahtarı olan bir portalın sahibisiniz. Bu anahtarla kurtarma yöneticileri, bir kullanıcı şifreleme anahtarını kaybettiğinde kurtarma için hazırlanmış dosyalara erişimi geri verebilir. Bu anahtarın 24 kelimesini elinde bulunduran herkes o dosyaları açabilir. Portal bu kelimeleri saklamaz: onları saklayan kişilerden kelimeleri size teslim etmelerini isteyin.
+
+#if($DeletesOn != "")
+Anahtar devre dışı olduğundan erişim şu anda geri verilemez. Bundan önce portal ayarlarında etkinleştirmezseniz $DeletesOn tarihinde silinecek. Veritabanının bundan önce alınmış kopyaları kurtarma verilerini hâlâ içerir.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Kurtarma anahtarı değiştirildi
 

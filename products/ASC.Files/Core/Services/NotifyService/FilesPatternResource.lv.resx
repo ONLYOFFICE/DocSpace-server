@@ -323,6 +323,30 @@ $Message</value>
 
 $AdministratorName, jūsu organizācijas atkopšanas administrators, mainīja atkopšanas administratoru sarakstu. Sarakstu varat pārbaudīt sava portāla iestatījumos.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Izveidota atkopšanas atslēga
+
+$AdministratorName, jūsu organizācijas atkopšanas administrators, izveidoja atkopšanas atslēgu jūsu portāla šifrētajām telpām. Ar šo atslēgu atkopšanas administratori var atgriezt piekļuvi atkopšanai sagatavotiem failiem, kad lietotājs pazaudē savu šifrēšanas atslēgu. Šos failus var atvērt ikviens, kam ir šīs atslēgas 24 vārdi.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Atkopšanas atslēga drīz tiks izdzēsta
+
+Jūsu portāla atkopšanas atslēga ir atspējota. Noteiktajā datumā ($DeletesOn) atslēga un visi tai izveidotie atkopšanas dati tiks dzēsti no portāla, un ar to vairs nevarēs atgriezt piekļuvi failiem. Pirms tam izveidotajās datubāzes kopijās atkopšanas dati joprojām ir. Lai atslēgu saglabātu, pirms tam iespējojiet to portāla iestatījumos.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Atkopšanas atslēga ir atspējota
+
+$AdministratorName atspējoja jūsu portāla atkopšanas atslēgu. Kamēr tā ir atspējota, jauni faili netiek sagatavoti atkopšanai un piekļuvi nevar atgriezt. Līdz noteiktajam datumam ($DeletesOn) portāla īpašnieks var atkal iespējot atslēgu portāla iestatījumos. Šajā datumā atslēga un visi tai izveidotie atkopšanas dati tiks dzēsti no portāla. Pirms tam izveidotajās datubāzes kopijās atkopšanas dati joprojām ir.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Jūsu portālam ir atkopšanas atslēga
+
+Tagad jūs esat īpašnieks portālam, kuram ir atkopšanas atslēga. Ar šo atslēgu atkopšanas administratori var atgriezt piekļuvi atkopšanai sagatavotiem failiem, kad lietotājs pazaudē savu šifrēšanas atslēgu. Šos failus var atvērt ikviens, kam ir šīs atslēgas 24 vārdi. Portāls šos vārdus neglabā: palūdziet cilvēkiem, kuri tos glabā, nodot tos jums.
+
+#if($DeletesOn != "")
+Atslēga ir atspējota, tāpēc piekļuvi pašlaik nevar atgriezt. Tā tiks dzēsta noteiktajā datumā ($DeletesOn), ja pirms tam to neiespējosiet portāla iestatījumos. Pirms tam izveidotajās datubāzes kopijās atkopšanas dati joprojām ir.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Atkopšanas atslēga ir aizstāta
 

@@ -323,6 +323,30 @@ $__AuthorName eliminó el agente de IA: $RoomTitle</value>
 
 $AdministratorName, administrador de recuperación de su organización, ha modificado la lista de administradores de recuperación. Puede consultar la lista en los ajustes de su portal.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Se ha creado una clave de recuperación
+
+$AdministratorName, administrador de recuperación de su organización, ha creado una clave de recuperación para las salas cifradas de su portal. Con esta clave, los administradores de recuperación pueden devolver el acceso a los archivos preparados para la recuperación cuando un usuario pierde su clave de cifrado. Cualquiera que tenga las 24 palabras de esta clave puede abrir esos archivos.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. La clave de recuperación se eliminará pronto
+
+La clave de recuperación de su portal está desactivada. El $DeletesOn se eliminarán del portal la clave y todos los datos de recuperación creados para ella, y ya no se podrá devolver el acceso a los archivos con ella. Las copias de la base de datos hechas antes de esa fecha todavía contienen los datos de recuperación. Para conservar la clave, actívela antes de esa fecha en los ajustes del portal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Se ha desactivado la clave de recuperación
+
+$AdministratorName ha desactivado la clave de recuperación de su portal. Mientras esté desactivada, los archivos nuevos no se preparan para la recuperación y no se puede devolver el acceso. Hasta el $DeletesOn, el propietario del portal puede volver a activar la clave en los ajustes del portal. En esa fecha se eliminarán del portal la clave y todos los datos de recuperación creados para ella. Las copias de la base de datos hechas antes de esa fecha todavía contienen los datos de recuperación.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Su portal tiene una clave de recuperación
+
+Ahora es el propietario de un portal que tiene una clave de recuperación. Con esta clave, los administradores de recuperación pueden devolver el acceso a los archivos preparados para la recuperación cuando un usuario pierde su clave de cifrado. Cualquiera que tenga las 24 palabras de esta clave puede abrir esos archivos. El portal no almacena las palabras: pida a las personas que las guardan que se las entreguen.
+
+#if($DeletesOn != "")
+La clave está desactivada, por lo que ahora no se puede devolver el acceso. Se eliminará el $DeletesOn, a menos que la active antes de esa fecha en los ajustes del portal. Las copias de la base de datos hechas antes de esa fecha todavía contienen los datos de recuperación.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Se ha sustituido la clave de recuperación
 

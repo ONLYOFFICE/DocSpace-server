@@ -323,6 +323,30 @@ $Message</value>
 
 $AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã thay đổi danh sách quản trị viên khôi phục. Bạn có thể kiểm tra danh sách trong phần cài đặt cổng của mình.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Đã tạo khóa khôi phục
+
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã tạo khóa khôi phục cho các phòng mã hóa của cổng của bạn. Với khóa này, quản trị viên khôi phục có thể trả lại quyền truy cập các tệp đã chuẩn bị để khôi phục khi người dùng mất khóa mã hóa. Bất kỳ ai nắm giữ 24 từ của khóa này đều có thể mở các tệp đó.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Khóa khôi phục sắp bị xóa
+
+Khóa khôi phục của cổng của bạn đang bị vô hiệu hóa. Vào $DeletesOn, khóa và mọi dữ liệu khôi phục được tạo cho khóa sẽ bị xóa khỏi cổng, và không thể dùng khóa này để trả lại quyền truy cập các tệp nữa. Các bản sao cơ sở dữ liệu được tạo trước thời điểm đó vẫn còn chứa dữ liệu khôi phục. Để giữ khóa, hãy kích hoạt khóa trước thời điểm đó trong phần cài đặt cổng.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Khóa khôi phục đã bị vô hiệu hóa
+
+$AdministratorName đã vô hiệu hóa khóa khôi phục của cổng của bạn. Khi khóa bị vô hiệu hóa, các tệp mới không được chuẩn bị để khôi phục và không thể trả lại quyền truy cập. Cho đến $DeletesOn, chủ sở hữu cổng có thể kích hoạt lại khóa trong phần cài đặt cổng. Vào thời điểm đó, khóa và mọi dữ liệu khôi phục được tạo cho khóa sẽ bị xóa khỏi cổng. Các bản sao cơ sở dữ liệu được tạo trước thời điểm đó vẫn còn chứa dữ liệu khôi phục.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Cổng của bạn có khóa khôi phục
+
+Bạn hiện là chủ sở hữu của một cổng có khóa khôi phục. Với khóa này, quản trị viên khôi phục có thể trả lại quyền truy cập các tệp đã chuẩn bị để khôi phục khi người dùng mất khóa mã hóa. Bất kỳ ai nắm giữ 24 từ của khóa này đều có thể mở các tệp đó. Cổng không lưu trữ các từ này: hãy yêu cầu những người đang giữ chúng bàn giao lại cho bạn.
+
+#if($DeletesOn != "")
+Khóa đang bị vô hiệu hóa nên hiện không thể trả lại quyền truy cập. Khóa sẽ bị xóa vào $DeletesOn, trừ khi bạn kích hoạt khóa trước thời điểm đó trong phần cài đặt cổng. Các bản sao cơ sở dữ liệu được tạo trước thời điểm đó vẫn còn chứa dữ liệu khôi phục.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Khóa khôi phục đã được thay thế
 

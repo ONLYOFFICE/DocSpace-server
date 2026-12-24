@@ -323,6 +323,30 @@ $__AuthorName AI agentini sildi: $RoomTitle</value>
 
 Təşkilatınızın bərpa administratoru $AdministratorName bərpa administratorlarının siyahısını dəyişdirdi. Siyahını portalınızın parametrlərində yoxlaya bilərsiniz.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Bərpa açarı yaradıldı
+
+Təşkilatınızın bərpa administratoru $AdministratorName portalınızın şifrələnmiş otaqları üçün bərpa açarı yaratdı. Bu açarla bərpa administratorları istifadəçi şifrələmə açarını itirdikdə bərpa üçün hazırlanmış fayllara girişi qaytara bilər. Bu açarın 24 sözünə sahib olan hər kəs həmin faylları aça bilər.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Bərpa açarı tezliklə silinəcək
+
+Portalınızın bərpa açarı deaktivdir. $DeletesOn tarixində açar və onun üçün yaradılmış bütün bərpa məlumatları portaldan silinir və fayllara girişi daha onunla qaytarmaq mümkün olmur. Verilənlər bazasının bundan əvvəl çıxarılmış nüsxələrində bərpa məlumatları hələ də qalır. Açarı saxlamaq üçün onu bundan əvvəl portalın parametrlərində aktivləşdirin.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Bərpa açarı deaktiv edildi
+
+$AdministratorName portalınızın bərpa açarını deaktiv etdi. Açar deaktiv olduğu müddətdə yeni fayllar bərpa üçün hazırlanmır və giriş qaytarıla bilməz. $DeletesOn tarixinə qədər portal sahibi açarı portalın parametrlərində yenidən aktivləşdirə bilər. Həmin tarixdə açar və onun üçün yaradılmış bütün bərpa məlumatları portaldan silinir. Verilənlər bazasının bundan əvvəl çıxarılmış nüsxələrində bərpa məlumatları hələ də qalır.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Portalınızın bərpa açarı var
+
+Siz indi bərpa açarı olan portalın sahibisiniz. Bu açarla bərpa administratorları istifadəçi şifrələmə açarını itirdikdə bərpa üçün hazırlanmış fayllara girişi qaytara bilər. Bu açarın 24 sözünə sahib olan hər kəs həmin faylları aça bilər. Portal bu sözləri saxlamır: onları saxlayan şəxslərdən sözləri sizə təhvil vermələrini xahiş edin.
+
+#if($DeletesOn != "")
+Açar deaktivdir, buna görə giriş indi qaytarıla bilməz. Bundan əvvəl onu portalın parametrlərində aktivləşdirməsəniz, açar $DeletesOn tarixində silinəcək. Verilənlər bazasının bundan əvvəl çıxarılmış nüsxələrində bərpa məlumatları hələ də qalır.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Bərpa açarı əvəz edildi
 

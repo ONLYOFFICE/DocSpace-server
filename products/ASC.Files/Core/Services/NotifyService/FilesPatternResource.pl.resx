@@ -323,6 +323,30 @@ $__AuthorName usunął agenta AI: $RoomTitle</value>
 
 $AdministratorName, administrator odzyskiwania w Twojej organizacji, zmienił(a) listę administratorów odzyskiwania. Listę możesz sprawdzić w ustawieniach swojego portalu.</value>
   </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. Utworzono klucz odzyskiwania
+
+$AdministratorName, administrator odzyskiwania w Twojej organizacji, utworzył(a) klucz odzyskiwania dla zaszyfrowanych pokoi Twojego portalu. Dzięki temu kluczowi administratorzy odzyskiwania mogą przywrócić dostęp do plików przygotowanych do odzyskiwania, gdy użytkownik utraci swój klucz szyfrowania. Każdy, kto ma 24 słowa tego klucza, może otworzyć te pliki.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
+    <value>h1. Klucz odzyskiwania zostanie wkrótce usunięty
+
+Klucz odzyskiwania Twojego portalu jest wyłączony. W wyznaczonym terminie ($DeletesOn) klucz i wszystkie utworzone dla niego dane odzyskiwania zostaną usunięte z portalu i nie będzie już można przywrócić za jego pomocą dostępu do plików. Kopie bazy danych wykonane przed tym terminem nadal zawierają dane odzyskiwania. Aby zachować klucz, włącz go przed tym terminem w ustawieniach portalu.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. Klucz odzyskiwania został wyłączony
+
+$AdministratorName wyłączył(a) klucz odzyskiwania Twojego portalu. Dopóki jest wyłączony, nowe pliki nie są przygotowywane do odzyskiwania i nie można przywrócić dostępu. Do wyznaczonego terminu ($DeletesOn) właściciel portalu może ponownie włączyć klucz w ustawieniach portalu. W tym terminie klucz i wszystkie utworzone dla niego dane odzyskiwania zostaną usunięte z portalu. Kopie bazy danych wykonane przed tym terminem nadal zawierają dane odzyskiwania.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Twój portal ma klucz odzyskiwania
+
+Jesteś teraz właścicielem portalu, który ma klucz odzyskiwania. Dzięki temu kluczowi administratorzy odzyskiwania mogą przywrócić dostęp do plików przygotowanych do odzyskiwania, gdy użytkownik utraci swój klucz szyfrowania. Każdy, kto ma 24 słowa tego klucza, może otworzyć te pliki. Portal nie przechowuje tych słów: poproś osoby, które je przechowują, o przekazanie ich Tobie.
+
+#if($DeletesOn != "")
+Klucz jest wyłączony, więc teraz nie można przywrócić dostępu. Zostanie usunięty w wyznaczonym terminie ($DeletesOn), chyba że włączysz go przed tym terminem w ustawieniach portalu. Kopie bazy danych wykonane przed tym terminem nadal zawierają dane odzyskiwania.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. Klucz odzyskiwania został zastąpiony
 

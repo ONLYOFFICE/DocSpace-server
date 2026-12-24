@@ -315,7 +315,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         ///You are now the owner of a portal that has a recovery key. With this key, recovery administrators can return access to files prepared for recovery when a user loses their encryption key. Whoever holds the 24 words of this key can open those files. The portal does not store the words: ask the people who keep them to hand them over to you.
         ///
         ///#if($DeletesOn != &quot;&quot;)
-        ///The key is disabled. It is deleted on $DeletesOn, unless you enable it before that in the settings of the portal.
+        ///The key is disabled, so access cannot be returned now. It is deleted on $DeletesOn, unless you enable it before that in the settings of the portal. Copies of the database made before that still contain the recovery data.
         ///#end.
         /// </summary>
         public static string pattern_RecoveryKeyExists {
