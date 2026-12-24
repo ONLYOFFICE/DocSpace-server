@@ -2840,7 +2840,8 @@ internal class FileDao(
 
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
 
-        await strategy.ExecuteAsync(async () =>
+        // PostgreSQL does not lock the absent row the delete looked for, so a parallel grant of the same key can insert it first.
+        await MetadataDao.RetryOnDuplicateKeyAsync(() => strategy.ExecuteAsync(async () =>
         {
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tx = await context.Database.BeginTransactionAsync();
@@ -2850,7 +2851,7 @@ internal class FileDao(
             await context.SaveChangesAsync();
 
             await tx.CommitAsync();
-        });
+        }));
     }
 
     public async Task<List<FileKeys>> GetFileKeys(int fileId, Guid userId)

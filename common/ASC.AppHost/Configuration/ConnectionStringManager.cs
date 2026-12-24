@@ -243,7 +243,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     /// read-only roles of the portals (AddFormsPostgres), and the main schema would share its limits. The migration
     /// runner applies migrations/postgre; the services get the provider name with the connection string, over the
     /// MySQL entry of buildtools/config. The editors keep their bundled database (they read only MySQL settings from
-    /// here); Identity gets this database through AddIdentityEnv. Code of the services that is written for MySQL only
+    /// here); the Java identity containers get this database through AddIdentityEnv. Code of the services that is written for MySQL only
     /// fails on this stack (CLAUDE.md, Testing, lists what is known).
     /// </summary>
     public ConnectionStringManager AddMainPostgres(bool withDbGate = false, bool withDataVolume = true, bool withTmpfs = false)
@@ -1069,8 +1069,11 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // with explicit pool options. The default that matters is ConnectionReset=true: a COM_RESET_CONNECTION
             // round trip on every pool checkout - measured at 1.7 ms x ~21 queries per Files request (2026-09-11).
             // Same env var WithReference would set, so the services read it from the same config key.
-            resourceBuilder.WithEnvironment("ConnectionStrings__default:connectionString",
-                ReferenceExpression.Create($"{MySqlDatabaseResource.Resource};{MySqlPoolOptions}"));
+            // The provider goes with it: buildtools/config of a stand on PostgreSQL names Npgsql.
+            resourceBuilder
+                .WithEnvironment("ConnectionStrings__default:connectionString",
+                    ReferenceExpression.Create($"{MySqlDatabaseResource.Resource};{MySqlPoolOptions}"))
+                .WithEnvironment("ConnectionStrings__default:providerName", "MySql.Data.MySqlClient");
         }
 
         if (MainPostgresDatabaseResource != null)
@@ -1206,7 +1209,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         {
             resourceBuilder
                 .WithEnvironment("Redis:Hosts:0:Host", () => (isDocker ? SubstituteLocalhost(Redis?.Host) : Redis?.Host) ?? string.Empty)
-                .WithEnvironment("Redis:Hosts:0:Port", () => Redis?.Port ?? string.Empty);
+                .WithEnvironment("Redis:Hosts:0:Port", () => Redis?.Port ?? string.Empty)
+                // The database the tests read (RenewalJournal), whatever buildtools/config says.
+                .WithEnvironment("Redis:Database", "0");
 
             if (!string.IsNullOrEmpty(Redis?.Password))
             {

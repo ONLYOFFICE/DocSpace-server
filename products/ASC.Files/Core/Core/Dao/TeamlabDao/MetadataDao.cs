@@ -1017,7 +1017,7 @@ internal class MetadataDao(
     /// the write is then repeated from scratch and its second read sees the row and skips it, instead of failing the
     /// request or dropping the rest of the cascade.
     /// </summary>
-    private static async Task RetryOnDuplicateKeyAsync(Func<Task> write)
+    internal static async Task RetryOnDuplicateKeyAsync(Func<Task> write)
     {
         const int attempts = 3;
 
