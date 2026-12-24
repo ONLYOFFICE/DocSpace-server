@@ -35,7 +35,7 @@ namespace ASC.Identity.Tests.Stores;
 
 /// <summary>
 /// The clients in the DynamoDB table (identity:clients:store dynamodb) through the OpenIddict managers, with the grants in the
-/// stand's database: DynamoDB local in IDENTITY_TESTS_DYNAMODB and the database in IDENTITY_TESTS_MYSQL.
+/// stand's database: DynamoDB local in IDENTITY_TESTS_DYNAMODB and <see cref="IdentityDatabase"/>.
 /// </summary>
 [Collection(IdentityDatabase.Collection)]
 public sealed class DynamoApplicationStoreTests : IAsyncLifetime
@@ -68,7 +68,7 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
             {
                 ["ConnectionStrings:default:name"] = "default",
                 ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient",
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName,
                 ["identity:clients:store"] = "dynamodb",
                 ["identity:dynamodb:table"] = _tableName,
                 ["identity:dynamodb:serviceUrl"] = IdentityDynamoDb.ServiceUrl,
@@ -291,16 +291,16 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
         await using (var context = await ContextAsync())
         {
             var user = await context.Database
-                .SqlQuery<string>($"SELECT CAST(u.id AS CHAR) AS Value FROM core_user u JOIN tenants_tenants t ON t.id = u.tenant WHERE u.removed = 0 ORDER BY u.tenant LIMIT 1")
+                .SqlQuery<string>($"SELECT CONCAT(u.id) AS \"Value\" FROM core_user u JOIN tenants_tenants t ON t.id = u.tenant WHERE u.removed = FALSE ORDER BY u.tenant LIMIT 1")
                 .SingleAsync(Ct);
             var now = DateTime.UtcNow;
             await context.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO identity_clients (client_id, tenant_id, client_secret, name, is_public, is_enabled, is_invalidated, created_on, created_by, version)
-                VALUES ({clientId}, {_tenantId}, 'unused', 'Java row', 1, 1, 0, {now}, {user}, 0)
+                VALUES ({clientId}, {_tenantId}, 'unused', 'Java row', TRUE, TRUE, FALSE, {now}, {user}, 0)
                 """, Ct);
             await context.Database.ExecuteSqlAsync(
-                $"INSERT INTO identity_consents (registered_client_id, principal_id, modified_at, is_invalidated) VALUES ({clientId}, {user}, {now}, 0)", Ct);
+                $"INSERT INTO identity_consents (registered_client_id, principal_id, modified_at, is_invalidated) VALUES ({clientId}, {user}, {now}, FALSE)", Ct);
             await context.Database.ExecuteSqlAsync(
                 $"INSERT INTO identity_consent_scopes (registered_client_id, principal_id, scopes) VALUES ({clientId}, {user}, 'files:read')", Ct);
         }

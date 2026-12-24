@@ -35,7 +35,7 @@ namespace ASC.Identity.Tests.Clients;
 
 /// <summary>
 /// Every test of <see cref="ClientsApiTests"/> with the clients in the DynamoDB table (identity:clients:store dynamodb):
-/// DynamoDB local in IDENTITY_TESTS_DYNAMODB, the grants in the database of IDENTITY_TESTS_MYSQL. A table of its own per
+/// DynamoDB local in IDENTITY_TESTS_DYNAMODB, the grants in <see cref="IdentityDatabase"/>. A table of its own per
 /// class; the nodes a test starts share one cache, as the nodes of a service share their invalidations.
 /// </summary>
 [Collection(IdentityDatabase.Collection)]

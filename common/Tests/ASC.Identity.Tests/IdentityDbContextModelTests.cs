@@ -196,7 +196,7 @@ public partial class IdentityDbContextModelTests
     {
         // A compiled query stays bound to the model of the first context that runs it, and with a database
         // the API tests run these queries on the service's own model in the same process.
-        Assert.SkipUnless(string.IsNullOrEmpty(IdentityDatabase.ConnectionString), "IDENTITY_TESTS_MYSQL is set");
+        Assert.SkipUnless(string.IsNullOrEmpty(IdentityDatabase.ConnectionString), "a database is given");
 
         await using var context = Create(_queryProvider, new NoConnection());
 

@@ -34,24 +34,32 @@
 namespace ASC.Identity.Tests;
 
 /// <summary>
-/// The tests that write to the identity_oauth_* tables of a stand (connection string in IDENTITY_TESTS_MYSQL) run
-/// one class at a time: some of them delete every client of the portal they work in.
+/// The tests that write to the identity_oauth_* tables of a stand run one class at a time: some of them delete every
+/// client of the portal they work in. The connection string is in IDENTITY_TESTS_MYSQL or IDENTITY_TESTS_POSTGRESQL;
+/// with both set the run is on PostgreSQL, as a compiled query is bound to one provider per process.
 /// </summary>
 [CollectionDefinition(Collection)]
 public sealed class IdentityDatabase
 {
     public const string Collection = "identity database";
 
-    public static readonly string? ConnectionString = Environment.GetEnvironmentVariable("IDENTITY_TESTS_MYSQL");
+    private static readonly string? _postgreSql = Environment.GetEnvironmentVariable("IDENTITY_TESTS_POSTGRESQL");
+
+    public static readonly bool IsPostgreSql = !string.IsNullOrEmpty(_postgreSql);
+
+    public static readonly string? ConnectionString = IsPostgreSql ? _postgreSql : Environment.GetEnvironmentVariable("IDENTITY_TESTS_MYSQL");
+
+    /// <summary>The provider name the services read next to the connection string; MySQL's when no database is given.</summary>
+    public static readonly string ProviderName = IsPostgreSql ? "Npgsql" : "MySql.Data.MySqlClient";
 
     public static void SkipWithoutDatabase()
     {
-        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(ConnectionString), "IDENTITY_TESTS_MYSQL is not set");
+        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(ConnectionString), "neither IDENTITY_TESTS_MYSQL nor IDENTITY_TESTS_POSTGRESQL is set");
     }
 }
 
 /// <summary>
-/// Most of the suite needs a MySQL and a DynamoDB local of its own and is skipped without them, so a green run says
+/// Most of the suite needs a MySQL or PostgreSQL and a DynamoDB local of its own and is skipped without them, so a green run says
 /// little about the service. A run that has to cover it sets IDENTITY_TESTS_REQUIRED=true: a test that would be skipped
 /// fails instead.
 /// </summary>

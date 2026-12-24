@@ -62,10 +62,10 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 - [x] 2.5 Characterization tests on the EF stores: two concurrent exchanges of one code give one success;
       a revoked token is inactive at introspection; pruning removes an authorization unused for 30 days
       `EfStoreCharacterizationTests.cs` pins the stores at the level of the OpenIddict managers, on
-      MySQL, with the service's registration: a token redeemed from two scopes is redeemed once, a revoked token
+      MySQL or PostgreSQL, with the service's registration: a token redeemed from two scopes is redeemed once, a revoked token
       is not valid for another scope, and pruning removes old ad-hoc and revoked authorizations but keeps a valid
       permanent one, so the service needs a purge of its own for consents (design decision 8). They run only
-      with IDENTITY_TESTS_MYSQL set and are skipped otherwise; they move to a suite on the AppHost with 7.1.
+      with IDENTITY_TESTS_MYSQL or IDENTITY_TESTS_POSTGRESQL set and are skipped otherwise; they move to a suite on the AppHost with 7.1.
       Over HTTP: two exchanges of one code at the same moment give tokens once
       (`ClientsApiTests.Token.cs::Code_ExchangedTwiceAtTheSameMoment_GivesTokensOnce`, green in three runs), and a
       revoked token is inactive at introspection
@@ -84,8 +84,8 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       Done as `GrantPruningService` and `GrantPruner` (decision 8): a pass at start and every
       `identity:prune:period` (an hour, 1 minute to 1 day), the age `identity:lifetime:unusedGrant` (30 days).
       Tokens go by a compiled query of the service, OpenIddict's token pruning fails on MySQL; authorizations too,
-      since OpenIddict's removes an old ad-hoc authorization with a valid refresh token
-      (`EfStoreCharacterizationTests.cs::Prune_RemovesAnOldAdHocAuthorization_WithATokenThatIsStillValid`). Tests:
+      since OpenIddict's keeps an authorization while it has a token row, a revoked one included
+      (`EfStoreCharacterizationTests.cs::Prune_KeepsAnOldAuthorization_WhileItHasAToken_ARevokedOneIncluded`). Tests:
       `GrantPrunerTests.cs`, `IdentitySettingsTests.cs::PrunePeriod_IsBroughtInto1MinuteTo1Day_AndAnUnreadableOneIsAnHour_WithAWarning`.
       Not run on the real host nor with a Redis or ZooKeeper lock; the period itself is CODE-ONLY.
 

@@ -57,7 +57,7 @@ public partial class IdentityDbContext
     /// <summary>
     /// Up to <paramref name="count"/> ids of the authorizations created before <paramref name="cutoff"/> that are no longer
     /// valid, and of the ad-hoc ones no token valid since then, or without an end, keeps alive. Not OpenIddict's
-    /// PruneAsync: it removes an old ad-hoc authorization with its refresh token still valid.
+    /// PruneAsync: it keeps an authorization while it has a token row, a revoked one included.
     /// </summary>
     [PreCompileQuery]
     public IAsyncEnumerable<string> UnusedAuthorizationIdsAsync(DateTime cutoff, int count)

@@ -72,14 +72,18 @@ public class JavaRowFailureTests
     {
         IdentityDatabase.SkipWithoutDatabase();
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var connection = new MySqlConnection(IdentityDatabase.ConnectionString);
+        await using DbConnection connection = IdentityDatabase.IsPostgreSql
+            ? new NpgsqlConnection(IdentityDatabase.ConnectionString)
+            : new MySqlConnection(IdentityDatabase.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await ExecuteAsync(connection, "CREATE TEMPORARY TABLE java_row_failure (v varchar(2) PRIMARY KEY)", cancellationToken);
         await ExecuteAsync(connection, "INSERT INTO java_row_failure VALUES ('a')", cancellationToken);
 
         var tooLong = await FailureAsync(connection, "INSERT INTO java_row_failure VALUES ('abc')", cancellationToken);
         var duplicate = await FailureAsync(connection, "INSERT INTO java_row_failure VALUES ('a')", cancellationToken);
-        await using var unreachable = new MySqlConnection(new MySqlConnectionStringBuilder(IdentityDatabase.ConnectionString!) { Port = 1, ConnectionTimeout = 1 }.ConnectionString);
+        await using DbConnection unreachable = IdentityDatabase.IsPostgreSql
+            ? new NpgsqlConnection(new NpgsqlConnectionStringBuilder(IdentityDatabase.ConnectionString) { Port = 1, Timeout = 1 }.ConnectionString)
+            : new MySqlConnection(new MySqlConnectionStringBuilder(IdentityDatabase.ConnectionString!) { Port = 1, ConnectionTimeout = 1 }.ConnectionString);
         var lost = await Record.ExceptionAsync(() => unreachable.OpenAsync(cancellationToken));
 
         JavaDataMigrator.IsLasting(new DbUpdateException("too long", tooLong)).Should().BeTrue();
@@ -88,15 +92,17 @@ public class JavaRowFailureTests
         JavaDataMigrator.IsLasting(new DbUpdateException("lost", lost)).Should().BeFalse();
     }
 
-    private static async Task ExecuteAsync(MySqlConnection connection, string sql, CancellationToken cancellationToken)
+    private static async Task ExecuteAsync(DbConnection connection, string sql, CancellationToken cancellationToken)
     {
-        await using var command = new MySqlCommand(sql, connection);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task<Exception> FailureAsync(MySqlConnection connection, string sql, CancellationToken cancellationToken)
+    private static async Task<Exception> FailureAsync(DbConnection connection, string sql, CancellationToken cancellationToken)
     {
-        await using var command = new MySqlCommand(sql, connection);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
         var failure = await Record.ExceptionAsync(() => command.ExecuteNonQueryAsync(cancellationToken));
         failure.Should().NotBeNull(sql);
         return failure!;

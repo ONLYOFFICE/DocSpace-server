@@ -37,7 +37,7 @@ namespace ASC.Identity.Tests.Stores;
 /// What OpenIddict's application manager refuses of a client's addresses when it saves, with the service's own
 /// registration. <see cref="ClientValidator.IsCallback"/> refuses the same addresses first, under their field, because
 /// the manager's refusal names none. The manager looks the client id up before it refuses, so the tests need the
-/// database in IDENTITY_TESTS_MYSQL and are skipped without it.
+/// database (<see cref="IdentityDatabase"/>) and are skipped without it.
 /// </summary>
 [Collection(IdentityDatabase.Collection)]
 public sealed class ApplicationValidationCharacterizationTests
@@ -57,7 +57,7 @@ public sealed class ApplicationValidationCharacterizationTests
             {
                 ["ConnectionStrings:default:name"] = "default",
                 ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
             })
             .Build();
         await using var provider = new ServiceCollection()

@@ -34,16 +34,14 @@
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>
-/// What the OpenIddict EF Core stores do on MySQL with the service's own registration (pooled context, no
+/// What the OpenIddict EF Core stores do on MySQL and PostgreSQL with the service's own registration (pooled context, no
 /// tracking by default, a retrying execution strategy). The tests need the database of a stand with the
-/// <c>identity_oauth_*</c> tables: its connection string in IDENTITY_TESTS_MYSQL, and they are skipped without it.
+/// <c>identity_oauth_*</c> tables: see <see cref="IdentityDatabase"/>; they are skipped without it.
 /// Pruning is not limited to the rows of a test, so the stand must hold no authorizations worth keeping.
 /// </summary>
 [Collection(IdentityDatabase.Collection)]
 public sealed class EfStoreCharacterizationTests : IAsyncLifetime
 {
-    private static readonly string? _connectionString = Environment.GetEnvironmentVariable("IDENTITY_TESTS_MYSQL");
-
     private readonly List<string> _applicationIds = [];
     private ServiceProvider? _provider;
     private int _tenantId;
@@ -52,7 +50,7 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        if (string.IsNullOrEmpty(_connectionString))
+        if (string.IsNullOrEmpty(IdentityDatabase.ConnectionString))
         {
             return;
         }
@@ -61,8 +59,8 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:default:name"] = "default",
-                ["ConnectionStrings:default:connectionString"] = _connectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+                ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
             })
             .Build();
 
@@ -100,13 +98,13 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The moment a token was used is kept in whole seconds, and MySQL rounds the fraction: a moment past the half is
+    /// The moment a token was used is kept in whole seconds, and the database rounds the fraction: a moment past the half is
     /// stored as the next second, so a used refresh token is still within the zero leeway until that second.
     /// </summary>
     [Fact]
-    public async Task Token_RedemptionDate_IsRoundedToTheSecondOnMySql()
+    public async Task Token_RedemptionDate_IsRoundedToTheSecond()
     {
-        SkipWithoutDatabase();
+        IdentityDatabase.SkipWithoutDatabase();
         var applicationId = await CreateApplicationAsync();
         var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
         var tokenId = await CreateTokenAsync(applicationId, authorizationId);
@@ -129,7 +127,7 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
     [Fact]
     public async Task Token_RedeemedFromTwoScopesAtOnce_IsRedeemedOnce()
     {
-        SkipWithoutDatabase();
+        IdentityDatabase.SkipWithoutDatabase();
 
         var applicationId = await CreateApplicationAsync();
         var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
@@ -159,7 +157,7 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
     [Fact]
     public async Task Token_ReadBeforeAnotherScopeRedeemedIt_IsNotRedeemedAgain()
     {
-        SkipWithoutDatabase();
+        IdentityDatabase.SkipWithoutDatabase();
 
         var applicationId = await CreateApplicationAsync();
         var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
@@ -180,7 +178,7 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
     [Fact]
     public async Task RevokedToken_IsNoLongerValid_ForAnotherScope()
     {
-        SkipWithoutDatabase();
+        IdentityDatabase.SkipWithoutDatabase();
 
         var applicationId = await CreateApplicationAsync();
         var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
@@ -203,7 +201,7 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
     [Fact]
     public async Task Prune_RemovesOldAdHocAndRevokedAuthorizations_AndKeepsAValidPermanentOne()
     {
-        SkipWithoutDatabase();
+        IdentityDatabase.SkipWithoutDatabase();
 
         var old = DateTimeOffset.UtcNow.AddDays(-31);
         var applicationId = await CreateApplicationAsync();
@@ -227,17 +225,20 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Why the service prunes authorizations with a query of its own: OpenIddict removes an old ad-hoc authorization
-    /// with a token that is still valid, the refresh token of a code included.
+    /// Why the service prunes authorizations with a query of its own: OpenIddict keeps an old authorization while it has
+    /// a token row, a revoked one included, which the service removes with its tokens (<see cref="GrantPrunerTests"/>).
     /// </summary>
     [Fact]
-    public async Task Prune_RemovesAnOldAdHocAuthorization_WithATokenThatIsStillValid()
+    public async Task Prune_KeepsAnOldAuthorization_WhileItHasAToken_ARevokedOneIncluded()
     {
-        SkipWithoutDatabase();
+        IdentityDatabase.SkipWithoutDatabase();
 
         var applicationId = await CreateApplicationAsync();
-        var adHoc = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.AdHoc, Statuses.Valid, DateTimeOffset.UtcNow.AddDays(-31));
-        var token = await CreateTokenAsync(applicationId, adHoc, TokenTypeIdentifiers.RefreshToken, DateTimeOffset.UtcNow.AddDays(30));
+        var old = DateTimeOffset.UtcNow.AddDays(-31);
+        var adHoc = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.AdHoc, Statuses.Valid, old);
+        var revoked = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Revoked, old);
+        await CreateTokenAsync(applicationId, adHoc, TokenTypeIdentifiers.RefreshToken, DateTimeOffset.UtcNow.AddDays(30));
+        await CreateTokenAsync(applicationId, revoked, TokenTypeIdentifiers.RefreshToken, DateTimeOffset.UtcNow.AddDays(30));
 
         await using (var scope = Provider.CreateAsyncScope())
         {
@@ -246,13 +247,9 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
         }
 
         await using var check = Provider.CreateAsyncScope();
-        (await check.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>().FindByIdAsync(adHoc, TestContext.Current.CancellationToken)).Should().BeNull();
-        (await check.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>().FindByIdAsync(token, TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
-    private static void SkipWithoutDatabase()
-    {
-        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(_connectionString), "IDENTITY_TESTS_MYSQL is not set");
+        var checkManager = check.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+        (await checkManager.FindByIdAsync(adHoc, TestContext.Current.CancellationToken)).Should().NotBeNull();
+        (await checkManager.FindByIdAsync(revoked, TestContext.Current.CancellationToken)).Should().NotBeNull();
     }
 
     private async Task<string> CreateApplicationAsync()

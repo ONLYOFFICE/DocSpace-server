@@ -68,7 +68,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = ''", Ct);
         // The owner of a portal: a user of it, and the one who takes a client whose creator is not.
         var user = await context.Database
-            .SqlQuery<string>($"SELECT CONCAT(t.id, ' ', u.id) AS Value FROM tenants_tenants t JOIN core_user u ON u.id = t.owner_id AND u.tenant = t.id WHERE u.removed = 0 ORDER BY t.id LIMIT 1")
+            .SqlQuery<string>($"SELECT CONCAT(t.id, ' ', u.id) AS \"Value\" FROM tenants_tenants t JOIN core_user u ON u.id = t.owner_id AND u.tenant = t.id WHERE u.removed = FALSE ORDER BY t.id LIMIT 1")
             .SingleAsync(Ct);
         _tenantId = int.Parse(user.Split(' ')[0]);
         _userId = Guid.Parse(user.Split(' ')[1]);
@@ -198,8 +198,8 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
             "nothing is recorded, set the right secret and start the service again"));
         await using (var context = await ContextAsync())
         {
-            (await context.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM identity_oauth_java_moves WHERE client_id IN ({client}, {second}) OR (client_id = '' AND principal_id = {OAuthJavaMove.PortalStart(_tenantId)})")
-                .SingleAsync(Ct)).Should().Be(0, "no client is recorded and the wait of the portal does not start");
+            var portalStart = OAuthJavaMove.PortalStart(_tenantId);
+            (await context.JavaMoves.CountAsync(m => m.ClientId == client || m.ClientId == second || (m.ClientId == "" && m.PrincipalId == portalStart), Ct)).Should().Be(0, "no client is recorded and the wait of the portal does not start");
         }
 
         (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(2, 0, 0, 1, 0, 0, 0, 0));
@@ -312,7 +312,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         {
             var name = "removed-" + removed.ToString("N");
             await context.Database.ExecuteSqlAsync(
-                $"INSERT INTO core_user (id, tenant, username, firstname, lastname, removed, create_on, last_modified) VALUES ({removed.ToString()}, {_tenantId}, {name}, 'Removed', 'Creator', 1, {DateTime.UtcNow}, {DateTime.UtcNow})", Ct);
+                $"INSERT INTO core_user (id, tenant, username, firstname, lastname, removed, create_on, last_modified) VALUES ({removed}, {_tenantId}, {name}, 'Removed', 'Creator', TRUE, {DateTime.UtcNow}, {DateTime.UtcNow})", Ct);
         }
 
         try
@@ -326,7 +326,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         finally
         {
             await using var context = await ContextAsync();
-            await context.Database.ExecuteSqlAsync($"DELETE FROM core_user WHERE id = {removed.ToString()}", Ct);
+            await context.Database.ExecuteSqlAsync($"DELETE FROM core_user WHERE id = {removed}", Ct);
         }
     }
 
@@ -341,7 +341,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         {
             await using (var context = await ContextAsync())
             {
-                await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {started} WHERE client_id = ''", Ct);
+                await context.JavaMoves.Where(m => m.ClientId == "").ExecuteUpdateAsync(s => s.SetProperty(m => m.MovedOn, started), Ct);
             }
 
             return await MigrateAsync(provider, JavaEncryption.WithAes(JavaSecret));
@@ -388,7 +388,8 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
             (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
             await using (var context = await ContextAsync())
             {
-                await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {DateTime.UtcNow.AddDays(-31)} WHERE client_id = ''", Ct);
+                var ended = DateTime.UtcNow.AddDays(-31);
+                await context.JavaMoves.Where(m => m.ClientId == "").ExecuteUpdateAsync(s => s.SetProperty(m => m.MovedOn, ended), Ct);
             }
 
             // Its client waits for its creator, from this run.
@@ -414,7 +415,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         await using var context = await ContextAsync();
         await context.Database.ExecuteSqlAsync($"INSERT INTO tenants_tenants (name, alias, creationdatetime, last_modified) VALUES ({alias}, {alias}, {DateTime.UtcNow}, {DateTime.UtcNow})", Ct);
 
-        return await context.Database.SqlQuery<int>($"SELECT id AS Value FROM tenants_tenants WHERE alias = {alias}").SingleAsync(Ct);
+        return await context.Database.SqlQuery<int>($"SELECT id AS \"Value\" FROM tenants_tenants WHERE alias = {alias}").SingleAsync(Ct);
     }
 
     /// <summary>
@@ -480,8 +481,11 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         await using (var context = await ContextAsync())
         {
             // A scope the Java catalogue renamed away; the foreign keys to identity_scopes would refuse it.
-            await context.Database.ExecuteSqlAsync(
-                $"SET FOREIGN_KEY_CHECKS = 0; INSERT INTO identity_client_scopes (client_id, scope_name) VALUES ({client}, 'contacts:read'); INSERT INTO identity_consent_scopes (registered_client_id, principal_id, scopes) VALUES ({client}, {_userId.ToString()}, 'contacts:read'); SET FOREIGN_KEY_CHECKS = 1;", Ct);
+            await context.Database.OpenConnectionAsync(Ct);
+            await context.Database.ExecuteSqlRawAsync(IdentityDatabase.IsPostgreSql ? "SET session_replication_role = replica" : "SET FOREIGN_KEY_CHECKS = 0", Ct);
+            await context.Database.ExecuteSqlAsync($"INSERT INTO identity_client_scopes (client_id, scope_name) VALUES ({client}, 'contacts:read')", Ct);
+            await context.Database.ExecuteSqlAsync($"INSERT INTO identity_consent_scopes (registered_client_id, principal_id, scopes) VALUES ({client}, {_userId.ToString()}, 'contacts:read')", Ct);
+            await context.Database.ExecuteSqlRawAsync(IdentityDatabase.IsPostgreSql ? "SET session_replication_role = DEFAULT" : "SET FOREIGN_KEY_CHECKS = 1", Ct);
         }
 
         var result = await MigrateAsync(JavaEncryption.None);
@@ -725,7 +729,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
                 ["ConnectionStrings:default:connectionString"] = string.IsNullOrEmpty(IdentityDatabase.ConnectionString)
                     ? "Server=127.0.0.1;Port=1;Database=none"
                     : IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
             })
             .AddInMemoryCollection(settings)
             .Build();

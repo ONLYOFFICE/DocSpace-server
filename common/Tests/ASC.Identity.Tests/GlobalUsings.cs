@@ -119,6 +119,8 @@ global using Microsoft.OpenApi;
 
 global using MySqlConnector;
 
+global using Npgsql;
+
 global using OpenIddict.Abstractions;
 global using OpenIddict.Core;
 global using OpenIddict.Server;

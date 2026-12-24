@@ -60,7 +60,7 @@ public sealed class GrantPrunerTests : IAsyncLifetime
             {
                 ["ConnectionStrings:default:name"] = "default",
                 ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
             })
             .Build();
 
@@ -189,6 +189,7 @@ public sealed class GrantPrunerTests : IAsyncLifetime
     public async Task OpenIddictTokenPruning_FailsOnMySql()
     {
         IdentityDatabase.SkipWithoutDatabase();
+        Assert.SkipWhen(IdentityDatabase.IsPostgreSql, "the refusal is MySQL's");
         await using var scope = Provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
 

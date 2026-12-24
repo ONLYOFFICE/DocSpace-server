@@ -22,8 +22,8 @@
   <ItemGroup>
     <!-- Unit tests of the identity service's own decisions, and characterization tests of the OpenIddict
          behaviour it relies on (Characterization/, on a loopback port); no AppHost. The tests of the stores, the API
-         and the characterization tests need the MySQL of a stand (IDENTITY_TESTS_MYSQL) and DynamoDB local
-         (IDENTITY_TESTS_DYNAMODB), and are skipped without them. -->
+         and the characterization tests need the database of a stand (IDENTITY_TESTS_MYSQL or
+         IDENTITY_TESTS_POSTGRESQL) and DynamoDB local (IDENTITY_TESTS_DYNAMODB), and are skipped without them. -->
     <ProjectReference Include="..\..\services\ASC.Identity\ASC.Identity.csproj" />
     <ProjectReference Include="..\..\ASC.Identity.Core\ASC.Identity.Core.csproj" />
   </ItemGroup>

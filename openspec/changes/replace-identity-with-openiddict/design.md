@@ -194,8 +194,8 @@ The cutoff is `identity:lifetime:unusedGrant` (30 days) before now. A pass delet
 - authorizations created before the cutoff that are no longer valid, and the ad-hoc ones no token valid since
   then keeps alive, with their tokens: the authorization of a code or a developer token goes once its tokens are
   gone. A consent is a valid permanent one and stays. A query of its own, not the authorization manager's
-  `PruneAsync`, which removes an old ad-hoc authorization with a refresh token that is still valid
-  (`EfStoreCharacterizationTests.cs::Prune_RemovesAnOldAdHocAuthorization_WithATokenThatIsStillValid`;
+  `PruneAsync`, which keeps an authorization while it has a token row, a revoked one included
+  (`EfStoreCharacterizationTests.cs::Prune_KeepsAnOldAuthorization_WhileItHasAToken_ARevokedOneIncluded`;
   `GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`);
 - consents unchanged since the cutoff for which the user holds no token of the client valid since then, or without
   an end. The tokens rest on authorizations of their own (decision 17), so the query looks for them by user and
@@ -716,7 +716,7 @@ the same `iss`, `aud`, `sub`, `tid`, `cid` and `scope` (`RefreshToken_GivesANewP
 The reuse leeway of OpenIddict is set to zero. A code or a refresh token used again is refused by
 `TokenReplayHandler` before OpenIddict sees it, whenever it was used: the handler does not compare the moment of
 use, which the store keeps in whole seconds rounded by MySQL
-(`EfStoreCharacterizationTests.cs::Token_RedemptionDate_IsRoundedToTheSecondOnMySql`), so OpenIddict's own check,
+(`EfStoreCharacterizationTests.cs::Token_RedemptionDate_IsRoundedToTheSecond`), so OpenIddict's own check,
 which revokes the authorization, is not reached. A refresh token used again revokes nothing, as in the Java service (product owner's
 decision of 2026-12-16; `RefreshToken_UsedASecondTime_AtOnce_IsInvalidGrant_AndTheTokensItWasRenewedIntoKeepWorking`).
 A code used again revokes its ad-hoc authorization first, as OpenIddict does, so tokens the first exchange is

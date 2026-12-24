@@ -491,7 +491,7 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
             {
                 ["ConnectionStrings:default:name"] = "default",
                 ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
             })
             .Build();
     }

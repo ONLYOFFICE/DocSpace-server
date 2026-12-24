@@ -35,7 +35,7 @@ namespace ASC.Identity.Tests.Clients;
 
 /// <summary>
 /// The client operations of the application API over HTTP, with the service's own registration and controller,
-/// on the MySQL of a stand (IDENTITY_TESTS_MYSQL; skipped without it). The service runs on Kestrel behind a copy
+/// on the database of a stand (<see cref="IdentityDatabase"/>; skipped without it). The service runs on Kestrel behind a copy
 /// of the host's authorization set-up, not on BaseStartup. One test deletes every client of the stand's first
 /// portal, so the stand must hold no clients worth keeping. The clients are in the database here and in the DynamoDB
 /// table in <see cref="ClientsApiDynamoDbTests"/>, which runs every test of this class again.
@@ -716,7 +716,7 @@ public partial class ClientsApiTests : IAsyncLifetime
         {
             ["ConnectionStrings:default:name"] = "default",
             ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-            ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient",
+            ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName,
             ["core:machinekey"] = SignatureTokens.MachineKey,
             ["identity:limits:clientsPerTenant"] = "10000"
         });

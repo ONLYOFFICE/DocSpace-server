@@ -142,7 +142,7 @@ public sealed class ServerKeysTests : IAsyncDisposable
             {
                 ["ConnectionStrings:default:name"] = "default",
                 ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient",
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName,
                 ["core:machinekey"] = machineKey
             })
             .Build();

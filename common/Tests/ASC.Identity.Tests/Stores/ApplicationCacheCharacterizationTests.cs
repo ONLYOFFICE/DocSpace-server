@@ -36,7 +36,7 @@ namespace ASC.Identity.Tests.Stores;
 /// <summary>
 /// How long a node goes on accepting a client another node changed or deleted. Each provider is a node with the service's
 /// registration and the same database. The OpenIddict entity cache lives in one scope, a request: a request that read the
-/// client keeps it, the next one reads it again. The tests need the database in IDENTITY_TESTS_MYSQL and are skipped
+/// client keeps it, the next one reads it again. The tests need <see cref="IdentityDatabase"/> and are skipped
 /// without it.
 /// </summary>
 [Collection(IdentityDatabase.Collection)]
@@ -114,7 +114,7 @@ public sealed class ApplicationCacheCharacterizationTests
             {
                 ["ConnectionStrings:default:name"] = "default",
                 ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+                ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
             })
             .Build();
 

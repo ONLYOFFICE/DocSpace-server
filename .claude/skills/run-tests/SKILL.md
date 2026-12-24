@@ -36,9 +36,10 @@ dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj --no-build -- --filt
   variable. Tests that listen to the event bus or publish on it are skipped there ("the event bus of the
   Monolith stack is in-process"); the services' lines are in `monolith.log`,
   `monolith.asp.log` and `monolith.sql.log`. Compare such a run only with another run of the same stack.
-- `common/Tests/ASC.Identity.Tests` boots no AppHost. Its HTTP, store, migrator and key tests need a MySQL with the
-  DocSpace schema in `IDENTITY_TESTS_MYSQL` (a connection string) and a DynamoDB local in `IDENTITY_TESTS_DYNAMODB`
-  (its address) and are skipped without them; nothing in the repository sets the two. They write to the
+- `common/Tests/ASC.Identity.Tests` boots no AppHost. Its HTTP, store, migrator and key tests need a database with
+  the DocSpace schema, MySQL in `IDENTITY_TESTS_MYSQL` or PostgreSQL in `IDENTITY_TESTS_POSTGRESQL` (a connection string;
+  with both set the run is on PostgreSQL, whose user has to be a superuser), and a DynamoDB local in
+  `IDENTITY_TESTS_DYNAMODB` (its address), and are skipped without them; nothing in the repository sets these. They write to the
   `identity_*` and `identity_oauth_*` tables and add portals and users, so give them a database of their own, never
   the one of a stand in use. A run that has to cover the service sets `IDENTITY_TESTS_REQUIRED=true`: a test that
   would be skipped fails instead. Report a run without the variables as "the service's database tests did not run".

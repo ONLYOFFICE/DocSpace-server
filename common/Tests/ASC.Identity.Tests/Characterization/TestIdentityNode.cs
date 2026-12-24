@@ -39,7 +39,7 @@ namespace ASC.Identity.Tests.Characterization;
 /// The user is not authenticated by the node: the test passes the portal and the user in headers,
 /// the way the real service takes them from the x-signature JWT.
 /// The stores are the service's own (<see cref="ServiceCollectionExtensions.AddIdentityStores"/>) on the database of
-/// IDENTITY_TESTS_MYSQL; the nodes of one test share the client <see cref="ClientId"/> in it.
+/// <see cref="IdentityDatabase"/>; the nodes of one test share the client <see cref="ClientId"/> in it.
 /// </summary>
 public sealed class TestIdentityNode : IAsyncDisposable
 {
@@ -95,7 +95,7 @@ public sealed class TestIdentityNode : IAsyncDisposable
         {
             ["ConnectionStrings:default:name"] = "default",
             ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-            ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+            ["ConnectionStrings:default:providerName"] = IdentityDatabase.ProviderName
         });
         builder.Services.AddSingleton<EFLoggerFactory>();
 
