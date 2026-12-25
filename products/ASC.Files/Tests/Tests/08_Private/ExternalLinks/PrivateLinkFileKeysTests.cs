@@ -144,14 +144,14 @@ public class PrivateLinkFileKeysTests(AspireAppFixture fixture) : PrivateLinkTes
         (await WrapsOf(fileId, linkId)).Should().Equal("third");
     }
 
-    private async Task<List<string>> WrapsOf(int fileId, Guid linkId)
+    private async Task<List<string>> WrapsOf(int fileId, Guid recipientId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT private_key_enc FROM files_file_keys WHERE tenant_id = @tenant AND file_id = @file AND user_id = @link;";
+        command.CommandText = "SELECT private_key_enc FROM files_file_keys WHERE tenant_id = @tenant AND file_id = @file AND user_id = @recipient;";
         command.Parameters.AddWithValue("@tenant", TenantId);
         command.Parameters.AddWithValue("@file", fileId);
-        command.Parameters.AddWithValue("@link", linkId.ToString());
+        command.Parameters.AddWithValue("@recipient", recipientId.ToString());
 
         var values = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
@@ -249,5 +249,35 @@ public class PrivateLinkFileKeysTests(AspireAppFixture fixture) : PrivateLinkTes
 
         skipped.Should().BeEquivalentTo([otherLink, revokedLink]);
         (await GetMissing(room.Id, ownLink)).Should().BeEmpty("the wrap for the file's own link was stored");
+    }
+
+    /// <summary>
+    /// The link the request came on opens the file for no other recipient: the visitor who opened the link is a reader,
+    /// and a user without access named after them is skipped.
+    /// </summary>
+    [Fact]
+    public async Task SetEncryptionInfo_OnALink_SkipsARecipientWithoutAccess_NamedAfterAVisitorOfTheLink()
+    {
+        var visitor = await InviteWithKeys(EmployeeType.User);
+        var stranger = await InviteWithKeys(EmployeeType.User);
+        var room = await CreateRoomAsOwner();
+        var folderId = await CreateFolderIn(room.Id);
+        var fileId = await UploadEncryptedFile(folderId, "inside.docx");
+        var proof = Proof.New();
+        using var link = await PutFolderLink(folderId, new LinkBody { LinkProofHash = proof.Hash });
+        ((int)link.StatusCode).Should().Be(200);
+        var token = (await SharedLinkOf(link)).GetProperty("requestToken").GetString()!;
+
+        await _filesClient.Authenticate(visitor);
+        await OpenLinkSession(token, proof);
+        await _filesClient.Authenticate(Owner);
+        var cookies = await OpenLinkSession(token, proof);
+
+        var written = await CallOnLink(token, cookies, () => WriteFileKeys(fileId, (visitor.Id, "visitor-key"), (stranger.Id, "stranger-key")));
+
+        written.Status.Should().Be(200);
+        written.Skipped.Should().Equal(stranger.Id);
+        (await WrapsOf(fileId, visitor.Id)).Should().Equal("visitor-key");
+        (await WrapsOf(fileId, stranger.Id)).Should().BeEmpty();
     }
 }
