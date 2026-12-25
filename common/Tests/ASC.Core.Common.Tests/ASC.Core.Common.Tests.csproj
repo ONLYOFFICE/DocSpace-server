@@ -71,6 +71,8 @@
     <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
          abandoned upload folders, ProtoContractSubTypesTests checks its events and contracts. -->
     <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
+    <!-- ASC.ActiveDirectory carries the LDAP jobs: LdapOperationOfAnotherServerTests polls their queue. -->
+    <ProjectReference Include="..\..\ASC.ActiveDirectory\ASC.ActiveDirectory.csproj" />
   </ItemGroup>
 
   <ItemGroup>

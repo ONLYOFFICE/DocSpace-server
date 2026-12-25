@@ -88,6 +88,19 @@ public sealed class MigrationLogCleanupTests
     }
 
     /// <summary>
+    /// The cancel of the data import while the parse of the portal itself still waits for a thread: such a parse has no
+    /// operation yet either, and it is the job the cancel is for.
+    /// </summary>
+    [Fact]
+    public void GetJobs_ParseOfThisPortalIsQueued_HoldIt()
+    {
+        var queued = new MigrationOperation();
+        queued.InitParse(1, Guid.Empty, "GoogleWorkspace");
+
+        MigrationWorker.GetJobs([queued], 1, "parse").Should().Equal(queued);
+    }
+
+    /// <summary>
     /// The queue writes the record of a cancelled job back once the job stops, and it can stand before that of the next
     /// job. Taken for the job of the portal, it kept every other parse and import from starting.
     /// </summary>
