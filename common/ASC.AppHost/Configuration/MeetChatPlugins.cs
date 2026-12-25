@@ -110,8 +110,8 @@ public static class MeetChatPlugins
 
     /// <summary>
     /// Finishes what an interrupted start has left in <paramref name="work"/>: puts the installed copy back when the new
-    /// one has not taken its place, and deletes an earlier or removed copy. An unfinished `name.new` stays until the next
-    /// <see cref="Install"/>, which deletes it.
+    /// one has not taken its place, and deletes an earlier or removed copy. An unfinished `name.new` stays until an
+    /// <see cref="Install"/> that goes on to unpack deletes it.
     /// </summary>
     public static void Recover(string webPlugins, string work, string name)
     {
