@@ -105,8 +105,8 @@ public class MigrationWorker(
     }
 
     /// <summary>
-    /// The jobs of the portal with this operation. The queue holds the jobs of every portal, and a parse that has not
-    /// started has no operation to read, so the portal is compared first.
+    /// The jobs of the portal with this operation, those that still wait for a thread included: a job has its operation
+    /// from <see cref="MigrationOperation.InitParse"/> or <see cref="MigrationOperation.InitMigrate"/>, before it is queued.
     /// </summary>
     public static IEnumerable<MigrationOperation> GetJobs(IEnumerable<MigrationOperation> tasks, int tenantId, string operation)
     {

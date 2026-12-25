@@ -71,6 +71,7 @@ public class MigrationOperation : DistributedTaskProgress
         TenantId = tenantId;
         _migratorName = migratorName;
         _userId = userId;
+        MigrationApiInfo = new MigrationApiInfo { Operation = OperationType.Parse.ToStringLowerFast() };
     }
 
     public void InitMigrate(int tenantId, Guid userId, MigrationApiInfo migrationApiInfo)
@@ -97,12 +98,8 @@ public class MigrationOperation : DistributedTaskProgress
 
         try
         {
-            var onlyParse = MigrationApiInfo == null;
+            var onlyParse = MigrationApiInfo.Operation == OperationType.Parse.ToStringLowerFast();
             var copyInfo = MigrationApiInfo.Clone();
-            if (onlyParse)
-            {
-                MigrationApiInfo = new MigrationApiInfo();
-            }
             CustomSynchronizationContext.CreateContext();
 
             var tenant = await tenantManager.SetCurrentTenantAsync(TenantId);

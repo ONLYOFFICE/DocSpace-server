@@ -100,6 +100,16 @@ public sealed class MigrationLogCleanupTests
         MigrationWorker.GetJobs([queued], 1, "parse").Should().Equal(queued);
     }
 
+    /// <summary>A clear is for a finished import, so a parse of the portal that still waits for a thread is not one.</summary>
+    [Fact]
+    public void GetJobs_ParseOfThisPortalIsQueued_IsNoImport()
+    {
+        var queued = new MigrationOperation();
+        queued.InitParse(1, Guid.Empty, "GoogleWorkspace");
+
+        MigrationWorker.GetJobs([queued], 1, "migration").Should().BeEmpty();
+    }
+
     /// <summary>
     /// The queue writes the record of a cancelled job back once the job stops, and it can stand before that of the next
     /// job. Taken for the job of the portal, it kept every other parse and import from starting.
