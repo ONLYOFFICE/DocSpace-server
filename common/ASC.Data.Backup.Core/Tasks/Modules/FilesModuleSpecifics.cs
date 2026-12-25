@@ -341,7 +341,7 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
                 return (false, null);
             }
 
-            // the page text is not in a backup, and only a failed website can be indexed again
+            // the page text is not in a backup, and a completed website cannot be indexed again
             preparedRow["vectorization_status"] = (int)VectorizationStatus.Failed;
 
             return (true, preparedRow);

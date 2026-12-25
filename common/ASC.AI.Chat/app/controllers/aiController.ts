@@ -199,8 +199,7 @@ function appendActionPrompt<T>(body: T, fragment: string): T {
 //   global, so it scopes nothing else.
 // - `contextEntityId` is the folder or room the user is in (the Files
 //   section). Inside a project the client sends none and
-//   `applyAiProjectChatContext` sets it to the picked folder context or to
-//   My documents.
+//   `applyAiProjectChatContext` sets it to My documents.
 //
 // The engine itself resolves `contextEntityId ?? entityId` as the id it
 // hands the tools adapters and the attachments storage (the folder a
@@ -307,7 +306,7 @@ function toolsScopeOf(body: unknown): string | undefined {
 
 // The entry the round is attributed to for usage accounting: where the user
 // chats. Inside an AI project that is the project itself - never the folder
-// `applyAiProjectChatContext` set as the round's `contextEntityId` (the
+// `applyAiProjectChatContext` set as the round's `contextEntityId` (the caller's
 // My documents), which only scopes the file tools. Elsewhere it is the folder
 // or room the user is in.
 function sourceScopeOf(body: unknown): string | undefined {

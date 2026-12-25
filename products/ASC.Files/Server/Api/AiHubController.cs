@@ -292,7 +292,7 @@ public class AiHubController(
     /// A host that does not exist also returns 400.
     /// A private, loopback, or other blocked host address also returns 400.
     /// This includes a host name that resolves to such an address.
-    /// If DNS fails or takes over 3 seconds, the call returns 400 and adds nothing. Try such an address again later.
+    /// If DNS fails or takes over 3 seconds, the call returns 400 and adds nothing.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 404 if the knowledge base is deleted during the call.
     /// It also returns 403 if AI features are turned off on the portal.
@@ -332,7 +332,7 @@ public class AiHubController(
     /// Requires `security.CreateWebsite` of the knowledge base to be true for the caller. Other callers get 403.
     /// It needs the right to create content there, with vectorization and web search turned on.
     /// The call changes data. A repeated call skips a website whose new indexing has started or ended `Completed`.
-    /// The call returns 400 if `websiteIds` is missing, empty, or has more than 100 IDs. A repeated ID counts once.
+    /// The call returns 400 if `websiteIds` is missing, null, empty, or has more than 100 IDs. A repeated ID counts once.
     /// If the knowledge base does not hold one of the listed websites, the call returns 404 and queues none.
     /// This includes a deleted website.
     /// If the ID is not a knowledge base, the call returns 404.
@@ -344,7 +344,7 @@ public class AiHubController(
     /// <collection>list</collection>
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The listed websites, the ones the call could index again queued", typeof(IEnumerable<KnowledgeWebsiteDto>))]
-    [SwaggerResponse(400, "The request body cannot be read, or `websiteIds` is missing, empty or longer than 100 items")]
+    [SwaggerResponse(400, "The request body cannot be read, or `websiteIds` is missing, null, empty or longer than 100 items")]
     [SwaggerResponse(403, "The caller may not create content in the knowledge base, or vectorization, web search or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id, or it does not hold one of the listed websites")]
     [HttpPost("{id}/websites/vectorization")]

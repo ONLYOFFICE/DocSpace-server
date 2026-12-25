@@ -63,8 +63,8 @@ public class FolderDto<T> : FileEntryDto<T>
 
     /// <summary>
     /// How many websites a Knowledge room holds, whatever the state of their indexing. Like `filesCount` it is the number
-    /// of the whole room, so the filters and the page of a listing do not change it. 0 means that no website has been
-    /// added. Null for every other room type and for a folder that is not a room.
+    /// of the whole room, so the filters and the page of a listing do not change it. 0 means that the room holds no
+    /// website. Null for every other room type and for a folder that is not a room.
     /// </summary>
     /// <example>3</example>
     public int? WebsitesCount { get; set; }

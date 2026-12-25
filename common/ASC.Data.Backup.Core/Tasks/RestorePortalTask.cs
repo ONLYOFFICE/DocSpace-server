@@ -440,7 +440,7 @@ public class RestorePortalTask(DbFactory dbFactory,
         {
             await using var connection = DbFactory.OpenConnection();
 
-            // the page text is not in a dump, and only a failed website can be indexed again
+            // the page text is not in a dump, and a completed website cannot be indexed again
             var command = connection.CreateCommand().WithTimeout(120);
             command.CommandText = $"update files_knowledge_website set vectorization_status = {(int)VectorizationStatus.Failed} where deleted_on is null";
 
