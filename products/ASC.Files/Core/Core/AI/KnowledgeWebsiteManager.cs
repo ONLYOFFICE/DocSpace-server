@@ -54,8 +54,8 @@ public class KnowledgeWebsiteManager(
     /// <summary>
     /// Stores the address in the Knowledge room and queues the indexing of its page. Returns null when the room already
     /// holds the address, else the website in the state the queueing left it in. The clients are told of the room as the
-    /// add left it. When the room was deleted before the website was stored, the website is marked deleted and the room is
-    /// not found.
+    /// add left it. When the room was deleted before the website was stored, or cannot be read after it, the website is
+    /// marked deleted and the call fails; a mark that fails is logged and does not replace that failure.
     /// </summary>
     public async Task<KnowledgeWebsite> AddAsync(Folder<int> room, string url)
     {
@@ -67,10 +67,21 @@ public class KnowledgeWebsiteManager(
             return null;
         }
 
-        var changedRoom = await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id);
+        Folder<int> changedRoom;
+
+        try
+        {
+            changedRoom = await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id);
+        }
+        catch
+        {
+            await ReleaseAsync(tenantId, room.Id, website.Id);
+            throw;
+        }
+
         if (changedRoom is null)
         {
-            await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, room.Id, website.Id);
+            await ReleaseAsync(tenantId, room.Id, website.Id);
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
@@ -156,6 +167,18 @@ public class KnowledgeWebsiteManager(
         var skipped = websites.Where(w => !toIndex.Contains(w.Id));
 
         return [.. moved.Concat(reread).Concat(skipped).OrderBy(w => w.Id)];
+    }
+
+    private async Task ReleaseAsync(int tenantId, int roomId, int websiteId)
+    {
+        try
+        {
+            await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, roomId, websiteId);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteNotReleased(e, roomId, websiteId);
+        }
     }
 
     /// <summary>

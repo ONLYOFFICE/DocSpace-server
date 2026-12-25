@@ -54,6 +54,9 @@ public static partial class AiHubServiceLogger
     [LoggerMessage(LogLevel.Warning, "The indexing of website {websiteId} added to room {roomId} was not queued")]
     public static partial void WarningKnowledgeWebsiteVectorizationNotQueued(this ILogger logger, Exception exception, int roomId, int websiteId);
 
+    [LoggerMessage(LogLevel.Warning, "Website {websiteId} was not marked deleted after its add to room {roomId} failed")]
+    public static partial void WarningKnowledgeWebsiteNotReleased(this ILogger logger, Exception exception, int roomId, int websiteId);
+
     [LoggerMessage(LogLevel.Warning, "The failed indexing of website {websiteId} of room {roomId} was not written")]
     public static partial void WarningKnowledgeWebsiteFailedStatusNotWritten(this ILogger logger, Exception exception, int roomId, int websiteId);
 }
