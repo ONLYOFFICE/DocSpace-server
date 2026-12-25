@@ -256,6 +256,38 @@ public class WalletRenewalTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Fact]
+    public async Task Renewal_PayerChangedSinceTheCustomerWasCached_IsMadeInTheNameOfTheNewPayer()
+    {
+        // Arrange
+        var newPayer = await InviteMember(EmployeeType.User);
+        await _webApiClient.Authenticate(Owner);
+
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the stack keeps the owner as the customer, and billing gets another payer meanwhile
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        Payments.Customer(newPayer.Email);
+
+        // Act
+        var calls = await WaitForRenewalAsync();
+
+        // Assert
+        calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the subscription is renewed before its due date");
+
+        // the subscription is extended, so the audit trail can still be read
+        Payments.Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow.Date.AddMonths(1), newPayer.Email);
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        var renewed = (await PollAuditAsync(MessageAction.CustomerSubscriptionUpdated)).Should().ContainSingle().Subject;
+        renewed.UserId.Should().Be(newPayer.Id, "the payer billing named before the top-up pays");
+    }
+
+    [Fact]
     public async Task Renewal_WalletCoversTheCostWithoutAPaymentMethod_PaysTheNextPeriod()
     {
         // Arrange

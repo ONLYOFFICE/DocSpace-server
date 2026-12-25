@@ -1564,7 +1564,17 @@ public class TariffService(
 
     public async Task<(CustomerInfo Customer, bool Answered)> RefreshCustomerInfoAsync(int tenantId)
     {
-        return await ReadCustomerInfoAsync(tenantId, refresh: true);
+        try
+        {
+            return await ReadCustomerInfoAsync(tenantId, refresh: true);
+        }
+        catch (Exception error)
+        {
+            // A lock not given or a cache out of reach: the outcome is as unknown as after a request that failed
+            LogError(error, tenantId.ToString());
+
+            return (null, false);
+        }
     }
 
     /// <summary>

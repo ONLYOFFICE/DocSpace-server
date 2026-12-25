@@ -288,6 +288,47 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshCustomerInfoAsync_LockNotGiven_IsNoAnswerAndKeepsTheCachedCustomer()
+    {
+        // Another read of the customer holds the lock while billing hangs, so this one never gets to ask
+        _billingAnswer = () => Customer(delayed: false);
+        await _tariffService.GetCustomerInfoAsync(TenantId, refresh: true);
+        var callsBefore = _billing.CallCount;
+        var (locks, lockCalls) = RecordingProxy<IDistributedLockProvider>.Create(new InMemoryLockProvider(),
+            (_, args) => throw new DistributedLockException(LockStatus.NotAcquired, (string)args[0]!, 30_000));
+        var service = CreateService(_hybridCache, CreateBillingClient(_billing).client, locks);
+
+        var refreshed = await service.RefreshCustomerInfoAsync(TenantId);
+
+        refreshed.Should().Be(((CustomerInfo?)null, false), "billing was not asked, so it did not answer");
+        lockCalls.Calls.Should().ContainSingle();
+        _billing.CallCount.Should().Be(callsBefore);
+        (await service.GetCustomerInfoAsync(TenantId)).Should().NotBeNull("the customer known before stays").And
+            .Match<CustomerInfo>(customer => customer.Email == "owner@example.com");
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("""{"Message":"maintenance"}""")]
+    [InlineData("""{ "Message": "error: something went wrong" }""")]
+    public async Task RefreshCustomerInfoAsync_AnswerWithoutACustomer_IsNoAnswerAndKeepsTheCachedCustomer(string body)
+    {
+        _billingAnswer = () => Customer(delayed: true);
+        await _tariffService.GetCustomerInfoAsync(TenantId, refresh: true);
+        await ShouldHaveSentChangeTariffAsync();
+
+        _billingAnswer = () => Reply(HttpStatusCode.OK, body);
+        var callsBefore = _billing.CallCount;
+        (await _tariffService.RefreshCustomerInfoAsync(TenantId)).Should().Be(((CustomerInfo?)null, false));
+
+        _billing.CallCount.Should().BeGreaterThan(callsBefore);
+        (await _tariffService.GetCustomerInfoAsync(TenantId)).Should().NotBeNull("the body names no customer and does not say there is none").And
+            .Match<CustomerInfo>(customer => customer.Email == "owner@example.com");
+        (await RememberedAsync()).Should().BeTrue("the last answer about the payment method stays");
+    }
+
+    [Fact]
     public async Task GetCustomerInfoAsync_EarlierAnswerCannotBeRead_KeepsTheNewAnswerAndTellsTheClients()
     {
         // A card is remembered and billing answers card again, so only a failed read of the earlier answer can tell the

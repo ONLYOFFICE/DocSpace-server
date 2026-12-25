@@ -713,6 +713,21 @@ owner, unless it is no longer wanted or its due date moved.
 - **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and billing, asked for the customer again then, reports no such customer, no payment method or an expired one, or does not answer while the customer read earlier in the renewal has no valid one
 - **THEN** no deposit is requested, nothing is paid and the failure letter is sent
 
+#### Scenario: Payment method set since the customer was cached
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, the cached customer has no payment method, and billing, asked for the customer again then, reports one that is set and not delayed
+- **THEN** the wallet is topped up from it and the next period is paid
+
+#### Scenario: Billing silent about the customer before the top-up
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, the customer read at the start of the renewal has a payment method that is set and not delayed, and billing, asked for the customer again then, does not give it: the request fails, its answer holds no customer and does not say there is none, or another read of the customer keeps the request from being sent
+- **THEN** the wallet is topped up from the method known before and the next period is paid
+
+#### Scenario: Payer changed since the customer was cached
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, and billing, asked for the customer again then, names another payer than the cached customer
+- **THEN** the audit entry of the renewal names the new payer, and a failure letter goes to the new payer and the owner
+
 #### Scenario: Wallet covers the price without a payment method
 
 - **WHEN** the due date of the main plan comes near, the customer has no payment method and the wallet and the bonus hold the price
@@ -1126,22 +1141,22 @@ the last. Add-on renewals and delayed, missing or expired methods get none.
 
 #### Scenario: Bonus spent during the top-up
 
-- **WHEN** a payment costs 40 USD, the wallet holds 0, the bonus 15 USD, and a charge spends 10 USD of it while the wallet is topped up by 25 USD
+- **WHEN** a payment costs 40 USD, the wallet holds 0, the bonus 15 USD, and a charge spends 10 USD of it while the wallet is topped up by 25 USD from a card that is set
 - **THEN** the wallet is topped up again by 10 USD
 
 #### Scenario: Bonus in another currency
 
-- **WHEN** the administrators cost 40 USD, the wallet holds 0 and the bonus 40 EUR
+- **WHEN** the administrators cost 40 USD, the wallet holds 0, the bonus 40 EUR and the payment method is a card that is set
 - **THEN** the bonus is not counted and the wallet is topped up by 40 USD
 
 #### Scenario: Bonus credit that has ended
 
-- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the only bonus credit, 15 USD, ended an hour ago but is still on the sub-account
+- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the only bonus credit, 15 USD, ended an hour ago but is still on the sub-account, and the payment method is a card that is set
 - **THEN** the wallet is topped up by 40 USD
 
 #### Scenario: Bonus that cannot be read
 
-- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the accounting service answers the bonus read with 400 or with a page that is not JSON
+- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the accounting service answers the bonus read with 400 or with a page that is not JSON, and the payment method is a card that is set
 - **THEN** the wallet is topped up by 40 USD, as if there were no bonus
 
 #### Scenario: Bonus unreadable after a top-up
@@ -1151,7 +1166,7 @@ the last. Add-on renewals and delayed, missing or expired methods get none.
 
 #### Scenario: Wallet never topped up
 
-- **WHEN** a payment costs 30 USD and the wallet has no sub-account, as for a customer who has never topped it up
+- **WHEN** a payment costs 30 USD, the payment method is a card that is set and the wallet has no sub-account, as for a customer who has never topped it up
 - **THEN** with a bonus of 50 USD the wallet is not topped up, and without a bonus it is topped up by 30 USD
 
 #### Scenario: Delayed payment method

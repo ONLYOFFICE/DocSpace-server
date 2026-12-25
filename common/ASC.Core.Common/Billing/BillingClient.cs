@@ -141,7 +141,17 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     {
         EnsureConfigured();
 
-        return await billingApi.GetCustomerInfoAsync(new BillingPortalRequestDto { PortalId = [portalId] });
+        var customerInfo = await billingApi.GetCustomerInfoAsync(new BillingPortalRequestDto { PortalId = [portalId] });
+
+        // Billing says that a portal is not its customer with an error, so JSON that holds no customer says nothing about
+        // the portal: a caller must not take it for a customer without a payment method.
+        if (customerInfo == null || customerInfo.IsDefault())
+        {
+            throw new PaymentServiceContractException(BillingHttpClientExtension.ServiceName, "POST /billing/GetCustomerInfo", null,
+                new JsonException("The answer holds no customer"));
+        }
+
+        return customerInfo;
     }
 
     public async Task<bool> TopUpDepositAsync(string portalId, decimal amount, string currency,

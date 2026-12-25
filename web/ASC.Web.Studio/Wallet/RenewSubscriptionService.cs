@@ -586,6 +586,15 @@ public class RenewSubscriptionService(
                     // answer, the customer read at the start of the renewal decides, also when its cache entry has expired.
                     var (current, answered) = await tariffService.RefreshCustomerInfoAsync(data.TenantId);
                     customerInfo = WalletRenewalRules.CustomerAfterRefresh(customerInfo, current, answered);
+
+                    // The renewal goes on in the name of the payer billing names now, who gets the failure letter too.
+                    // Without a customer read now, the payer known before stays and gets it, as the owner does.
+                    if (current != null)
+                    {
+                        payer = await userManager.GetActivePayerAsync(current);
+
+                        await securityContext.AuthenticateMeWithoutCookieAsync(data.TenantId, (payer ?? owner).Id);
+                    }
                 }
 
                 // Without a payment method to charge, or with a delayed one, which is topped up manually, the renewal is
