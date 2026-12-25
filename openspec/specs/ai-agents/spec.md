@@ -2152,8 +2152,8 @@ that does not finish in time 504; a text the model cannot read 4xx naming the sk
 ### Requirement: Billing of AI usage on a hosted portal
 
 A chat reply SHALL be charged to the AI Tools wallet service and a web search to the AI search service; both
-SHALL name as their source the project the chat runs in, else the folder or room the chat is opened from, else
-the first folder connected as context, and none outside any entry.
+SHALL name as their source the project the chat runs in, else the folder or room the chat is opened from, and
+none outside any entry.
 Switching the AI Tools service off SHALL stop the spend (402 on the next send).
 
 #### Scenario: Room named as source
@@ -2163,8 +2163,8 @@ Switching the AI Tools service off SHALL stop the spend (402 on the next send).
 
 #### Scenario: Project named as source
 
-- **WHEN** a user chats in an AI project with a folder connected as context
-- **THEN** the AI Tools operation names the project, not the folder
+- **WHEN** a user chats in an AI project
+- **THEN** the AI Tools operation names the project, not the folder My documents its file tools work in
 
 ### Requirement: Source of the charges of a Knowledge room
 
