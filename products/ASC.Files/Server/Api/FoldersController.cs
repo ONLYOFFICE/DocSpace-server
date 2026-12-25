@@ -432,6 +432,7 @@ public abstract class FoldersController<T>(
     /// filter also searches indexed document content. Indexing runs in the background, so a new file can be missing
     /// from the results at first. Use `count` and `startIndex` to page through the result. The `total` field counts all
     /// matching entries. In a knowledge base, the response also has its websites in `websites`, ahead of the files.
+    /// The `filterValue` parameter matches their address or page title.
     /// The `count`, `startIndex`, and `total` fields include them. A file type, extension, or metadata filter leaves them out. To filter by metadata with a typed body, use `POST api/2.0/files/{folderId}/search`. The call
     /// returns 400 for a wrong parameter type, a `count` out of range, or a negative `startIndex`. An invalid metadata
     /// filter also returns 400. It also returns 400 if `roomId` is not a number but the folder ID is. It also returns
