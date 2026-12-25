@@ -115,12 +115,28 @@ describe("searchProviderFetch", () => {
   });
 
   it("reads an answer of 10 MiB and refuses one a byte longer", async () => {
-    let size = LIMIT;
-    upstream.use(http.post(URL_OF_PROVIDER, () => new HttpResponse(new Uint8Array(size))));
+    let chunks = [new Uint8Array(LIMIT)];
+    upstream.use(
+      http.post(URL_OF_PROVIDER, () => {
+        const left = [...chunks];
+        return new HttpResponse(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              const chunk = left.shift();
+              if (chunk) {
+                controller.enqueue(chunk);
+              } else {
+                controller.close();
+              }
+            },
+          }),
+        );
+      }),
+    );
 
     expect((await (await call()).arrayBuffer()).byteLength).toBe(LIMIT);
 
-    size = LIMIT + 1;
+    chunks = [new Uint8Array(LIMIT), new Uint8Array(1)];
     await expect(call()).rejects.toEqual(
       new SearchProviderError("the answer is over 10485760 bytes"),
     );

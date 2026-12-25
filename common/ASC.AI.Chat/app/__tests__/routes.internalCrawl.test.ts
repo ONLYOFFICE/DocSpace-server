@@ -344,11 +344,7 @@ describe("POST /internal/web-search/crawl", () => {
         modelCallGate(),
         http.post(GATEWAY, () => {
           // Without a declared length: the size shows only by reading.
-          const chunks = [
-            new TextEncoder().encode('{"results":[{"text":"'),
-            ...Array.from({ length: 11 }, () => megabyte),
-            new TextEncoder().encode('"}]}'),
-          ];
+          const chunks = Array.from({ length: 11 }, () => megabyte);
           return new HttpResponse(
             new ReadableStream<Uint8Array>({
               pull(controller) {
