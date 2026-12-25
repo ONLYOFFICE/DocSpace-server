@@ -156,4 +156,18 @@ public class WalletCurrencyRulesTests
     {
         WalletCurrencyRules.UnsupportedCurrencyMessage(accepted).Should().Be(expected);
     }
+
+    // The currency of the account is the right one, and is refused all the same while the wallet has no sub-account in it.
+    [Theory]
+    [InlineData("EUR", new[] { "USD", "EUR" }, "Unsupported currency. Use EUR")]
+    [InlineData("EUR", new[] { "USD" }, "Unsupported currency. The wallet has no sub-account in EUR, the currency of its account")]
+    [InlineData("EUR", null, "Unsupported currency. The wallet has no sub-account in EUR, the currency of its account")]
+    [InlineData(null, new[] { "USD" }, "Unsupported currency. Use USD")]
+    [InlineData(null, null, "Unsupported currency. The wallet has no sub-account")]
+    public void AutoTopUpRefusal_SaysWhatIsMissing(string? accountCurrency, string[]? subAccounts, string expected)
+    {
+        var balance = new Balance { AccountCurrency = accountCurrency, SubAccounts = subAccounts?.Select(currency => new SubAccount { Currency = currency }).ToList() };
+
+        WalletCurrencyRules.AutoTopUpRefusal(balance).Should().Be(expected);
+    }
 }

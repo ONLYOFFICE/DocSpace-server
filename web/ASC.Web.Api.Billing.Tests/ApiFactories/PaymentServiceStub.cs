@@ -119,6 +119,11 @@ public sealed class PaymentServiceStub : IDisposable
     public const string CurrencyForbidden = "CHF";
     public const string UnknownCurrency = "ZZZ";
 
+    /// <summary>A currency whose rate is higher at every request, whoever sends it.</summary>
+    public const string CurrencyWithARisingRate = "NOK";
+
+    private static int _risingRateRequests;
+
     /// <summary>The reason such an answer gives.</summary>
     public const string RateRefusalDetail = "secret detail";
 
@@ -340,6 +345,7 @@ public sealed class PaymentServiceStub : IDisposable
         {
             ("USD", "EUR") => EuroRate,
             ("EUR", "USD") => 1 / EuroRate,
+            ("USD", CurrencyWithARisingRate) => 10 + Interlocked.Increment(ref _risingRateRequests) * 0.01m,
             ("USD", "USD") or ("EUR", "EUR") => 1,
             _ => null
         };

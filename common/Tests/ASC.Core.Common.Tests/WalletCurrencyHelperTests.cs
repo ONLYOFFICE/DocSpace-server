@@ -276,59 +276,48 @@ public class WalletCurrencyHelperTests
         logger.Warnings.Should().Be(1);
     }
 
+    // An unreadable answer or a refused key comes for every portal alike, as an outage does.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FindShownAccountCurrency_FailureNotAboutThePortal_LogsOnceForAllPortals(bool unreadable)
+    {
+        Exception failure = unreadable
+            ? new PaymentServiceContractException("accounting", "GET balance", HttpStatusCode.OK, new JsonException())
+            : new AccountingException("401");
+        var logger = new CountingLogger();
+        var helper = CreateHelper("US", logger, Answer("ReadCustomerBalanceAsync", _ => Task.FromException<Balance>(failure)));
+
+        await helper.FindShownAccountCurrencyAsync(TenantId);
+        await helper.FindShownAccountCurrencyAsync(TenantId + 1);
+
+        logger.Warnings.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetShownPrices_BothServicesAreSilent_LogsEach()
+    {
+        var logger = new CountingLogger();
+        var helper = CreateHelper("US", logger, Balance("EUR"), Answer("ReadProductPriceInfoAsync", _ => Task.FromResult<(Dictionary<string, Dictionary<string, decimal>>, IReadOnlyList<Exception>)>(
+            ([], [new OperationCanceledException(), new BillingTransportException("no answer", new OperationCanceledException())]))));
+
+        await helper.GetShownPricesAsync(TenantId, [Backup()]);
+
+        logger.Warnings.Should().Be(2);
+    }
+
     // A failure about one portal is not the service's: each is logged.
     [Fact]
     public async Task FindShownAccountCurrency_PortalsRefused_LogsEach()
     {
         var logger = new CountingLogger();
-        var helper = CreateHelper("US", logger, BalanceFails());
+        var helper = CreateHelper("US", logger,
+            Answer("ReadCustomerBalanceAsync", _ => Task.FromException<Balance>(new AccountingException("the request was refused") { RequestRefused = true })));
 
         await helper.FindShownAccountCurrencyAsync(TenantId);
         await helper.FindShownAccountCurrencyAsync(TenantId + 1);
 
         logger.Warnings.Should().Be(2);
-    }
-
-    // The rate rises from 0.5 to 0.6 while the wallet is topped up: 10 USD cost 5 EUR before it and 6 EUR after.
-    [Theory]
-    [InlineData(0.5, new[] { 5.0 })]
-    [InlineData(0.4, new[] { 5.0 })]
-    [InlineData(0.6, new[] { 5.0, 6.0 })]
-    public async Task EnsureWalletAmount_RateMovedDuringTheTopUp_CoversWhatIsChargedNow(double rateAfter, double[] expected)
-    {
-        var ensured = new List<decimal>();
-        var helper = CreateHelper(Prices(("USD", 10m)), Rate((decimal)rateAfter));
-
-        var covered = await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, amount =>
-        {
-            ensured.Add(amount);
-
-            return Task.FromResult(true);
-        }, TestContext.Current.CancellationToken);
-
-        covered.Should().BeTrue();
-        ensured.Should().Equal(expected.Select(amount => (decimal)amount));
-    }
-
-    [Fact]
-    public async Task EnsureWalletAmount_WalletStaysShort_IsNotCovered()
-    {
-        var helper = CreateHelper(Prices(("USD", 10m)), Rate(0.6m));
-
-        (await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, _ => Task.FromResult(false), TestContext.Current.CancellationToken)).Should().BeFalse();
-        (await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, amount => Task.FromResult(amount < 6m), TestContext.Current.CancellationToken)).Should().BeFalse();
-    }
-
-    // The money is in the wallet by then, and most likely enough: the payment decides, not the second read.
-    [Fact]
-    public async Task EnsureWalletAmount_AmountCannotBeReadAgain_KeepsTheKnownOne()
-    {
-        var logger = new CountingLogger();
-        var helper = CreateHelper("US", logger, Answer("ReadWalletServicePricesAsync", _ => Task.FromException<Dictionary<string, decimal>>(Failure())));
-
-        (await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, _ => Task.FromResult(true), TestContext.Current.CancellationToken)).Should().BeTrue();
-
-        logger.Warnings.Should().Be(1);
     }
 
     // Two pages opened during a failure: the service is asked and the failure is logged once for both.

@@ -26,9 +26,11 @@ account, the prices and the rate in separate requests, each of which can fail.
    subscription calls of the billing service need, so it stays as it is.
 5. **A renewal waits instead of failing** when it cannot learn its currency or amount. Nothing has been paid at that
    point, so the entry goes back as it was read, bounded by `WalletRenewalRules.CanWaitForBilling`. The tariff can become
-   overdue meanwhile, with the main plan waiting for the same answer. An add-on is closed quietly for an overdue tariff only
-   on the run that queued it (`WalletRenewalRules.ClosesAsOverdue`); one that has waited goes on waiting until the main plan
-   is renewed, and gets the failure letter when its time is over (`AfterBillingAnswer`).
+   overdue meanwhile, with the main plan waiting for the same answer. Whether an add-on waits for it is told by the renewal of
+   a main plan of the portal in the journal or on the pending list (`WalletRenewalRules.IsMainPlanBeingRenewed`), on every run
+   alike: with one the add-on waits, and gets the failure letter when its time is over; with none it is closed without the
+   letter (`OutcomeOnOverdueTariff`). Telling it by the run was rejected: an add-on due with its main plan would have been closed on
+   its first run, and one of a portal overdue for long would have got the letter after a restart.
 
 6. **A definite refusal does not wait.** When the accounting service does not know one of the currencies
    (`bad_request`), the renewal ends with the failure letter at once. A rate it does not have now
@@ -36,14 +38,17 @@ account, the prices and the rate in separate requests, each of which can fail.
    the route for a currency ID) are failures, and the renewal waits. A stop of the service during the reads leaves the
    entry as it was. Both are decided in `WalletRenewalRules.OutcomeOfUnreadPrice`.
 7. **A failed read for display is remembered for a minute** in the memory of the process, under keys of its own, so an
-   outage costs a page one wait per read of `WalletCurrencyHelper`. A failure of a payment service as a whole is logged
-   through `WarningThrottle` (`WalletReadWarnings`), one line a minute per read and process, however many portals ask. The base prices of the quota list are
+   outage costs a page one wait per read of `WalletCurrencyHelper`. A failure that is not about one portal (all but a
+   request refused with 400), the prices and the currencies always, is logged
+   through `WarningThrottle` (`WalletReadWarnings`), one line a minute per read, payment service and process, however many portals ask. The base prices of the quota list are
    read before, without that limit. The reads that decide about money do not look at it.
    A failure of the prices is remembered per service, as each payment service fails for its own. The account, the prices
    and the currencies each have the whole limit: with one limit for all, a slow account of one portal would have counted
    as a failure of the prices, which every portal shares.
 8. **Stored top-up settings are not migrated.** The read shows the currency of the account and the job tops up in it;
    the stored value stays until the next save. Settings stored without a currency keep none and top up nothing.
+   The bounds of the thresholds (`minBalance` 5-1000, `upToBalance` 6-5000) are the same numbers in every currency: they stay on the
+   request attributes, which do not know the account. In CNY they stand for smaller sums than in USD; bounds per currency were left out.
 
 9. **What is charged is priced from the services, not from the quota.** The quota may hold the stored price or one
    read earlier; the price of the services is at most as old as their cache (an hour), so a price withdrawn meanwhile
@@ -56,10 +61,12 @@ account, the prices and the rate in separate requests, each of which can fail.
    is a question of its own for each portal: a silence holds the other renewals of that portal, and those of all portals
    only after two portals in a row got no answer. One silence for all questions was rejected: a rate that is never answered
    would have held the renewals that need no rate, and one portal the service is slow about those of all others. A
-   service that answers with an error is asked by every renewal.
-11. **The amount is read once more after the top-up** (`WalletCurrencyHelper.EnsureWalletAmountAsync`). The top-up covers the
+   service that answers with an error is asked by every renewal, and the error starts the count of silent portals anew.
+11. **The amount is read once more after a top-up** (`ITariffService.EnsureWalletBalanceAsync`, `readAmountAgain`). The top-up covers the
    shortfall to the cent, and the accounting service converts at the rate it has when it is charged. When the amount has
-   risen, the wallet is topped up to the new one, once. An amount that cannot be read again is taken as unchanged. The
+   risen, the wallet is topped up to the new one, once. When nothing was topped up it is not read again. An amount that cannot be
+   read again is taken as unchanged. The second top-up goes on from the balance and the bonus the first one knew, so a failed read
+   between them charges nothing on top, and an unknown outcome of it leaves the decision to the payment. The
    `validUntil` of a rate is not used: the rate is read anew each time.
 
 Existing behaviour the design relies on, all in `billing`: "Buying wallet services" (the purchase is in the currency it

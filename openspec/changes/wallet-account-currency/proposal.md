@@ -42,11 +42,11 @@ None.
 - **Wallet top-up**: "`currency` among the accounting currencies". With an account, another listed currency answers 400.
   Affected: a client that offers the whole list of `GET api/2.0/portal/payment/accounting/currencies` for a wallet that has
   an account. The error names the accepted currencies.
+  The order of the checks changed too: the customer (404) and the payer (403) are now checked before the currency (400).
 - **`GET api/2.0/portal/payment/accounting/currencies`**, hidden from the OpenAPI document and named by no requirement,
-  answers the currencies open for accounts, with a new field `usage`, instead of the ones of the setting.
+  answers the currencies open for accounts, with the new fields `usage` and `symbol`, instead of the ones of the setting.
 - **Monthly usage** (`getCustomerMonthlyUsage` and the monthly report): one month can have several rows, one per currency.
   Affected: a client that takes the month for the key of a row.
-  The order of the checks changed too: the customer (404) and the payer (403) are now checked before the currency (400).
 - **Automatic top-up settings**: "a `currency`, if sent, a wallet sub-account has exactly". The read now answers the
   currency of the account in place of another stored one, and a write in a currency that is not the account's answers
   400 even when the wallet has a sub-account in it. Affected: the wallet page of a client that sends back a currency it
@@ -67,8 +67,8 @@ None.
   down. Before, they went on without asking it for the currency.
 - **Automatic renewal of a wallet subscription**: a renewal whose currency or amount cannot be read waits before the
   failure letter, until thirty minutes after it was queued or last started. After a stop of the service longer than that,
-  the first failed read ends with the letter. The same bound holds for an add-on whose tariff became overdue while it
-  waited; one in a currency the accounting service does not know gets the letter at
+  the first failed read ends with the letter. An add-on that finds the tariff overdue is no longer closed at once while
+  the main plan is still being renewed: it waits within the same bound. One in a currency the accounting service does not know gets the letter at
   once. A main plan the accounting service has no price for waits the same way and is not renewed; before, the stored
   price was taken.
 - **Moving a subscription keeps its period**: the yearly plan is moved to only while the accounting service prices it.

@@ -405,13 +405,29 @@ public class RenewSubscriptionService(
             var currentTariff = await tariffService.GetTariffAsync(data.TenantId, refresh: false);
             var walletQuota = _walletQuotas[data.Quota];
 
-            // An add-on is not renewed on an overdue tariff. One that has waited may have seen the tariff become overdue
-            // meanwhile, with the main plan waiting for the same answer: it goes on, and AfterBillingAnswer decides.
-            var overdue = currentTariff.IsRestricted && walletQuota.Additional;
+            // An add-on is not renewed on an overdue tariff: it waits while the main plan is being renewed, which brings
+            // the tariff back, and is closed otherwise.
+            var waitsForMainPlan = false;
 
-            if (WalletRenewalRules.ClosesAsOverdue(overdue, interrupted))
+            if (currentTariff.IsRestricted && walletQuota.Additional)
             {
-                return WalletRenewalOutcome.Settled;
+                waitsForMainPlan = await IsMainPlanBeingRenewedAsync(data.TenantId);
+
+                if (WalletRenewalRules.OutcomeOnOverdueTariff(waitsForMainPlan, interrupted, resumed) is { } overdueOutcome)
+                {
+                    if (overdueOutcome == WalletRenewalOutcome.WaitsForBilling)
+                    {
+                        // the next run then does not report it as left by an earlier process
+                        _waiting.Add(asRead);
+
+                        logger.WarningRenewSubscriptionServiceWaitsForMainPlan(data.TenantId, Describe(renewedQuota, renewedQuantity));
+                    }
+
+                    return overdueOutcome;
+                }
+
+                // what a stopped process may have paid is still asked about
+                notToRenew |= WalletRenewalRules.IsDroppedOnOverdueTariff(waitsForMainPlan, data.PaymentRequestedAt != null);
             }
 
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager>();
@@ -454,7 +470,7 @@ public class RenewSubscriptionService(
 
                 billingAnswered = true;
 
-                var step = WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, overdue,
+                var step = WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, waitsForMainPlan,
                     data.PaymentRequestedAt != null, data.Attempt, customerInfo != null, WalletRenewalRules.CanWaitForBilling(data, DateTime.UtcNow));
 
                 switch (step)
@@ -485,8 +501,8 @@ public class RenewSubscriptionService(
                     case WalletRenewalAnswerStep.Fail:
                         // A requested payment change is not sent a second time - billing may yet apply the first - and a
                         // renewal that stopped a process on each of its attempts is not started again: the customer is told.
-                        // So is the one of an add-on whose tariff did not come back into force while the renewal waited.
-                        throw new BillingException((data.PaymentRequestedAt, overdue) switch
+                        // So is the one of an add-on whose main plan was not renewed while the add-on waited.
+                        throw new BillingException((data.PaymentRequestedAt, waitsForMainPlan) switch
                         {
                             (not null, _) => "The payment change was requested and billing does not report the subscription as extended",
                             (_, true) => "The tariff of the portal is overdue",
@@ -494,7 +510,14 @@ public class RenewSubscriptionService(
                         });
 
                     case WalletRenewalAnswerStep.Wait:
-                        logger.WarningRenewSubscriptionServiceWaits(data.TenantId, Describe(targetQuota, renewedQuantity), null);
+                        if (waitsForMainPlan)
+                        {
+                            logger.WarningRenewSubscriptionServiceWaitsForMainPlan(data.TenantId, Describe(targetQuota, renewedQuantity));
+                        }
+                        else
+                        {
+                            logger.WarningRenewSubscriptionServiceWaits(data.TenantId, Describe(targetQuota, renewedQuantity), null);
+                        }
 
                         return WalletRenewalOutcome.WaitsForBilling;
                 }
@@ -633,8 +656,8 @@ public class RenewSubscriptionService(
 
                 try
                 {
-                    covered = await walletCurrencyHelper.EnsureWalletAmountAsync(targetQuota, nextQuantity, currency, requiredAmount,
-                        amount => tariffService.EnsureWalletBalanceAsync(data.TenantId, amount, currency, null, siteName, true, metadata, allowTopUp, topUpLimit.Token), topUpLimit.Token);
+                    covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, currency, null, siteName, true, metadata, allowTopUp,
+                        token => walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, currency, token), topUpLimit.Token);
                 }
                 catch (OperationCanceledException) when (topUpLimit.IsCancellationRequested)
                 {
@@ -757,6 +780,26 @@ public class RenewSubscriptionService(
         await SendRenewSubscriptionErrorAsync(data.TenantId, Describe(renewedQuota, renewedQuantity), renewedQuota.ServiceName, renewedQuantity, payer, owner);
 
         return WalletRenewalOutcome.Settled;
+    }
+
+    // Whether the renewal of a main plan of the portal is still under way. The main plans of a run come before its add-ons,
+    // so what the two lists hold now is what that renewal left. The journal is read first: a renewal moves from it to the
+    // pending list, so it is seen in at least one of them. Lists that cannot be read do not say that nobody renews it:
+    // the add-on waits then, for as long as any other renewal may.
+    private async Task<bool> IsMainPlanBeingRenewedAsync(int tenantId)
+    {
+        try
+        {
+            var journal = await LoadJournalAsync();
+
+            return WalletRenewalRules.IsMainPlanBeingRenewed(tenantId, journal, [.. await LoadPendingAsync(), .. _pendingToAdd], _walletQuotas);
+        }
+        catch (Exception ex)
+        {
+            logger.ErrorRenewSubscriptionServiceTenant(tenantId, ex);
+
+            return true;
+        }
     }
 
     // Asks billing whether the subscription was extended past the entry's due date. Once billing has given no answer in

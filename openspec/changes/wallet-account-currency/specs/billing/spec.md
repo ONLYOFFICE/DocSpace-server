@@ -216,6 +216,7 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 
 - **WHEN** the account is in EUR, the plan has no EUR price and the accounting service converts USD to EUR
 - **THEN** the amount to pay is the base price at that rate, rounded up to cents, and a missing part is topped up in EUR
+- **AND** when that amount has risen once the top-up is in the wallet, the wallet is topped up once more to the new one, in five deposits at most
 
 #### Scenario: Move changes the currency of the account
 
@@ -287,13 +288,13 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Additional wallet service while the tariff is overdue
 
-- **WHEN** the due date of an additional wallet service comes near while the portal's tariff is restricted
-- **THEN** it is not renewed and no failure letter is sent
+- **WHEN** the due date of an additional wallet service comes near while the portal's tariff is restricted and no renewal of its main plan is under way
+- **THEN** it is not renewed and no failure letter is sent, also when a stopped service left its renewal unfinished before the payment was requested
 
-#### Scenario: Tariff overdue while the renewal of an additional service waited
+#### Scenario: Additional wallet service while the main plan is being renewed
 
-- **WHEN** the tariff becomes restricted while an interrupted renewal of an additional service waits, and billing does not report it extended
-- **THEN** it is paid once the tariff is in force again; thirty minutes after it was queued or last started the failure letter is sent instead
+- **WHEN** the due date of an additional wallet service comes near, or its interrupted renewal is resumed, while the tariff is restricted and the renewal of the main plan is not settled yet
+- **THEN** it waits, and is paid once the tariff is in force again; when the renewal of the main plan is still not settled thirty minutes after that of the service was queued or last started, the failure letter is sent instead
 
 #### Scenario: Interrupted and already extended
 
@@ -398,6 +399,7 @@ sent, of the account and a sub-account (400 "Unsupported currency").
 
 - **WHEN** the payer of a wallet with a USD sub-account only sends `currency` `XXX`, `EUR` or `zzz` with `enabled` true, or `XXX` with `enabled` false
 - **THEN** the system answers 400 "Unsupported currency" and `getTenantWalletSettings` still reports the settings stored before
+- **AND** when the account names a currency the wallet has no sub-account in, the error says so, also for that currency
 - **AND** the payer of a wallet whose account is in EUR stores `currency` `EUR`
 
 #### Scenario: Enabling re-arms the warning

@@ -65,6 +65,18 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         AssertPaidInEuro(Plans.AdminWalletYearPrice * Admins * PaymentServiceStub.EuroRate);
     }
 
+    // The rate has risen by the time the first deposit is in the wallet, so the difference is topped up before the purchase.
+    [Fact]
+    public async Task MoveSubscriptionToWallet_RateRisesDuringTheTopUp_TopsUpTheDifference()
+    {
+        await ArrangeSubscriptionAsync(Plans.AdminYearProductId);
+        Payments.Balance(0m, PaymentServiceStub.CurrencyWithARisingRate);
+
+        await MoveAsync(Plans.AdminWalletYearPlanName);
+
+        PaymentCalls.Where(c => c.Route is DepositRoute or ChangeRoute).Select(c => c.Route).Should().Equal(DepositRoute, DepositRoute, ChangeRoute);
+    }
+
     [Fact]
     public async Task MoveSubscriptionToWallet_AccountCannotBeRead_ThrowsAndMovesNothing()
     {

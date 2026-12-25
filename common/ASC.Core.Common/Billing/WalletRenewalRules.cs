@@ -53,8 +53,8 @@ public enum WalletRenewalOutcome
     Settled,
 
     /// <summary>
-    /// Nothing was paid in this process: billing has not said yet what became of an interrupted renewal, its tariff is
-    /// overdue, or the currency or the amount of the renewal could not be read. The entry goes back as it was read.
+    /// Nothing was paid in this process: billing has not said yet what became of an interrupted renewal, the main
+    /// plan of an overdue tariff is still being renewed, or the currency or the amount of the renewal could not be read. The entry goes back as it was read.
     /// </summary>
     WaitsForBilling,
 
@@ -89,13 +89,13 @@ public enum WalletRenewalAnswerStep
     CloseQuietly,
 
     /// <summary>
-    /// Ended with the failure letter: the payment change was requested, the attempts are spent, or the tariff stayed
-    /// overdue for as long as the renewal may wait.
+    /// Ended with the failure letter: the payment change was requested, the attempts are spent, or the main plan
+    /// was still being renewed on an overdue tariff for as long as the add-on may wait.
     /// </summary>
     Fail,
 
     /// <summary>
-    /// Not extended, but it cannot be paid yet - billing did not answer about the customer, or the tariff is overdue:
+    /// Not extended, but it cannot be paid yet - billing did not answer about the customer, or the main plan is still being renewed:
     /// tried again on the next run.
     /// </summary>
     Wait,
@@ -208,7 +208,7 @@ public class WalletRenewalAccountingSilence
     /// <summary>
     /// What <paramref name="ask"/> reads about the account of the portal <paramref name="tenantId"/>. Throws
     /// <see cref="AccountingTransportException"/> without asking after a silence about the same portal, and after
-    /// <see cref="SilentPortalsOfAnOutage"/> silent portals with no answer in between: one portal the service is slow
+    /// <see cref="SilentPortalsOfAnOutage"/> silent portals with no answer in between, an error included: one portal the service is slow
     /// about must not hold the others.
     /// </summary>
     public async Task<T> AskAccountAsync<T>(int tenantId, DateTime waitingSince, DateTime now, Func<Task<T>> ask)
@@ -238,6 +238,13 @@ public class WalletRenewalAccountingSilence
 
             throw;
         }
+        catch (Exception e) when (IsAnswer(e))
+        {
+            _silentAccounts.Remove(tenantId);
+            _silentInARow.Clear();
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -263,6 +270,18 @@ public class WalletRenewalAccountingSilence
 
             throw;
         }
+        catch (Exception e) when (IsAnswer(e))
+        {
+            _silences.Remove(question);
+
+            throw;
+        }
+    }
+
+    // an error or a body that cannot be read: the service is there
+    private static bool IsAnswer(Exception e)
+    {
+        return e is AccountingException or PaymentServiceContractException;
     }
 
     private static void ThrowIfSilent(AccountingTransportException silence, DateTime waitingSince, DateTime now)
@@ -570,14 +589,46 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
-    /// Whether the renewal of an add-on is closed at once, without a payment and without the letter, because the tariff
-    /// is restricted: only on the run that queued it, as the tariff was overdue before the add-on was due. An
-    /// interrupted one has waited, and the tariff may have become overdue meanwhile: <see cref="AfterBillingAnswer"/>
-    /// decides on it.
+    /// Whether a renewal of a main plan of the portal is under way: in the journal, or on the pending list with a payment
+    /// change that may have been applied. The tariff an add-on finds overdue may then come back into force.
     /// </summary>
-    public static bool ClosesAsOverdue(bool overdue, bool interrupted)
+    public static bool IsMainPlanBeingRenewed(int tenantId, IReadOnlyCollection<WalletRenewalJournalEntry> journal, IReadOnlyCollection<WalletPendingRenewal> pending, IReadOnlyDictionary<int, TenantQuota> walletQuotas)
     {
-        return overdue && !interrupted;
+        return journal.Any(entry => entry.TenantId == tenantId && IsMainPlan(entry.Quota))
+               || pending.Any(renewal => renewal.TenantId == tenantId && (renewal.Quota != 0
+                   ? IsMainPlan(renewal.Quota)
+                   : walletQuotas.Any(quota => !quota.Value.Additional && Bought(renewal, quota.Key, walletQuotas))));
+
+        bool IsMainPlan(int quota)
+        {
+            return walletQuotas.TryGetValue(quota, out var walletQuota) && !walletQuota.Additional;
+        }
+    }
+
+    /// <summary>
+    /// The outcome of the renewal of an add-on that finds the tariff overdue, before billing is asked; null when billing
+    /// is to be asked first. While the main plan is being renewed the add-on waits: on the run that queued it here, later
+    /// through <see cref="AfterBillingAnswer"/>, which ends the wait. With no such renewal nothing brings the tariff back, so it is closed without a
+    /// payment and without the letter - unless an earlier process started it: that one may have paid.
+    /// </summary>
+    public static WalletRenewalOutcome? OutcomeOnOverdueTariff(bool mainPlanBeingRenewed, bool interrupted, bool resumed)
+    {
+        if (mainPlanBeingRenewed)
+        {
+            return interrupted ? null : WalletRenewalOutcome.WaitsForBilling;
+        }
+
+        return resumed ? null : WalletRenewalOutcome.Settled;
+    }
+
+    /// <summary>
+    /// Whether a started renewal of an add-on is no longer wanted because the tariff is overdue and nobody renews the main
+    /// plan: billing is asked about it, and unless it was paid it is closed without the letter. Not one whose payment
+    /// change was requested: the customer is told when billing has not applied it.
+    /// </summary>
+    public static bool IsDroppedOnOverdueTariff(bool mainPlanBeingRenewed, bool paymentRequested)
+    {
+        return !mainPlanBeingRenewed && !paymentRequested;
     }
 
     /// <summary>
@@ -585,12 +636,12 @@ public static class WalletRenewalRules
     /// <paramref name="resumed"/>: it was started, so the process that left it may have paid. Extended by that process
     /// - its audit entry; extended otherwise (paid by hand, or a renewal left queued) - closed quietly. Not extended: a
     /// row that is gone or whose due date moved, and a renewal no longer wanted, are closed quietly; one whose payment
-    /// change was requested, or that spent its attempts, fails with the letter. One of an add-on whose tariff is
-    /// <paramref name="overdue"/> waits while <paramref name="canWait"/> - the main plan, due the same day, may be waiting
-    /// for its own renewal - and then fails with the letter. One whose customer billing did not answer about waits while
+    /// change was requested, or that spent its attempts, fails with the letter. One of an add-on that
+    /// <paramref name="waitsForMainPlan"/>, whose renewal is under way on an overdue tariff, waits while
+    /// <paramref name="canWait"/> and then fails with the letter. One whose customer billing did not answer about waits while
     /// it can; anything else is paid now.
     /// </summary>
-    public static WalletRenewalAnswerStep AfterBillingAnswer(bool extended, bool resumed, bool outdated, bool notToRenew, bool overdue, bool paymentRequested, int attempt, bool customerKnown, bool canWait)
+    public static WalletRenewalAnswerStep AfterBillingAnswer(bool extended, bool resumed, bool outdated, bool notToRenew, bool waitsForMainPlan, bool paymentRequested, int attempt, bool customerKnown, bool canWait)
     {
         if (extended)
         {
@@ -607,7 +658,7 @@ public static class WalletRenewalRules
             return WalletRenewalAnswerStep.Fail;
         }
 
-        if (overdue)
+        if (waitsForMainPlan)
         {
             return canWait ? WalletRenewalAnswerStep.Wait : WalletRenewalAnswerStep.Fail;
         }

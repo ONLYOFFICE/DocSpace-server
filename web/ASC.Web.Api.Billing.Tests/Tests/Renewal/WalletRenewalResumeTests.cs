@@ -140,20 +140,12 @@ public class WalletRenewalResumeTests(AspireAppFixture fixture) : BaseTest(fixtu
         }
     }
 
-    // The main plan ran out while the renewal of the add-on waited, so the tariff is overdue. The main plan may be waiting
-    // for its own renewal, so the add-on is neither paid nor closed yet.
+    // The main plan has ended and its renewal is still in the journal: the add-on is neither paid nor closed yet.
     [Fact]
-    public async Task ResumedRenewal_AddOnOfAnOverdueTariff_WaitsInTheJournal()
+    public async Task ResumedRenewal_AddOnWhileTheMainPlanIsBeingRenewed_WaitsInTheJournal()
     {
         // Arrange
-        Payments.Customer(Owner.Email)
-            .Balance(100m)
-            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow.Date.AddDays(-1), Owner.Email)
-            .Paid(Plans.DocsCloudProductId, quantity: 100, DateTime.UtcNow + _dueIn, Owner.Email)
-            .On(PaymentService.Billing, "POST", ChangeSubscription, "true");
-
-        var tariff = (await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken)).Response;
-        tariff.Restricted.Should().BeTrue("the main plan has ended");
+        await SubscribeToAnAddOnOfAnOverdueTariffAsync(DateTime.UtcNow + _dueIn);
 
         var planted = StartedEntry(await FindRowAsync(Plans.DocsCloudQuotaId));
 
@@ -164,6 +156,7 @@ public class WalletRenewalResumeTests(AspireAppFixture fixture) : BaseTest(fixtu
         try
         {
             // Act
+            await journal.PlantAsync(MainPlanUnderWay(), pending: null, TestContext.Current.CancellationToken);
             await journal.PlantAsync(planted, pending: null, TestContext.Current.CancellationToken);
 
             var waits = await WaitAsync(async () =>
@@ -173,6 +166,66 @@ public class WalletRenewalResumeTests(AspireAppFixture fixture) : BaseTest(fixtu
 
             // Assert
             waits.Should().BeTrue("the renewal goes back as it was read, to be tried again once the main plan is renewed");
+            PaymentCalls.Should().NotContain(call => call.Route == ChangeSubscription, "an add-on is not renewed on an overdue tariff");
+        }
+        finally
+        {
+            await journal.RemoveAsync(TenantId, TestContext.Current.CancellationToken);
+        }
+    }
+
+    // The add-on comes due by itself while the main plan is being renewed: the very run that queues it keeps it.
+    [Fact]
+    public async Task Renewal_AddOnDueWhileTheMainPlanIsBeingRenewed_IsNotClosed()
+    {
+        // Arrange
+        await using var journal = await _fixture.OpenRenewalJournalAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            await journal.PlantAsync(MainPlanUnderWay(), pending: null, TestContext.Current.CancellationToken);
+            await SubscribeToAnAddOnOfAnOverdueTariffAsync(DateTime.UtcNow + _dueSoon);
+
+            var askedBefore = AskedAboutSubscription();
+
+            // Act: billing is asked about a renewal only by the runs after the one that queued it
+            var waits = await WaitAsync(async () =>
+                AskedAboutSubscription() >= askedBefore + 2 &&
+                await journal.FindEntryAsync(TenantId, Plans.DocsCloudQuotaId, TestContext.Current.CancellationToken) != null,
+                _dueSoon + _settleDeadline);
+
+            // Assert
+            waits.Should().BeTrue("the add-on waits for the main plan from the first run on");
+            PaymentCalls.Should().NotContain(call => call.Route == ChangeSubscription, "an add-on is not renewed on an overdue tariff");
+        }
+        finally
+        {
+            await journal.RemoveAsync(TenantId, TestContext.Current.CancellationToken);
+        }
+    }
+
+    // The portal has been overdue for long and nobody renews its main plan: the add-on a stopped process left is closed.
+    [Theory]
+    [InlineData(RenewalJournalEntry.Queued)]
+    [InlineData(RenewalJournalEntry.Started)]
+    public async Task ResumedRenewal_AddOnOfAnOverdueTariff_IsClosedUnpaid(int stage)
+    {
+        // Arrange
+        await SubscribeToAnAddOnOfAnOverdueTariffAsync(DateTime.UtcNow + _dueIn);
+
+        var planted = StartedEntry(await FindRowAsync(Plans.DocsCloudQuotaId)) with { Stage = stage };
+
+        await using var journal = await _fixture.OpenRenewalJournalAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            // Act
+            await journal.PlantAsync(planted, pending: null, TestContext.Current.CancellationToken);
+
+            var left = await WaitAsync(async () => await journal.FindEntryAsync(TenantId, TestContext.Current.CancellationToken) == null, _settleDeadline);
+
+            // Assert
+            left.Should().BeTrue("no renewal of the main plan is under way, so there is nothing to wait for");
             PaymentCalls.Should().NotContain(call => call.Route == ChangeSubscription, "an add-on is not renewed on an overdue tariff");
         }
         finally
@@ -495,6 +548,25 @@ public class WalletRenewalResumeTests(AspireAppFixture fixture) : BaseTest(fixtu
         await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
 
         return await FindRowAsync(Plans.AdminWalletQuotaId);
+    }
+
+    // The main plan of the portal ended yesterday, the add-on ends at the given date.
+    private async Task SubscribeToAnAddOnOfAnOverdueTariffAsync(DateTime due)
+    {
+        Payments.Customer(Owner.Email)
+            .Balance(100m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow.Date.AddDays(-1), Owner.Email)
+            .Paid(Plans.DocsCloudProductId, quantity: 100, due, Owner.Email)
+            .On(PaymentService.Billing, "POST", ChangeSubscription, "true");
+
+        var tariff = (await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken)).Response;
+        tariff.Restricted.Should().BeTrue("the main plan has ended");
+    }
+
+    // The renewal of the main plan another process started a moment ago: no run takes it up for ten minutes.
+    private RenewalJournalEntry MainPlanUnderWay()
+    {
+        return new RenewalJournalEntry(TenantId, Plans.AdminWalletQuotaId, 1, null, null, DateTime.UtcNow.Date.AddDays(-1), RenewalJournalEntry.Started, DateTime.UtcNow, 1);
     }
 
     private async Task<TariffRow> FindRowAsync(int quota)

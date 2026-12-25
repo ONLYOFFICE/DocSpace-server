@@ -133,35 +133,6 @@ public class WalletCurrencyHelper(
     }
 
     /// <summary>
-    /// Has <paramref name="ensure"/> bring the wallet up to <paramref name="requiredAmount"/>, and once more when the units
-    /// cost more by then: a top-up takes time, the accounting service charges at the rate it has when it is paid, and
-    /// the top-up covers the shortfall to the cent. False when the wallet stays short. An amount that cannot be read
-    /// again is taken as unchanged: the money is in the wallet by then, and the payment itself decides.
-    /// </summary>
-    public async Task<bool> EnsureWalletAmountAsync(TenantQuota quota, int quantity, string walletCurrency, decimal requiredAmount, Func<decimal, Task<bool>> ensure, CancellationToken cancellationToken = default)
-    {
-        if (!await ensure(requiredAmount))
-        {
-            return false;
-        }
-
-        decimal amountNow;
-
-        try
-        {
-            amountNow = await GetWalletAmountAsync(quota, quantity, walletCurrency, cancellationToken);
-        }
-        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.WarningWalletAmountNotReadAgain(quota.Name, quantity, walletCurrency, e);
-
-            return true;
-        }
-
-        return amountNow <= requiredAmount || await ensure(amountNow);
-    }
-
-    /// <summary>
     /// The prices of one unit of the wallet services among <paramref name="quotas"/>, by the ID of the quota: the price
     /// in the currency of the wallet when the service has one, otherwise the base price, which the accounting service
     /// converts when it charges. All the prices are the base ones when the currency of the wallet cannot be read; it is
@@ -301,7 +272,10 @@ public class WalletCurrencyHelper(
 
         foreach (var failure in failures)
         {
-            if (IsToLog(failure, failure is BillingException ? warnings.BillingPrices : warnings.Prices))
+            var ofBilling = failure is BillingException or PaymentServiceContractException { Service: BillingHttpClientExtension.ServiceName };
+
+            // the prices are the same for every portal, so no failure of theirs is about one
+            if ((ofBilling ? warnings.BillingPrices : warnings.Prices).ShouldLog())
             {
                 logger.WarningWalletPricesNotRead(failure);
             }
@@ -324,7 +298,7 @@ public class WalletCurrencyHelper(
             token => WaitForAsync(tariffService.GetAllAccountingCurrenciesAsync(), token),
             e =>
             {
-                if (IsToLog(e, warnings.Currencies))
+                if (warnings.Currencies.ShouldLog())
                 {
                     logger.WarningCurrenciesNotRead(e);
                 }
@@ -333,17 +307,12 @@ public class WalletCurrencyHelper(
 
     private void WarnAccountNotRead(int tenantId, Exception e)
     {
-        if (IsToLog(e, warnings.Account))
+        // Only a request the service refused as it was sent (400) is about this portal. A service that is down, silent,
+        // refuses the key or answers with what cannot be read does so for every portal: the throttle lets one line through.
+        if (e is AccountingException { RequestRefused: true } || warnings.Account.ShouldLog())
         {
             logger.WarningWalletCurrencyNotRead(tenantId, e);
         }
-    }
-
-    // A service that fails or is silent - the end of the wait included - fails for every portal: the throttle lets one
-    // line through. Another failure is about what was asked, so it is logged, as often as ReadShownAsync remembers it.
-    private static bool IsToLog(Exception e, WarningThrottle serviceFailures)
-    {
-        return e is not (AccountingException { ServiceFailed: true } or BillingException { ServiceFailed: true } or OperationCanceledException) || serviceFailures.ShouldLog();
     }
 
     /// <summary>

@@ -132,6 +132,27 @@ public class RenewalWithBonusTests(AspireAppFixture fixture) : BaseTest(fixture)
         decimal.Parse(BillingValue(deposit, "Amount")!, CultureInfo.InvariantCulture).Should().Be(PaymentServiceStub.AdminWalletEuroPrice * Admins);
     }
 
+    // The rate has risen by the time the first deposit is in the wallet, so the difference is topped up before the payment.
+    [Fact]
+    public async Task Renewal_RateRisesDuringTheTopUp_TopsUpTheDifference()
+    {
+        // Arrange
+        Payments.Paid(AdminWalletProductId, Admins, DateTime.UtcNow + _dueIn, Owner.Email)
+            .Customer(Owner.Email)
+            .Balance(0m, PaymentServiceStub.CurrencyWithARisingRate)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // Act
+        var renewal = await WaitForRenewalAsync();
+
+        // Assert
+        renewal.Should().NotBeNull();
+        BillingValue(renewal!, "Currency").Should().Be(PaymentServiceStub.CurrencyWithARisingRate);
+        PaymentCalls.Count(c => c.Route == "/billing/Deposit").Should().Be(2);
+    }
+
     private async Task<PaymentServiceCall?> WaitForRenewalAsync()
     {
         var deadline = DateTime.UtcNow + _renewalDeadline;

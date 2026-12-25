@@ -30,6 +30,9 @@ Branch `feature/multi-currency-v4.1`.
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_RepeatedDuringAFailure_AsksAndLogsOnce`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_ServiceIsDown_LogsOnceForAllPortals`,
   `Unit/WalletCurrencyHelperTests.cs::FindShownAccountCurrency_PortalsRefused_LogsEach`,
+  `Unit/WalletCurrencyHelperTests.cs::FindShownAccountCurrency_FailureNotAboutThePortal_LogsOnceForAllPortals`,
+  `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_BothServicesAreSilent_LogsEach`,
+  `Unit/TariffServiceStrictReadTests.cs::ReadProductPriceInfo_BillingIsSilent_IsAFailureOfBilling`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::GetPaymentQuotas_PlanPaidFromTheWallet_ReadsTheBalanceOnce`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_AccountIsReadOnlyForAPriceInAnotherCurrency`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_SlowAccount_LeavesThePricesTheirOwnLimit`,
@@ -48,7 +51,12 @@ Branch `feature/multi-currency-v4.1`.
   `Unit/WalletCurrencyRulesTests.cs::UnsupportedCurrencyMessage_NamesWhatIsAccepted`
 - [x] 2.7 "Moving the subscription balance to the wallet": `BT/Checkout/SubscriptionMoveToWalletCurrencyTests.cs`, with an
   account in EUR, one the move opens or changes, and one that cannot be read before or after the move; an amount that rises
-  during the top-up is `Unit/WalletCurrencyHelperTests.cs::EnsureWalletAmount_RateMovedDuringTheTopUp_CoversWhatIsChargedNow`; each refusal
+  during the top-up is `::MoveSubscriptionToWallet_RateRisesDuringTheTopUp_TopsUpTheDifference` there and
+  `Unit/TariffServiceWalletCoverageTests.cs::EnsureWalletBalance_AmountRoseAndTheBonusIsUnreadable_ChargesOnlyTheRise`,
+  `::EnsureWalletBalance_TopUpForTheRiseIsUnconfirmed_LeavesItToThePayment`,
+  `::EnsureWalletBalance_TopUpForTheRiseIsRefused_IsNotCovered`,
+  `::EnsureWalletBalance_NothingToppedUp_DoesNotReadTheAmountAgain` and
+  `::EnsureWalletBalance_AmountCannotBeReadAgain_KeepsTheKnownOne`; each refusal
   of the rate is `::MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing` there and
   `Unit/TariffServiceStrictReadTests.cs::GetAccountingExchangeRate_RateNotGiven_ThrowsWithoutTheBody`; the price read now is
   `Unit/WalletCurrencyHelperTests.cs::GetWalletAmount_BasePriceHasChanged_CountsTheOneReadNow`, and a plan without a price is
@@ -59,13 +67,19 @@ Branch `feature/multi-currency-v4.1`.
   all portals at once. A failed or unreadable answer of billing is `::MoveSubscriptionToWallet_BillingAnswerIsNotTheMove_ThrowsAndBuysNothing`
 - [x] 2.8 "Automatic renewal of a wallet subscription": `BT/Renewal/RenewalWithBonusTests.cs::Renewal_AccountCannotBeReadAtFirst_WaitsAndPaysInTheAccountCurrency`,
   and the thirty minutes, the stop, the unknown currency and the silence of the accounting service in
-  `Unit/WalletRenewalRulesTests.cs` (`VerifyPeriod_IsThirtyMinutes`, `OutcomeOfUnreadPrice_*`, `AccountingSilence_*`); an add-on whose tariff became overdue is
-  `Unit/WalletRenewalRulesTests.cs::AfterBillingAnswer_EachCase`, `::ClosesAsOverdue_OnlyOnTheRunThatQueuedIt` and
-  `BT/Renewal/WalletRenewalResumeTests.cs::ResumedRenewal_AddOnOfAnOverdueTariff_WaitsInTheJournal`; one log line
+  `Unit/WalletRenewalRulesTests.cs` (`VerifyPeriod_IsThirtyMinutes`, `OutcomeOfUnreadPrice_*`, `AccountingSilence_*`); an add-on on an overdue tariff is
+  `Unit/WalletRenewalRulesTests.cs::OutcomeOnOverdueTariff_EachCase`,
+  `::IsDroppedOnOverdueTariff_OnlyWithoutAMainPlanAndAPaymentRequest`,
+  `::IsMainPlanBeingRenewed_LooksForAMainPlanOfThePortalInBothLists`, `::AfterBillingAnswer_EachCase` and
+  `BT/Renewal/WalletRenewalResumeTests.cs::Renewal_AddOnDueWhileTheMainPlanIsBeingRenewed_IsNotClosed`,
+  `::ResumedRenewal_AddOnWhileTheMainPlanIsBeingRenewed_WaitsInTheJournal`,
+  `::ResumedRenewal_AddOnOfAnOverdueTariff_IsClosedUnpaid`; that no letter goes out then is `OutcomeOnOverdueTariff_EachCase`, since
+  the stand does not see letters; an amount that rises during the top-up is
+  `BT/Renewal/RenewalWithBonusTests.cs::Renewal_RateRisesDuringTheTopUp_TopsUpTheDifference`; one log line
   per renewal and process for a price that cannot be read is CODE-ONLY
 - [x] 2.9 "Automatic top-up settings": `BT/Wallet/WalletAccountCurrencyTests.cs::TenantWalletSettings_StoredInAnotherCurrencyThanTheAccount_AreShownInTheAccountCurrency`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::TenantWalletSettings_SavedWithoutACurrency_KeepNoCurrency`,
-  `BT/Wallet/TopUpSettingsCurrencyTests.cs`
+  `BT/Wallet/TopUpSettingsCurrencyTests.cs`, `Unit/WalletCurrencyRulesTests.cs::AutoTopUpRefusal_SaysWhatIsMissing`
 - [x] 2.10 "Automatic top-up and low-balance watch": `BT/Wallet/WalletAccountCurrencyTests.cs::AutomaticTopUp_StoredInAnotherCurrencyThanTheAccount_ChargesTheAccountCurrency`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::AutomaticTopUp_StoredWithoutACurrency_ChargesNothing`
 - [x] 2.11 "Accounting price list of a wallet service": `Unit/WalletCurrencyHelperTests.cs::GetShownCurrencyCodes_AreByTheIdOfTheCurrency`

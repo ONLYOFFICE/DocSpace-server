@@ -129,6 +129,21 @@ public class TariffServiceStrictReadTests
         failures.Should().ContainSingle().Which.Should().BeAssignableTo<OperationCanceledException>();
     }
 
+    // Which service is silent is read from the failure: numeric ids are products of billing.
+    [Fact]
+    public async Task ReadProductPriceInfo_BillingIsSilent_IsAFailureOfBilling()
+    {
+        var silent = ServerError() with { Delay = TimeSpan.FromSeconds(10) };
+        var (service, _) = CreateService(_ => silent, billing: _ => silent);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+
+        var (_, failures) = await service.ReadProductPriceInfoAsync(true, ["backup", "1013"], limit.Token);
+
+        failures.Should().HaveCount(2);
+        failures.Should().ContainSingle(failure => failure is BillingTransportException);
+        failures.Should().ContainSingle(failure => failure is OperationCanceledException);
+    }
+
     // Only the first request is answered, so a price seen later can come from nothing but that late answer.
     [Fact]
     public async Task ReadProductPriceInfo_AnswerAfterTheLimit_IsKeptForTheNextRead()
@@ -280,11 +295,11 @@ public class TariffServiceStrictReadTests
         return Reply(HttpStatusCode.InternalServerError, """{"title":"Internal error","status":500}""");
     }
 
-    private static (TariffService service, HttpStub stub) CreateService(Func<StubRequest, StubResponse> respond)
+    private static (TariffService service, HttpStub stub) CreateService(Func<StubRequest, StubResponse> respond, Func<StubRequest, StubResponse>? billing = null)
     {
         var stub = new HttpStub(respond);
-        // the price lists are read only on an installation with a billing service; no test here gets as far as asking it
-        var provider = BuildProvider(billing: new HttpStub(_ => ServerError()), accounting: stub);
+        // the price lists are read only on an installation with a billing service; it fails unless the test scripts it
+        var provider = BuildProvider(billing: new HttpStub(billing ?? (_ => ServerError())), accounting: stub);
 
         var service = CreateTariffService(
             provider.GetRequiredService<AccountingClient>(),

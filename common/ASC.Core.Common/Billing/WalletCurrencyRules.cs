@@ -87,6 +87,25 @@ public static class WalletCurrencyRules
             .ToList();
     }
 
+    /// <summary>
+    /// The refusal of a currency for the automatic top-up: the currencies it accepts, or that the wallet has no sub-account
+    /// yet - then even the currency of the account is refused, and naming it would send the payer back to it.
+    /// </summary>
+    public static string AutoTopUpRefusal(Balance balance)
+    {
+        var accepted = AutoTopUpCurrencies(balance);
+        var message = UnsupportedCurrencyMessage(accepted);
+
+        if (accepted.Count > 0)
+        {
+            return message;
+        }
+
+        return string.IsNullOrEmpty(balance.AccountCurrency)
+            ? $"{message}. The wallet has no sub-account"
+            : $"{message}. The wallet has no sub-account in {balance.AccountCurrency}, the currency of its account";
+    }
+
     /// <summary>An amount converted at the rate, rounded up to cents.</summary>
     public static decimal Convert(decimal amount, decimal rate)
     {

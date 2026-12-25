@@ -619,8 +619,8 @@ public class PaymentController(
         var siteName = tenant.GetTenantDomain(coreSettings);
         var allowTopUp = !customerInfo.IsDelayedPaymentMethod;
 
-        if (!await walletCurrencyHelper.EnsureWalletAmountAsync(quota, productQty, currency, requiredAmount,
-                amount => tariffService.EnsureWalletBalanceAsync(tenant.Id, amount, currency, participant, siteName, false, null, allowTopUp)))
+        if (!await tariffService.EnsureWalletBalanceAsync(tenant.Id, requiredAmount, currency, participant, siteName, false, null, allowTopUp,
+                token => walletCurrencyHelper.GetWalletAmountAsync(quota, productQty, currency, token)))
         {
             throw new BillingException("Insufficient balance");
         }
@@ -2561,8 +2561,8 @@ public class PaymentController(
     /// The call also returns 403 if the installation has no billing service. The body replaces all stored settings, and
     /// an omitted body resets them to the defaults. The call returns 400 if `minBalance` or `upToBalance` is missing or
     /// out of range. It also returns 400 if `upToBalance` is not greater than `minBalance`. The currency must be the
-    /// one of the wallet account. The wallet must have a sub-account in it. Otherwise the call returns 400, keeps
-    /// the stored settings, and names the accepted currency in the error. If you omit the currency, the call saves the settings, but the portal tops up nothing. The
+    /// one of the wallet account. The wallet must have a sub-account in it. Otherwise the call returns 400 and
+    /// keeps the stored settings. The error names the accepted currency, or says that the wallet has no sub-account yet. If you omit the currency, the call saves the settings, but the portal tops up nothing. The
     /// call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores them. The call changes
     /// data but charges nothing. You can repeat it with the same body. Turning the top-up on also resets the
     /// low-balance warning. The call returns the settings as the portal saved them.
@@ -2573,7 +2573,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/topupsettings</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The automatic top-up settings as they were stored", typeof(TenantWalletSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` that is not the currency of the wallet account or that the wallet has no sub-account in; the error names the accepted currency")]
+    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` that is not the currency of the wallet account or that the wallet has no sub-account in; the error names the accepted currency or says that the wallet has no such sub-account")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or its wallet has no balance yet")]
     [HttpPost("topupsettings")]
@@ -2593,10 +2593,9 @@ public class PaymentController(
         // currency would be stored and never charged, and without that sub-account neither of them does anything. With an
         // omitted currency nothing is topped up, and the low-balance check still uses the currency of the account.
         var currency = inDto?.Settings?.Currency;
-        var acceptedCurrencies = WalletCurrencyRules.AutoTopUpCurrencies(balance);
-        if (!string.IsNullOrEmpty(currency) && !acceptedCurrencies.Contains(currency))
+        if (!string.IsNullOrEmpty(currency) && !WalletCurrencyRules.AutoTopUpCurrencies(balance).Contains(currency))
         {
-            throw new ArgumentException(WalletCurrencyRules.UnsupportedCurrencyMessage(acceptedCurrencies));
+            throw new ArgumentException(WalletCurrencyRules.AutoTopUpRefusal(balance));
         }
 
         // The request carries only what a payer chooses; the low-balance warning state is always carried over from

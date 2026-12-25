@@ -38,9 +38,6 @@ internal static partial class WalletCurrencyHelperLogger
     [LoggerMessage(LogLevel.Warning, "The wallet currency of tenant {tenantId} could not be read, the base prices or the stored currency are shown")]
     public static partial void WarningWalletCurrencyNotRead(this ILogger<WalletCurrencyHelper> logger, int tenantId, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "The cost of {quotaName} {quantity} in {currency} could not be read again after the top-up, the one known before it is taken")]
-    public static partial void WarningWalletAmountNotReadAgain(this ILogger<WalletCurrencyHelper> logger, string quotaName, int quantity, string currency, Exception exception);
-
     [LoggerMessage(LogLevel.Warning, "Prices of wallet services could not be read, their base prices are shown")]
     public static partial void WarningWalletPricesNotRead(this ILogger<WalletCurrencyHelper> logger, Exception exception);
 

@@ -179,6 +179,117 @@ public class TariffServiceWalletCoverageTests
         DepositAmounts(billing).Should().Equal("25");
     }
 
+    // 100 are due, the bonus holds 80: 20 are topped up. The amount is 100.10 after that, and the bonus cannot be read any
+    // more: only the 0.10 are charged, not the bonus on top of them.
+    [Fact]
+    public async Task EnsureWalletBalance_AmountRoseAndTheBonusIsUnreadable_ChargesOnlyTheRise()
+    {
+        var (tariffService, billing) = CreateConfirmingService(Goodwill(80), ServerError());
+
+        var covered = await EnsureAsync(tariffService, 100m, _ => Task.FromResult(100.10m));
+
+        covered.Should().BeTrue();
+        DepositAmounts(billing).Should().Equal("20", "0.1");
+    }
+
+    // The deposit is confirmed by the poll, so the wallet holds it whether or not the balance can be read after that.
+    [Fact]
+    public async Task EnsureWalletBalance_BalanceUnreadableAfterTheTopUp_CountsTheConfirmedDeposit()
+    {
+        var (tariffService, billing) = CreateConfirmingService(balanceFailsOnceConfirmed: true, Goodwill(15));
+
+        var covered = await EnsureAsync(tariffService, 40m, readAmountAgain: null);
+
+        covered.Should().BeTrue();
+        DepositAmounts(billing).Should().Equal("25");
+    }
+
+    // The known amount was covered, and what became of the deposit for the rise is unknown: the payment decides.
+    [Fact]
+    public async Task EnsureWalletBalance_TopUpForTheRiseIsUnconfirmed_LeavesItToThePayment()
+    {
+        var (tariffService, billing) = CreateConfirmingService(balanceFailsOnceConfirmed: true, Goodwill(15));
+
+        var covered = await EnsureAsync(tariffService, 40m, _ => Task.FromResult(40.10m));
+
+        covered.Should().BeTrue();
+        DepositAmounts(billing).Should().Equal("25", "0.1");
+    }
+
+    [Fact]
+    public async Task EnsureWalletBalance_TopUpForTheRiseIsRefused_IsNotCovered()
+    {
+        var (tariffService, billing) = CreateConfirmingService(balanceFailsOnceConfirmed: false, acceptedDeposits: 1, Goodwill(0));
+
+        var covered = await EnsureAsync(tariffService, 40m, _ => Task.FromResult(41m));
+
+        covered.Should().BeFalse();
+        DepositAmounts(billing).Should().Equal("40", "1", "1", "1", "1", "1");
+    }
+
+    [Theory]
+    [InlineData("39")]
+    [InlineData("40")]
+    public async Task EnsureWalletBalance_AmountDidNotRise_TopsUpOnce(string amountNow)
+    {
+        var (tariffService, billing) = CreateConfirmingService(Goodwill(0));
+
+        var covered = await EnsureAsync(tariffService, 40m, _ => Task.FromResult(decimal.Parse(amountNow, CultureInfo.InvariantCulture)));
+
+        covered.Should().BeTrue();
+        DepositAmounts(billing).Should().Equal("40");
+    }
+
+    // The amount was worked out a moment ago: only a top-up takes long enough for it to change.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EnsureWalletBalance_NothingToppedUp_DoesNotReadTheAmountAgain(bool allowTopUp)
+    {
+        var reads = 0;
+        var (tariffService, billing) = CreateService(walletAmount: 100, goodwill: Goodwill(0));
+
+        var covered = await EnsureAsync(tariffService, 100m, _ =>
+        {
+            reads++;
+
+            return Task.FromResult(200m);
+        }, allowTopUp);
+
+        covered.Should().BeTrue();
+        reads.Should().Be(0);
+        billing.Requests.Should().NotContain(request => request.Path == "/billing/Deposit");
+    }
+
+    [Fact]
+    public async Task EnsureWalletBalance_AmountCannotBeReadAgain_KeepsTheKnownOne()
+    {
+        var (tariffService, billing) = CreateConfirmingService(Goodwill(0));
+
+        var covered = await EnsureAsync(tariffService, 40m, _ => Task.FromException<decimal>(new AccountingTransportException("no answer", null)));
+
+        covered.Should().BeTrue("the money is in the wallet, and the payment decides");
+        DepositAmounts(billing).Should().Equal("40");
+    }
+
+    [Fact]
+    public async Task EnsureWalletBalance_CancelledWhileTheAmountIsReadAgain_Throws()
+    {
+        using var deadline = new CancellationTokenSource();
+        var (tariffService, billing) = CreateConfirmingService(Goodwill(0));
+
+        var act = async () => await tariffService.EnsureWalletBalanceAsync(TenantId, 40m, "USD", null, "portal.example.com", auto: true, readAmountAgain: async token =>
+        {
+            await deadline.CancelAsync();
+            token.ThrowIfCancellationRequested();
+
+            return 50m;
+        }, cancellationToken: deadline.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        DepositAmounts(billing).Should().Equal("40");
+    }
+
     [Fact]
     public async Task EnsureWalletBalance_NoTopUpAllowed_CountsTheBonus()
     {
@@ -207,6 +318,17 @@ public class TariffServiceWalletCoverageTests
         var result = await tariffService.ReadCustomerGoodwillAsync(TenantId);
 
         result.Known.Should().Be(known);
+    }
+
+    private static Task<bool> EnsureAsync(TariffService tariffService, decimal requiredAmount, Func<CancellationToken, Task<decimal>>? readAmountAgain, bool allowTopUp = true)
+    {
+        return tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount, "USD", null, "portal.example.com", auto: true, allowTopUp: allowTopUp,
+            readAmountAgain: readAmountAgain, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static StubResponse ServerError()
+    {
+        return Reply(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500}""");
     }
 
     private static StubResponse Goodwill(decimal amount, string currency = "USD")
@@ -251,12 +373,31 @@ public class TariffServiceWalletCoverageTests
     // the last one for every later read.
     private static (TariffService tariffService, HttpStub billing) CreateConfirmingService(params StubResponse[] goodwillAnswers)
     {
+        return CreateConfirmingService(balanceFailsOnceConfirmed: false, goodwillAnswers);
+    }
+
+    private static (TariffService tariffService, HttpStub billing) CreateConfirmingService(bool balanceFailsOnceConfirmed, params StubResponse[] goodwillAnswers)
+    {
+        return CreateConfirmingService(balanceFailsOnceConfirmed, int.MaxValue, goodwillAnswers);
+    }
+
+    // With balanceFailsOnceConfirmed every read of the balance after the one that shows the first deposit fails; billing
+    // refuses the deposits after the first acceptedDeposits.
+    private static (TariffService tariffService, HttpStub billing) CreateConfirmingService(bool balanceFailsOnceConfirmed, int acceptedDeposits, params StubResponse[] goodwillAnswers)
+    {
         var wallet = 0m;
+        var deposits = 0;
+        var shown = false;
         var goodwill = new Queue<StubResponse>(goodwillAnswers);
         var billing = new HttpStub(request =>
         {
             if (request.Path == "/billing/Deposit")
             {
+                if (++deposits > acceptedDeposits)
+                {
+                    return Reply(HttpStatusCode.OK, "\"declined\"");
+                }
+
                 wallet += decimal.Parse(JsonDocument.Parse(request.Body!).RootElement.GetProperty("Amount")[0].GetString()!, CultureInfo.InvariantCulture);
             }
 
@@ -264,7 +405,7 @@ public class TariffServiceWalletCoverageTests
         });
         var accounting = new HttpStub(request => request.Path switch
         {
-            BalancePath => Reply(HttpStatusCode.OK, WalletJson(wallet)),
+            BalancePath => Balance(),
             GoodwillPath => goodwill.Count > 1 ? goodwill.Dequeue() : goodwill.Peek(),
             _ => Reply(HttpStatusCode.NotFound, """{"title":"Not found","status":404}""")
         });
@@ -274,6 +415,18 @@ public class TariffServiceWalletCoverageTests
             provider.GetRequiredService<ResiliencePipelineProvider<string>>());
 
         return (tariffService, billing);
+
+        StubResponse Balance()
+        {
+            if (balanceFailsOnceConfirmed && shown)
+            {
+                return ServerError();
+            }
+
+            shown = wallet > 0;
+
+            return Reply(HttpStatusCode.OK, WalletJson(wallet));
+        }
     }
 
     private static TariffService CreateTariffService(AccountingClient accountingClient, BillingClient billingClient,

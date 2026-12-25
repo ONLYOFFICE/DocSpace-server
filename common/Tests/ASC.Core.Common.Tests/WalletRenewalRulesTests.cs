@@ -332,15 +332,74 @@ public class WalletRenewalRulesTests
         (await silence.AskAccountAsync(3, _now, _now, () => Task.FromResult(3))).Should().Be(3);
     }
 
-    // An interrupted renewal has waited, so the tariff may have become overdue meanwhile: AfterBillingAnswer decides on it.
+    // An error or an unreadable body is an answer too: the service is not silent.
     [Theory]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    public void ClosesAsOverdue_OnlyOnTheRunThatQueuedIt(bool overdue, bool interrupted, bool expected)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AccountingSilence_AnErrorInBetween_StartsTheCountAnew(bool unreadable)
     {
-        WalletRenewalRules.ClosesAsOverdue(overdue, interrupted).Should().Be(expected);
+        Exception error = unreadable
+            ? new PaymentServiceContractException("Accounting", "GET balance", HttpStatusCode.OK, new JsonException())
+            : new AccountingException("500") { ServiceFailed = true };
+        var silence = new WalletRenewalAccountingSilence();
+
+        await FailAsync(1, new AccountingTransportException("no answer", null));
+        await FailAsync(2, error);
+        await FailAsync(3, new AccountingTransportException("no answer", null));
+
+        (await silence.AskAccountAsync(4, _now, _now, () => Task.FromResult(4))).Should().Be(4, "one portal got no answer since the error");
+
+        async Task FailAsync(int tenantId, Exception failure)
+        {
+            await FluentActions.Awaiting(() => silence.AskAccountAsync(tenantId, _now, _now, () => Task.FromException<int>(failure))).Should().ThrowAsync<Exception>();
+        }
+    }
+
+    // While the main plan is being renewed the add-on waits, also on the run that queued it. With no such renewal the
+    // tariff stays overdue: closed without the letter, also when a stopped process left the add-on queued. What an earlier
+    // process may have paid, and the wait of an interrupted one, go on to billing (null).
+    [Theory]
+    [InlineData(true, false, false, WalletRenewalOutcome.WaitsForBilling)]
+    [InlineData(true, true, false, null)]
+    [InlineData(true, true, true, null)]
+    [InlineData(false, false, false, WalletRenewalOutcome.Settled)]
+    [InlineData(false, true, false, WalletRenewalOutcome.Settled)]
+    [InlineData(false, true, true, null)]
+    public void OutcomeOnOverdueTariff_EachCase(bool mainPlanBeingRenewed, bool interrupted, bool resumed, WalletRenewalOutcome? expected)
+    {
+        WalletRenewalRules.OutcomeOnOverdueTariff(mainPlanBeingRenewed, interrupted, resumed).Should().Be(expected);
+    }
+
+    // A requested payment change that billing did not apply still ends with the letter: only an unpaid add-on is dropped.
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public void IsDroppedOnOverdueTariff_OnlyWithoutAMainPlanAndAPaymentRequest(bool mainPlanBeingRenewed, bool paymentRequested, bool expected)
+    {
+        WalletRenewalRules.IsDroppedOnOverdueTariff(mainPlanBeingRenewed, paymentRequested).Should().Be(expected);
+    }
+
+    [Fact]
+    public void IsMainPlanBeingRenewed_LooksForAMainPlanOfThePortalInBothLists()
+    {
+        var stranger = Entry() with { TenantId = TenantId + 1 };
+        var addOn = Entry(quota: StorageQuota);
+
+        IsRenewed([addOn, stranger], [Pending(quota: StorageQuota), Pending() with { TenantId = TenantId + 1 }]).Should().BeFalse();
+        IsRenewed([], [Pending(quota: 0, productId: "storage")]).Should().BeFalse();
+        IsRenewed([Entry(quota: -99)], [Pending(quota: -99)]).Should().BeFalse("a quota that is no wallet quota is not renewed");
+
+        IsRenewed([addOn, Entry(WalletRenewalStage.Queued)], []).Should().BeTrue();
+        IsRenewed([addOn, Entry()], []).Should().BeTrue();
+        IsRenewed([addOn], [Pending()]).Should().BeTrue("billing may have applied the payment of the main plan");
+        IsRenewed([addOn], [Pending(quota: 0)]).Should().BeTrue("the release before recorded no quota");
+
+        static bool IsRenewed(List<WalletRenewalJournalEntry> journal, List<WalletPendingRenewal> pending)
+        {
+            return WalletRenewalRules.IsMainPlanBeingRenewed(TenantId, journal, pending, _walletQuotas);
+        }
     }
 
     [Fact]
@@ -486,19 +545,19 @@ public class WalletRenewalRulesTests
     [InlineData(false, true, false, false, false, false, 1, false, true, WalletRenewalAnswerStep.Wait)]
     [InlineData(false, true, false, false, false, false, 1, false, false, WalletRenewalAnswerStep.Pay)]
     [InlineData(false, false, false, false, false, false, 0, true, true, WalletRenewalAnswerStep.Pay)]
-    // not extended, the tariff overdue: waits while it may, then fails with the letter - whether it was queued or started
+    // not extended, the main plan being renewed: waits while it may, then fails with the letter - whether it was queued or started
     [InlineData(false, false, false, false, true, false, 0, true, true, WalletRenewalAnswerStep.Wait)]
     [InlineData(false, false, false, false, true, false, 0, true, false, WalletRenewalAnswerStep.Fail)]
     [InlineData(false, true, false, false, true, false, 1, true, true, WalletRenewalAnswerStep.Wait)]
     [InlineData(false, true, false, false, true, false, 1, true, false, WalletRenewalAnswerStep.Fail)]
     [InlineData(false, true, false, false, true, true, 1, true, true, WalletRenewalAnswerStep.Fail)]
-    // overdue, but extended, moved or switched off meanwhile: closed as without it
+    // the same, but extended, moved or switched off meanwhile: closed as without it
     [InlineData(true, false, false, false, true, false, 0, true, true, WalletRenewalAnswerStep.CloseQuietly)]
     [InlineData(false, false, true, false, true, false, 0, true, false, WalletRenewalAnswerStep.CloseQuietly)]
     [InlineData(false, false, false, true, true, false, 0, true, false, WalletRenewalAnswerStep.CloseQuietly)]
-    public void AfterBillingAnswer_EachCase(bool extended, bool resumed, bool outdated, bool notToRenew, bool overdue, bool paymentRequested, int attempt, bool customerKnown, bool canWait, WalletRenewalAnswerStep expected)
+    public void AfterBillingAnswer_EachCase(bool extended, bool resumed, bool outdated, bool notToRenew, bool waitsForMainPlan, bool paymentRequested, int attempt, bool customerKnown, bool canWait, WalletRenewalAnswerStep expected)
     {
-        WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, overdue, paymentRequested, attempt, customerKnown, canWait).Should().Be(expected);
+        WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, waitsForMainPlan, paymentRequested, attempt, customerKnown, canWait).Should().Be(expected);
     }
 
     [Theory]
