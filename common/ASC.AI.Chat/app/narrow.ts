@@ -138,3 +138,21 @@ export function asActionType(v: unknown): ActionType | undefined {
   }
   return v as ActionType;
 }
+
+const HEADER_UNSAFE_KEY_MESSAGE =
+  "the API key contains characters that cannot be sent in an HTTP header";
+
+// An API key travels as a request header, and header values are ByteStrings:
+// printable ASCII (plus tab) only. Anything else makes the SDK throw a bare
+// TypeError from inside fetch, which read as a provider failure (502)
+// instead of the input error it is (Bug 84428). Every provider puts a
+// non-empty key into the header, Ollama included, so the rule is uniform.
+export function headerSafeKeyError(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+  if (typeof value !== "string" || !/^[\t\x20-\x7E]*$/.test(value)) {
+    return HEADER_UNSAFE_KEY_MESSAGE;
+  }
+  return undefined;
+}

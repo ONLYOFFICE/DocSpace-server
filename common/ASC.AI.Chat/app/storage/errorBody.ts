@@ -31,6 +31,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { readProp } from "../narrow.js";
+
 // How much of a refused answer is read: enough for any error envelope and the log line built
 // from it, while a body of a gigabyte from a provider or a gateway is cut off at the start.
 const MAX_ERROR_BODY_BYTES = 64 * 1024;
@@ -59,6 +61,17 @@ export async function refusalForLog(res: Response): Promise<string> {
   const body = await errorBodyText(res);
   const type = res.headers.get("content-type") ?? "no content-type";
   return `${res.status} ${type}, ${body.length} characters of body`;
+}
+
+/**
+ * A request that brought no answer, or an answer that broke off, as a log line names it: the name
+ * of the error and the code of the failure under it (`TypeError (ECONNREFUSED)`). The text of the
+ * error stays out: fetch quotes the value of a header it cannot send, which may be a key.
+ */
+export function failureForLog(err: unknown): string {
+  const name = err instanceof Error ? err.name : typeof err;
+  const code = readProp(readProp(err, "cause"), "code") ?? readProp(err, "code");
+  return typeof code === "string" ? `${name} (${code})` : name;
 }
 
 /**

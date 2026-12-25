@@ -35,12 +35,14 @@ import { WebSearchEngine } from "@onlyoffice/ai-chat/core";
 import type { WebSearchConfig } from "@onlyoffice/ai-chat/core";
 import { storage } from "../storage/index.js";
 import { asyncHandler, unpackPositional } from "./_helpers.js";
-import { isObject, readProp } from "../narrow.js";
+import { headerSafeKeyError, isObject, readProp } from "../narrow.js";
 import { assertSafeBaseUrl } from "../security.js";
 import { assertEntityAccessible } from "../storage/docspaceFilesApi.js";
 import { badRequest } from "../httpErrors.js";
 import { markForwardHeadersToProvider } from "../requestContext.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
+import { failureForLog } from "../storage/errorBody.js";
+import { providerFetch } from "../storage/httpClient.js";
 import logger from "../log.js";
 
 async function checkConfigUrl(config: WebSearchConfig): Promise<void> {
@@ -53,6 +55,9 @@ const engine = new WebSearchEngine({ storage });
 // configuration whose provider the engine has no request for.
 const NOT_CONFIGURED = "Web search is not configured.";
 const UNSUPPORTED_PROVIDER = "Unsupported web search provider.";
+
+// What failed when the request got its answer and the engine still reports an exception.
+const UNREADABLE_ANSWER = "the answer cannot be read";
 
 // The library's `SourceMeta`, which its core entry does not export.
 type CrawlSource = NonNullable<Parameters<WebSearchEngine["crawl"]>[2]>;
@@ -116,8 +121,10 @@ function asConfig(value: unknown): WebSearchConfig {
   }
   const config: WebSearchConfig = { provider };
   if (typeof key === "string") {
-    if (/[\r\n]/.test(key.trimEnd())) {
-      badRequest("config.key must not contain a line break");
+    // `fetch` drops the line breaks a header value ends with, so such a key works as it is.
+    const keyError = headerSafeKeyError(key.replace(/[\r\n]+$/, ""));
+    if (keyError) {
+      badRequest(`config.key: ${keyError}`);
     }
     config.key = key;
   } else if (isSet(key)) {
@@ -276,6 +283,21 @@ export const webSearchController = {
     markForwardHeadersToProvider();
     await assertModelCallAccess();
     const { url, source } = asCrawlRequest(req.body);
+    // The library writes the error of a failed request to its console logger and answers its text,
+    // so it is given one without the text of `fetch`, which may quote the key.
+    let failure = UNREADABLE_ANSWER;
+    const engine = new WebSearchEngine({
+      storage,
+      fetch: async (input, init) => {
+        failure = UNREADABLE_ANSWER;
+        try {
+          return await providerFetch(input, { ...init }, "none");
+        } catch (err) {
+          failure = `upstream fetch failed: ${failureForLog(err)}`;
+          throw new Error(failure);
+        }
+      },
+    });
     const result = await engine.crawl([url], undefined, source);
     if (!("error" in result)) {
       if (!Array.isArray(result.data)) {
@@ -291,7 +313,8 @@ export const webSearchController = {
       return;
     }
     // A provider status is relayed with the engine's text for it ("Network error: 429"); any
-    // other text but the engine's own is an exception of the request and stays in the log.
+    // other text but the engine's own is an exception of the request or of the reading of its
+    // answer, which the log names by its kind.
     if (typeof result.error === "number" || result.error === UNSUPPORTED_PROVIDER) {
       res.status(502).json({
         error: result.error,
@@ -299,7 +322,7 @@ export const webSearchController = {
       });
       return;
     }
-    logger.error(`web-search crawl: the provider request failed: ${result.error}`);
+    logger.error(`web-search crawl: the provider request failed: ${failure}`);
     res.status(502).json({ error: "Upstream request failed" });
   }),
 

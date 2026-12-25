@@ -1132,21 +1132,24 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   aiWebSearchIsConfigured: { "400": "`entityId` is not a string.", "404": true },
   aiWebSearchTestConnection: {
     "400":
-      "The configuration is missing or malformed (a field of the wrong type, or a value of " +
-      "`headers` that is not a string), or the provider URL points at a private network address.",
+      "The configuration is missing or malformed (a field of the wrong type, a value of " +
+      "`headers` that is not a string, or a `key` with characters that cannot travel in an HTTP " +
+      "header), or the provider URL points at a private network address.",
   },
   aiWebSearchConfigure: {
     "400":
-      "The configuration is missing or malformed (a field of the wrong type, or a value of " +
-      "`headers` that is not a string), the provider URL points at a private " +
+      "The configuration is missing or malformed (a field of the wrong type, a value of " +
+      "`headers` that is not a string, or a `key` with characters that cannot travel in an HTTP " +
+      "header), the provider URL points at a private " +
       "network address, or the provider refused the configuration - the body then carries " +
       "`success: false` and an `error` naming the field. Nothing is stored in any of these cases.",
     "404": true,
   },
   aiWebSearchSetActiveConfig: {
     "400":
-      "The configuration is missing or malformed (a field of the wrong type, or a value of " +
-      "`headers` that is not a string), or the provider URL points at a private network address.",
+      "The configuration is missing or malformed (a field of the wrong type, a value of " +
+      "`headers` that is not a string, or a `key` with characters that cannot travel in an HTTP " +
+      "header), or the provider URL points at a private network address.",
     "404": true,
   },
   aiWebSearchPassthroughSearch: {

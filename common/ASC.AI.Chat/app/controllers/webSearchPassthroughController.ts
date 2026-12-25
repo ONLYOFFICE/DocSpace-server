@@ -40,7 +40,7 @@ import { safeResolveSource } from "../storage/docspaceFilesApi.js";
 import type { SourceMeta } from "../storage/docspaceFilesApi.js";
 import { storage } from "../storage/index.js";
 import { asyncHandler, ENTITY_ID_PARAM, ENTITY_KIND_PARAM, sourceKindOf } from "./_helpers.js";
-import { refusalForLog } from "../storage/errorBody.js";
+import { failureForLog, refusalForLog } from "../storage/errorBody.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { providerFetch, readBodyCapped, withTimeout } from "../storage/httpClient.js";
 
@@ -260,8 +260,11 @@ function passthrough(subPath: "search" | "contents") {
         if (err instanceof Error && err.name === "AbortError") {
           return;
         }
-        // Detail stays in the log — the error can carry the provider URL.
-        logger.error(`web-search passthrough: upstream fetch failed: ${err}`);
+        logger.error(
+          `web-search passthrough ${subPath}: upstream fetch failed: ${
+            signal.aborted ? "upstream timeout" : failureForLog(err)
+          }`,
+        );
         res.status(502).json({ error: "Upstream request failed" });
         return;
       }
@@ -286,7 +289,11 @@ function passthrough(subPath: "search" | "contents") {
         if (err instanceof Error && err.name === "AbortError") {
           return;
         }
-        logger.error(`web-search passthrough ${subPath}: reading the answer failed: ${err}`);
+        logger.error(
+          `web-search passthrough ${subPath}: reading the answer failed: ${
+            signal.aborted ? "upstream timeout" : failureForLog(err)
+          }`,
+        );
         res.status(502).json({ error: "Upstream request failed" });
         return;
       }

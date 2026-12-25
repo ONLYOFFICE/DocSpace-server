@@ -45,7 +45,7 @@ import { mapped } from "../storage/upstreamShape.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { asyncHandler, unpackPositional } from "./_helpers.js";
 import { assertAiAccess } from "./aiAccess.js";
-import { asString, isObject, readProp } from "../narrow.js";
+import { asString, headerSafeKeyError, isObject, readProp } from "../narrow.js";
 import { assertSafeBaseUrl } from "../security.js";
 import logger from "../log.js";
 import type { Response } from "express";
@@ -154,24 +154,6 @@ interface ListProviderModelsBody {
   providerType?: ProviderType;
   baseUrl?: string;
   apiKey?: string;
-}
-
-const HEADER_UNSAFE_KEY_MESSAGE =
-  "the API key contains characters that cannot be sent in an HTTP header";
-
-// An API key travels as a Bearer header, and header values are ByteStrings:
-// printable ASCII (plus tab) only. Anything else makes the SDK throw a bare
-// TypeError from inside fetch, which read as a provider failure (502)
-// instead of the input error it is (Bug 84428). Every provider puts a
-// non-empty key into the header, Ollama included, so the rule is uniform.
-function headerSafeKeyError(value: unknown): string | undefined {
-  if (value === undefined || value === null || value === "") {
-    return undefined;
-  }
-  if (typeof value !== "string" || !/^[\t\x20-\x7E]*$/.test(value)) {
-    return HEADER_UNSAFE_KEY_MESSAGE;
-  }
-  return undefined;
 }
 
 // The engine's own refusal shape (`{ success: false, error }`, the field
