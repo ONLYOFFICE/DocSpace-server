@@ -30,9 +30,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { Readable, Transform } from "node:stream";
-
-import { createProvider, extractErrorMessage, getErrorStatus } from "@onlyoffice/ai-chat/core";
+import {
+  createProvider,
+  extractErrorMessage,
+  getErrorStatus,
+  isImageEditNotSupportedError,
+} from "@onlyoffice/ai-chat/core";
 import type { ImageGenerationArgs } from "@onlyoffice/ai-chat/core";
 import logger from "../log.js";
 import { isObject } from "../narrow.js";
@@ -42,6 +45,10 @@ import { providerFetch } from "../storage/httpClient.js";
 // request of the editor's plugin forwarded as it came is answered with a 404. The two image
 // operations are translated here instead: the picture is asked for the way the chat asks for it,
 // through the library's own provider, and handed back in the OpenAI shape the plugin reads.
+//
+// Read are `model`, `prompt`, `n` and the pictures and the `mask` of an edit. A mask and an `n` above
+// 1 are refused: Google would draw one whole new picture, which would pass for the one that was
+// asked for. The other fields are not used, `size` included: a Gemini model takes none.
 
 type GoogleImageProfile = {
   baseUrl?: string;
@@ -50,7 +57,9 @@ type GoogleImageProfile = {
   modelId?: string;
 };
 
-const IMAGE_SIZE = /^(\d+)x(\d+)$/;
+// The dedicated Imagen models draw through a method Google serves to its enterprise platform only,
+// not to the API key of a profile: the SDK refuses the call before it is made.
+const IMAGEN_MODEL = /imagen/i;
 
 const errorResponse = (status: number, message: string) =>
   Response.json(
@@ -68,29 +77,32 @@ const errorResponse = (status: number, message: string) =>
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined;
 
-function sizeOf(size: string | undefined): Pick<ImageGenerationArgs, "width" | "height"> {
-  const match = IMAGE_SIZE.exec(size ?? "");
-  return match ? { width: Number(match[1]), height: Number(match[2]) } : {};
-}
+/** What a request asks for that a Google model cannot do. */
+type Unsupported = { unsupported: string };
 
-function generationArgs(body: Buffer, modelId: string): ImageGenerationArgs | undefined {
+const asksForMore = (n: unknown): boolean => Number(n ?? 1) > 1;
+
+function generationArgs(
+  body: Buffer,
+  modelId: string,
+): ImageGenerationArgs | Unsupported | undefined {
   const parsed: unknown = JSON.parse(body.toString("utf8"));
   const prompt = isObject(parsed) ? text(parsed["prompt"]) : undefined;
   if (!isObject(parsed) || !prompt) {
     return undefined;
   }
-  return {
-    model: text(parsed["model"]) ?? modelId,
-    prompt,
-    ...sizeOf(text(parsed["size"])),
-  };
+  if (asksForMore(parsed["n"])) {
+    return { unsupported: "n above 1" };
+  }
+  const model = text(parsed["model"]) ?? modelId;
+  return IMAGEN_MODEL.test(model) ? { unsupported: "an Imagen model" } : { model, prompt };
 }
 
 async function editArgs(
   body: Buffer,
   contentType: string | undefined,
   modelId: string,
-): Promise<ImageGenerationArgs | undefined> {
+): Promise<ImageGenerationArgs | Unsupported | undefined> {
   const form = await new Response(new Uint8Array(body), {
     headers: { "Content-Type": contentType ?? "" },
   }).formData();
@@ -99,11 +111,19 @@ async function editArgs(
   for (const file of [...form.getAll("image"), ...form.getAll("image[]")]) {
     if (typeof file !== "string") {
       const bytes = Buffer.from(await file.arrayBuffer());
-      images.push(`data:${file.type || "image/png"};base64,${bytes.toString("base64")}`);
+      // A part without a Content-Type is `text/plain` to `formData()`.
+      const type = file.type.startsWith("image/") ? file.type : "image/png";
+      images.push(`data:${type};base64,${bytes.toString("base64")}`);
     }
   }
   if (!prompt || images.length === 0) {
     return undefined;
+  }
+  if (form.get("mask")) {
+    return { unsupported: "mask" };
+  }
+  if (asksForMore(form.get("n"))) {
+    return { unsupported: "n above 1" };
   }
   return { model: text(form.get("model")) ?? modelId, prompt, images };
 }
@@ -119,7 +139,7 @@ export async function googleImageResponse(
 ): Promise<Response> {
   const { edit, body, contentType, signal } = request;
   const modelId = profile.modelId ?? "";
-  let args: ImageGenerationArgs | undefined;
+  let args: ImageGenerationArgs | Unsupported | undefined;
   try {
     args = edit ? await editArgs(body, contentType, modelId) : generationArgs(body, modelId);
   } catch (err) {
@@ -130,6 +150,9 @@ export async function googleImageResponse(
       400,
       edit ? "prompt and at least one image are required" : "prompt is required",
     );
+  }
+  if ("unsupported" in args) {
+    return errorResponse(400, `${args.unsupported} is not supported for a Google profile`);
   }
 
   const provider = await createProvider("genai", {
@@ -155,6 +178,10 @@ export async function googleImageResponse(
   try {
     picture = await provider.imageGeneration({ ...args, signal });
   } catch (err) {
+    // An Imagen model takes no source picture; the library says so before it calls Google.
+    if (isImageEditNotSupportedError(err)) {
+      return errorResponse(400, err.message);
+    }
     const status = getErrorStatus(err);
     if (status === undefined) {
       throw err;

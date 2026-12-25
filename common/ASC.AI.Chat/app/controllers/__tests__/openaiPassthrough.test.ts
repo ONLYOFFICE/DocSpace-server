@@ -1366,6 +1366,22 @@ describe("images/edits", () => {
     expect(size).toBe(28 * MB);
   }, 20_000);
 
+  // PHP's `json_encode` writes `/` as `\\/`.
+  it("reads an envelope whose slashes are escaped, whatever the order of its fields", async () => {
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+    const body = JSON.stringify({
+      multipartBase64: Buffer.from("???>>>").toString("base64"),
+      note: 'a "multipartBase64": "x"',
+      contentType,
+    }).replaceAll("/", "\\/");
+
+    const reply = await post(route, body);
+
+    expect(reply.status).toBe(200);
+    expect(calls[0]?.body).toBe("???>>>");
+  });
+
   it("reads the URL-safe alphabet of base64 as well", async () => {
     useProfile();
     const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));

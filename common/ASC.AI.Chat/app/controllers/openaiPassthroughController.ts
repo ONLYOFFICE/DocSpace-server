@@ -50,6 +50,7 @@ import {
 } from "./_helpers.js";
 import { hasCacheBreakpoints, markCacheBreakpoints } from "./cacheBreakpoints.js";
 import { googleImageResponse } from "./googleImages.js";
+import { readImageEditEnvelope } from "./imageEditEnvelope.js";
 import { isObject } from "../narrow.js";
 import {
   cancelReader,
@@ -332,9 +333,9 @@ function withOnlyofficeExtras(
 // a 200 body instead of an `APIError`.
 //
 // Image generation always uses JSON padding. An image edit uses it unless it
-// is streamed: the bridge envelope says so in `stream`, a raw multipart edit
-// in the `stream` field of the form or, without one, in its `Accept` header. The chat route
-// leaves a one-shot response uncommitted until the provider answers.
+// is streamed: the `stream` field of the form says so, or the `stream` of the bridge
+// envelope, or, for a raw form without the field, the `Accept` header. The chat
+// route leaves a one-shot response uncommitted until the provider answers.
 
 // How long the provider may stay silent before the response is committed and
 // the keep-alive takes over. Counted from the moment the request reached this
@@ -562,7 +563,7 @@ function isJsonContentType(contentType: string | undefined): boolean {
 // What a chat or generation body is parsed for (only JSON, only up to
 // `MAX_PARSE_BYTES`; a body of another content type is forwarded untouched,
 // and so is a bigger chat body). An edit does not come here: its bridge
-// envelope is read by `parseImageEditEnvelope`, whatever its size.
+// envelope is read by `readImageEditEnvelope`, whatever its size.
 //
 // - `images/generations`: check the documented OpenAI fields, so a body the
 //   provider would answer with a 500 is refused here with a 400 (Bug 84414).
@@ -640,54 +641,6 @@ function imageRequestError(body: Record<string, unknown>): string | undefined {
 // own message.
 async function logUpstreamFailure(route: string, upstream: globalThis.Response): Promise<void> {
   logger.error(`${route}: upstream answered ${await refusalForLog(upstream)}`);
-}
-
-// Multipart boundaries with MIME separators must be quoted in the header.
-const MULTIPART_CONTENT_TYPE =
-  /^multipart\/form-data;[ \t]*boundary[ \t]*=[ \t]*(?:[a-zA-Z0-9'+_.-]{1,70}|"[a-zA-Z0-9'()+_,.\/:=? -]{0,69}[a-zA-Z0-9'()+_,.\/:=?-]")$/i;
-
-type ImageEditEnvelope = { form: Buffer; contentType: string; stream: boolean };
-
-// How many bytes the base64 text stands for, by its length and its padding.
-function decodedLength(encoded: string): number {
-  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
-  return (encoded.length / 4) * 3 - padding;
-}
-
-function parseImageEditEnvelope(
-  body: Buffer,
-  formLimit: number,
-): ImageEditEnvelope | "tooLarge" | undefined {
-  let envelope: unknown;
-  try {
-    envelope = JSON.parse(body.toString("utf8"));
-  } catch {
-    return;
-  }
-  if (!isObject(envelope)) {
-    return;
-  }
-  const { multipartBase64, contentType, stream } = envelope;
-  if (
-    typeof contentType !== "string" ||
-    !MULTIPART_CONTENT_TYPE.test(contentType) ||
-    typeof multipartBase64 !== "string" ||
-    multipartBase64.length === 0 ||
-    multipartBase64.length % 4 !== 0 ||
-    (stream !== undefined && typeof stream !== "boolean")
-  ) {
-    return;
-  }
-  const length = decodedLength(multipartBase64);
-  if (length > formLimit) {
-    return "tooLarge";
-  }
-  // The decoder skips a character that is not base64 (it reads the URL-safe
-  // alphabet too) and stops at a `=` in the middle, so a text that holds either
-  // decodes to fewer bytes. A pattern over the whole text costs several times
-  // the decoding, and every other request waits meanwhile.
-  const form = Buffer.from(multipartBase64, "base64");
-  return form.length === length ? { form, contentType, stream: stream === true } : undefined;
 }
 
 function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = false) {
@@ -769,7 +722,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     let editStreaming = false;
     let editForm: EditForm | undefined;
     if (bridgeEdit) {
-      const envelope = parseImageEditEnvelope(body, upstreamBodyLimit);
+      const envelope = await readImageEditEnvelope(body, upstreamBodyLimit);
       if (!envelope) {
         openAiError(res, 400, "Invalid image edit request", "invalid_request_error");
         return;
@@ -804,10 +757,12 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
         return;
       }
       editForm = form;
-      if (!bridgeEdit) {
-        editStreaming =
-          form.stream ?? (req.headers["accept"] ?? "").toLowerCase().includes("text/event-stream");
-      }
+      // The provider sees the form alone, so an envelope that leaves `stream` out, or denies it,
+      // does not make its answer JSON.
+      editStreaming = bridgeEdit
+        ? editStreaming || form.stream === true
+        : (form.stream ??
+          (req.headers["accept"] ?? "").toLowerCase().includes("text/event-stream"));
     }
 
     const shaped = imageEdit
@@ -1028,13 +983,14 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       earlyHeartbeat.stop();
       const answer = parsedJson(text);
       const events = !contentType && SSE_START.test(text) ? text : completedEditEvents(answer);
-      logger.warn(
-        `openai passthrough ${subPath}: provider answered ${upstream.status} ${
-          contentType ?? "no content-type"
-        }, ${text.length} characters, to a streamed edit — ${
-          events ? "sent as events" : "no picture in it"
-        }`,
-      );
+      const summary = `openai passthrough ${subPath}: provider answered ${upstream.status} ${
+        contentType ?? "no content-type"
+      }, ${text.length} characters, to a streamed edit`;
+      if (events) {
+        logger.info(`${summary} — sent as events`);
+      } else {
+        logger.warn(`${summary} — no picture in it`);
+      }
       if (events) {
         res.end(events);
         return;

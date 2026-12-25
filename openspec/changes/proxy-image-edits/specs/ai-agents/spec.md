@@ -2,11 +2,11 @@
 
 ### Requirement: OpenAI-compatible passthrough
 
-`aiOpenaiChatCompletions` and `aiOpenaiImagesGenerations` SHALL relay the request for the profile named in
-the path to its provider and answer verbatim to DocSpace admins, Room admins and Users (Guest 403,
-anonymous 401, AI off 403). A malformed `profileId` SHALL answer 400 and an unknown one 404; `stream` true streams;
-an image generation on a text-only model answers 400. The gateway proxy exposes only models, chat completions,
-image generation and edits, search and contents (others 404).
+`aiOpenaiChatCompletions` and `aiOpenaiImagesGenerations` SHALL relay the request to the provider of the profile in the
+path and answer verbatim (not for a Google profile) to DocSpace admins, Room admins and Users (Guest 403,
+anonymous 401, AI off 403). A malformed `profileId` answers 400, an unknown one 404; `stream` true streams; an
+image generation on a text-only model 400. The gateway proxy exposes only models, chat completions, image generation
+and edits, search and contents (others 404).
 
 #### Scenario: Chat completion with every optional field
 
@@ -33,7 +33,12 @@ image generation and edits, search and contents (others 404).
 #### Scenario: Content type that does not parse
 
 - **WHEN** a member posts a body to the gateway proxy with a `Content-Type` that is not a media type
-- **THEN** the system answers 400 and the gateway is not called
+- **THEN** the system answers 400, no key of the gateway is asked for and the gateway is not called
+
+#### Scenario: Answer of the gateway without a content type
+
+- **WHEN** the gateway answers the proxy without a `Content-Type`
+- **THEN** the answer of the proxy has none either
 
 ## ADDED Requirements
 
@@ -96,8 +101,8 @@ as the base64 of the limit plus 4096 bytes.
 
 While the provider has sent no headers, `aiOpenaiImagesEdits` SHALL answer 200 and keep the answer alive: 10 seconds
 after a streamed request arrived with SSE comments, 20 seconds after another one with JSON whitespace. An envelope is
-streamed by its `stream`; a form by its field `stream` or, without one, by an `Accept` of `text/event-stream`. A failure
-after that 200 is reported in the body. In a relayed stream a comment stands only between two events.
+streamed by its `stream` or by the field `stream` of its form; a raw form by that field or, without one, by an `Accept`
+of `text/event-stream`. A failure after that 200 is reported in the body. In a relayed stream a comment stands only between two events.
 
 #### Scenario: Edit that is not streamed
 
@@ -121,6 +126,12 @@ after that 200 is reported in the body. In a relayed stream a comment stands onl
 - **WHEN** the provider answers a request with `stream` true with 200 and no `Content-Type`
 - **THEN** a body that starts with a line of an event stream arrives as that stream, and any other one is read as JSON
 
+#### Scenario: Envelope that does not mention the stream of its form
+
+- **WHEN** an envelope without `stream`, or with `stream` false, carries a form whose field `stream` is `true`, and the
+  provider sends no headers for 10 seconds and then streams
+- **THEN** the answer is a 200 event stream with the events of the provider
+
 #### Scenario: Silence inside an event
 
 - **WHEN** a provider sends the `event:` line of an event and is silent for 30 seconds before its `data:`
@@ -130,6 +141,48 @@ after that 200 is reported in the body. In a relayed stream a comment stands onl
 
 - **WHEN** the end of an event still waits for the client to read, for 30 seconds
 - **THEN** no comment is written before that end
+
+### Requirement: Images of a Google profile
+
+For a Google profile (`genai`) `aiOpenaiImagesGenerations` and `aiOpenaiImagesEdits` SHALL ask Google through its own API
+and answer one picture as `b64_json`. Read are `model` (else the profile's), `prompt`, `n` and the `image`, `mask` and
+`stream` of an edit. A `mask`, an `n` above 1 and an Imagen model SHALL answer
+400 without calling Google; a 4xx of Google its status and message; no picture 422.
+
+#### Scenario: Generation and edit
+
+- **WHEN** a member posts a generation, and an edit with a source picture, on a Google profile
+- **THEN** both answer 200 with one `b64_json`, and Google gets the prompt and, for the edit, the source picture
+
+#### Scenario: What Google cannot do
+
+- **WHEN** a request asks for two pictures or names an Imagen model, or an edit carries a `mask`
+- **THEN** the system answers 400 naming the reason and Google is not called
+
+#### Scenario: Edit without a picture or a prompt
+
+- **WHEN** the form of an edit has no `image`, or no `prompt`
+- **THEN** the system answers 400 and Google is not called
+
+#### Scenario: No picture in the answer
+
+- **WHEN** the model answers with text only
+- **THEN** the system answers 422
+
+#### Scenario: Refusal of Google
+
+- **WHEN** Google answers a generation with 403
+- **THEN** the system answers 403 with the message of Google
+
+#### Scenario: Source picture without an image type
+
+- **WHEN** the part of the source picture has no `Content-Type`, or one that is no image type
+- **THEN** Google gets the picture as `image/png`
+
+#### Scenario: Streamed edit
+
+- **WHEN** the form of an edit has `stream` `true`
+- **THEN** the picture arrives as one `image_edit.completed` event
 
 ### Requirement: Entry an image edit is made for
 

@@ -141,4 +141,23 @@ public class OpenAiImagesEditsTests(AspireAppFixture fixture) : ChatTests.ChatPa
         status.Should().Be(403, body);
         EditsOf(provider).Should().BeEmpty(provider.Describe());
     }
+
+    /// <summary>
+    /// The stand has no gateway, so a request that gets as far as the key is refused for that; 400 shows that the
+    /// <c>Content-Type</c> is judged first.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/2.0/ai/gateway/images/edits")]
+    [InlineData("/api/2.0/ai/gateway/byok/8d6a4c1e-2f0b-4d8e-9c37-5a1f0e2b7c44/images/edits")]
+    public async Task GatewayProxy_ContentTypeThatDoesNotParse_Answers400BeforeTheKeyIsAskedFor(string path)
+    {
+        await _aiClient.Authenticate(Owner);
+        using var content = new ByteArrayContent(_form);
+        content.Headers.TryAddWithoutValidation("Content-Type", "not a type");
+
+        using var response = await _aiClient.PostAsync(path, content, TestContext.Current.CancellationToken);
+
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        ((int)response.StatusCode).Should().Be(400, body);
+    }
 }

@@ -95,6 +95,24 @@ public class AiGatewayProxyBodyTests
         (await PostAsync(Gateway, "not a type", "{}")).Status.Should().Be(400);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("text/event-stream; charset=utf-8")]
+    public void Proxy_RelaysTheContentTypeOfTheAnswer_OrNone(string? contentType)
+    {
+        using var answer = new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new ByteArrayContent([1, 2, 3]) };
+        if (contentType != null)
+        {
+            answer.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        }
+
+        var response = new DefaultHttpContext().Response;
+
+        AiGatewayProxyController.CopyStatusAndHeaders(answer, response);
+
+        (response.StatusCode, response.ContentType, response.ContentLength).Should().Be((202, contentType, 3L));
+    }
+
     /// <summary>The behaviour of MVC the attribute exists for: without it, the action finds the form already read.</summary>
     [Fact]
     public async Task Mvc_ActionWithARouteParameter_ReadsTheFormBeforeTheAction()
@@ -150,14 +168,14 @@ public class AiGatewayProxyBodyTests
 
         public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
         {
-            if (!AiGatewayProxyController.TryCreateContent(context.HttpContext.Request, out var content))
+            if (!AiGatewayProxyController.HasValidContentType(context.HttpContext.Request))
             {
                 context.Result = new StatusCodeResult(StatusCodes.Status400BadRequest);
 
                 return;
             }
 
-            using (content)
+            using (var content = AiGatewayProxyController.CreateContent(context.HttpContext.Request))
             {
                 if (content?.Headers.ContentType is { } type)
                 {

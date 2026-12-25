@@ -30,9 +30,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { Readable, Transform } from "node:stream";
-
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createProvider } from "@onlyoffice/ai-chat/core";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   http,
   HttpResponse,
@@ -40,7 +39,7 @@ import {
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
-import { listen, send } from "../../__tests__/helpers/rawHttp.js";
+import { ioTurn, listen, send, until } from "../../__tests__/helpers/rawHttp.js";
 import {
   CALLER,
   EDITS,
@@ -53,6 +52,7 @@ import {
 // OpenAI-style image routes, so the service calls `generateContent` / `predict` itself.
 
 const upstream = useUpstream();
+const { default: logger } = await import("../../log.js");
 const { createApp } = await import("../../createApp.js");
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
@@ -98,6 +98,16 @@ const picture = () =>
   });
 
 const generation = JSON.stringify({ model: MODEL, prompt: "A ball", size: "1024x1024" });
+
+const field = (name: string, value: string) =>
+  `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+
+const filePart = (name: string, type: string | undefined) =>
+  `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"; filename="a"\r\n${
+    type === undefined ? "" : `Content-Type: ${type}\r\n`
+  }\r\nJPEG\r\n`;
+
+const formOf = (...parts: string[]) => Buffer.from(`${parts.join("")}--${BOUNDARY}--\r\n`, "utf8");
 
 function editForm(fields: { prompt?: string; image?: string }) {
   const parts = [
@@ -187,7 +197,10 @@ describe("images of a Google profile", () => {
   ])("refuses an edit with %s before calling Google", async (_name, fields) => {
     const calls = google(picture);
 
-    expect((await post(EDITS, bridge(editForm(fields)))).status).toBe(400);
+    const reply = await post(EDITS, bridge(editForm(fields)));
+
+    expect(reply.status).toBe(400);
+    expect(responseViolations("aiOpenaiImagesEdits", 400, JSON.parse(reply.body))).toEqual([]);
     expect(calls).toEqual([]);
   });
 
@@ -203,15 +216,219 @@ describe("images of a Google profile", () => {
 
     expect(reply.status).toBe(403);
     expect(JSON.parse(reply.body).error.message).toContain("Permission denied");
+    expect(responseViolations("aiOpenaiImagesGenerations", 403, JSON.parse(reply.body))).toEqual(
+      [],
+    );
   });
 
-  it("says so when the model returned no picture", async () => {
-    google(() => HttpResponse.json({ candidates: [{ content: { parts: [{ text: "No" }] } }] }));
+  it.each([
+    ["generation", "aiOpenaiImagesGenerations", IMAGES, generation],
+    [
+      "edit",
+      "aiOpenaiImagesEdits",
+      EDITS,
+      bridge(editForm({ prompt: "Make it blue", image: "JPEG" })),
+    ],
+  ])(
+    "answers 422 to a %s for which the model returned no picture",
+    async (_what, operation, path, body) => {
+      google(() => HttpResponse.json({ candidates: [{ content: { parts: [{ text: "No" }] } }] }));
 
-    const reply = await post(IMAGES, generation);
+      const reply = await post(path, body);
 
-    expect(reply.status).toBe(422);
-    expect(JSON.parse(reply.body).error.message).toBe("The model returned no image");
+      expect(reply.status).toBe(422);
+      expect(JSON.parse(reply.body).error.message).toBe("The model returned no image");
+      expect(responseViolations(operation, 422, JSON.parse(reply.body))).toEqual([]);
+    },
+  );
+
+  it("refuses an edit on an Imagen model with the library's reason", async () => {
+    const form = formOf(
+      field("model", "imagen-4.0-generate-001"),
+      field("prompt", "Make it blue"),
+      filePart("image", "image/jpeg"),
+    );
+
+    const reply = await post(EDITS, bridge(form));
+
+    expect(reply.status).toBe(400);
+    expect(JSON.parse(reply.body).error).toMatchObject({
+      message: expect.stringContaining("cannot edit images"),
+      type: "invalid_request_error",
+    });
+    expect(responseViolations("aiOpenaiImagesEdits", 400, JSON.parse(reply.body))).toEqual([]);
+  });
+
+  it.each([
+    [undefined, "image/png"],
+    ["application/octet-stream", "image/png"],
+    ["image/webp", "image/webp"],
+  ])("sends a source picture of the type %s as %s", async (type, sent) => {
+    const calls = google(picture);
+
+    await post(EDITS, bridge(formOf(field("prompt", "Make it blue"), filePart("image", type))));
+
+    expect(calls[0]?.body).toMatchObject({
+      contents: [{ parts: [{ inlineData: { mimeType: sent } }, { text: "Make it blue" }] }],
+    });
+  });
+
+  // A picture drawn without them would pass for the one that was asked for.
+  it.each([
+    ["a mask", [filePart("mask", "image/png")], "mask"],
+    ["two pictures", [field("n", "2")], "n above 1"],
+  ])("refuses an edit that asks for %s before calling Google", async (_what, extra, name) => {
+    const calls = google(picture);
+
+    const reply = await post(
+      EDITS,
+      bridge(formOf(field("prompt", "Make it blue"), filePart("image", "image/png"), ...extra)),
+    );
+
+    expect(reply.status).toBe(400);
+    expect(JSON.parse(reply.body).error.message).toBe(
+      `${name} is not supported for a Google profile`,
+    );
+    expect(responseViolations("aiOpenaiImagesEdits", 400, JSON.parse(reply.body))).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a generation of two pictures before calling Google", async () => {
+    const calls = google(picture);
+
+    const reply = await post(IMAGES, '{"prompt":"A ball","n":2}');
+
+    expect(reply.status).toBe(400);
+    expect(JSON.parse(reply.body).error.message).toBe(
+      "n above 1 is not supported for a Google profile",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a generation on an Imagen model", async () => {
+    const reply = await post(IMAGES, '{"model":"imagen-4.0-generate-001","prompt":"A ball"}');
+
+    expect(reply.status).toBe(400);
+    expect(JSON.parse(reply.body).error.message).toBe(
+      "an Imagen model is not supported for a Google profile",
+    );
+    expect(responseViolations("aiOpenaiImagesGenerations", 400, JSON.parse(reply.body))).toEqual(
+      [],
+    );
+  });
+
+  // Why the service refuses it (dependency-behaviour.md §1): once the library can draw with an
+  // Imagen model through an API key, this fails and the refusal has to go.
+  it("the library cannot draw with an Imagen model through an API key", async () => {
+    let asked = 0;
+    const provider = await createProvider("genai", {
+      baseUrl: GOOGLE,
+      apiKey: "google-key",
+      fetch: () => {
+        asked += 1;
+        return Promise.resolve(Response.json({ predictions: [{ bytesBase64Encoded: PICTURE }] }));
+      },
+    });
+
+    await expect(
+      provider?.imageGeneration?.({ model: "imagen-4.0-generate-001", prompt: "A ball" }),
+    ).rejects.toThrow();
+    expect(asked).toBe(0);
+  });
+
+  it("takes the fields the editor always sends", async () => {
+    const calls = google(picture);
+    const extra = { n: 1, response_format: "b64_json" };
+
+    const drawn = await post(IMAGES, JSON.stringify({ prompt: "A ball", ...extra }));
+    const edited = await post(
+      EDITS,
+      bridge(
+        formOf(
+          field("prompt", "Make it blue"),
+          field("n", "1"),
+          field("response_format", "b64_json"),
+          filePart("image[]", "image/png"),
+        ),
+      ),
+    );
+
+    expect([drawn.status, edited.status]).toEqual([200, 200]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("sends the picture of a streamed edit as an event, without a warning", async () => {
+    google(picture);
+    vi.mocked(logger.warn).mockClear();
+
+    const reply = await post(
+      EDITS,
+      bridge(
+        formOf(
+          field("prompt", "Make it blue"),
+          field("stream", "true"),
+          filePart("image", "image/png"),
+        ),
+      ),
+    );
+
+    expect(reply.headers["content-type"]).toContain("text/event-stream");
+    expect(reply.body).toContain("event: image_edit.completed\n");
+    expect(reply.body).toContain(PICTURE);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  // The behaviour of the library `googleImageResponse` relies on (dependency-behaviour.md §1): an
+  // abort is no error of its `imageGeneration`, so the service has to ask the signal itself.
+  it("the library answers an aborted image request with an empty picture", async () => {
+    const client = new AbortController();
+    let asked = 0;
+    const provider = await createProvider("genai", {
+      baseUrl: GOOGLE,
+      apiKey: "google-key",
+      fetch: (_url, init) => {
+        asked += 1;
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          client.abort();
+        });
+      },
+    });
+
+    const drawn = await provider?.imageGeneration?.({
+      model: MODEL,
+      prompt: "A ball",
+      signal: client.signal,
+    });
+
+    expect(asked).toBe(1);
+    expect(drawn).toBe("");
+  });
+
+  it("answers nothing to a client that left, and logs no failure", async () => {
+    let asked = () => undefined as void;
+    const called = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    upstream.use(
+      http.post(GENERATE, async ({ request }) => {
+        asked();
+        await new Promise((resolve) => request.signal.addEventListener("abort", resolve));
+        return HttpResponse.error();
+      }),
+    );
+    vi.mocked(logger.error).mockClear();
+    const exchange = send(server.port, { path: IMAGES, headers: CALLER, body: generation });
+    await called;
+
+    exchange.abort();
+    await until(() => exchange.closed());
+    for (let i = 0; i < 30; i += 1) {
+      await ioTurn();
+    }
+
+    expect(exchange.current()).toBeUndefined();
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it("answers a failed connection with a 502", async () => {

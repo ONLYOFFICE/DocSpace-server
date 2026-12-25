@@ -526,6 +526,34 @@ describe("image edit streaming", () => {
     expect((await exchange.done).body).toBe(` ${JSON.stringify(imageResult)}`);
   });
 
+  // The provider sees the form alone, so its field says what the answer will be.
+  it.each([
+    ["says nothing", {}],
+    ["says false", { stream: false }],
+  ])(
+    "keeps an edit alive as a stream when its form asks for one and its envelope %s",
+    async (_what, extra) => {
+      useProfile(upstream);
+      const held = heldAnswer();
+      const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+      const form = Buffer.from(`${part("stream", "true")}--test--\r\n`);
+      const exchange = start(
+        EDITS,
+        JSON.stringify({ contentType, multipartBase64: form.toString("base64"), ...extra }),
+      );
+      await until(() => calls.length === 1);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      await until(() => bodyOf(exchange) === SSE_PING);
+
+      const provider = controlledStream();
+      held.release(sse(provider.stream));
+      provider.push(picture);
+      provider.close();
+      expect((await exchange.done).body).toBe(SSE_PING + picture);
+    },
+  );
+
   it("relays a picture without a content type after the padding", async () => {
     const { exchange, held } = await editCommitted(false);
 
