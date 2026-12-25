@@ -34,15 +34,14 @@
 import { WebSearchEngine } from "@onlyoffice/ai-chat/core";
 import type { WebSearchConfig } from "@onlyoffice/ai-chat/core";
 import { storage } from "../storage/index.js";
-import { asyncHandler, unpackPositional } from "./_helpers.js";
+import { asyncHandler, callerSignal, unpackPositional } from "./_helpers.js";
 import { headerSafeKeyError, isObject, readProp } from "../narrow.js";
 import { assertSafeBaseUrl } from "../security.js";
 import { assertEntityAccessible } from "../storage/docspaceFilesApi.js";
 import { badRequest } from "../httpErrors.js";
 import { markForwardHeadersToProvider } from "../requestContext.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
-import { failureForLog } from "../storage/errorBody.js";
-import { providerFetch } from "../storage/httpClient.js";
+import { SearchProviderError, searchProviderFetch } from "../storage/searchProvider.js";
 import logger from "../log.js";
 
 async function checkConfigUrl(config: WebSearchConfig): Promise<void> {
@@ -277,28 +276,35 @@ export const webSearchController = {
   // the portal's key, for the server (a website of a knowledge base). Registered outside the API
   // prefix in `routes.ts`, not bound from the catalog.
   crawlPage: asyncHandler(async (req, res) => {
+    const caller = callerSignal(res);
     await assertWebSearchAccess();
     // An ONLYOFFICE configuration then goes through the AI gateway with the caller's headers,
     // as in a chat round (`withWebSearchProviderOverrides`).
     markForwardHeadersToProvider();
     await assertModelCallAccess();
     const { url, source } = asCrawlRequest(req.body);
-    // The library writes the error of a failed request to its console logger and answers its text,
-    // so it is given one without the text of `fetch`, which may quote the key.
+    // The library leaves the reading of an answer without a bound, writes the error of a failed
+    // request to its console logger and answers its text, so it is given a request that is bounded
+    // and whose error does not carry the text of `fetch`, which may quote the key.
     let failure = UNREADABLE_ANSWER;
     const engine = new WebSearchEngine({
       storage,
       fetch: async (input, init) => {
         failure = UNREADABLE_ANSWER;
         try {
-          return await providerFetch(input, { ...init }, "none");
+          return await searchProviderFetch(input, { ...init }, caller);
         } catch (err) {
-          failure = `upstream fetch failed: ${failureForLog(err)}`;
-          throw new Error(failure);
+          if (err instanceof SearchProviderError) {
+            failure = err.message;
+          }
+          throw err;
         }
       },
     });
     const result = await engine.crawl([url], undefined, source);
+    if (caller.aborted) {
+      return;
+    }
     if (!("error" in result)) {
       if (!Array.isArray(result.data)) {
         logger.error("web-search crawl: the provider answered no list of results");
