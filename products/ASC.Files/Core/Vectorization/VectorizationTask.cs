@@ -263,26 +263,32 @@ public class VectorizationTask : DistributedTaskProgress
             IsCompleted = true;
             Percentage = 100;
 
+            if (fileDao != null)
+            {
+                await LogFailureAsync(DeleteVectorsIfCanceledAsync);
+            }
+
+            await LogFailureAsync(PublishChanges);
+
+            if (heartBeat != null)
+            {
+                await LogFailureAsync(async () => await heartBeat.StopAsync());
+            }
+        }
+
+        return;
+
+        async Task LogFailureAsync(Func<Task> step)
+        {
             try
             {
-                if (fileDao != null)
-                {
-                    await DeleteVectorsIfCanceledAsync();
-                }
-
-                await PublishChanges();
-                if (heartBeat != null)
-                {
-                    await heartBeat.StopAsync();
-                }
+                await step();
             }
             catch (Exception e)
             {
                 logger.ErrorWithException(e);
             }
         }
-
-        return;
 
         async Task UpdateRoomAsync(Folder<int> room)
         {
