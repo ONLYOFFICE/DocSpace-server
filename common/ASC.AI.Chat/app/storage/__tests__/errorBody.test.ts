@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { errorBodyText } from "../errorBody.js";
+import { errorBodyText, failureForLog } from "../errorBody.js";
 
 describe("errorBodyText", () => {
   it("reads a refused answer's body as text", async () => {
@@ -72,5 +72,37 @@ describe("errorBodyText", () => {
     });
 
     expect(await errorBodyText(new Response(broken, { status: 500 }))).toBe("");
+  });
+});
+
+describe("failureForLog", () => {
+  it.each([
+    ["an error", new TypeError("SECRET"), "TypeError"],
+    [
+      "an error whose cause has a code",
+      new TypeError("SECRET", {
+        cause: Object.assign(new Error("SECRET"), { code: "ECONNREFUSED" }),
+      }),
+      "TypeError (ECONNREFUSED)",
+    ],
+    [
+      "an error with a code of its own",
+      Object.assign(new Error("SECRET"), { code: "ECONNRESET" }),
+      "Error (ECONNRESET)",
+    ],
+    ["an abort, whose code is a number", new DOMException("SECRET", "AbortError"), "AbortError"],
+    ["a thrown string", "SECRET", "string"],
+  ])("names the kind of %s without its text", (_what, err, line) => {
+    expect(failureForLog(err)).toBe(line);
+  });
+
+  // What the text of such an error holds is Node's to word; this is why it is left out.
+  it("leaves out the value of a header that fetch refused to send", async () => {
+    const refusal: unknown = await fetch("https://provider.example/x", {
+      headers: { "x-api-key": "stored\u0000SECRET" },
+    }).catch((err: unknown) => err);
+
+    expect(String(refusal)).toContain("SECRET");
+    expect(failureForLog(refusal)).toBe("TypeError");
   });
 });

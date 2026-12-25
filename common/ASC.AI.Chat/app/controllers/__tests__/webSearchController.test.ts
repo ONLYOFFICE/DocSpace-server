@@ -338,7 +338,7 @@ const configErrors = {
   required: "config is required and must be an object",
   provider: "config.provider is required and must be a non-empty string",
   key: "config.key must be a string",
-  keyLineBreak: "config.key must not contain a line break",
+  keyUnsafe: "config.key: the API key contains characters that cannot be sent in an HTTP header",
   baseUrl: "config.baseUrl must be a string",
   isCloudProvider: "config.isCloudProvider must be a boolean",
   headers: "config.headers must be an object",
@@ -356,16 +356,30 @@ const badConfigs: Array<[string, unknown, string]> = [
   ["an empty provider", { provider: "" }, configErrors.provider],
   ["a blank provider", { provider: "  " }, configErrors.provider],
   ["a key that is a number", { provider: "exa", key: 1 }, configErrors.key],
-  [
-    "a key that starts with a line feed",
-    { provider: "exa", key: "\nk" },
-    configErrors.keyLineBreak,
-  ],
-  ["a key with a line feed inside", { provider: "exa", key: "k1\nk2" }, configErrors.keyLineBreak],
+  ["a key that starts with a line feed", { provider: "exa", key: "\nk" }, configErrors.keyUnsafe],
+  ["a key with a line feed inside", { provider: "exa", key: "k1\nk2" }, configErrors.keyUnsafe],
   [
     "a key with a carriage return inside",
     { provider: "exa", key: "k1\r\nk2" },
-    configErrors.keyLineBreak,
+    configErrors.keyUnsafe,
+  ],
+  ["a key with a NUL inside", { provider: "exa", key: "k1\u0000k2" }, configErrors.keyUnsafe],
+  ["a key that ends with a NUL", { provider: "exa", key: "k\u0000" }, configErrors.keyUnsafe],
+  [
+    "a key with an escape character",
+    { provider: "exa", key: "k1\u001bk2" },
+    configErrors.keyUnsafe,
+  ],
+  ["a key with a DEL inside", { provider: "exa", key: "k1\u007fk2" }, configErrors.keyUnsafe],
+  [
+    "a key with a letter outside ASCII",
+    { provider: "exa", key: "k1\u043a" },
+    configErrors.keyUnsafe,
+  ],
+  [
+    "a key that ends with a line separator",
+    { provider: "exa", key: "k\u2028" },
+    configErrors.keyUnsafe,
   ],
   ["a baseUrl that is a number", { provider: "exa", baseUrl: 1 }, configErrors.baseUrl],
   [
@@ -448,14 +462,23 @@ describe("webSearchController.testConnection", () => {
     expect(engine.testConnection).toHaveBeenCalledWith({ provider: "exa" });
   });
 
-  it("takes a key that ends with a line break, which the request header drops", async () => {
+  it.each([
+    ["ends with a line feed", "k\n"],
+    ["ends with a carriage return and a line feed", "k\r\n"],
+    ["holds a tab", "k1\tk2"],
+    ["is empty", ""],
+  ])("takes a key that %s, which a request header can carry", async (_what, key) => {
     gateAnswers(200);
     engine.testConnection.mockResolvedValue(true);
 
-    const reply = await call({ provider: "exa", key: "k\n" });
+    const reply = await call({ provider: "exa", key });
 
     expect(reply.status).toBe(200);
-    expect(engine.testConnection).toHaveBeenCalledWith({ provider: "exa", key: "k\n" });
+    expect(engine.testConnection).toHaveBeenCalledWith({ provider: "exa", key });
+  });
+
+  it.each([["k\n"], ["k\r\n"]])("fetch sends the key %j without its line break", (key) => {
+    expect(new Headers({ "x-api-key": key }).get("x-api-key")).toBe("k");
   });
 
   it("hands the engine the documented fields only", async () => {
@@ -848,7 +871,8 @@ describe("webSearchController.crawlPage", () => {
     expect(reply.body).toEqual({ error: "Unsupported web search provider." });
   });
 
-  it("answers a failed provider request with a fixed 502 and logs its text", async () => {
+  it("answers a failed provider request with a fixed 502 and keeps its text out of the answer and the log", async () => {
+    vi.mocked(logger.error).mockClear();
     engine.crawl.mockResolvedValue({ error: "connect ECONNREFUSED 10.0.0.7:443" });
 
     const reply = await call({ url });
@@ -856,9 +880,8 @@ describe("webSearchController.crawlPage", () => {
     expect(reply.status).toBe(502);
     expect(reply.body).toEqual({ error: "Upstream request failed" });
     expect(JSON.stringify(reply.body)).not.toContain("10.0.0.7");
-    expect(logger.error).toHaveBeenCalledWith(
-      "web-search crawl: the provider request failed: connect ECONNREFUSED 10.0.0.7:443",
-    );
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.error).mock.calls.flat().join("\n")).not.toContain("10.0.0.7");
   });
 
   it.each([

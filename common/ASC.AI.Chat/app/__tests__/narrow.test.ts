@@ -44,6 +44,7 @@ import {
   getObject,
   getObjectArray,
   getString,
+  headerSafeKeyError,
   isObject,
   parseInt10,
   parseInteger,
@@ -319,4 +320,19 @@ describe("sanitizeInstruction (Bug 82726)", () => {
     expect(sanitizeInstruction(undefined as unknown as string)).toBe("");
     expect(sanitizeInstruction(null as unknown as string)).toBe("");
   });
+});
+
+describe("headerSafeKeyError", () => {
+  const refusal = "the API key contains characters that cannot be sent in an HTTP header";
+
+  it.each([[undefined], [null], [""], ["sk-test"], ["sk\ttest"], [" ~"]])("takes %j", (key) => {
+    expect(headerSafeKeyError(key)).toBeUndefined();
+  });
+
+  it.each([["k\u0000"], ["k\n"], ["k\u001f"], ["k\u007f"], ["k\u0080"], [12345], [{}]])(
+    "refuses %j",
+    (key) => {
+      expect(headerSafeKeyError(key)).toBe(refusal);
+    },
+  );
 });

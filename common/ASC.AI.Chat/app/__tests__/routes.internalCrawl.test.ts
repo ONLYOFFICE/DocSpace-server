@@ -31,8 +31,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { inspect } from "node:util";
+
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   docspace,
   docspaceError,
@@ -43,6 +45,7 @@ import {
 } from "./helpers/upstream.js";
 import { useFastTimers } from "./helpers/time.js";
 import { createApp } from "../createApp.js";
+import logger from "../log.js";
 import { aiServiceBaseUrl } from "../storage/httpClient.js";
 
 // `POST /internal/web-search/crawl` through the whole application and the real engine of the
@@ -238,6 +241,51 @@ describe("POST /internal/web-search/crawl", () => {
       expect(reply.status).toBe(502);
       expect(reply.body).toEqual({ error: "Upstream request failed" });
       expect(paths().filter((p) => p === "POST /api/2.0/ai/gateway/contents")).toHaveLength(2);
+    });
+  });
+
+  // The library writes a failed request to its own console logger as well as into its answer, so
+  // both are read here.
+  describe("with a provider request that fails with a text that names the key", () => {
+    useFastTimers(10);
+
+    let written: () => string;
+
+    beforeEach(() => {
+      vi.mocked(logger.error).mockClear();
+      const library = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      written = () =>
+        inspect([vi.mocked(logger.error).mock.calls, library.mock.calls], { depth: null });
+    });
+
+    it("answers a fixed 502 and keeps a stored key no header can carry out of the answer and the logs", async () => {
+      configIs({ provider: "exa", key: "stored\u0000SECRET", baseUrl: null });
+      upstream.use(modelCallGate());
+
+      const reply = await crawl({ url });
+
+      expect(reply.status).toBe(502);
+      expect(reply.body).toEqual({ error: "Upstream request failed" });
+      expect(logger.error).toHaveBeenCalledWith(
+        "web-search crawl: the provider request failed: upstream fetch failed: TypeError",
+      );
+      expect(written()).not.toContain("SECRET");
+    });
+
+    it("answers a fixed 502 to an answer that is not JSON and keeps its text out of the service's log", async () => {
+      configIs({ provider: "exa", key: "exa-key", baseUrl: null });
+      upstream.use(
+        modelCallGate(),
+        http.post("https://api.exa.ai/contents", () => new HttpResponse("SECRET")),
+      );
+
+      const reply = await crawl({ url });
+
+      expect(reply.status).toBe(502);
+      expect(reply.body).toEqual({ error: "Upstream request failed" });
+      expect(logger.error).toHaveBeenCalledWith(
+        "web-search crawl: the provider request failed: the answer cannot be read",
+      );
     });
   });
 
