@@ -141,6 +141,18 @@ public class WarmupReadinessTests
     }
 
     [Fact]
+    public async Task WarmupFileCreation_NoPlainHttpAddress_LogsThatTheRequestFailed()
+    {
+        await using var host = await RunningHost.StartAsync(services => services
+            .AddHttpClient()
+            .AddSingleton<IStartupTask>(provider => ActivatorUtilities.CreateInstance<WarmupFileCreationStartupTask>(provider, new ServerWithoutAddress())));
+
+        await host.WaitUntilReadyAsync();
+
+        host.Log.Should().ContainSingle(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("request failed"));
+    }
+
+    [Fact]
     public async Task WarmupFileCreation_SignsInOutsideTheContextOfTheHost()
     {
         var hostContext = new ContextProbe();
@@ -172,6 +184,19 @@ public class WarmupReadinessTests
             await ExecuteAsync(cancellationToken);
 
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+    }
+
+    private sealed class ServerWithoutAddress : IServer
+    {
+        public IFeatureCollection Features { get; } = new FeatureCollection();
+
+        public Task StartAsync<TContext>(IHttpApplication<TContext> application, CancellationToken cancellationToken) where TContext : notnull => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void Dispose()
+        {
         }
     }
 
