@@ -40,4 +40,7 @@ internal static partial class CustomExceptionHandlerLogger
 
     [LoggerMessage(LogLevel.Information, "error during executing {RequestMethod}: {PathValue} {ExceptionMessage} {InnerExceptionMessage}")]
     public static partial void InformationError(this ILogger<CustomExceptionHandler> logger, string RequestMethod, string PathValue, string ExceptionMessage, string InnerExceptionMessage);
+
+    [LoggerMessage(LogLevel.Warning, "error during executing {requestMethod}: {pathValue} {exceptionMessage} {innerExceptionMessage}")]
+    public static partial void WarningError(this ILogger<CustomExceptionHandler> logger, string requestMethod, string pathValue, string exceptionMessage, string innerExceptionMessage);
 }

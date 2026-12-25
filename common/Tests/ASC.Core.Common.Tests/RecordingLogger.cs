@@ -34,8 +34,8 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// A logger that keeps the text of the warnings and of the errors written to it, and the exceptions of its errors and
-/// critical entries, for tests of what is logged and which failures are.
+/// A logger that keeps the text of the information entries, the warnings and the errors written to it, and the
+/// exceptions of its errors and critical entries, for tests of what is logged and which failures are.
 /// </summary>
 internal class RecordingLogger : ILogger
 {

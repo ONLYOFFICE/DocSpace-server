@@ -53,6 +53,7 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
 
         var withStackTrace = true;
         var criticalException = false;
+        var warning = false;
 
         switch (exception)
         {
@@ -120,11 +121,13 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 withStackTrace = false;
                 break;
             // A tenant configuration DocsCloud refuses because of a value the caller chose (a converter limit above the
-            // maximum DocsCloud is set up with): the caller is told the reason DocsCloud gave, without a stack trace.
+            // maximum DocsCloud is set up with): the caller is told the reason when DocsCloud gave one as plain text,
+            // without a stack trace. Without such a reason DocsCloud may not have read the request, so it is a warning.
             case DocsCloudBadRequestException e:
                 status = HttpStatusCode.BadRequest;
                 message = e.Message;
                 withStackTrace = false;
+                warning = !e.HasReason;
                 break;
             // A service limit the accounting service refuses to create or change because of the values the caller chose
             // (a second limit of the same scope, a quantity threshold for services with different units): the caller is
@@ -203,6 +206,10 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
         if (criticalException)
         {
             logger.CriticalError(context.Request.Method, context.Request.Path.Value, exception);
+        }
+        else if (warning)
+        {
+            logger.WarningError(context.Request.Method, context.Request.Path.Value, exception.Message, exception.InnerException?.Message);
         }
         else
         {

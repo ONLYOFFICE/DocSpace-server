@@ -348,7 +348,8 @@ public class DocsCloudController(
     /// `refresh=true`. The call changes only these settings, never the subscription, the user quota, or the license.
     /// It returns 400 if the body cannot be read or a text is too long. It also returns 400 if `server.fileSizeLimit`
     /// is out of range or a `converter` limit is below 1. In those cases, nothing reaches Docs Connect. A value Docs
-    /// Connect refuses, such as a `converter` limit above its maximum, returns 400 with its reason.
+    /// Connect refuses, such as a `converter` limit above its maximum, returns 400. The message carries the reason
+    /// when Docs Connect gives one as plain text, and a long reason is cut short.
     /// </remarks>
     /// <summary>
     /// Update the Docs Connect tenant configuration

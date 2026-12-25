@@ -40,6 +40,8 @@ namespace ASC.Web.Api.Billing.Tests.Tests.DocsCloud;
 /// </summary>
 public class DocsCloudTenantTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
+    private const string ConfigRoute = "api/2.0/settings/docscloud/tenant/config";
+
     private const string TrialInfo =
         """{"license":{"valid":"2027-01-01T00:00:00Z","trial":true,"buildDate":"2026-10-01T00:00:00Z"},"server":{"version":"9.1.0","packageType":"Developer"},"usersLimit":{"edit":20,"view":40}}""";
 
@@ -141,6 +143,63 @@ public class DocsCloudTenantTests(AspireAppFixture fixture) : BaseTest(fixture)
         // The cached config is dropped with the change, so a read without refresh already sees it.
         var after = (await _docsCloudApi.GetTenantConfigAsync(false, TestContext.Current.CancellationToken)).Response;
         after.Wopi.Enable.Should().BeTrue();
+    }
+
+    // Raw JSON: the SDK of this branch is not regenerated, so its DTOs have no `converter` section yet. Once they
+    // have, these two cases go through the SDK like the ones around them.
+    [Theory]
+    [Trait("Bug", "71310")]
+    [InlineData("""{"maxDownloadBytes":1,"inputLimits":{"document":1,"spreadsheet":1,"presentation":1,"diagram":1}}""")]
+    [InlineData("""{"maxDownloadBytes":209715200,"inputLimits":{"document":104857600,"spreadsheet":314572800,"presentation":157286400,"diagram":52428800}}""")]
+    public async Task UpdateTenantConfig_ConverterLimits_ReachDocsCloudAndComeBack(string converter)
+    {
+        // Arrange
+        var stored = """{"tenantName":"Docs portal"}""";
+        Payments
+            .On(PaymentService.DocsCloud, "GET", "/tenant/config", _ => PaymentServiceAnswer.Json(stored))
+            .On(PaymentService.DocsCloud, "PUT", "/tenant/config", call =>
+            {
+                stored = call.Body!;
+                return PaymentServiceAnswer.Json(stored);
+            });
+
+        var webApi = new RawApiClient(_webApiClient);
+        var expected = JsonNode.Parse(converter);
+
+        // Act
+        using var updated = await webApi.PutRawAsync(ConfigRoute, $$"""{"converter":{{converter}}}""", TestContext.Current.CancellationToken);
+        var updatedBody = await updated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        updated.StatusCode.Should().Be(HttpStatusCode.OK, updatedBody);
+
+        // DocsCloud got the section as it was sent and no section the request left out.
+        JsonNode.DeepEquals(JsonNode.Parse(stored), JsonNode.Parse($$"""{"converter":{{converter}}}""")).Should().BeTrue(stored);
+        JsonNode.DeepEquals(JsonNode.Parse(updatedBody)!["response"]!["converter"], expected).Should().BeTrue(updatedBody);
+
+        using var read = await webApi.GetAsync(ConfigRoute, TestContext.Current.CancellationToken);
+        var readBody = await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        JsonNode.DeepEquals(JsonNode.Parse(readBody)!["response"]!["converter"], expected).Should().BeTrue(readBody);
+    }
+
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_ConverterLimitDocsCloudRefuses_ReturnsBadRequestWithItsReason()
+    {
+        // Arrange
+        const string reason = "converter.maxDownloadBytes must be between 1 and 524288000 bytes";
+        Payments.On(PaymentService.DocsCloud, "PUT", "/tenant/config", _ => PaymentServiceAnswer.Text(HttpStatusCode.BadRequest, reason));
+
+        // Act
+        using var response = await new RawApiClient(_webApiClient).PutRawAsync(
+            ConfigRoute,
+            """{"converter":{"maxDownloadBytes":629145600}}""",
+            TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        JsonNode.Parse(body)!["error"]!["message"]!.GetValue<string>().Should().Be($"Docs Connect refused the configuration: {reason}");
     }
 
     [Fact]

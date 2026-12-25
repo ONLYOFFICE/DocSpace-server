@@ -381,9 +381,15 @@ public sealed record PaymentServiceCall(PaymentService Service, string Method, s
     }
 }
 
-/// <summary>What <see cref="PaymentServiceStub"/> answers: a status and a JSON body.</summary>
-public sealed record PaymentServiceAnswer(HttpStatusCode Status, string Body)
+/// <summary>What <see cref="PaymentServiceStub"/> answers: a status and a body, sent as JSON unless another content type is given.</summary>
+public sealed record PaymentServiceAnswer(HttpStatusCode Status, string Body, string ContentType = "application/json; charset=utf-8")
 {
+    /// <summary>A plain-text answer, the form DocsCloud refuses a value in.</summary>
+    public static PaymentServiceAnswer Text(HttpStatusCode status, string body)
+    {
+        return new PaymentServiceAnswer(status, body, "text/plain; charset=utf-8");
+    }
+
     public static PaymentServiceAnswer Json(string body)
     {
         return new PaymentServiceAnswer(HttpStatusCode.OK, body);
@@ -402,7 +408,7 @@ public sealed record PaymentServiceAnswer(HttpStatusCode Status, string Body)
             BodyData = new BodyData { BodyAsString = Body, DetectedBodyType = BodyType.String, Encoding = Encoding.UTF8 }
         };
 
-        response.AddHeader("Content-Type", "application/json; charset=utf-8");
+        response.AddHeader("Content-Type", ContentType);
 
         return response;
     }

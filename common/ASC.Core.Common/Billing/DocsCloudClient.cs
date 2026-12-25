@@ -791,8 +791,9 @@ public static class DocsCloudHttpClientExtension
         // reaches the logs and the client of the API. What went wrong stays in the inner exception.
         return new DocsCloudException($"DocsCloud request {PaymentServiceOperation.Of(request)} failed", exception) { ServiceFailed = true };
     }
-    // Maps non-success responses to the domain exceptions the callers expect (resource not found / authorization
-    // failed), and wraps any other failure into DocsCloudException with the status code and response body.
+    // Maps non-success responses to the domain exceptions the callers expect (resource not found, authorization
+    // failed, a refused tenant configuration), and wraps any other failure into DocsCloudException with the status
+    // code and response body.
     private static async ValueTask<Exception> CreateExceptionAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
@@ -818,8 +819,9 @@ public static class DocsCloudHttpClientExtension
         if (response.StatusCode == HttpStatusCode.BadRequest && PaymentServiceOperation.Of(response.RequestMessage) == UpdateTenantConfigOperation)
         {
             // The whole answer goes into the inner exception: the API logs its message and does not show it.
-            return new DocsCloudBadRequestException(
-                DocsCloudBadRequestException.MessageOf(content),
+            return DocsCloudBadRequestException.Of(
+                content,
+                response.Content.Headers.ContentType?.MediaType,
                 new DocsCloudException($"DocsCloud request failed with status code {response.StatusCode} {content}"));
         }
 
@@ -863,15 +865,26 @@ public class DocsCloudBadRequestException(string message, Exception inner = null
     /// <summary>The answer of DocsCloud is shown to the caller, so no more of it than this many characters.</summary>
     internal const int MaxAnswerLength = 512;
 
-    internal static string MessageOf(string answer)
+    private const string PlainText = "text/plain";
+
+    /// <summary>
+    /// Whether the message carries the reason DocsCloud gave. Without one the answer was not the text DocsCloud writes
+    /// for a refused value, so the request itself may be what it could not read.
+    /// </summary>
+    public bool HasReason { get; private init; }
+
+    internal static DocsCloudBadRequestException Of(string answer, string mediaType, Exception inner)
     {
         answer = answer?.Trim() ?? "";
 
-        // DocsCloud names a refused value in plain text. A JSON or markup body is the problem details of a request it
-        // could not bind or the page of a proxy: it names types and hosts, so it is not passed on.
-        if (answer.Length == 0 || answer[0] is '{' or '[' or '<')
+        // DocsCloud names a refused value in a text/plain body. An answer of another type, or one that looks like JSON
+        // or markup, is the problem details of a request it could not bind or the page of a proxy: it names types and
+        // hosts, so it is not passed on.
+        if (!string.Equals(mediaType, PlainText, StringComparison.OrdinalIgnoreCase)
+            || answer.Length == 0
+            || answer[0] is '{' or '[' or '<' or '"')
         {
-            return "Docs Connect refused the configuration";
+            return new DocsCloudBadRequestException("Docs Connect refused the configuration", inner);
         }
 
         if (answer.Length > MaxAnswerLength)
@@ -879,6 +892,6 @@ public class DocsCloudBadRequestException(string message, Exception inner = null
             answer = answer[..MaxAnswerLength];
         }
 
-        return $"Docs Connect refused the configuration: {answer}";
+        return new DocsCloudBadRequestException($"Docs Connect refused the configuration: {answer}", inner) { HasReason = true };
     }
 }
