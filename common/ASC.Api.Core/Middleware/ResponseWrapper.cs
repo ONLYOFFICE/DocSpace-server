@@ -122,7 +122,8 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 break;
             // A tenant configuration DocsCloud refuses because of a value the caller chose (a converter limit above the
             // maximum DocsCloud is set up with): the caller is told the reason when DocsCloud gave one as plain text,
-            // without a stack trace. Without such a reason DocsCloud may not have read the request, so it is a warning.
+            // without a stack trace. Without such a reason DocsCloud may not have read the request, so it is a warning
+            // with the exception; the status stays 400.
             case DocsCloudBadRequestException e:
                 status = HttpStatusCode.BadRequest;
                 message = e.Message;
@@ -217,7 +218,7 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
         }
         else if (warning)
         {
-            logger.WarningError(context.Request.Method, context.Request.Path.Value, exception.Message, exception.InnerException?.Message);
+            logger.WarningError(context.Request.Method, context.Request.Path.Value, exception);
         }
         else
         {

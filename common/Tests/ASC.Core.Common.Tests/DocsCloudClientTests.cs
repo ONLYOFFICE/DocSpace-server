@@ -41,6 +41,8 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class DocsCloudClientTests
 {
+    private const string PlainText = "text/plain; charset=utf-8";
+
     private const string PortalId = "portal-1";
     private const string NotFoundMessage = "DocsCloud resource not found";
 
@@ -229,6 +231,7 @@ public class DocsCloudClientTests
     [Trait("Bug", "71310")]
     [InlineData("""{"type":"https://tools.ietf.org/html/rfc7231#section-6.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"$.converter.maxDownloadBytes":["The JSON value could not be converted to System.Nullable`1[System.Int64]."]}}""")]
     [InlineData("<html><head><title>400 Bad Request</title></head><body>internal-host</body></html>")]
+    [InlineData("\"converter.maxDownloadBytes is wrong\"")]
     [InlineData("")]
     public async Task UpdateTenantConfig_RefusedWithoutPlainTextReason_IsReportedWithoutTheAnswer(string answer)
     {
@@ -264,8 +267,8 @@ public class DocsCloudClientTests
 
     /// <summary>
     /// The answer the caller is not shown is still what tells an operator which field DocsCloud refused, so it is
-    /// written to the log with the request, and only there. Such an answer is to a body DocsCloud could not read, which
-    /// is a fault of the portal and not of the caller, so the entry is a warning.
+    /// written to the log with the request, and only there. Such an answer can be to a body DocsCloud could not read,
+    /// which no value of the caller explains, so the entry is a warning and carries the exception.
     /// </summary>
     [Fact]
     [Trait("Bug", "71310")]
@@ -278,7 +281,8 @@ public class DocsCloudClientTests
         var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()), logger);
 
         response.Error!.Message.Should().Be("Docs Connect refused the configuration");
-        logger.Warnings.Should().ContainSingle().Which.Should().Contain("$.converter.maxDownloadBytes");
+        logger.Warnings.Should().ContainSingle();
+        logger.WarningExceptions.Should().ContainSingle().Which!.InnerException!.Message.Should().Contain("$.converter.maxDownloadBytes");
         logger.Information.Should().BeEmpty();
     }
 
@@ -345,8 +349,7 @@ public class DocsCloudClientTests
     }
 
     /// <summary>
-    /// An update without the converter section sends none, and one with an empty section sends it empty: DocsCloud
-    /// leaves its limits alone for the first and clears them for the second.
+    /// An update without the converter section sends none, and one with an empty section sends it empty.
     /// </summary>
     [Fact]
     [Trait("Bug", "71310")]
@@ -365,8 +368,6 @@ public class DocsCloudClientTests
     /// Runs the call the way the API pipeline does: the exception it throws is handed to
     /// <see cref="CustomExceptionHandler"/>, and the response it writes is read back.
     /// </summary>
-    private const string PlainText = "text/plain; charset=utf-8";
-
     private static async Task<ErrorApiResponse> CallAndHandleAsync<T>(Func<Task<T>> call, ILogger<CustomExceptionHandler>? logger = null)
     {
         var exception = await Record.ExceptionAsync(call);

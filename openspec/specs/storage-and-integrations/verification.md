@@ -28,7 +28,7 @@ read, it is a claim). No test was run for this document: a test-confirmed row sa
 passes today. Nextcloud-gated tests (`RequireNextcloud`) run only where the Nextcloud settings are published; the
 `integration-test` profile does that. The Docs Connect behind `settings/docscloud` and the billing service are absent
 from the test host, so only guards and validation are tested there; the billing suite (`BT/`) answers them from a
-WireMock and tests the behaviour. `DocsCloudClient` itself was not read, except `CreateExceptionAsync` for the refused configuration update.
+WireMock and tests the behaviour. `DocsCloudClient` itself was not read, except `CreateExceptionAsync` and `DocsCloudBadRequestException` for the refused configuration update.
 
 ## Requirement rows
 
@@ -154,13 +154,13 @@ WireMock and tests the behaviour. `DocsCloudClient` itself was not read, except 
 | 9999999999 gives 400 (bug 83326) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_FileSizeLimitAboveInt32Range_ReturnsBadRequest` | TEST-CONFIRMED [run: PASS] |
 | Converter limit below 1 gives 400 naming the field (bug 71310) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_ConverterLimitBelowOne_ReturnsBadRequest` | TEST-CONFIRMED |
 | Update refused with a `text/plain` reason gives 400 with it, at most its first 512 characters (bug 71310) | `BT/DocsCloudTenantTests.cs::UpdateTenantConfig_ConverterLimitDocsCloudRefuses_ReturnsBadRequestWithItsReason`; `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_RefusedByDocsCloud_IsReportedAsBadRequest, UpdateTenantConfig_RefusedWithLongAnswer_ShowsItsFirst512Characters` (unit tests: the client against an HTTP stub, its exception through the real `CustomExceptionHandler`) | TEST-CONFIRMED |
-| Update refused without a plain-text reason gives 400 without it and a warning with the body (bug 71310) | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_RefusedWithoutPlainTextReason_IsReportedWithoutTheAnswer, UpdateTenantConfig_RefusedWithAnswerOfAnotherContentType_IsReportedWithoutTheAnswer, UpdateTenantConfig_RefusedWithoutPlainTextReason_LogsTheAnswerAsAWarning` (unit tests, as above) | TEST-CONFIRMED |
+| Update refused without a plain-text reason gives 400 without it and a warning whose exception holds the body (bug 71310) | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_RefusedWithoutPlainTextReason_IsReportedWithoutTheAnswer, UpdateTenantConfig_RefusedWithAnswerOfAnotherContentType_IsReportedWithoutTheAnswer, UpdateTenantConfig_RefusedWithoutPlainTextReason_LogsTheAnswerAsAWarning` (unit tests, as above) | TEST-CONFIRMED |
 | **Converter limits** | | |
 | Five limits of 1 or more reach Docs Connect alone and come back in the answer and the next read (bug 71310) | `BT/DocsCloudTenantTests.cs::UpdateTenantConfig_ConverterLimits_ReachDocsCloudAndComeBack` | TEST-CONFIRMED |
 | A limit left out of a sent section is not sent | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_SendsOnlyTheConverterLimitsThatAreSet` (unit test) | TEST-CONFIRMED |
-| Docs Connect replaces the stored section with the one it receives, and an empty one clears every limit | not done: behaviour of Docs Connect, measured against its development stand on 2026-12-22; the stub of the billing suite stores what it is sent | CODE-ONLY |
-| No `converter` in the request when the update has none, an empty one when it has an empty one | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_WithoutConverterOrWithAnEmptyOne_SendsItThatWay` (unit test) | TEST-CONFIRMED |
-| `converter` empty in the read while no limit was ever sent | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::GetTenantConfig_ConverterNeverSet_IsNull` (unit test of the client; the response DTO is mapped from it) | TEST-CONFIRMED |
+| Docs Connect replaces the stored section with the one it receives, keeps it when the request has none, and clears every limit for an empty one | not done: behaviour of Docs Connect, observed on its development stand on 2026-12-22; the stub of the billing suite stores the body it is sent | CODE-ONLY |
+| No `converter` in the request when the update has none, an empty one when it has an empty one | `BT/DocsCloudTenantTests.cs::UpdateTenantConfig_ConverterLeftOutOrEmpty_ReachesDocsCloudThatWay`; `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_WithoutConverterOrWithAnEmptyOne_SendsItThatWay` (unit test of the client) | TEST-CONFIRMED |
+| `converter` null in the read while no limit was ever sent | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::GetTenantConfig_ConverterNeverSet_IsNull` (unit test of the client; that the response DTO keeps the null is read from its mapper) | TEST-CONFIRMED |
 | Valid update answered with the stored configuration; the next read sees it | `BT/DocsCloudTenantTests.cs::UpdateTenantConfig_ChangesTheConfigTheNextReadReturns` | TEST-CONFIRMED [run: PASS] |
 | Audit entry | `PH::UpdateTenantConfigAsync`; not done: the billing suite has no audit reader | CODE-ONLY |
 | **Quota report** | | |

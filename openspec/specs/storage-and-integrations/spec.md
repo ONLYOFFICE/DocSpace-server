@@ -650,13 +650,13 @@ the configuration, the user lists and the active-user count, and answer 400 with
 #### Scenario: Update refused without a plain-text reason
 
 - **WHEN** Docs Connect answers 400 with a body of another content type, an empty one, or one that starts like JSON or markup
-- **THEN** the answer is 400 without the reason, and the body is written to the log as a warning
+- **THEN** the answer is 400 without the reason, and the failure is logged as a warning with the body
 
 ### Requirement: Converter limits of the Docs Connect configuration
 
 `updateTenantConfig` SHALL pass the `converter` section to Docs Connect as it was sent, and only when the request has
-it. Docs Connect keeps the section it receives in place of the stored one, and `getTenantConfig` returns what Docs
-Connect holds.
+it. `getTenantConfig` returns what Docs Connect holds. What Docs Connect does with a section was observed on its
+development stand and is not tested here.
 
 #### Scenario: Limits sent
 
@@ -666,17 +666,17 @@ Connect holds.
 #### Scenario: Limit left out of a sent section
 
 - **WHEN** the owner sends `converter` with `inputLimits.document` alone
-- **THEN** the request to Docs Connect carries that limit alone, and Docs Connect then holds no other converter limit
+- **THEN** the request to Docs Connect carries that limit alone; Docs Connect was observed to drop its other converter limits
 
 #### Scenario: Section left out or sent empty
 
 - **WHEN** the owner sends an update without `converter`, or with an empty one
-- **THEN** the request to Docs Connect has no `converter` for the first and an empty one for the second, which clears every limit
+- **THEN** the request to Docs Connect has no `converter` for the first and an empty one for the second; Docs Connect was observed to keep its limits for the first and to clear them for the second
 
 #### Scenario: Limits never set
 
 - **WHEN** Docs Connect has never been sent a `converter` section for the tenant
-- **THEN** `getTenantConfig` returns `converter` empty
+- **THEN** `getTenantConfig` returns `converter` null
 
 ### Requirement: Docs Connect quota report
 

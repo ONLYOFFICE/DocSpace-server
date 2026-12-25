@@ -146,7 +146,7 @@ public class DocsCloudTenantTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     // Raw JSON: the SDK of this branch is not regenerated, so its DTOs have no `converter` section yet. Once they
-    // have, these two cases go through the SDK like the ones around them.
+    // have, the converter cases go through the SDK like the ones around them.
     [Theory]
     [Trait("Bug", "71310")]
     [InlineData("""{"maxDownloadBytes":1,"inputLimits":{"document":1,"spreadsheet":1,"presentation":1,"diagram":1}}""")]
@@ -180,6 +180,28 @@ public class DocsCloudTenantTests(AspireAppFixture fixture) : BaseTest(fixture)
         using var read = await webApi.GetAsync(ConfigRoute, TestContext.Current.CancellationToken);
         var readBody = await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         JsonNode.DeepEquals(JsonNode.Parse(readBody)!["response"]!["converter"], expected).Should().BeTrue(readBody);
+    }
+
+    [Theory]
+    [Trait("Bug", "71310")]
+    [InlineData("""{"wopi":{"enable":true}}""")]
+    [InlineData("""{"converter":{}}""")]
+    public async Task UpdateTenantConfig_ConverterLeftOutOrEmpty_ReachesDocsCloudThatWay(string body)
+    {
+        // Arrange
+        string? sent = null;
+        Payments.On(PaymentService.DocsCloud, "PUT", "/tenant/config", call =>
+        {
+            sent = call.Body;
+            return PaymentServiceAnswer.Json("""{"tenantName":"Docs portal"}""");
+        });
+
+        // Act
+        using var response = await new RawApiClient(_webApiClient).PutRawAsync(ConfigRoute, body, TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        JsonNode.DeepEquals(JsonNode.Parse(sent!), JsonNode.Parse(body)).Should().BeTrue(sent);
     }
 
     [Fact]

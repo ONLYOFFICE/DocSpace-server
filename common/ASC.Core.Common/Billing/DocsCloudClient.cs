@@ -877,9 +877,9 @@ public class DocsCloudBadRequestException(string message, Exception inner = null
     {
         answer = answer?.Trim() ?? "";
 
-        // DocsCloud names a refused value in a text/plain body. An answer of another type, or one that looks like JSON
-        // or markup, is the problem details of a request it could not bind or the page of a proxy: it names types and
-        // hosts, so it is not passed on.
+        // DocsCloud names a refused value in a text/plain body, and such a body is taken for its reason. An answer of
+        // another type, or one that starts like JSON or markup, can be the problem details of a request it could not
+        // bind or a page of a proxy, which name types and hosts, so it is not passed on.
         if (!string.Equals(mediaType, PlainText, StringComparison.OrdinalIgnoreCase)
             || answer.Length == 0
             || answer[0] is '{' or '[' or '<' or '"')
