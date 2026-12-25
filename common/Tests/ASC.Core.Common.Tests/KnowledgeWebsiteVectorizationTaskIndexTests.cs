@@ -98,6 +98,63 @@ public sealed class KnowledgeWebsiteVectorizationTaskIndexTests : IDisposable
         atTheEmbedding.Should().BeAfter(aged + _almostTheLease - TimeSpan.FromSeconds(1));
     }
 
+    [Fact]
+    public async Task IndexPage_OpenSearchIsNotConfigured_DoesNotReadThePage()
+    {
+        await ShouldFailBeforeThePageIsReadAsync<InvalidOperationException>(WebsiteChunksStub.NotConfigured());
+    }
+
+    [Fact]
+    public async Task IndexPage_OpenSearchCannotBeReached_DoesNotReadThePage()
+    {
+        await ShouldFailBeforeThePageIsReadAsync<InvalidOperationException>(WebsiteChunksStub.Unreachable());
+    }
+
+    [Fact]
+    public async Task IndexPage_OpenSearchAnswersWithAnError_DoesNotReadThePage()
+    {
+        using var openSearch = new WebsiteChunksStub(HttpStatusCode.ServiceUnavailable);
+
+        await ShouldFailBeforeThePageIsReadAsync<VectorStoreException>(openSearch.Vectors);
+    }
+
+    [Fact]
+    public async Task IndexPage_OpenSearchAnswers_DeletesTheEarlierChunksBeforeThePageIsRead()
+    {
+        using var openSearch = new WebsiteChunksStub();
+        var deletesAtTheRead = -1;
+
+        await RunAsync(openSearch.Vectors, new Steps
+        {
+            PageRead = _ =>
+            {
+                deletesAtTheRead = openSearch.Deletes;
+
+                return new WebCrawlResult.NotConfigured();
+            }
+        });
+
+        deletesAtTheRead.Should().Be(1);
+    }
+
+    private async Task ShouldFailBeforeThePageIsReadAsync<TException>(KnowledgeWebsiteVectors vectors) where TException : Exception
+    {
+        var reads = 0;
+
+        var failure = await RunAsync(vectors, new Steps
+        {
+            PageRead = _ =>
+            {
+                reads++;
+
+                return new WebCrawlResult.Ok([new WebPage(_website.Url, "Pricing", "The text of the page.")]);
+            }
+        });
+
+        failure.Should().BeOfType<TException>();
+        reads.Should().Be(0);
+    }
+
     private static DateTime Age(KnowledgeWebsiteVectorizationTask task)
     {
         return task.LastModifiedOn = DateTime.UtcNow - _almostTheLease;
