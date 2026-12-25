@@ -56,6 +56,9 @@ internal static partial class KnowledgeWebsiteVectorizationTaskLogger
     [LoggerMessage(LogLevel.Information, "The indexing of website {websiteId} stopped: the website was deleted")]
     public static partial void InformationKnowledgeWebsiteDeletedWhileIndexed(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId);
 
+    [LoggerMessage(LogLevel.Information, "The failed indexing of website {websiteId} left the website to another run")]
+    public static partial void InformationKnowledgeWebsiteTakenByAnotherRun(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId);
+
     [LoggerMessage(LogLevel.Warning, "The chunks of website {websiteId} whose indexing failed were not deleted")]
     public static partial void WarningKnowledgeWebsiteChunksNotDeleted(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
 
