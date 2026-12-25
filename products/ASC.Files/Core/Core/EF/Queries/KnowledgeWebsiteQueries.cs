@@ -176,28 +176,16 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<KnowledgeRoomOwner> KnowledgeRoomOwnersByWebsiteCreatorAsync(int tenantId, Guid createBy)
-    {
-        return KnowledgeWebsiteQueries.KnowledgeRoomOwnersByWebsiteCreatorAsync(this, tenantId, createBy);
-    }
-
-    [PreCompileQuery]
     public Task<int> ReassignKnowledgeWebsitesAsync(int tenantId, Guid oldOwnerId, Guid newOwnerId)
     {
         return KnowledgeWebsiteQueries.ReassignKnowledgeWebsitesAsync(this, tenantId, oldOwnerId, newOwnerId);
     }
 
     [PreCompileQuery]
-    public Task<int> ReassignKnowledgeWebsitesByRoomsAsync(int tenantId, IEnumerable<int> roomIds, Guid oldOwnerId, Guid newOwnerId)
+    public Task<int> ReassignKnowledgeWebsitesToRoomOwnersAsync(int tenantId, Guid oldOwnerId)
     {
-        return KnowledgeWebsiteQueries.ReassignKnowledgeWebsitesByRoomsAsync(this, tenantId, roomIds, oldOwnerId, newOwnerId);
+        return KnowledgeWebsiteQueries.ReassignKnowledgeWebsitesToRoomOwnersAsync(this, tenantId, oldOwnerId);
     }
-}
-
-public class KnowledgeRoomOwner
-{
-    public int RoomId { get; set; }
-    public Guid OwnerId { get; set; }
 }
 
 static file class KnowledgeWebsiteQueries
@@ -375,14 +363,6 @@ static file class KnowledgeWebsiteQueries
                             r.VectorizationStatus == expected)
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, VectorizationStatus.InProgress));
 
-    public static readonly Func<FilesDbContext, int, Guid, IAsyncEnumerable<KnowledgeRoomOwner>> KnowledgeRoomOwnersByWebsiteCreatorAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid createBy) =>
-                ctx.Folders
-                    .Where(f => f.TenantId == tenantId &&
-                                ctx.KnowledgeWebsites.Any(r => r.TenantId == tenantId && r.RoomId == f.Id && r.CreateBy == createBy && r.DeletedOn == null))
-                    .Select(f => new KnowledgeRoomOwner { RoomId = f.Id, OwnerId = f.CreateBy }));
-
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     public static readonly Func<FilesDbContext, int, Guid, Guid, Task<int>> ReassignKnowledgeWebsitesAsync =
         (FilesDbContext ctx, int tenantId, Guid oldOwnerId, Guid newOwnerId) =>
@@ -391,9 +371,13 @@ static file class KnowledgeWebsiteQueries
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.CreateBy, newOwnerId));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Guid, Guid, Task<int>> ReassignKnowledgeWebsitesByRoomsAsync =
-        (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds, Guid oldOwnerId, Guid newOwnerId) =>
+    public static readonly Func<FilesDbContext, int, Guid, Task<int>> ReassignKnowledgeWebsitesToRoomOwnersAsync =
+        (FilesDbContext ctx, int tenantId, Guid oldOwnerId) =>
             ctx.KnowledgeWebsites
-                .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.CreateBy == oldOwnerId && r.DeletedOn == null)
-                .ExecuteUpdateAsync(r => r.SetProperty(p => p.CreateBy, newOwnerId));
+                .Where(r => r.TenantId == tenantId && r.CreateBy == oldOwnerId && r.DeletedOn == null)
+                .Join(ctx.Folders,
+                    website => new { website.TenantId, Id = website.RoomId },
+                    room => new { room.TenantId, room.Id },
+                    (website, room) => new { website, room })
+                .ExecuteUpdateAsync(r => r.SetProperty(p => p.website.CreateBy, p => p.room.CreateBy));
 }

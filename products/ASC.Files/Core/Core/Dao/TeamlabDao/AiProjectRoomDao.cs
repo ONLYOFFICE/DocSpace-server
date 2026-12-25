@@ -312,12 +312,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        var rooms = await filesDbContext.KnowledgeRoomOwnersByWebsiteCreatorAsync(tenantId, userFromId).ToListAsync();
-
-        foreach (var group in rooms.GroupBy(r => r.OwnerId))
-        {
-            await filesDbContext.ReassignKnowledgeWebsitesByRoomsAsync(tenantId, group.Select(r => r.RoomId), userFromId, group.Key);
-        }
+        await filesDbContext.ReassignKnowledgeWebsitesToRoomOwnersAsync(tenantId, userFromId);
     }
 
     /// <summary>
