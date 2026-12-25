@@ -561,14 +561,29 @@ public abstract class BaseIndexer<T>(Client client,
         return false;
     }
 
-    internal async Task<IReadOnlyCollection<T>> SelectAsync(Expression<Func<Selector<T>, Selector<T>>> expression, bool onlyId = false)
+    internal async Task<IReadOnlyCollection<T>> SelectAsync(Expression<Func<Selector<T>, Selector<T>>> expression)
+    {
+        return (await SearchAsync(expression, onlyId: false)).Documents;
+    }
+
+    /// <summary>
+    /// The ids of the found documents, in the order of the answer. The documents themselves are not read.
+    /// </summary>
+    internal async Task<List<int>> SelectIdsAsync(Expression<Func<Selector<T>, Selector<T>>> expression)
+    {
+        var response = await SearchAsync(expression, onlyId: true);
+
+        return response.Hits.Select(hit => hit.Fields.ValueOf<T, int>(r => r.Id)).ToList();
+    }
+
+    private Task<ISearchResponse<T>> SearchAsync(Expression<Func<Selector<T>, Selector<T>>> expression, bool onlyId)
     {
         var func = expression.Compile();
         var selector = new Selector<T>(serviceProvider);
         var tenant = _tenantManager.GetCurrentTenant();
         var descriptor = func(selector).Where(r => r.TenantId, tenant.Id);
 
-        return (await client.Instance.SearchAsync(descriptor.GetDescriptor(this, onlyId))).Documents;
+        return client.Instance.SearchAsync(descriptor.GetDescriptor(this, onlyId));
     }
 
     internal async Task<long> CountAsync(Expression<Func<Selector<T>, Selector<T>>> expression)

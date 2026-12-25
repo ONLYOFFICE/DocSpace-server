@@ -263,7 +263,13 @@ public class Selector<T>(IServiceProvider serviceProvider)
 
             if (onlyId)
             {
-                result = result.Source(r => r.Includes(a => a.Field("id")));
+                // The id comes from the doc values of the index. Asked for in _source, it makes OpenSearch read and parse
+                // the whole stored document of each hit, with the text of the file in it; "_none_" leaves out the
+                // stored fields as well, the _id among them, which would be read from the same place.
+                result = result
+                    .Source(false)
+                    .StoredFields("_none_")
+                    .DocValueFields(f => f.Field(r => r.Id));
             }
 
             return result;
