@@ -2317,6 +2317,8 @@ const OPERATION_ERROR_SCHEMAS: Readonly<Record<string, Readonly<Record<string, J
   },
   aiPromptsImportBundle: { "400": IMPORT_REFUSAL_SCHEMA, "409": IMPORT_REFUSAL_SCHEMA },
   aiWebSearchConfigure: { "400": WEB_SEARCH_OR_PLAIN_ERROR_SCHEMA },
+  aiWebSearchTestConnection: { "400": WEB_SEARCH_OR_PLAIN_ERROR_SCHEMA },
+  aiWebSearchSetActiveConfig: { "400": WEB_SEARCH_OR_PLAIN_ERROR_SCHEMA },
   aiMetaGenerate: META_ERRORS,
   aiMetaFill: META_ERRORS,
   aiSkillsGenerate: MODEL_CALL_ERRORS,

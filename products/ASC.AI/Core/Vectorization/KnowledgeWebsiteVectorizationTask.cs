@@ -37,7 +37,8 @@ namespace ASC.AI.Core.Vectorization;
 /// Indexes the page of one Knowledge room website: deletes the chunks an earlier run left, reads the page through the
 /// portal's web-search provider, splits its text into chunks, embeds them and stores them in
 /// <see cref="KnowledgeWebsiteVectors.IndexName"/>, then writes <see cref="VectorizationStatus.Completed"/> and the page's
-/// title on the website. A failed run deletes the chunks, as far as that succeeds, and writes
+/// title on the website. Before that write it asks whether it still holds the heartbeat of the website; a run that does
+/// not, or cannot learn it, ends as a failed one. A failed run deletes the chunks, as far as that succeeds, and writes
 /// <see cref="VectorizationStatus.Failed"/>. It leaves both the chunks and the status when another run holds the heartbeat
 /// of the website or has indexed it, and keeps the chunks when it is not known who holds the heartbeat.
 /// A website deleted while it is indexed loses the chunks written so far and gets no status.
@@ -132,6 +133,11 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
             {
                 logger.ErrorKnowledgeWebsiteVectorizationFailed(_websiteId, e);
                 Exception = e;
+                outcome = Outcome.Failed;
+            }
+
+            if (outcome == Outcome.Completed && !await HoldsAsync(heartBeat, logger))
+            {
                 outcome = Outcome.Failed;
             }
 
@@ -316,6 +322,30 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         catch (Exception e)
         {
             logger.WarningKnowledgeWebsiteStatusNotWritten(_websiteId, VectorizationStatus.Completed, e);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the run that indexed the page still holds the heartbeat of the website. A run that lost it may have had its
+    /// chunks deleted by the run that took the website over, so it cannot say that the website is indexed: it ends as a
+    /// failed one. An answer that is not known is taken the same way.
+    /// </summary>
+    private async Task<bool> HoldsAsync(IHeartBeat heartBeat, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
+        try
+        {
+            if (await heartBeat.IsHeldAsync())
+            {
+                return true;
+            }
+
+            logger.WarningKnowledgeWebsiteHeartBeatLost(_websiteId, null);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteHeartBeatLost(_websiteId, e);
         }
 
         return false;

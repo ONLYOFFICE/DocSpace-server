@@ -35,14 +35,19 @@ import { WebSearchEngine } from "@onlyoffice/ai-chat/core";
 import type { WebSearchConfig } from "@onlyoffice/ai-chat/core";
 import { storage } from "../storage/index.js";
 import { asyncHandler, callerSignal, unpackPositional } from "./_helpers.js";
-import { headerSafeKeyError, isObject, readProp } from "../narrow.js";
+import { headerSafeKeyError, isObject, readProp, withoutTrailingLineBreaks } from "../narrow.js";
 import { assertSafeBaseUrl } from "../security.js";
 import { assertEntityAccessible } from "../storage/docspaceFilesApi.js";
 import { badRequest } from "../httpErrors.js";
 import { markForwardHeadersToProvider } from "../requestContext.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
-import { SearchProviderError, searchProviderFetch } from "../storage/searchProvider.js";
+import {
+  SearchAnswerTooLargeError,
+  SearchProviderError,
+  searchProviderFetch,
+} from "../storage/searchProvider.js";
 import logger from "../log.js";
+import type { Response } from "express";
 
 async function checkConfigUrl(config: WebSearchConfig): Promise<void> {
   await assertSafeBaseUrl(config.baseUrl);
@@ -120,11 +125,6 @@ function asConfig(value: unknown): WebSearchConfig {
   }
   const config: WebSearchConfig = { provider };
   if (typeof key === "string") {
-    // `fetch` drops the line breaks a header value ends with, so such a key works as it is.
-    const keyError = headerSafeKeyError(key.replace(/[\r\n]+$/, ""));
-    if (keyError) {
-      badRequest(`config.key: ${keyError}`);
-    }
     config.key = key;
   } else if (isSet(key)) {
     badRequest("config.key must be a string");
@@ -216,6 +216,23 @@ function asSource(value: unknown): CrawlSource | undefined {
   return source;
 }
 
+// A key that cannot travel in a request header is refused in the engine's own refusal shape
+// (`{ success: false, error }`, the field named), as the profile routes refuse one
+// (`profilesController.sendKeyRefusal`): the chat client hands a non-2xx body back as a value only
+// in this shape, so the form shows the message at the key input.
+function refusedForKey(res: Response, config: WebSearchConfig): boolean {
+  if (config.key === undefined) {
+    return false;
+  }
+  // `fetch` drops the line breaks a header value ends with, so such a key works as it is.
+  const message = headerSafeKeyError(withoutTrailingLineBreaks(config.key));
+  if (!message) {
+    return false;
+  }
+  res.status(400).json({ success: false, error: { field: "key", message, code: "invalid" } });
+  return true;
+}
+
 export const webSearchController = {
   getActiveConfig: asyncHandler(async (req, res) => {
     await assertWebSearchAccess();
@@ -241,6 +258,9 @@ export const webSearchController = {
     // its 403 rather than a report on the shape of the body it sent.
     await assertWebSearchAccess();
     const config = asConfig(req.body);
+    if (refusedForKey(res, config)) {
+      return;
+    }
     await checkConfigUrl(config);
     const result = await engine.testConnection(config);
     res.json(result);
@@ -252,6 +272,9 @@ export const webSearchController = {
     const entityId = asEntityId(args.entityId);
     await assertEntityAccessible(entityId);
     const config = asConfig(args.body);
+    if (refusedForKey(res, config)) {
+      return;
+    }
     await checkConfigUrl(config);
     const result = await engine.configure(config, entityId);
     // A configuration the provider probe refused is a client error, not a
@@ -267,6 +290,9 @@ export const webSearchController = {
     const entityId = asEntityId(args.entityId);
     await assertEntityAccessible(entityId);
     const config = asConfig(args.body);
+    if (refusedForKey(res, config)) {
+      return;
+    }
     await checkConfigUrl(config);
     await engine.setActiveConfig(config, entityId);
     res.json({ success: true });
@@ -287,13 +313,24 @@ export const webSearchController = {
     // request to its console logger and answers its text, so it is given a request that is bounded
     // and whose error does not carry the text of `fetch`, which may quote the key.
     let failure = UNREADABLE_ANSWER;
+    let tooLarge = false;
     const engine = new WebSearchEngine({
       storage,
       fetch: async (input, init) => {
         failure = UNREADABLE_ANSWER;
+        tooLarge = false;
         try {
           return await searchProviderFetch(input, { ...init }, caller);
         } catch (err) {
+          // The library sends a request that threw once more, and the provider charges both. An
+          // answer over the limit would come again as large, so the library gets a refusal
+          // instead, which it does not repeat (`webSearchEngine.crawl.test.ts`); the status is
+          // not relayed.
+          if (err instanceof SearchAnswerTooLargeError) {
+            failure = err.message;
+            tooLarge = true;
+            return new globalThis.Response(null, { status: 502 });
+          }
           if (err instanceof SearchProviderError) {
             failure = err.message;
           }
@@ -316,6 +353,11 @@ export const webSearchController = {
     }
     if (result.error === NOT_CONFIGURED) {
       res.status(409).json({ error: NOT_CONFIGURED });
+      return;
+    }
+    if (tooLarge) {
+      logger.error(`web-search crawl: the provider request failed: ${failure}`);
+      res.status(502).json({ error: "Upstream request failed" });
       return;
     }
     // A provider status is relayed with the engine's text for it ("Network error: 429"); any

@@ -35,7 +35,7 @@ using ASC.Common.Threading.HeartBeat.Abstractions;
 
 namespace ASC.Common.Threading.HeartBeat.InMemoryHeartBeat;
 
-public class InMemoryHeartBeat(string key, PeriodicTimer timer) : IHeartBeat
+public class InMemoryHeartBeat(string key, Guid owner, PeriodicTimer timer) : IHeartBeat
 {
     private bool _disposed;
     private PeriodicTimer _timer = timer;
@@ -43,6 +43,11 @@ public class InMemoryHeartBeat(string key, PeriodicTimer timer) : IHeartBeat
     public ValueTask StopAsync()
     {
         return DisposeAsync();
+    }
+
+    public ValueTask<bool> IsHeldAsync()
+    {
+        return ValueTask.FromResult(!_disposed && InMemoryHeartBeatStore.IsHeldBy(key, owner));
     }
 
     public ValueTask DisposeAsync()
@@ -56,7 +61,7 @@ public class InMemoryHeartBeat(string key, PeriodicTimer timer) : IHeartBeat
         _timer = null;
 
         _disposed = true;
-        InMemoryHeartBeatStore.Remove(key);
+        InMemoryHeartBeatStore.Remove(key, owner);
 
         return ValueTask.CompletedTask;
     }

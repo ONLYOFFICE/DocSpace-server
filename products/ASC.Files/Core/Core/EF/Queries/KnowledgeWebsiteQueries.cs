@@ -170,9 +170,14 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> RequeueKnowledgeWebsiteAsync(int tenantId, int roomId, int id, VectorizationStatus expected)
+    public Task<int> LockKnowledgeWebsitesAsync(int tenantId, IEnumerable<int> ids)
     {
-        return KnowledgeWebsiteQueries.RequeueKnowledgeWebsiteAsync(this, tenantId, roomId, id, expected);
+        return KnowledgeWebsiteQueries.LockKnowledgeWebsitesAsync(this, tenantId, ids);
+    }
+
+    public Task<int> RequeueKnowledgeWebsitesAsync(int tenantId, int roomId, IEnumerable<int> ids)
+    {
+        return KnowledgeWebsiteQueries.RequeueKnowledgeWebsitesAsync(this, tenantId, roomId, ids);
     }
 
     [PreCompileQuery]
@@ -356,11 +361,22 @@ static file class KnowledgeWebsiteQueries
                     .SetProperty(p => p.Title, title));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, VectorizationStatus, Task<int>> RequeueKnowledgeWebsiteAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int id, VectorizationStatus expected) =>
+    // Must run inside a transaction. Locks the rows until the transaction ends, so that what a read after it finds in them
+    // is what the update that follows changes. It writes a column back unchanged: an UPDATE takes the same exclusive row
+    // locks as SELECT ... FOR UPDATE on MySQL and PostgreSQL, and LINQ has no FOR UPDATE (as
+    // WebhooksDbContext.LockWebhooksLogsAsync). The row count is not used. By primary key only, so that MySQL locks the
+    // rows and no gap between them.
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> LockKnowledgeWebsitesAsync =
+        (FilesDbContext ctx, int tenantId, IEnumerable<int> ids) =>
             ctx.KnowledgeWebsites
-                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null &&
-                            r.VectorizationStatus == expected)
+                .Where(r => r.TenantId == tenantId && ids.Contains(r.Id))
+                .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, p => p.VectorizationStatus));
+
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
+    public static readonly Func<FilesDbContext, int, int, IEnumerable<int>, Task<int>> RequeueKnowledgeWebsitesAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, IEnumerable<int> ids) =>
+            ctx.KnowledgeWebsites
+                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && ids.Contains(r.Id) && r.DeletedOn == null)
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, VectorizationStatus.InProgress));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.

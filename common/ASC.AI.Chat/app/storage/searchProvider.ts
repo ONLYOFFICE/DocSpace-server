@@ -41,6 +41,9 @@ const MAX_ANSWER_BYTES = 10 * 1024 * 1024;
 /** Why a search provider gave no answer. Its message is written for the log. */
 export class SearchProviderError extends Error {}
 
+/** The provider answered, and its answer is over `MAX_ANSWER_BYTES`: asking again brings the same. */
+export class SearchAnswerTooLargeError extends SearchProviderError {}
+
 /**
  * One request to a search provider, its answer read whole. One upstream timeout bounds the call
  * and the reading; `caller`, the signal of the caller of the route, and the signal of `init` end
@@ -72,7 +75,7 @@ export async function searchProviderFetch(
       throw new SearchProviderError(`reading the answer failed: ${kindOf(err)}`);
     }
     if (body === null) {
-      throw new SearchProviderError(`the answer is over ${MAX_ANSWER_BYTES} bytes`);
+      throw new SearchAnswerTooLargeError(`the answer is over ${MAX_ANSWER_BYTES} bytes`);
     }
     return new Response(body.byteLength > 0 ? Buffer.from(body) : null, {
       status: response.status,

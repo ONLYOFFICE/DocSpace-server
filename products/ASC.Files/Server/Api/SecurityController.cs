@@ -426,9 +426,12 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
         data = data.Concat(fileStorageService.ChangeOwnerAsync(folderIntIds, fileIntIds, inDto.UserId, demandFileKeys: true));
         data = data.Concat(fileStorageService.ChangeOwnerAsync(folderStringIds, fileStringIds, inDto.UserId, demandFileKeys: true));
 
-        await foreach (var e in data)
+        // every owner is changed before the first entry is mapped, so that what the folders share is read once
+        var changed = await data.ToListAsync();
+
+        await foreach (var dto in GetFileEntryWrappersAsync(changed))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 

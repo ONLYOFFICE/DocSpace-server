@@ -213,9 +213,11 @@ public class FileOperationDtoHelper(
         {
             var folderDao = daoFactory.GetFolderDao<T>();
 
-            await foreach (var folder in folderDao.GetFoldersAsync(folders))
+            var read = await folderDao.GetFoldersAsync(folders).ToListAsync();
+
+            await foreach (var folder in folderWrapperHelper.GetListAsync(read))
             {
-                yield return await folderWrapperHelper.GetAsync(folder);
+                yield return folder;
             }
         }
 

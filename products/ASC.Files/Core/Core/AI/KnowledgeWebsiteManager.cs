@@ -138,35 +138,19 @@ public class KnowledgeWebsiteManager(
 
         var toIndex = await vectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync(websites);
 
-        var moved = new List<KnowledgeWebsite>(toIndex.Count);
-        var unchanged = new List<int>();
+        var (movedIds, left) = await aiProjectRoomDao.RequeueKnowledgeWebsitesAsync(tenantId, room.Id,
+            websites.Where(w => toIndex.Contains(w.Id)).ToDictionary(w => w.Id, w => w.VectorizationStatus));
 
-        try
-        {
-            foreach (var website in websites.Where(w => toIndex.Contains(w.Id)))
-            {
-                if (await aiProjectRoomDao.RequeueKnowledgeWebsiteAsync(tenantId, room.Id, website.Id, website.VectorizationStatus))
-                {
-                    moved.Add(website with { VectorizationStatus = VectorizationStatus.InProgress });
-                }
-                else
-                {
-                    unchanged.Add(website.Id);
-                }
-            }
-        }
-        finally
-        {
-            await QueueRequeuedAsync(tenantId, room, moved);
-        }
+        var moved = websites
+            .Where(w => movedIds.Contains(w.Id))
+            .Select(w => w with { VectorizationStatus = VectorizationStatus.InProgress })
+            .ToList();
 
-        var reread = unchanged.Count == 0
-            ? []
-            : await aiProjectRoomDao.GetKnowledgeWebsitesByIdsAsync(tenantId, room.Id, unchanged);
+        await QueueRequeuedAsync(tenantId, room, moved);
 
         var skipped = websites.Where(w => !toIndex.Contains(w.Id));
 
-        return [.. moved.Concat(reread).Concat(skipped).OrderBy(w => w.Id)];
+        return [.. moved.Concat(left).Concat(skipped).OrderBy(w => w.Id)];
     }
 
     private async Task ReleaseAsync(int tenantId, int roomId, int websiteId)

@@ -55,6 +55,11 @@ public class RedisHeartBeat(string key, string id, IRedisDatabase database, Peri
         _disposed = true;
     }
 
+    public async ValueTask<bool> IsHeldAsync()
+    {
+        return !_disposed && await database.Database.LockQueryAsync(key) == id;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await StopAsync();

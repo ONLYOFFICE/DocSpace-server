@@ -35,7 +35,11 @@ import { describe, expect, it, vi } from "vitest";
 import { getUpstreamTimeoutMs } from "../../../config/index.js";
 import { ioTurn, until } from "../../__tests__/helpers/rawHttp.js";
 import { http, HttpResponse, useUpstream } from "../../__tests__/helpers/upstream.js";
-import { SearchProviderError, searchProviderFetch } from "../searchProvider.js";
+import {
+  SearchAnswerTooLargeError,
+  SearchProviderError,
+  searchProviderFetch,
+} from "../searchProvider.js";
 
 // The one request to a search provider the page read and the passthrough share, over msw.
 
@@ -137,9 +141,10 @@ describe("searchProviderFetch", () => {
     expect((await (await call()).arrayBuffer()).byteLength).toBe(LIMIT);
 
     chunks = [new Uint8Array(LIMIT), new Uint8Array(1)];
-    await expect(call()).rejects.toEqual(
-      new SearchProviderError("the answer is over 10485760 bytes"),
-    );
+    const refusal = await call().catch((err: unknown) => err);
+    expect(refusal).toEqual(new SearchAnswerTooLargeError("the answer is over 10485760 bytes"));
+    // The passthrough takes it as any other failure of the request.
+    expect(refusal).toBeInstanceOf(SearchProviderError);
   });
 
   it("ends when the signal of the request is aborted, as a timeout", async () => {

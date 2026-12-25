@@ -36,4 +36,10 @@ namespace ASC.Common.Threading.HeartBeat.Abstractions;
 public interface IHeartBeat : IAsyncDisposable
 {
     ValueTask StopAsync();
+
+    /// <summary>
+    /// Whether the key is still this heartbeat's: false once it was stopped, once the key ran out without a pulse, and
+    /// when another holder has taken the key since. The answer is that of the moment it was read.
+    /// </summary>
+    ValueTask<bool> IsHeldAsync();
 }

@@ -338,7 +338,6 @@ const configErrors = {
   required: "config is required and must be an object",
   provider: "config.provider is required and must be a non-empty string",
   key: "config.key must be a string",
-  keyUnsafe: "config.key: the API key contains characters that cannot be sent in an HTTP header",
   baseUrl: "config.baseUrl must be a string",
   isCloudProvider: "config.isCloudProvider must be a boolean",
   headers: "config.headers must be an object",
@@ -356,31 +355,6 @@ const badConfigs: Array<[string, unknown, string]> = [
   ["an empty provider", { provider: "" }, configErrors.provider],
   ["a blank provider", { provider: "  " }, configErrors.provider],
   ["a key that is a number", { provider: "exa", key: 1 }, configErrors.key],
-  ["a key that starts with a line feed", { provider: "exa", key: "\nk" }, configErrors.keyUnsafe],
-  ["a key with a line feed inside", { provider: "exa", key: "k1\nk2" }, configErrors.keyUnsafe],
-  [
-    "a key with a carriage return inside",
-    { provider: "exa", key: "k1\r\nk2" },
-    configErrors.keyUnsafe,
-  ],
-  ["a key with a NUL inside", { provider: "exa", key: "k1\u0000k2" }, configErrors.keyUnsafe],
-  ["a key that ends with a NUL", { provider: "exa", key: "k\u0000" }, configErrors.keyUnsafe],
-  [
-    "a key with an escape character",
-    { provider: "exa", key: "k1\u001bk2" },
-    configErrors.keyUnsafe,
-  ],
-  ["a key with a DEL inside", { provider: "exa", key: "k1\u007fk2" }, configErrors.keyUnsafe],
-  [
-    "a key with a letter outside ASCII",
-    { provider: "exa", key: "k1\u043a" },
-    configErrors.keyUnsafe,
-  ],
-  [
-    "a key that ends with a line separator",
-    { provider: "exa", key: "k\u2028" },
-    configErrors.keyUnsafe,
-  ],
   ["a baseUrl that is a number", { provider: "exa", baseUrl: 1 }, configErrors.baseUrl],
   [
     "an isCloudProvider that is a string",
@@ -415,6 +389,28 @@ const badConfigs: Array<[string, unknown, string]> = [
     "baseUrl host is not allowed",
   ],
 ];
+
+// Keys a request header cannot carry. The answer names the field in the engine's refusal shape,
+// which the chat client hands back to the form as a value.
+const unsafeKeys: Array<[string, unknown]> = [
+  ["a key that starts with a line feed", { provider: "exa", key: "\nk" }],
+  ["a key with a line feed inside", { provider: "exa", key: "k1\nk2" }],
+  ["a key with a carriage return inside", { provider: "exa", key: "k1\r\nk2" }],
+  ["a key with a NUL inside", { provider: "exa", key: "k1\u0000k2" }],
+  ["a key that ends with a NUL", { provider: "exa", key: "k\u0000" }],
+  ["a key with an escape character", { provider: "exa", key: "k1\u001bk2" }],
+  ["a key with a DEL inside", { provider: "exa", key: "k1\u007fk2" }],
+  ["a key with a letter outside ASCII", { provider: "exa", key: "k1\u043a" }],
+  ["a key that ends with a line separator", { provider: "exa", key: "k\u2028" }],
+];
+const keyRefusal = {
+  success: false,
+  error: {
+    field: "key",
+    message: "the API key contains characters that cannot be sent in an HTTP header",
+    code: "invalid",
+  },
+};
 
 // Fields set to null count as "not set" and pass.
 const nullFields = {
@@ -496,6 +492,34 @@ describe("webSearchController.testConnection", () => {
 
     expect(reply.status).toBe(200);
     expect(engine.testConnection).toHaveBeenCalledWith(full);
+  });
+
+  it.each(unsafeKeys)(
+    "answers 400 naming the key field to a config with %s, and probes nothing",
+    async (_what, body) => {
+      gateAnswers(404);
+
+      const reply = await call(body);
+
+      expect(reply.status).toBe(400);
+      expect(reply.body).toEqual(keyRefusal);
+      expect(responseViolations("aiWebSearchTestConnection", 400, reply.body)).toEqual([]);
+      expect(engine.testConnection).not.toHaveBeenCalled();
+    },
+  );
+
+  // The pattern that cut the line breaks off the end of a key took 0.4 s for this one, during
+  // which the process served nobody.
+  it("refuses a key of 49 000 line breaks and a letter without scanning it again from every line break", async () => {
+    gateAnswers(404);
+    const key = `${"\n".repeat(49_000)}k`;
+
+    const started = performance.now();
+    const reply = await call({ provider: "exa", key });
+
+    expect(reply.status).toBe(400);
+    expect(reply.body).toEqual(keyRefusal);
+    expect(performance.now() - started).toBeLessThan(150);
   });
 
   it.each(badConfigs)(
@@ -589,6 +613,20 @@ describe.each([
     expect(responseViolations(operationId, 400, reply.body)).toEqual([]);
     expect(engineCall()).not.toHaveBeenCalled();
   });
+
+  it.each(unsafeKeys)(
+    "answers 400 naming the key field to a config with %s",
+    async (_what, bad) => {
+      gateAnswers(404);
+
+      const reply = await call({ config: bad });
+
+      expect(reply.status).toBe(400);
+      expect(reply.body).toEqual(keyRefusal);
+      expect(responseViolations(operationId, 400, reply.body)).toEqual([]);
+      expect(engineCall()).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(badConfigs)("answers 400 to a config that is %s", async (_what, bad, error) => {
     gateAnswers(404);

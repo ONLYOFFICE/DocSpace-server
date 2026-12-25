@@ -292,16 +292,46 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
-    /// Moves the website of the Knowledge room from <paramref name="expected"/> to
-    /// <see cref="VectorizationStatus.InProgress"/> and answers whether it found it there, so of two requests that index
-    /// one failed website again at the same time only one answers true. A website in another state, or deleted, is
-    /// left as it is.
+    /// Moves to <see cref="VectorizationStatus.InProgress"/> each of the websites of the Knowledge room that is in the state
+    /// <paramref name="expected"/> names for its id, in one transaction for the whole list: the rows are locked, read and
+    /// then updated together. Returns the ids it moved and the websites it left as they are, read under the lock; a website
+    /// deleted meanwhile is in neither. So of two requests that index one failed website again at the same time only one
+    /// has it among the moved ones. A failure moves none.
     /// </summary>
-    public async Task<bool> RequeueKnowledgeWebsiteAsync(int tenantId, int roomId, int id, VectorizationStatus expected)
+    public async Task<(IReadOnlySet<int> Moved, List<KnowledgeWebsite> Left)> RequeueKnowledgeWebsitesAsync(int tenantId, int roomId,
+        IReadOnlyDictionary<int, VectorizationStatus> expected)
     {
+        if (expected.Count == 0)
+        {
+            return (new HashSet<int>(), []);
+        }
+
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RequeueKnowledgeWebsiteAsync(tenantId, roomId, id, expected) > 0;
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var context = await dbContextFactory.CreateDbContextAsync();
+            await using var tx = await context.Database.BeginTransactionAsync();
+
+            // in the order of the ids, so that two requests over the same websites take the locks in one order
+            var ids = expected.Keys.Order().ToList();
+
+            await context.LockKnowledgeWebsitesAsync(tenantId, ids);
+
+            var rows = await context.KnowledgeWebsitesByIdsAsync(tenantId, roomId, ids).ToListAsync();
+            var moved = rows.Where(row => row.VectorizationStatus == expected[row.Id]).Select(row => row.Id).ToHashSet();
+
+            if (moved.Count > 0)
+            {
+                await context.RequeueKnowledgeWebsitesAsync(tenantId, roomId, moved);
+            }
+
+            await tx.CommitAsync();
+
+            return ((IReadOnlySet<int>)moved, rows.Where(row => !moved.Contains(row.Id)).Select(row => row.Map()).ToList());
+        });
     }
 
     /// <summary>

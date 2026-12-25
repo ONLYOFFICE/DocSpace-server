@@ -325,7 +325,8 @@ Depends on: 18. Added on 2026-12-21: the single-website action is replaced by on
 - [x] 19.2 `KnowledgeWebsiteRetryTests` and `KnowledgeWebsiteIndexingEventsTests.cs::Retry_FailedWebsites_ReachAViewerWithInProgress`
   on the new action: every scenario of "Indexing a failed website again", the mixed list and "The list" included.
   Done 2026-12-21: the two classes, 17 of 17 passed; the bound by 100 ids (404) and 101 ids (400); the queueing of
-  the websites moved before an update that throws is CODE-ONLY (`KnowledgeWebsiteManager.cs::RetryVectorizationAsync`);
+  the websites moved before an update that throws was CODE-ONLY (`KnowledgeWebsiteManager.cs::RetryVectorizationAsync`)
+  and ended with 27.2: a write that throws moves none;
   not proven red (decided by the branch author, 2026-12-21)
 
 ## 20. The knowledge search reads the websites' pages
@@ -534,6 +535,35 @@ namespace of `ASC.Files.Tests` 194 of 194 (6 red without), the 7 vitest files of
 - [ ] 26.13 At archive, the `verification.md` rows of "Adding a website changes the Knowledge room", "Websites of a user
   whose data is removed or reassigned", "The search index is asked before the page is read" and "A failed indexing
   leaves the website to another one", by the tests above
+
+## 27. Fixes of the re-check of `cca0597ae4`
+
+R7, R10, R24, R25 and R26 of the re-check of 2026-12-25; its other findings were left as they are (decided by the
+branch owner, 2026-12-25).
+
+- [x] 27.1 R7: the lists of folders outside a folder's content read what a room needs once: `FolderDtoHelper.GetListAsync`
+  and `ApiControllerBase.cs::GetFileEntryWrappersAsync` (`changeFileOwner`, the check of a move or copy, the path of a
+  folder, the new items, the folders of a file operation) take the counts of linked projects, the AI summaries, the
+  Knowledge room data and the caller's access records from one `FolderDtoHelper.ReadListDataAsync`. Pinned:
+  `FolderListDataTests` (which entries need the caller's records). Not proven: no test counts the queries of these
+  lists
+- [x] 27.2 R7: `RetryVectorizationAsync` moves the listed websites in one transaction of two writes
+  (`AiProjectRoomDao.cs::RequeueKnowledgeWebsitesAsync`, design.md §10 "The move"); `KnowledgeWebsiteRetryOnceTests`,
+  RED as expected with the change taken out. The row lock is CODE-ONLY
+- [x] 27.3 R10: a run asks `IHeartBeat.IsHeldAsync` before it writes `Completed` and ends as a failed one when it does
+  not hold the heartbeat or cannot learn it (`KnowledgeWebsiteVectorizationTask.cs::HoldsAsync`, design.md §8 and
+  Risks, which names the window left); `KnowledgeWebsiteVectorizationTaskEndTests`, RED as expected with the change
+  taken out (with 27.2: 7 of 18 failed without the two changes, 18 of 18 passed with them); the in-memory heartbeat
+  by `HeartBeatOwnershipTests`. Not proven: `RedisHeartBeat.IsHeldAsync` against a Redis
+- [x] 27.4 R24: an answer of the provider above 10 MiB costs one request and answers 502
+  (`routes.internalCrawl.test.ts`, red before: 2 requests); what the library tries again is pinned by
+  `webSearchEngine.crawl.test.ts` (design.md §7)
+- [x] 27.5 R25: the line breaks at the end of a key are cut in one pass (`narrow.ts` `withoutTrailingLineBreaks`;
+  `narrow.test.ts`, and `webSearchController.test.ts` with 49 000 line breaks before a letter, red before)
+- [x] 27.6 R26: a refused key answers 400 `{ success: false, error: { field: "key", message, code: "invalid" } }` on
+  `testConnection`, `configure` and `setActiveConfig` (`webSearchController.test.ts`, red before; the 400 of the two
+  routes added to `aichat_2.0.json`). `yarn check` green, 2026-12-25
+- [ ] 27.7 The suites of ASC.Files, ASC.AI and ASC.Web.Api over this group. Not run
 
 ## Workflow follow-up
 

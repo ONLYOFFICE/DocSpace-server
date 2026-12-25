@@ -83,7 +83,8 @@ webhooks and photos resolve. The others need a room that holds websites.
   where the first picked folder was their place before. A chat outside a project and outside any entry has no source of
   its charges, where it named the first context folder.
 - Key of the web search (`testConnection`, `configure` and `setActiveConfig` of the AI chat service): a key with a
-  character that cannot be sent in an HTTP header, anything but a tab and printable ASCII, is refused with 400. Line
+  character that cannot be sent in an HTTP header, anything but a tab and printable ASCII, is refused with 400, in the body the
+  client shows at the field (`{ success: false, error: { field: "key", message, code: "invalid" } }`). Line
   breaks at the end of the key are still accepted. Before, the service did not check the key, and `setActiveConfig`
   stored it.
 - Charges on a hosted portal (`getCustomerOperations`, the wallet history): a chat opened from a Knowledge room had the

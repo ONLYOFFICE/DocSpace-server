@@ -335,7 +335,7 @@ describe("POST /internal/web-search/crawl", () => {
     // Slow enough for the answer to be read before the engine's timeout of a request.
     useFastTimers(10);
 
-    it("answers 502 to an answer over 10 MiB instead of reading it whole", async () => {
+    it("answers 502 to an answer over 10 MiB instead of reading it whole, and asks the provider once", async () => {
       vi.mocked(logger.error).mockClear();
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       configIs(onlyoffice);
@@ -368,6 +368,8 @@ describe("POST /internal/web-search/crawl", () => {
       expect(logger.error).toHaveBeenCalledWith(
         "web-search crawl: the provider request failed: the answer is over 10485760 bytes",
       );
+      // The engine sends a request that threw once more; the provider charges each.
+      expect(paths().filter((p) => p === "POST /api/2.0/ai/gateway/contents")).toHaveLength(1);
     });
   });
 

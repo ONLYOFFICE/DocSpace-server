@@ -84,6 +84,35 @@ public class KnowledgeWebsiteVectorizationTaskEndTests
         _notified.Should().Be(0);
     }
 
+    [Fact]
+    public async Task Completed_TheHeartBeatWasLostAndAnotherRunHoldsIt_LeavesTheWebsiteToIt()
+    {
+        using var openSearch = new WebsiteChunksStub();
+        var heartBeats = new HeartBeats { Held = () => false, TakenAgain = () => throw new HeartBeatExistsException() };
+
+        await RunAsync(openSearch, () => Ended.Completed, heartBeats);
+
+        _website.Status.Should().Be(VectorizationStatus.InProgress);
+        _websites.Writes.Should().BeEmpty();
+        openSearch.Deletes.Should().Be(0);
+        _notified.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Completed_TheHeartBeatIsNotHeldOrNotKnownToBe_IsWrittenFailedWithoutChunks(bool unknown)
+    {
+        using var openSearch = new WebsiteChunksStub();
+        var heartBeats = new HeartBeats { Held = () => unknown ? throw new TimeoutException("Redis") : false, TakenAgain = () => { } };
+
+        await RunAsync(openSearch, () => Ended.Completed, heartBeats);
+
+        _website.Status.Should().Be(VectorizationStatus.Failed);
+        openSearch.Deletes.Should().Be(1);
+        _notified.Should().Be(1);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -224,6 +253,8 @@ public class KnowledgeWebsiteVectorizationTaskEndTests
 
         public Action Released { get; init; } = () => { };
 
+        public Func<bool> Held { get; init; } = () => true;
+
         public required Action TakenAgain { get; init; }
 
         public ValueTask<IHeartBeat> CreateAsync(string key, TimeSpan timeout, TimeSpan pulseInterval, CancellationToken cancellationToken = default)
@@ -240,7 +271,8 @@ public class KnowledgeWebsiteVectorizationTaskEndTests
                     Released();
 
                     return ValueTask.CompletedTask;
-                }
+                },
+                [nameof(IHeartBeat.IsHeldAsync)] = _ => new ValueTask<bool>(Held())
             }));
         }
     }

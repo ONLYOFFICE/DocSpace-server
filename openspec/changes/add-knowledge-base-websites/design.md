@@ -316,12 +316,13 @@ service, which exposes one route for it outside the API prefix:
   never a refusal. The call throws only on its own cancellation, and when the portal's cookie settings or
   address cannot be read before the request.
 - **The provider's time.** The AI chat service asks the provider through the library `@onlyoffice/ai-chat`, which
-  aborts a request after 15 s and tries an aborted one once more, 250 ms later; an error status of the provider is not
-  tried again (`webSearchEngine.crawl.test.ts`). The library's 15 s do not cover the reading of an answer it already
+  aborts a request after 15 s and tries a request that threw once more, 250 ms later, whether its own abort or another
+  failure ended it; an error status of the provider is not tried again (`webSearchEngine.crawl.test.ts`). The library's 15 s do not cover the reading of an answer it already
   has, so the route gives the library a request of its own, `searchProviderFetch`, which returns the answer only when
   it is read whole. It ends with the library's abort, with the caller of the route and after the upstream timeout of the
-  service, and refuses an answer above 10 MiB (`searchProvider.test.ts`). The search of the plugins (the passthrough)
-  uses the same function.
+  service, and refuses an answer above 10 MiB (`searchProvider.test.ts`). The route hands the library such an answer
+  as an error status, not as a failure thrown, so the provider is asked once for it, and answers 502
+  (`routes.internalCrawl.test.ts`). The search of the plugins (the passthrough) uses the same function.
 - **HTTP.** The standard `customHttpClientNoCookie` (one handler serves every portal) with its timeout; no new
   client or setting.
 
@@ -416,7 +417,8 @@ knowledge search reads the chunks (§5).
 | Check the index, delete the earlier chunks | `Failed`, the page is not read | `InProgress` without the earlier chunks, retry | goes on, the end decides |
 | Read the page | `Failed`; the reading may have been charged | `InProgress`; a retry reads and pays again | goes on, the end decides |
 | Publish, embed, store each batch | `Failed`, the chunks are deleted | `InProgress`, the stored chunks are found until a retry deletes them | goes on: its chunks may stand next to the other run's (Risks) |
-| Write `Completed`, release | not written: a warning, the chunks stay, `InProgress`, retry (a write whose answer was lost may have reached the row: `Completed`); not released: the lock ends with its timeout | `Completed` | a `Completed` of the other run stays; its `InProgress` is overwritten (Risks) |
+| Ask whether the heartbeat is still held | not known: as `Failed` below | `InProgress`, retry | not held: as `Failed` below, which leaves the website to the run that holds it |
+| Write `Completed`, release | not written: a warning, the chunks stay, `InProgress`, retry (a write whose answer was lost may have reached the row: `Completed`); not released: the lock ends with its timeout | `Completed` | lost between the question and the write: a `Completed` of the other run stays; its `InProgress` is overwritten (Risks) |
 | `Failed`: release, take again | the chunks stay, `Failed` is written | `InProgress`, retry | the other run holds it: neither the chunks nor the status is touched |
 | `Failed`: delete the chunks | a warning, the chunks stay, `Failed` is written | `InProgress`, retry | just taken again; the chunks of a `Completed` website stay |
 | `Failed`: release, write the status | not released: `Failed` is written, and a retry before the lock ends leaves the website `InProgress` until another one; not written: a warning, `InProgress`, retry | `InProgress` after the release, `Failed` after the write; retry | a run that starts between the two finds the website `Failed` at its end and deletes its chunks |
@@ -492,19 +494,21 @@ an add, which gave the website a new id and wrote both into the room history.
   takes the listed websites; 404, with nothing queued, for an id that is no Knowledge room and when the room does not
   hold one of them, a marked one included (§9). Any other website is skipped: a `Completed` one holds its chunks, an
   `InProgress` one is being indexed. Reading the page of a `Completed` website again is not part of this change.
-- **The move.** For each website to index again, one update sets `InProgress` where the row is in the state the call
-  read (`Failed`, or `InProgress`) and not marked, and its row count decides: of two calls at once on a `Failed`
-  website only one queues a task and the other skips it. Two calls at once on a stopped `InProgress` website both
+- **The move.** The websites to index again are moved in one transaction, in two writes whatever their number
+  (`KnowledgeWebsiteRetryOnceTests`): the first locks their rows, in the order of their ids, by writing the status
+  back unchanged; they are then read, and the second sets `InProgress` on those still in the state the call read
+  (`Failed`, or `InProgress`) and not marked. Of two calls at once on a `Failed` website the second waits for the
+  first and reads `InProgress`, so only one queues a task and the other skips it (the lock itself is CODE-ONLY: the
+  unit tests run the two calls one after the other). Two calls at once on a stopped `InProgress` website both
   queue one; the second task finds the heartbeat of the first and ends, or, when the first has already ended, finds
-  the website no longer `InProgress` and ends too. The websites whose update changed nothing are read again, and one
-  deleted meanwhile drops out of the answer. Then, as after an add: the update event with `InProgress` of each moved
+  the website no longer `InProgress` and ends too. The websites that were not moved are answered as that read found
+  them, and one deleted meanwhile drops out of the answer. Then, as after an add: the update event with `InProgress` of each moved
   website and one `update-folder` of the room, each best effort, before the publishes, so that a task that ends
   quickly is not followed by an older `InProgress`; then the publish of
   `KnowledgeWebsiteVectorizationIntegrationEvent` of each, in its own catch, whose failure sets that row `Failed`
   again if it is still `InProgress` (§8 "State"). The events of the rows set `Failed` follow the last publish, with
   one `update-folder` of the room. The readers of the room are computed once for the moved websites and once for those
-  that could not be queued (CODE-ONLY). An update that throws stops the list and fails the call, but the websites
-  moved before it still get their events and publishes. The answer is the listed websites in the state the call left
+  that could not be queued (CODE-ONLY). A write that throws fails the call and moves no website (CODE-ONLY). The answer is the listed websites in the state the call left
   them in, by id. The event carries the caller, so the task signs in the account that asked for it, not the creator of
   the website.
 - **No audit, no history.** Indexing a file again writes neither (`VectorizationTaskPublisher`), and the website's id
@@ -687,10 +691,14 @@ A duplicate of a Knowledge room had the files of the original and none of its we
   nor the reading of the page takes from the time of the step after it (`KnowledgeWebsiteVectorizationTaskIndexTests`).
   One step longer than 10 minutes, a batch at a slow gateway for example, still ends a website `Failed`. The
   cancellation itself belongs to the task queues and is not solved here (decided by the branch author).
-- [A run that lost its heartbeat and goes on] → It learns so only when it fails (§10). Until then it may store chunks next
-  to those of the run that took the website over, so the search finds a text twice, and at its end it may write
-  `Completed` while that run still works. Accepted (decided by the branch owner): a run would have to ask whether it
-  still holds the heartbeat, and `IHeartBeat` has no such question.
+- [A run that lost its heartbeat and goes on] → It learns so when it fails (§10) or at its end: before it writes
+  `Completed` it asks whether it still holds the heartbeat (`IHeartBeat.IsHeldAsync`), and a run that does not, or
+  cannot learn it, ends as a failed one, which leaves the chunks and the status to the run that holds the heartbeat
+  (`KnowledgeWebsiteVectorizationTaskEndTests`, `HeartBeatOwnershipTests`). Until then it may store chunks next to
+  those of the run that took the website over, so the search finds a text twice. Left open: a heartbeat lost between
+  that question and the write. The run then writes `Completed` over the `InProgress` of the run that took the website
+  over; if that run fails afterwards it leaves the `Completed` website as it is, with the chunks it has not deleted,
+  which may be a part of the page.
 - [A room deleted at the moment of an add] → A deletion that marks the room's websites before the row is stored, and
   commits after the add has read the room again, leaves a website without a room. Not closed (§3). A duplicate deleted
   before its websites are stored leaves them so too; their indexing ends `Failed` before the page is read

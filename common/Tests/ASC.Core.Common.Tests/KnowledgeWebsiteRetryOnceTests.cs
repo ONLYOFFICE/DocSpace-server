@@ -34,11 +34,12 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// <see cref="ASC.Files.Core.Core.AI.KnowledgeWebsiteManager.RetryVectorizationAsync"/>: two calls that read a failed website
-/// before either of them moved it queue its indexing once, since the conditional update moves the row for one of them.
-/// The integration suite cannot hold both calls at that point: a call that reads the website after the other has moved it
-/// finds it <c>InProgress</c> with no task holding it and queues it once more by design. The socket events have no hub here;
-/// their failures are logged and do not stop the call.
+/// <see cref="ASC.Files.Core.Core.AI.KnowledgeWebsiteManager.RetryVectorizationAsync"/>: the websites of a call are moved
+/// by the commands of one website, and two calls that read a failed website before either of them moved it queue its
+/// indexing once, since the second finds the row moved when it reads it under the lock. The integration suite cannot hold
+/// both calls at that point: a call that reads the website after the other has moved it finds it <c>InProgress</c> with no
+/// task holding it and queues it once more by design. The row locks themselves are the database's and are not run here.
+/// The socket events have no hub here; their failures are logged and do not stop the call.
 /// </summary>
 public class KnowledgeWebsiteRetryOnceTests
 {
@@ -49,15 +50,63 @@ public class KnowledgeWebsiteRetryOnceTests
     public async Task Retry_TwoCallsReadTheWebsiteFailed_QueueItsIndexingOnce()
     {
         var website = new StoredKnowledgeWebsite { Id = WebsiteId, RoomId = RoomId, Status = VectorizationStatus.Failed };
+        var websites = new StoredKnowledgeWebsites(website);
         var queued = new List<int>();
-        var read = new KnowledgeWebsite(WebsiteId, RoomId, website.Url, website.Title, website.CreateBy, website.CreateOn, VectorizationStatus.Failed);
+        var read = Read(website);
 
-        var first = await Manager(website, queued).RetryVectorizationAsync(Room(), [read]);
-        var second = await Manager(website, queued).RetryVectorizationAsync(Room(), [read]);
+        var first = await Manager(websites, queued).RetryVectorizationAsync(Room(), [read]);
+        var second = await Manager(websites, queued).RetryVectorizationAsync(Room(), [read]);
 
         queued.Should().Equal(WebsiteId);
         first.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((WebsiteId, VectorizationStatus.InProgress));
         second.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((WebsiteId, VectorizationStatus.InProgress));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public async Task Retry_FailedWebsites_AreMovedByTwoWritesWhateverTheirNumber(int count)
+    {
+        var rows = Enumerable.Range(WebsiteId, count)
+            .Select(id => new StoredKnowledgeWebsite { Id = id, RoomId = RoomId, Status = VectorizationStatus.Failed })
+            .ToArray();
+        var websites = new StoredKnowledgeWebsites(rows);
+        var queued = new List<int>();
+
+        var answer = await Manager(websites, queued).RetryVectorizationAsync(Room(), [.. rows.Select(Read)]);
+
+        websites.Writes.Should().HaveCount(2);
+        rows.Should().OnlyContain(row => row.Status == VectorizationStatus.InProgress);
+        queued.Should().Equal(rows.Select(row => row.Id));
+        answer.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal(rows.Select(row => (row.Id, VectorizationStatus.InProgress)));
+    }
+
+    [Fact]
+    public async Task Retry_OneOfTheWebsitesWasIndexedAndOneDeletedMeanwhile_MovesAndQueuesTheOthersOnly()
+    {
+        var failed = new StoredKnowledgeWebsite { Id = WebsiteId, RoomId = RoomId, Status = VectorizationStatus.Failed };
+        var indexed = new StoredKnowledgeWebsite { Id = WebsiteId + 1, RoomId = RoomId, Status = VectorizationStatus.Failed };
+        var deleted = new StoredKnowledgeWebsite { Id = WebsiteId + 2, RoomId = RoomId, Status = VectorizationStatus.Failed };
+        var websites = new StoredKnowledgeWebsites(failed, indexed, deleted);
+        var queued = new List<int>();
+        List<KnowledgeWebsite> read = [Read(failed), Read(indexed), Read(deleted)];
+
+        indexed.Status = VectorizationStatus.Completed;
+        deleted.Deleted = true;
+
+        var answer = await Manager(websites, queued).RetryVectorizationAsync(Room(), read);
+
+        queued.Should().Equal(failed.Id);
+        indexed.Status.Should().Be(VectorizationStatus.Completed);
+        deleted.Status.Should().Be(VectorizationStatus.Failed);
+        answer.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal(
+            (failed.Id, VectorizationStatus.InProgress),
+            (indexed.Id, VectorizationStatus.Completed));
+    }
+
+    private static KnowledgeWebsite Read(StoredKnowledgeWebsite website)
+    {
+        return new KnowledgeWebsite(website.Id, website.RoomId, website.Url, website.Title, website.CreateBy, website.CreateOn, website.Status);
     }
 
     private static Folder<int> Room()
@@ -65,7 +114,7 @@ public class KnowledgeWebsiteRetryOnceTests
         return new Folder<int>(null) { Id = RoomId, FolderType = FolderType.KnowledgeRoom, RootFolderType = FolderType.AiHub };
     }
 
-    private static ASC.Files.Core.Core.AI.KnowledgeWebsiteManager Manager(StoredKnowledgeWebsite website, List<int> queued)
+    private static ASC.Files.Core.Core.AI.KnowledgeWebsiteManager Manager(StoredKnowledgeWebsites websites, List<int> queued)
     {
         var eventBus = StubProxy<IEventBus>.Create(new()
         {
@@ -80,51 +129,7 @@ public class KnowledgeWebsiteRetryOnceTests
         var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
         tenantManager.SetCurrentTenant(new Tenant(StoredKnowledgeWebsites.TenantId, "portal"));
 
-        return new ASC.Files.Core.Core.AI.KnowledgeWebsiteManager(null!, new AiProjectRoomDao(new RequeuedWebsite(website), null!), null!, TestAccount.SignIn(Guid.NewGuid()), tenantManager,
+        return new ASC.Files.Core.Core.AI.KnowledgeWebsiteManager(null!, new AiProjectRoomDao(websites, null!), null!, TestAccount.SignIn(Guid.NewGuid()), tenantManager,
             null!, null!, new VectorizationHelper(new InMemoryHeartBeatMonitor()), eventBus, new RecordingLogger<ASC.Files.Core.Core.AI.KnowledgeWebsiteManager>());
-    }
-
-    /// <summary>
-    /// One row of <c>files_knowledge_website</c> behind the queries of the retry: an update moves it to <c>InProgress</c>
-    /// only when the state the command expects is the stored one, a read answers the stored one.
-    /// </summary>
-    private sealed class RequeuedWebsite(StoredKnowledgeWebsite website) : DbCommandInterceptor, IDbContextFactory<FilesDbContext>
-    {
-        public FilesDbContext CreateDbContext()
-        {
-            return new FilesDbContext(RecordedFilesCommand.ClosedOptions().AddInterceptors(this).Options);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            var where = command.CommandText[command.CommandText.IndexOf("WHERE", StringComparison.Ordinal)..];
-            var condition = Regex.Match(where, @"`vectorization_status` = (?<value>@?\w+)");
-            var value = condition.Groups["value"].Value;
-            var expected = condition.Success ? Convert.ToInt32(value.StartsWith('@') ? command.Parameters[value].Value : value, CultureInfo.InvariantCulture) : (int?)null;
-            var matches = expected is null || expected == (int)website.Status;
-
-            if (matches)
-            {
-                website.Status = VectorizationStatus.InProgress;
-            }
-
-            return new ValueTask<InterceptionResult<int>>(InterceptionResult<int>.SuppressWithResult(matches ? 1 : 0));
-        }
-
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            var select = command.CommandText[..command.CommandText.IndexOf("FROM", StringComparison.Ordinal)];
-            var values = Regex.Matches(select, @"`\w+`\.`(\w+)`").Select(m => (Column: m.Groups[1].Value, website.Value(m.Groups[1].Value).Type, website.Value(m.Groups[1].Value).Value)).ToList();
-            var table = new DataTable { Locale = CultureInfo.InvariantCulture };
-
-            foreach (var (column, type, _) in values)
-            {
-                table.Columns.Add(column, type);
-            }
-
-            table.Rows.Add([.. values.Select(v => v.Value ?? DBNull.Value)]);
-
-            return new ValueTask<InterceptionResult<DbDataReader>>(InterceptionResult<DbDataReader>.SuppressWithResult(table.CreateDataReader()));
-        }
     }
 }

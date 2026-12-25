@@ -543,9 +543,9 @@ public class OperationController(
         var entries = await fileStorageService.GetItemsAsync(checkedFiles.OfType<int>().Select(Convert.ToInt32), checkedFolders.OfType<int>().Select(Convert.ToInt32), FilterType.None, false);
         entries.AddRange(await fileStorageService.GetItemsAsync(checkedFiles.OfType<string>(), checkedFolders.OfType<string>(), FilterType.None, false));
 
-        foreach (var e in entries)
+        await foreach (var dto in GetFileEntryWrappersAsync(entries))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 

@@ -175,8 +175,16 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
         }
         else
         {
-            var completes = command.CommandText.Contains("`title` =", StringComparison.Ordinal);
-            matched.ForEach(row => row.Status = completes ? VectorizationStatus.Completed : VectorizationStatus.Failed);
+            var set = command.CommandText[..command.CommandText.IndexOf("WHERE", StringComparison.Ordinal)];
+            var written = Regex.Match(set, @"`vectorization_status` = (?<value>\d+|@\w+|`\w+`\.`vectorization_status`)").Groups["value"].Value;
+
+            // a status written back from its own column changes nothing: the statement only locks the rows; a
+            // statement that writes no status (a mark, its date) leaves it as well
+            if (written.Length > 0 && !written.EndsWith("`vectorization_status`", StringComparison.Ordinal))
+            {
+                var status = (VectorizationStatus)Convert.ToInt32(written.StartsWith('@') ? command.Parameters[written].Value : written, CultureInfo.InvariantCulture);
+                matched.ForEach(row => row.Status = status);
+            }
         }
 
         return matched.Count;

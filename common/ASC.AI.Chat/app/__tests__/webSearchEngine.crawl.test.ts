@@ -101,6 +101,19 @@ describe("WebSearchEngine.crawl of the library", () => {
     expect(signals).toHaveLength(2);
   });
 
+  it("tries once more a request that threw without being aborted", async () => {
+    const { signals, result } = crawlWith(() =>
+      Promise.reject(new Error("the answer is too large")),
+    );
+
+    await after(RETRY_PAUSE_MS);
+
+    expect(await result).toEqual({ error: "the answer is too large" });
+    expect(signals.map((signal) => signal.aborted)).toEqual([false, false]);
+    await after(REQUEST_TIMEOUT_MS + RETRY_PAUSE_MS);
+    expect(signals).toHaveLength(2);
+  });
+
   it("does not try again when the provider answered a refusal", async () => {
     const { signals, result } = crawlWith(() =>
       Promise.resolve(new Response("busy", { status: 503 })),

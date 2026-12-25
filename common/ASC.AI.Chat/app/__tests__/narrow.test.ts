@@ -48,6 +48,7 @@ import {
   isObject,
   parseInt10,
   parseInteger,
+  withoutTrailingLineBreaks,
 } from "../narrow.js";
 import { sanitizeInstruction } from "../sanitizeInstruction.js";
 
@@ -335,4 +336,30 @@ describe("headerSafeKeyError", () => {
       expect(headerSafeKeyError(key)).toBe(refusal);
     },
   );
+});
+
+describe("withoutTrailingLineBreaks", () => {
+  it.each([
+    ["", ""],
+    ["k", "k"],
+    ["k\n", "k"],
+    ["k\r\n\n\r", "k"],
+    ["\n\r", ""],
+    ["\nk", "\nk"],
+    ["k1\nk2\n", "k1\nk2"],
+    ["k \n", "k "],
+  ])("makes %j into %j", (value, expected) => {
+    expect(withoutTrailingLineBreaks(value)).toBe(expected);
+  });
+
+  // A pattern anchored at the end took 0.4 s for this value, the largest a request body carries.
+  it("reads a value of 49 000 line breaks that ends with a letter in one pass", () => {
+    const value = `${"\n".repeat(49_000)}k`;
+
+    const started = performance.now();
+    const result = withoutTrailingLineBreaks(value);
+
+    expect(result).toBe(value);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
 });

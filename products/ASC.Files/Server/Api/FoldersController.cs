@@ -595,9 +595,9 @@ public abstract class FoldersController<T>(
 
         await _folderDtoHelper.PrefetchIsFavoriteAsync(breadCrumbs);
 
-        foreach (var e in breadCrumbs)
+        await foreach (var dto in GetFileEntryWrappersAsync(breadCrumbs))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 
@@ -651,9 +651,9 @@ public abstract class FoldersController<T>(
     {
         var newItems = await fileStorageService.GetNewItemsAsync(inDto.FolderId);
 
-        foreach (var e in newItems)
+        await foreach (var dto in GetFileEntryWrappersAsync(newItems))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 

@@ -286,6 +286,16 @@ public class FolderDto<T> : FileEntryDto<T>
     public AiSummaryDto AiSummary { get; set; }
 }
 
+/// <summary>
+/// What <see cref="FolderDtoHelper.ReadListDataAsync"/> read for the folders of one list. A member is null when no entry
+/// of the list asks for it.
+/// </summary>
+public sealed record FolderListData(
+    IReadOnlyDictionary<int, int> LinkedProjectsCounts,
+    IReadOnlyDictionary<int, AiSummaryDto> AiSummaries,
+    IReadOnlyDictionary<int, KnowledgeRoomInfo> KnowledgeRoomsInfo,
+    List<FileShareRecord<string>> CurrentUserRecords);
+
 [Scope]
 public class FolderDtoHelper(
     ApiDateTimeHelper apiDateTimeHelper,
@@ -374,21 +384,68 @@ public class FolderDtoHelper(
         return info;
     }
 
+    /// <summary>
+    /// Reads what mapping the folders among the entries needs and can be read for all of them at once: the fields of the
+    /// rooms of the AI rooms section and, when one of the entries is a room that asks for them, the access records of the
+    /// calling account. The result goes to <see cref="GetAsync{T}(Folder{T}, FolderListData, IFolder)"/> of each folder.
+    /// </summary>
+    public async Task<FolderListData> ReadListDataAsync(IReadOnlyCollection<FileEntry> entries)
+    {
+        var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(entries);
+        var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(entries);
+        var knowledgeRoomsInfo = await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync(entries);
+
+        var currentUserId = authContext.CurrentAccount.ID;
+        var currentUserRecords = entries.Any(e => NeedsCurrentUserRecords(e, currentUserId))
+            ? await _fileSecurity.GetUserRecordsAsync().ToListAsync()
+            : null;
+
+        return new FolderListData(linkedProjectsCounts, aiSummaries, knowledgeRoomsInfo, currentUserRecords);
+    }
+
+    /// <summary>
+    /// Whether <c>inRoom</c> of the entry is decided by the access records of the account: it is a room the account did
+    /// not create and reached otherwise than through a group.
+    /// </summary>
+    public static bool NeedsCurrentUserRecords(FileEntry entry, Guid currentUserId)
+    {
+        return entry switch
+        {
+            Folder<int> folder => NeedsCurrentUserRecords(folder, currentUserId),
+            Folder<string> folder => NeedsCurrentUserRecords(folder, currentUserId),
+            _ => false
+        };
+    }
+
+    private static bool NeedsCurrentUserRecords<T>(Folder<T> folder, Guid currentUserId)
+    {
+        return folder.IsRoom && folder.CreateBy != currentUserId && folder.ShareRecord is not { SubjectType: SubjectType.Group };
+    }
+
     public async IAsyncEnumerable<FileEntryBaseDto> GetListAsync(IReadOnlyCollection<FileEntry> folders)
     {
-        var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(folders);
-        var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(folders);
-        var knowledgeRoomsInfo = await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync(folders);
+        var listData = await ReadListDataAsync(folders);
 
         foreach (var folder in folders)
         {
             yield return folder switch
             {
-                Folder<int> internalFolder => await GetAsync(internalFolder, linkedProjectsCounts: linkedProjectsCounts, aiSummaries: aiSummaries, knowledgeRoomsInfo: knowledgeRoomsInfo),
-                Folder<string> thirdPartyFolder => await GetAsync(thirdPartyFolder),
+                Folder<int> internalFolder => await GetAsync(internalFolder, listData),
+                Folder<string> thirdPartyFolder => await GetAsync(thirdPartyFolder, listData),
                 _ => throw new ArgumentException(@"Only folders can be mapped", nameof(folders))
             };
         }
+    }
+
+    public Task<FolderDto<T>> GetAsync<T>(Folder<T> folder, FolderListData listData, IFolder contextFolder = null)
+    {
+        return GetAsync(
+            folder,
+            listData.CurrentUserRecords,
+            contextFolder: contextFolder,
+            linkedProjectsCounts: listData.LinkedProjectsCounts,
+            aiSummaries: listData.AiSummaries,
+            knowledgeRoomsInfo: listData.KnowledgeRoomsInfo);
     }
 
     public async Task<FolderDto<T>> GetAsync<T>(

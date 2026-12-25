@@ -59,6 +59,9 @@ internal static partial class KnowledgeWebsiteVectorizationTaskLogger
     [LoggerMessage(LogLevel.Information, "The failed indexing of website {websiteId} left the website to another run")]
     public static partial void InformationKnowledgeWebsiteTakenByAnotherRun(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId);
 
+    [LoggerMessage(LogLevel.Warning, "The indexing of website {websiteId} ended without its heartbeat, so the website is not written as indexed")]
+    public static partial void WarningKnowledgeWebsiteHeartBeatLost(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception? exception);
+
     [LoggerMessage(LogLevel.Warning, "The chunks of website {websiteId} whose indexing failed were not deleted")]
     public static partial void WarningKnowledgeWebsiteChunksNotDeleted(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
 
