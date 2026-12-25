@@ -34,8 +34,8 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The LDAP jobs of several servers in the one queue they share: the poll of the status on one server and the job of
-/// another portal on another server.
+/// The LDAP jobs of several servers in the one queue they share: the poll of the status on one server and a job
+/// on another server, of another portal or of the same one.
 /// </summary>
 public sealed class LdapOperationOfAnotherServerTests : IDisposable
 {
@@ -61,6 +61,59 @@ public sealed class LdapOperationOfAnotherServerTests : IDisposable
         await new LdapSaveSyncOperation(null!, new SingleQueueFactory(queue)).ToLdapOperationStatus(1);
 
         (await queue.PeekTask(job.Id)).Should().NotBeNull("the status of portal 1 has nothing to do with the job of portal 2");
+    }
+
+    [Fact]
+    public async Task ToLdapOperationStatus_JobOfThePortalIsOnAnotherServer_LeavesItInTheQueueAndTellsItsProgress()
+    {
+        var queue = CreateQueue();
+        var job = await EnqueueOnAnotherServerAsync(queue, DistributedTaskStatus.Running);
+
+        var status = await new LdapSaveSyncOperation(null!, new SingleQueueFactory(queue)).ToLdapOperationStatus(1);
+
+        (await queue.PeekTask(job.Id)).Should().NotBeNull("the job goes on on the other server");
+        status.Id.Should().Be(job.Id);
+        status.Completed.Should().BeFalse();
+        status.Percents.Should().Be(40);
+    }
+
+    [Fact]
+    public async Task SaveLdapSettingsAsync_JobOfThePortalIsOnAnotherServerAndItsStatusWasPolled_IsRefused()
+    {
+        var queue = CreateQueue();
+        var job = await EnqueueOnAnotherServerAsync(queue, DistributedTaskStatus.Running);
+        var operation = new LdapSaveSyncOperation(null!, new SingleQueueFactory(queue));
+        await operation.ToLdapOperationStatus(1);
+
+        var save = () => operation.SaveLdapSettingsAsync(new LdapSettings().GetDefault(), new Tenant(1, "portal"), null!);
+
+        var status = (await save.Should().NotThrowAsync("a refused save starts no job, and this test has no services to create one")).Subject;
+        status.Error.Should().Be(Resource.LdapSettingsTooManyOperations);
+        (await queue.GetAllTasks()).Select(t => t.Id).Should().Equal(job.Id);
+    }
+
+    [Fact]
+    public async Task ToLdapOperationStatus_JobOfThePortalHasEndedOnAnotherServer_TellsTheOutcomeAndRemovesIt()
+    {
+        var queue = CreateQueue();
+        var job = await EnqueueOnAnotherServerAsync(queue, DistributedTaskStatus.Completed);
+
+        var status = await new LdapSaveSyncOperation(null!, new SingleQueueFactory(queue)).ToLdapOperationStatus(1);
+
+        status.Id.Should().Be(job.Id);
+        status.Percents.Should().Be(100);
+        (await queue.PeekTask(job.Id)).Should().BeNull("the outcome has been read");
+    }
+
+    private static async Task<LdapOperationJob> EnqueueOnAnotherServerAsync(ASC.Common.Threading.DistributedTaskQueue<LdapOperationJob> queue, DistributedTaskStatus status)
+    {
+        var job = new LdapOperationJob { TenantId = 1, Percentage = 40 };
+        await queue.EnqueueTask(job);
+        job.InstanceId = ProcessOfAnotherServer;
+        job.Status = status;
+        await job.PublishChanges();
+
+        return job;
     }
 
     private ASC.Common.Threading.DistributedTaskQueue<LdapOperationJob> CreateQueue()
