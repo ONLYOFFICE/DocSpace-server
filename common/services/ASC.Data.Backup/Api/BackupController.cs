@@ -391,9 +391,10 @@ public class BackupController(
     /// <remarks>
     /// Cancels the backup job of the portal and removes it from the queue. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call changes
-    /// data. It returns `true` if it removed a job and `false` if there was none. A repeated call returns
-    /// `false`. After this call, `GET api/2.0/backup/getbackupprogress` returns no job, not a job with the
-    /// `Canceled` status. The call cannot cancel a restore.
+    /// data. It returns `true` if it removed a job and `false` if there was none. You can repeat it. A backup
+    /// cancelled before it starts makes no copy and is not charged. After this call,
+    /// `GET api/2.0/backup/getbackupprogress` returns no job or a job with the `Canceled` status. The call
+    /// cannot cancel a restore.
     /// </remarks>
     /// <summary>Cancel the running backup</summary>
     /// <path>api/2.0/backup/cancelbackup</path>

@@ -35,9 +35,8 @@
 namespace ASC.Data.Backup.Tests.Tests.Cancel;
 
 /// <summary>
-/// POST /api/2.0/backup/cancelbackup of a backup that is running. A cancel only takes once the backup
-/// worker has the job running, so the backup is started with <c>StartBackupAndCatchItRunningAsync</c>,
-/// and the queue is watched until it is quiet because the cancelled job leaves it.
+/// POST /api/2.0/backup/cancelbackup of a backup that is running: it is started with
+/// <c>StartBackupAndCatchItRunningAsync</c>, and the queue is watched until it is quiet.
 /// </summary>
 public class CancelBackupTests(
     AspireAppFixture fixture)

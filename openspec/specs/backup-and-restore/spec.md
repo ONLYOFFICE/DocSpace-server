@@ -318,7 +318,8 @@ portal from the queue, waiting, running or finished, and answer true, or false w
 #### Scenario: Cancel while the job waits for its turn
 
 - **WHEN** `cancelBackup` is called after the worker has registered the job, while the job waits because the worker is busy with the backups of other portals
-- **THEN** the system answers true, the backup is not made and `getBackupProgress` reports no job
+- **THEN** the system answers true, no archive is made, `getBackupProgress` reports no job or the job as Canceled, and `end-backup` with the result is emitted to the `{tenant}-backup` room
+- **AND** the payment session of a paid backup is closed and not completed, and a `startBackup` right after the cancel makes a new backup
 
 #### Scenario: Cancel after the job finished
 

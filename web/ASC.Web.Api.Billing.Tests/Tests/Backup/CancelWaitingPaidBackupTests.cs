@@ -156,6 +156,152 @@ public class CancelWaitingPaidBackupTests(AspireAppFixture fixture) : IAsyncLife
         Requests(portal, CompleteRoute).Should().Be(0, "the backup was cancelled before the worker took it");
     }
 
+    [Fact]
+    public async Task CancelBackup_WorkerHasNotTakenTheRequestYet_ReleasesTheMoneyAndTellsTheClients()
+    {
+        await fixture.WaitForSocketHubAsync();
+        var portal = await CreatePayingPortalAsync(TimeSpan.FromDays(1));
+        await using var socket = await portal.ConnectSocketAsync(portal.Owner, TestContext.Current.CancellationToken);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "backup");
+
+        await WhileTheWorkerIsStoppedAsync(async () =>
+        {
+            await StartAsync(portal);
+            await CancelAsync(portal);
+        });
+
+        var ended = async () => await WaitForTheEndEventAsync(socket, _backupTimeout);
+        await ended.Should().NotThrowAsync("the page keeps its backup buttons disabled until this event");
+        await PollAsync(() => fixture.Payments.IsSessionClosed(_sessions[portal.TenantId]), _outcomeTimeout);
+        fixture.Payments.IsSessionClosed(_sessions[portal.TenantId]).Should().BeTrue();
+        Requests(portal, CompleteRoute).Should().Be(0);
+        (await HistoryIdsAsync(portal)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CancelBackup_WorkerTakesTheRequestWhileItsThreadsAreTaken_ReleasesTheMoneyBeforeAThreadIsFree()
+    {
+        var blocking = await Task.WhenAll(Enumerable.Range(0, BackupThreads)
+            .Select(_ => CreatePayingPortalAsync(TimeSpan.FromDays(1), () => HoldThread(_threadsReleased))));
+        var portal = await CreatePayingPortalAsync(TimeSpan.FromDays(1));
+
+        await WhileTheWorkerIsStoppedAsync(async () =>
+        {
+            await Task.WhenAll(blocking.Select(StartAsync));
+            await StartAsync(portal);
+            await CancelAsync(portal);
+        });
+
+        await PollAsync(() => blocking.All(b => Requests(b, CompleteRoute) == 1), _backupTimeout);
+        blocking.Should().OnlyContain(b => Requests(b, CompleteRoute) == 1, "premise: every thread is taken");
+        await PollAsync(() => fixture.Payments.IsSessionClosed(_sessions[portal.TenantId]), _outcomeTimeout);
+        var closed = fixture.Payments.IsSessionClosed(_sessions[portal.TenantId]);
+        _threadLostTooEarly.Should().BeFalse("premise: the threads were taken all the time");
+
+        closed.Should().BeTrue("a cancelled backup does not wait for a thread");
+    }
+
+    [Fact]
+    public async Task StartBackup_RightAfterTheCancelOfAWaitingBackup_IsANewBackupAndTheOnlyOneMade()
+    {
+        var (portal, cancelledSessionId, _) = await StartBackupThatWaitsAsync();
+        var cancelled = (await portal.BackupApi.GetBackupProgressAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var nextSessionId = OpenAnotherSessionNext(portal);
+
+        await CancelAsync(portal);
+        var next = await StartAsync(portal);
+        _probeReleased.Set();
+        _threadsReleased.Set();
+
+        next.TaskId.Should().NotBe(cancelled.TaskId);
+        await ExpectOnlyTheNextBackupAsync(portal, next.TaskId, cancelledSessionId, nextSessionId);
+    }
+
+    [Fact]
+    public async Task StartBackup_AfterTheCancelOfOneTheWorkerHasNotTaken_IsANewBackupAndTheOnlyOneMade()
+    {
+        var portal = await CreatePayingPortalAsync(TimeSpan.FromDays(1));
+        var cancelledSessionId = _sessions[portal.TenantId];
+        var nextSessionId = 0L;
+        BackupProgressDto? cancelled = null;
+        BackupProgressDto? next = null;
+
+        await WhileTheWorkerIsStoppedAsync(async () =>
+        {
+            cancelled = await StartAsync(portal);
+            nextSessionId = OpenAnotherSessionNext(portal);
+            await CancelAsync(portal);
+            next = await StartAsync(portal);
+        });
+
+        next!.TaskId.Should().NotBe(cancelled!.TaskId);
+        await ExpectOnlyTheNextBackupAsync(portal, next.TaskId, cancelledSessionId, nextSessionId);
+    }
+
+    private async Task ExpectOnlyTheNextBackupAsync(PortalClients portal, string taskId, long cancelledSessionId, long nextSessionId)
+    {
+        await PollAsync(() => Requests(portal, CompleteRoute) > 0 && fixture.Payments.IsSessionClosed(cancelledSessionId), _backupTimeout);
+        fixture.Payments.IsSessionClosed(cancelledSessionId).Should().BeTrue("the cancelled backup gives its money back");
+        fixture.Payments.IsSessionClosed(nextSessionId).Should().BeFalse();
+        fixture.Payments.CallsFor(portal.TenantId)
+            .Where(call => call.Service == PaymentService.Accounting && call.Route == CompleteRoute)
+            .Should().ContainSingle().Which.Body.Should().Contain(nextSessionId.ToString(CultureInfo.InvariantCulture));
+        (await HistoryIdsAsync(portal)).Should().Equal(Guid.Parse(taskId));
+
+        // The trail is written after the backup has gone on; its "completed" row stands for the end of the backup.
+        await portal.WebApiHttpClient.Authenticate(portal.Owner);
+        List<MessageAction?> actions = [];
+        await PollAsync(async () =>
+        {
+            actions = ((await portal.AuditTrailDataApi.GetAuditEventsByFilterAsync(count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Select(e => e.ActionId)
+                .ToList();
+
+            return actions.Contains(MessageAction.BackupCompleted) && actions.Contains(MessageAction.BackupStarted);
+        }, _outcomeTimeout);
+        actions.Should().ContainSingle(action => action == MessageAction.BackupCompleted);
+        actions.Should().ContainSingle(action => action == MessageAction.BackupStarted, "the cancelled backup did not start");
+    }
+
+    private async Task WhileTheWorkerIsStoppedAsync(Func<Task> action)
+    {
+        await fixture.StopResourceAsync(ResourceNames.BackupWorker, TestContext.Current.CancellationToken);
+
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            await fixture.StartResourceAsync(ResourceNames.BackupWorker, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private static Task WaitForTheEndEventAsync(PortalSocket socket, TimeSpan timeout)
+    {
+        return socket.WaitForAsync(
+            "s:backup-progress",
+            payload => payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("isCompleted", out var completed) && completed.ValueKind == JsonValueKind.True,
+            timeout,
+            TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Makes accounting answer the next backup of the portal with a payment session of its own.</summary>
+    private long OpenAnotherSessionNext(PortalClients portal)
+    {
+        var sessionId = Interlocked.Increment(ref _lastSessionId);
+        fixture.Payments.For(portal.TenantId).On(PaymentService.Accounting, "POST", OpenRoute, SessionJson(sessionId, TimeSpan.FromDays(1)));
+
+        return sessionId;
+    }
+
+    private static async Task<List<Guid>> HistoryIdsAsync(PortalClients portal)
+    {
+        var history = await portal.BackupApi.GetBackupHistoryAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        return (history.Response ?? []).Select(record => record.Id).ToList();
+    }
+
     /// <summary>
     /// Takes every thread of the worker with the backups of other portals and starts a paid backup that has to wait for a
     /// thread. The stub holds the last request of those backups to accounting until <see cref="_threadsReleased"/> is set;

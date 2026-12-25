@@ -118,8 +118,7 @@ public abstract class BackupLifecycleTestBase(AspireAppFixture fixture) : Backup
 
     /// <summary>
     /// The state a canceled job must end in. A canceled job is either gone from the queue or shown as
-    /// Canceled, and it leaves no archive. The one other end the API has been seen to produce is a job
-    /// that registered with the worker after the cancel was answered and then ran to the end: that is
+    /// Canceled, and it leaves no archive. A backup that ends before the cancel reaches it is the one other end: it is
     /// noted as a race in the test output, and still has to be consistent - a completed job has its record.
     /// </summary>
     protected async Task ExpectCanceledJobSettledAsync(string taskId, params bool[] cancelAnswers)

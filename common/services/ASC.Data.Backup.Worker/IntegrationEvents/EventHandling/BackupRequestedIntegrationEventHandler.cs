@@ -75,7 +75,16 @@ public class BackupRequestedIntegrationEventHandler(
             }
             else
             {
-                await backupService.StartBackupAsync(@event.StorageType, @event.StorageParams, @event.ServerBaseUri, @event.Dump, true, @event.TaskId, @event.BillingSessionId, @event.BillingSessionExpire, @event.Headers);
+                var activeTaskId = await backupService.StartBackupAsync(@event.StorageType, @event.StorageParams, @event.ServerBaseUri, @event.Dump, true, @event.TaskId, @event.BillingSessionId, @event.BillingSessionExpire, @event.Headers);
+
+                // The backup of this request was cancelled and another one started before the worker took the request:
+                // no task is made for it, so nothing else closes its payment session.
+                var requestDropped = activeTaskId != @event.TaskId;
+
+                if (requestDropped)
+                {
+                    await backupService.CloseCustomerSessionForBackupAsync(@event.TenantId, @event.BillingSessionId);
+                }
             }
         }
     }

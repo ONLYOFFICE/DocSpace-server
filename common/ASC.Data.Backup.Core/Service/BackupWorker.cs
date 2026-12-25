@@ -151,6 +151,11 @@ public class BackupWorker(
                 if (enqueueTask)
                 {
                     await _backupProgressQueue.EnqueueTask(item);
+
+                    if (await _backupProgressQueue.IsCancelRequested(item.Id))
+                    {
+                        await CancelBackupTaskAsync(item);
+                    }
                 }
                 else
                 {
@@ -191,11 +196,26 @@ public class BackupWorker(
 
         foreach (var t in tasks)
         {
-            await _backupProgressQueue.DequeueTask(t.Id);
+            await CancelBackupTaskAsync(t);
             dequeued = true;
         }
 
         return dequeued;
+    }
+
+    /// <summary>
+    /// Ends a backup and removes its record. A backup that has not ended is cancelled first, so that its job closes the
+    /// payment session and tells the clients even when it has not started. The record goes, because a start that finds
+    /// one of a job that has not ended returns that job instead of making a new backup.
+    /// </summary>
+    private async Task CancelBackupTaskAsync(BackupProgressItem item)
+    {
+        if (!item.IsCompleted)
+        {
+            await _backupProgressQueue.CancelTask(item.Id);
+        }
+
+        await _backupProgressQueue.DequeueTask(item.Id);
     }
 
     public async Task<BackupProgress> GetBackupProgressAsync(int tenantId)
