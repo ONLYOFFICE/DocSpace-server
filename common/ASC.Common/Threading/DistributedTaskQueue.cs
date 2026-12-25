@@ -297,13 +297,10 @@ public class DistributedTaskQueueService<T>(
         var scope = serviceProvider.CreateAsyncScope();
         var queueFactory = scope.ServiceProvider.GetRequiredService<IDistributedTaskQueueFactory>();
         var queue = queueFactory.CreateQueue<T>();
-        var maxDegreeOfParallelism = queue.MaxThreadsCount;
 
-        var readers = maxDegreeOfParallelism == 0 ? [channelReader] : channelReader.Split(maxDegreeOfParallelism, cancellationToken: stoppingToken);
-
-        var tasks = readers.Select(reader1 => Task.Run(async () =>
+        var tasks = Enumerable.Range(0, queue.MaxThreadsCount).Select(_ => Task.Run(async () =>
         {
-            await foreach (var distributedTask in reader1.ReadAllAsync(stoppingToken))
+            await foreach (var distributedTask in channelReader.ReadAllAsync(stoppingToken))
             {
                 // a failure of one task (including transient Redis/cache errors while publishing its
                 // status) must not fault the reader loop: that would stop the host process itself

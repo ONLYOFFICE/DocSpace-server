@@ -1,0 +1,119 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// A queue with its worker running, for a test of what <see cref="ASC.Common.Threading.DistributedTaskQueueService{T}"/>
+/// does: the registrations of the product over a cache, a cancel notify and locks in the memory of this process.
+/// </summary>
+internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Common.Threading.DistributedTask
+{
+    private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
+
+    private readonly ServiceProvider _provider;
+    private readonly IHostedService _worker;
+
+    private RunningTaskQueue(ServiceProvider provider)
+    {
+        _provider = provider;
+        _worker = provider.GetServices<IHostedService>().Single();
+        Queue = provider.GetRequiredService<ASC.Common.Threading.IDistributedTaskQueueFactory>().CreateQueue<T>();
+    }
+
+    public ASC.Common.Threading.DistributedTaskQueue<T> Queue { get; }
+
+    public static async Task<RunningTaskQueue<T>> StartAsync(int maxThreadsCount)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton<IFusionCache>(_ => ServiceHybridCache.Create());
+        services.AddSingleton<ICacheNotify<DistributedTaskCancelation>, MemoryCacheNotify<DistributedTaskCancelation>>();
+        services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
+        services.AddSingleton<ASC.Common.Threading.IDistributedTaskQueueFactory, DefaultDistributedTaskQueueFactory>();
+
+        var diHelper = new DIHelper();
+        diHelper.Configure(services);
+        diHelper.RegisterDistributedTask<T>();
+        ASC.Common.Threading.DefaultDistributedTaskQueueFactoryExtension.RegisterQueue<T>(services, maxThreadsCount);
+
+        var running = new RunningTaskQueue<T>(services.BuildServiceProvider());
+        await running._worker.StartAsync(CancellationToken.None);
+
+        return running;
+    }
+
+    /// <summary>
+    /// Waits until the queue has recorded an end of every task, or 10 seconds, and returns the last recorded statuses.
+    /// </summary>
+    public async Task<DistributedTaskStatus?[]> WaitForEndAsync(params T[] tasks)
+    {
+        var elapsed = Stopwatch.StartNew();
+
+        while (true)
+        {
+            var records = await Task.WhenAll(tasks.Select(task => Queue.PeekTask(task.Id)));
+            var statuses = records.Select(record => record?.Status).ToArray();
+
+            if (elapsed.Elapsed > _deadline
+                || statuses.All(status => status is DistributedTaskStatus.Completed or DistributedTaskStatus.Canceled or DistributedTaskStatus.Failted))
+            {
+                return statuses;
+            }
+
+            await Task.Delay(20);
+        }
+    }
+
+    /// <summary>
+    /// Stops the worker. A job that still runs is waited for 10 seconds at most, so a failed test cannot hang on it.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        using var timeout = new CancellationTokenSource(_deadline);
+        await _worker.StopAsync(timeout.Token);
+        await _provider.DisposeAsync();
+    }
+}
+
+/// <summary>
+/// A task whose job is the delegate of the test.
+/// </summary>
+internal sealed class DelegateTask(Func<CancellationToken, Task> job) : ASC.Common.Threading.DistributedTask
+{
+    protected override Task DoJob()
+    {
+        return job(CancellationToken);
+    }
+}
