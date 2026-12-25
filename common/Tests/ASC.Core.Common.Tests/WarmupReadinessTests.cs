@@ -114,6 +114,51 @@ public class WarmupReadinessTests
     }
 
     [Fact]
+    public async Task Ready_PipelineFails_StillAnswersTheStateOfTheService()
+    {
+        var warmup = new PendingWarmupTask();
+        await using var host = await RunningHost.StartAsync(
+            services => services.AddSingleton<IStartupTask>(warmup),
+            app => app.Use((HttpContext _, RequestDelegate _) => throw new InvalidOperationException("no database, no portal")));
+
+        (await host.GetStatusAsync(ReadyPath)).Should().Be(HttpStatusCode.ServiceUnavailable);
+
+        warmup.End.SetResult();
+
+        await host.WaitUntilReadyAsync();
+    }
+
+    [Fact]
+    public async Task Ready_CheckIgnoresTheCancellation_Answers503AtItsTimeout()
+    {
+        await using var host = await RunningHost.StartAsync(services => services
+            .AddHealthChecks()
+            .Add(new HealthCheckRegistration("deaf", _ => new TimeLimitedHealthCheck(new DeafCheck()), null, ["services"], TimeSpan.FromMilliseconds(200))));
+
+        var status = await host.GetStatusAsync(ReadyPath).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        status.Should().Be(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
+    public void AddCustomHealthCheck_RedisIsConfigured_ItsCheckIsTimeLimited()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:0:name"] = "default",
+                ["ConnectionStrings:0:connectionString"] = "none",
+                ["Redis:Hosts:0:Host"] = "127.0.0.1"
+            })
+            .Build();
+        using var provider = new ServiceCollection().AddCustomHealthCheck(configuration).BuildServiceProvider();
+
+        var registration = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Single(r => r.Name == "redis");
+
+        registration.Factory(provider).Should().BeOfType<TimeLimitedHealthCheck>();
+    }
+
+    [Fact]
     public async Task WarmupFileCreation_NothingItNeedsIsThere_StillSendsItsRequestWithoutCredentials()
     {
         var request = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -184,6 +229,14 @@ public class WarmupReadinessTests
             await ExecuteAsync(cancellationToken);
 
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+    }
+
+    private sealed class DeafCheck : IHealthCheck
+    {
+        public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            return new TaskCompletionSource<HealthCheckResult>().Task;
         }
     }
 

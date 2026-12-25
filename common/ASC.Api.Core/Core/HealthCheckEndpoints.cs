@@ -42,6 +42,7 @@ public static class HealthCheckEndpoints
     /// Maps <c>/health</c> (every check), <c>/ready</c> (the checks tagged "services": may the service get requests)
     /// and <c>/liveness</c> (the process itself). A warm-up in progress is Degraded: <c>/health</c> answers it with
     /// 200, so that a container is not restarted while it warms up, and <c>/ready</c> with 503.
+    /// Both skip the rest of the pipeline, where the lookup of the portal fails without the database.
     /// </summary>
     public static void MapServiceHealthChecks(this IEndpointRouteBuilder endpoints)
     {
@@ -56,7 +57,7 @@ public static class HealthCheckEndpoints
             Predicate = r => r.Tags.Contains("services"),
             ResultStatusCodes = { [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable },
             ResponseWriter = WriteResponseAsync
-        });
+        }).ShortCircuit();
 
         endpoints.MapHealthChecks("/liveness", new HealthCheckOptions { Predicate = r => r.Name.Contains("self") });
     }
