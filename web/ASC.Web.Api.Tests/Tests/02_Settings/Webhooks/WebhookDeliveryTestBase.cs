@@ -529,8 +529,7 @@ public abstract class WebhookDeliveryTestBase(
 
     /// <summary>
     /// <paramref name="subject"/> renames themselves, which publishes <c>user.updated</c>, and returns the new first
-    /// name. Only the user themselves can change the name: the same call made by the owner leaves it as it is and
-    /// publishes nothing.
+    /// name.
     /// </summary>
     protected async Task<string> RenameAsync(User subject)
     {
