@@ -201,6 +201,15 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
     {
         var settings = services.GetRequiredService<VectorizationGlobalSettings>();
 
+        var collection = vectors.GetCollection(new VectorCollectionOptions
+        {
+            Dimension = settings.Model.Dimension,
+            ModelId = settings.Model.Id
+        });
+
+        await collection.EnsureCollectionExistsAsync(CancellationToken);
+        await vectors.DeleteByWebsiteAsync(_tenantId, _websiteId, CancellationToken);
+
         var crawled = await crawl();
         await PublishChanges();
 
@@ -219,15 +228,6 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
             ChunkOverlap = settings.ChunkOverlap,
             TokenCounter = services.GetRequiredService<TokenizerFactory>().GetTokenCounter(settings.Model.Id)
         };
-
-        var collection = vectors.GetCollection(new VectorCollectionOptions
-        {
-            Dimension = settings.Model.Dimension,
-            ModelId = settings.Model.Id
-        });
-
-        await collection.EnsureCollectionExistsAsync(CancellationToken);
-        await vectors.DeleteByWebsiteAsync(_tenantId, _websiteId, CancellationToken);
 
         foreach (var batch in TextChunkingHelper.Split(page.Text, chunkerSettings).Chunk(settings.ChunksBatchSize))
         {
