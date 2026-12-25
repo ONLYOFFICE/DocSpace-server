@@ -2870,6 +2870,12 @@ a recovery key in `state` `active`, and when `userId` names no active account. A
 - **WHEN** `roomId` names no room, a room that is not private, and a private room the user is not a member of
 - **THEN** the answers are 404, 400 and 403
 
+#### Scenario: Request on a link of the room
+
+- **WHEN** a recovery administrator who opened an external link of a private room calls the routes on that link for a user
+  without an access of their own to the room, themselves included
+- **THEN** the files, the wraps and the write answer 403, and the rooms of the user leave the room out
+
 #### Scenario: Archived room
 
 - **WHEN** a recovery administrator reads the files to recover, their wraps and the keys of a member of an archived
@@ -3995,7 +4001,8 @@ fails is logged, and its files stay in the event.
 
 #### Scenario: Removed during the call
 
-- **WHEN** the user is removed from the room after the items were checked and before the answer
+- **WHEN** the user is removed from the room after the items were checked and before the answer, whether or not the
+  request came on a link of the room
 - **THEN** the items carry `error` with `statusCode` 403, the user holds no key stored by the call, and no
   `RecoveryKeyAccessRestored` event is recorded
 

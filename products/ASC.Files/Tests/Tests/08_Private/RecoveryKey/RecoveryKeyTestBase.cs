@@ -459,6 +459,63 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return fileId;
     }
 
+    /// <summary>The token of an external link and the cookies of the link session its proof opened.</summary>
+    protected sealed record LinkSession(string Token, string Cookies);
+
+    /// <summary>
+    /// An external link of the room made by the room's owner, with its session opened by the portal owner. The client is left
+    /// on the portal owner.
+    /// </summary>
+    protected async Task<LinkSession> OpenedRoomLink(RecoveryScene scene)
+    {
+        static string Bytes(int count) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(count));
+
+        var proof = RandomNumberGenerator.GetBytes(32);
+        await _filesClient.Authenticate(scene.RoomOwner);
+        var token = (await _roomsApi.SetRoomLinkAsync(scene.RoomId, new RoomLinkRequest
+        {
+            Access = FileShare.Read,
+            Title = "Private link",
+            LinkType = LinkType.External,
+            LinkPublicKey = Bytes(32),
+            LinkPrivateKeyEnc = Bytes(96),
+            LinkProofHash = Convert.ToBase64String(SHA256.HashData(proof)),
+            PasswordRequired = true
+        }, TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+
+        await _filesClient.Authenticate(Owner);
+        using var opened = await SendRawPrivacyRoomRequest(HttpMethod.Post, $"api/2.0/files/share/{Uri.EscapeDataString(token)}/password", JsonSerializer.Serialize(new { proof = Convert.ToBase64String(proof) }));
+        ((int)opened.StatusCode).Should().Be(200);
+
+        return new LinkSession(token, string.Join("; ", opened.Headers.GetValues("Set-Cookie").Select(v => v.Split(';')[0])));
+    }
+
+    /// <summary>Runs the call with the link and its session on every request, the way a browser on the link sends them.</summary>
+    protected async Task OnLink(LinkSession link, Func<Task> call)
+    {
+        PutOnLink(link);
+        try
+        {
+            await call();
+        }
+        finally
+        {
+            TakeOffLink();
+        }
+    }
+
+    protected void PutOnLink(LinkSession link)
+    {
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, link.Token);
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", link.Cookies);
+    }
+
+    protected void TakeOffLink()
+    {
+        _filesClient.DefaultRequestHeaders.Remove(HttpRequestExtensions.RequestTokenHeader);
+        _filesClient.DefaultRequestHeaders.Remove("Cookie");
+    }
+
     /// <summary>A recovery route as the current caller: the status and, on success, the answer.</summary>
     protected Task<(int Status, JsonElement Answer)> RecoveryRoute(string path) => RecoveryRouteOf($"api/2.0/privacyroom/recoveryKey/{path}");
 

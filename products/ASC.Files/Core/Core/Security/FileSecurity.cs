@@ -1356,7 +1356,17 @@ public class FileSecurity(
     }
 
 
-    private async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId, FilesSecurityActions action)
+    /// <summary>
+    /// Whether the user reads each entry by an access of their own: the link the request came on is not counted, not for
+    /// the caller either. The links the user remembers count as in the other checks. For the caller, call it before any other
+    /// check on that link: such a check keeps the record of the link, and it is taken here.
+    /// </summary>
+    public IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanReadByOwnAccessAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId)
+    {
+        return CanAsync(entries, userId, FilesSecurityActions.Read, includeRequestLink: false);
+    }
+
+    private async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId, FilesSecurityActions action, bool includeRequestLink = true)
     {
         var caller = await GetCallerFactsAsync(userId);
         var isOutsider = caller.IsOutsider;
@@ -1368,6 +1378,7 @@ public class FileSecurity(
 
         // the entries of one list usually share a handful of parents: their chains are read once per parent
         var parentFoldersOf = new Dictionary<T, List<Folder<T>>>();
+        var subjectsOf = new Dictionary<bool, List<OrderedSubject>>();
 
         await foreach (var entry in entries)
         {
@@ -1384,7 +1395,20 @@ public class FileSecurity(
                 parentFoldersOf.Add(entry.ParentId, parentFolders);
             }
 
-            yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, new EntryShares<T>(shares: null), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
+            var shares = includeRequestLink ? new EntryShares<T>(shares: null) : await OwnSharesAsync(entry);
+
+            yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
+        }
+
+        async Task<EntryShares<T>> OwnSharesAsync(FileEntry<T> entry)
+        {
+            var includeAvailableLinks = IncludesAvailableLinks(entry, userId, isDocSpaceAdmin);
+            if (!subjectsOf.TryGetValue(includeAvailableLinks, out var subjects))
+            {
+                subjects = subjectsOf[includeAvailableLinks] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, includeRequestLink: false);
+            }
+
+            return new EntryShares<T>(() => GetSharesAsync(entry, subjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiHub), subjects);
         }
     }
 

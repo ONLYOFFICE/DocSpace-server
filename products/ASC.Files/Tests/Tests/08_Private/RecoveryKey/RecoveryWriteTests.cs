@@ -155,16 +155,19 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
     /// <summary>
     /// A trigger of the test database holds the insert of the member's file key on a named lock of the database server that
     /// the test owns, so the member leaves the room after the item was checked and before its key is stored. The trigger
-    /// and the locks name one portal; the trigger is dropped after the test.
+    /// and the locks name one portal; the trigger is dropped after the test. A link of the room the write comes on keeps
+    /// nothing for the member.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AUserRemovedOrDisabledDuringTheCall_KeepsNoKey_AndNothingIsRecorded(bool disabled)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task AUserRemovedOrDisabledDuringTheCall_KeepsNoKey_AndNothingIsRecorded(bool disabled, bool onLink)
     {
         const int accessRestored = 5180;
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        var link = onLink ? await OpenedRoomLink(scene) : null;
         var trigger = $"test_hold_recovered_key_{TenantId}";
         var marker = $"test_recovered_key_started_{TenantId}";
         var gate = $"test_recovered_key_gate_{TenantId}";
@@ -188,7 +191,14 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         try
         {
             await _filesClient.Authenticate(Owner);
+            if (link != null)
+            {
+                PutOnLink(link);
+            }
+
+            // The request takes the headers of the client when it starts.
             var write = RecoveryWrite(scene.Member.Id, scene.RoomId, (fileId, scene.MemberKeyId, "restored"));
+            TakeOffLink();
             await SaveStarted(marker);
 
             if (disabled)

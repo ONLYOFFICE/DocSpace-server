@@ -342,7 +342,7 @@ public class RecoveryKeyManager(
     /// The checks of every recovery route, in this order: self-hosted (403), the caller a recovery administrator as
     /// stored (403), the private rooms app on (404), an active recovery key (404), <paramref name="userId"/> an active
     /// account (404). With <paramref name="roomId"/>: a room (404), a private one (400), archived or not, and one
-    /// the user reads (403). The caller's own rights in the room are not asked.
+    /// the user reads (403), whatever link the request came on. The caller's own rights in the room are not asked.
     /// </summary>
     public async Task<(UserInfo User, RecoveryKeySettings Key, Folder<int> Room)> DemandRecoveryAsync(Guid userId, int? roomId = null)
     {
@@ -360,12 +360,17 @@ public class RecoveryKeyManager(
         }
 
         var room = await DemandRecoveryRoomAsync(roomId.Value);
-        if (!await fileSecurity.CanReadAsync(room, userId))
+        if (!await ReadsRoomAsync(room, userId))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
         return (user, key, room);
+    }
+
+    private async Task<bool> ReadsRoomAsync(Folder<int> room, Guid userId)
+    {
+        return await fileSecurity.CanReadByOwnAccessAsync(new[] { room }.ToAsyncEnumerable(), userId).AnyAsync(r => r.Item2);
     }
 
     /// <summary>
@@ -469,7 +474,7 @@ public class RecoveryKeyManager(
         }
 
         var folders = daoFactory.GetFolderDao<int>().GetFoldersAsync(rooms.Select(r => r.RoomId));
-        var readable = await fileSecurity.CanReadAsync(folders, userId).Where(r => r.Item2).Select(r => r.Item1.Id).ToHashSetAsync();
+        var readable = await fileSecurity.CanReadByOwnAccessAsync(folders, userId).Where(r => r.Item2).Select(r => r.Item1.Id).ToHashSetAsync();
 
         return new RecoveryRoomsPage([.. rooms.Where(r => readable.Contains(r.RoomId)).Skip(startIndex).Take(count)]);
     }
@@ -1411,7 +1416,7 @@ public class RecoveryKeyManager(
             {
                 // A new object: the check of rights keeps the shares it read on the one it was given.
                 var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
-                if (room != null && await fileSecurity.CanReadAsync(room, userId))
+                if (room != null && await ReadsRoomAsync(room, userId))
                 {
                     return stored;
                 }
