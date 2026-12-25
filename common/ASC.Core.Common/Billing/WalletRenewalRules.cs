@@ -440,6 +440,51 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
+    /// Whether the wallet may be topped up for the renewal from the customer's payment method: it has to be set and not
+    /// expired, as for every other top-up, and not a delayed one, whose money reaches the wallet only once the transfer
+    /// settles. Otherwise, and without a customer (null), the renewal is paid from what the wallet and the bonus already
+    /// hold.
+    /// </summary>
+    public static bool AllowsTopUp(CustomerInfo customer)
+    {
+        return customer is { PaymentMethodStatus: PaymentMethodStatus.Set, IsDelayedPaymentMethod: false };
+    }
+
+    /// <summary>
+    /// The customer that decides on the top-up of a renewal once billing was asked again: the one billing answered with,
+    /// null when it has no such customer, or the <paramref name="known"/> one, read earlier in the renewal, when billing
+    /// gave no answer.
+    /// </summary>
+    public static CustomerInfo CustomerAfterRefresh(CustomerInfo known, CustomerInfo current, bool answered)
+    {
+        return answered ? current : known;
+    }
+
+    /// <summary>
+    /// The message, for the log, of a renewal the wallet and the bonus do not cover: it names why the wallet was not
+    /// topped up when <see cref="AllowsTopUp"/> refused it.
+    /// </summary>
+    public static string NotCoveredMessage(CustomerInfo customer)
+    {
+        const string message = "Insufficient balance";
+
+        if (AllowsTopUp(customer))
+        {
+            return message;
+        }
+
+        var reason = customer?.PaymentMethodStatus switch
+        {
+            null => "the customer could not be found",
+            PaymentMethodStatus.Set => "the payment method is a delayed one",
+            PaymentMethodStatus.Expired => "the payment method has expired",
+            _ => "the customer has no payment method"
+        };
+
+        return $"{message}, the wallet is not topped up: {reason}";
+    }
+
+    /// <summary>
     /// What an interrupted renewal does once billing has answered whether the subscription was extended meanwhile.
     /// <paramref name="resumed"/>: it was started, so the process that left it may have paid. Extended by that process
     /// - its audit entry; extended otherwise (paid by hand, or a renewal left queued) - closed quietly. Not extended: a
