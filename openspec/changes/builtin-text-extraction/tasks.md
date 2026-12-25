@@ -199,7 +199,7 @@ of group 6 is in `.nuget/packages`.
 ## Workflow follow-up
 
 - Archive the change after review with `openspec-archive-change`.
-- A separate change of `DistributedTaskQueue`: the service renews the lease of the tasks it runs itself, so a vectorization task that waits for extraction longer than `TimeUntilUnregisterInSeconds` is not cancelled (review round 3 R1, pre-existing).
+- Open, a separate change of `VectorizationTask`: the task calls `PublishChanges` itself while it waits for the extraction and the parse, so that the queue's cleaner does not cancel it when they take longer than `TimeUntilUnregisterInSeconds`; the queue does not renew the lease of a running task (decided 2026-12-25) (review round 3 R1, pre-existing).
 - Open from 7.8 (buildtools): the Windows installer's store script names `net10.0` while `ASC.AnyDoc` targets `net11.0` only; move it to `net11.0` and check that a service loads `anydoc_host.dll` from the store through `additionalProbingPaths`.
 - A separate pass: regenerate the documents of `sdk/` (the spec, the SDKs, the Postman collection) for the new texts of `aiAttachmentsSaveFile` and `aiAttachmentsSaveFilesMany`.
 - A later change: an AppHost stack without OpenSearch to run the attachment suite against the built-in extractor.
