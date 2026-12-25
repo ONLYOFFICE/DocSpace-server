@@ -125,35 +125,21 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
     /// <summary>
     /// Stores the address in the Knowledge room and returns the stored website, or null when the room already holds this
-    /// address. The unique key decides, so of two requests that add one address at the same time only one stores it.
+    /// address. The unique key decides, so of two requests that add one address at the same time only one stores it. The
+    /// date and the author of the last change of the room move with the website, and stay when none is stored.
     /// </summary>
     public async Task<KnowledgeWebsite> AddKnowledgeWebsiteAsync(int tenantId, int roomId, string url, Guid createBy)
     {
-        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        var row = new DbFilesKnowledgeWebsite
-        {
-            TenantId = tenantId,
-            RoomId = roomId,
-            Url = url,
-            UrlHash = KnowledgeWebsiteUrlHash(url),
-            CreateBy = createBy,
-            CreateOn = DateTime.UtcNow,
-            VectorizationStatus = VectorizationStatus.InProgress
-        };
-
-        filesDbContext.KnowledgeWebsites.Add(row);
-
         try
         {
-            await filesDbContext.SaveChangesAsync();
+            var stored = await StoreKnowledgeWebsitesAsync(tenantId, roomId, [(url, null)], createBy, VectorizationStatus.InProgress);
+
+            return stored.Single();
         }
         catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
         {
             return null;
         }
-
-        return row.Map();
     }
 
     /// <summary>
@@ -162,27 +148,56 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     /// </summary>
     public async Task<List<KnowledgeWebsite>> CopyKnowledgeWebsitesAsync(int tenantId, int fromRoomId, int toRoomId, Guid createBy, VectorizationStatus status)
     {
+        List<(string Url, string Title)> originals;
+
+        await using (var filesDbContext = await dbContextFactory.CreateDbContextAsync())
+        {
+            originals = await filesDbContext.KnowledgeWebsitesByCreatedAsync(tenantId, fromRoomId, null, false, [], false, 0, int.MaxValue)
+                .Select(website => (website.Url, website.Title))
+                .ToListAsync();
+        }
+
+        return originals.Count == 0 ? [] : await StoreKnowledgeWebsitesAsync(tenantId, toRoomId, originals, createBy, status);
+    }
+
+    /// <summary>
+    /// Stores the websites and moves the date and the author of the last change of the room and of the folders above it, as
+    /// saving a file in the room does, in one transaction.
+    /// </summary>
+    private async Task<List<KnowledgeWebsite>> StoreKnowledgeWebsitesAsync(int tenantId, int roomId, List<(string Url, string Title)> websites, Guid createBy, VectorizationStatus status)
+    {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        var originals = await filesDbContext.KnowledgeWebsitesByCreatedAsync(tenantId, fromRoomId, null, false, [], false, 0, int.MaxValue).ToListAsync();
-        var createOn = DateTime.UtcNow;
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
 
-        var copies = originals.ConvertAll(website => new DbFilesKnowledgeWebsite
+        return await strategy.ExecuteAsync(async () =>
         {
-            TenantId = tenantId,
-            RoomId = toRoomId,
-            Url = website.Url,
-            UrlHash = website.UrlHash,
-            Title = website.Title,
-            CreateBy = createBy,
-            CreateOn = createOn,
-            VectorizationStatus = status
+            await using var context = await dbContextFactory.CreateDbContextAsync();
+            await using var tx = await context.Database.BeginTransactionAsync();
+
+            var createOn = DateTime.UtcNow;
+            var rows = websites.ConvertAll(website => new DbFilesKnowledgeWebsite
+            {
+                TenantId = tenantId,
+                RoomId = roomId,
+                Url = website.Url,
+                UrlHash = KnowledgeWebsiteUrlHash(website.Url),
+                Title = website.Title,
+                CreateBy = createBy,
+                CreateOn = createOn,
+                VectorizationStatus = status
+            });
+
+            context.KnowledgeWebsites.AddRange(rows);
+            await context.SaveChangesAsync();
+
+            var folders = await context.DbFolderTreesAsync(roomId).ToListAsync();
+            await context.UpdateFoldersAsync(folders.Select(r => r.ParentId).ToList(), createOn, createBy, tenantId);
+
+            await tx.CommitAsync();
+
+            return rows.ConvertAll(website => website.Map());
         });
-
-        filesDbContext.KnowledgeWebsites.AddRange(copies);
-        await filesDbContext.SaveChangesAsync();
-
-        return copies.ConvertAll(website => website.Map());
     }
 
     /// <summary>

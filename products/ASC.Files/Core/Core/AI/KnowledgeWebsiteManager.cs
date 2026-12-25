@@ -53,8 +53,9 @@ public class KnowledgeWebsiteManager(
 {
     /// <summary>
     /// Stores the address in the Knowledge room and queues the indexing of its page. Returns null when the room already
-    /// holds the address, else the website in the state the queueing left it in. When the room was deleted before the
-    /// website was stored, the website is marked deleted and the room is not found.
+    /// holds the address, else the website in the state the queueing left it in. The clients are told of the room as the
+    /// add left it. When the room was deleted before the website was stored, the website is marked deleted and the room is
+    /// not found.
     /// </summary>
     public async Task<KnowledgeWebsite> AddAsync(Folder<int> room, string url)
     {
@@ -66,27 +67,28 @@ public class KnowledgeWebsiteManager(
             return null;
         }
 
-        if (await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id) is null)
+        var changedRoom = await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id);
+        if (changedRoom is null)
         {
             await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, room.Id, website.Id);
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
-        await WriteAddedAuditAsync(room, website, null);
+        await WriteAddedAuditAsync(changedRoom, website, null);
 
         try
         {
-            await socketManager.CreateKnowledgeWebsiteAsync(room, website.Id);
+            await socketManager.CreateKnowledgeWebsiteAsync(changedRoom, website.Id);
         }
         catch (Exception e)
         {
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
         }
 
-        await socketManager.UpdateRoomsAsync([room], logger);
+        await socketManager.UpdateRoomsAsync([changedRoom], logger);
 
         List<KnowledgeWebsite> queued = [website];
-        await QueueVectorizationAsync(tenantId, room, queued);
+        await QueueVectorizationAsync(tenantId, changedRoom, queued);
 
         return queued.FirstOrDefault() ?? website;
     }
