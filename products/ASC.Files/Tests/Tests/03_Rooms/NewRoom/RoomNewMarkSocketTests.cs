@@ -322,6 +322,29 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
     }
 
     [Fact]
+    public async Task InvitedTwice_InOneRequest_BackToTheRoleOfTheirGroup_IsToldNothing()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Role Back");
+        var member = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, groupId, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations = [new RoomInvitation { Id = member.Id, Access = FileShare.Editing }, new RoomInvitation { Id = member.Id, Access = FileShare.Read }],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
+        await InviteToRoom(room.Id, member, FileShare.ContentCreator);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.ContentCreator, "the first request ended with the role the member had");
+        socket.CountOf(ChangeAccessRights, _ => true).Should().Be(1);
+    }
+
+    [Fact]
     public async Task OpeningTheRoom_ReachesTheMemberAlone()
     {
         var room = await CreateCustomRoom("Autotest New Room Socket Opened");

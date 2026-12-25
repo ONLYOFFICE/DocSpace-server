@@ -938,6 +938,11 @@ public class FileSharingAceHelper(
                 {
                     result.OwnRoles[id] = w.Access;
                 }
+                else
+                {
+                    // The last entry about the account is the stored one: it takes back the role an earlier entry gave
+                    result.OwnRoles.Remove(id);
+                }
             }
         }
 

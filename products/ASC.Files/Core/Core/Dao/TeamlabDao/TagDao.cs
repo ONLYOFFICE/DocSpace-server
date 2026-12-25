@@ -466,7 +466,7 @@ internal abstract class BaseTagDao<T>(
                 await internalFilesDbContext.SaveChangesAsync();
 
                 var tagIds = stored.DistinctBy(t => t.Owner).Concat(missing).Select(t => t.Id).ToList();
-                var linked = await internalFilesDbContext.LinkedTagIdsAsync(tenantId, tagIds, entryId, FileEntryType.Folder).ToHashSetAsync();
+                var linked = await internalFilesDbContext.LinkedIdsOfTagsAsync(tenantId, tagIds, entryId, FileEntryType.Folder).ToHashSetAsync();
                 var createOn = _tenantUtil.DateTimeToUtc(_tenantUtil.DateTimeNow());
 
                 internalFilesDbContext.TagLink.AddRange(tagIds.Where(id => !linked.Contains(id)).Select(id => new DbFilesTagLink
