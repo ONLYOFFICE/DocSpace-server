@@ -1557,43 +1557,14 @@ public class TariffService(
 
     public async Task<CustomerInfo> GetCustomerInfoAsync(int tenantId, bool refresh = false)
     {
-        var (customerInfo, _) = await ReadCustomerInfoAsync(tenantId, refresh);
-
-        return customerInfo;
-    }
-
-    public async Task<(CustomerInfo Customer, bool Answered)> RefreshCustomerInfoAsync(int tenantId)
-    {
-        try
-        {
-            return await ReadCustomerInfoAsync(tenantId, refresh: true);
-        }
-        catch (Exception error)
-        {
-            // A lock not given or a cache out of reach: the outcome is as unknown as after a request that failed
-            LogError(error, tenantId.ToString());
-
-            return (null, false);
-        }
-    }
-
-    /// <summary>
-    /// The billing customer of the portal, from the cache unless <paramref name="refresh"/>, and whether the billing
-    /// service answered this read; a customer from the cache is not such an answer.
-    /// </summary>
-    private async Task<(CustomerInfo Customer, bool Answered)> ReadCustomerInfoAsync(int tenantId, bool refresh)
-    {
         var cacheKey = GetBillingCustomerCacheKey(tenantId);
 
         var customerInfo = refresh ? null : await GetFromCache<CustomerInfo>(cacheKey);
 
         if (customerInfo != null)
         {
-            return (customerInfo.IsDefault() ? null : customerInfo, false);
+            return customerInfo.IsDefault() ? null : customerInfo;
         }
-
-        // Billing answers "cannot find" for a portal that is not its customer: an answer, unlike a failure
-        var answered = false;
 
         await using (await distributedLockProvider.TryAcquireLockAsync($"{cacheKey}_lock"))
         {
@@ -1601,40 +1572,90 @@ public class TariffService(
 
             if (customerInfo != null)
             {
-                return (customerInfo.IsDefault() ? null : customerInfo, false);
+                return customerInfo.IsDefault() ? null : customerInfo;
             }
 
-            if (billingClient.Configured)
-            {
-                try
-                {
-                    var portalId = await coreSettings.GetKeyAsync(tenantId);
-                    customerInfo = await billingClient.GetCustomerInfoAsync(portalId);
-                    answered = true;
-                    await hybridCache.SetAsync(cacheKey, customerInfo, TimeSpan.FromMinutes(10));
-                }
-                catch (Exception error)
-                {
-                    answered |= error is BillingNotFoundException;
-                    LogError(error, tenantId.ToString());
-
-                    // A failure is no answer: a customer known from before stays in the cache for the rest of its time
-                    var known = answered ? null : await GetFromCache<CustomerInfo>(cacheKey);
-                    if (known == null || known.IsDefault())
-                    {
-                        await hybridCache.SetAsync(cacheKey, new CustomerInfo(), TimeSpan.FromMinutes(10));
-                    }
-                }
-
-                // Only an answer of billing is remembered: after a failure the last answer keeps deciding the grace period
-                if (answered)
-                {
-                    await RememberDelayedPaymentMethodAsync(tenantId, customerInfo is { IsDelayedPaymentMethod: true });
-                }
-            }
+            (customerInfo, _) = await AskCustomerInfoAsync(tenantId, cacheKey);
         }
 
-        return (customerInfo, answered);
+        return customerInfo;
+    }
+
+    public async Task<(CustomerInfo Customer, bool Answered)> RefreshCustomerInfoAsync(int tenantId)
+    {
+        var cacheKey = GetBillingCustomerCacheKey(tenantId);
+        (CustomerInfo Customer, bool Answered) read = (null, false);
+
+        try
+        {
+            await using (await distributedLockProvider.TryAcquireLockAsync($"{cacheKey}_lock"))
+            {
+                read = await AskCustomerInfoAsync(tenantId, cacheKey);
+            }
+        }
+        catch (Exception error)
+        {
+            // Without the lock billing was not asked, so it gave no answer. A lock that cannot be released fails after
+            // the read, and an answer already given stands.
+            LogError(error, tenantId.ToString());
+        }
+
+        return read;
+    }
+
+    /// <summary>
+    /// Asks the billing service for the customer of the portal and caches what it said; run under the lock of the
+    /// customer. Answered tells an answer, also the one that the portal is not a customer, from a failure, and once
+    /// billing has answered, a cache that does not take the answer is logged and does not lose it.
+    /// </summary>
+    private async Task<(CustomerInfo Customer, bool Answered)> AskCustomerInfoAsync(int tenantId, string cacheKey)
+    {
+        if (!billingClient.Configured)
+        {
+            return (null, false);
+        }
+
+        CustomerInfo customerInfo = null;
+        bool answered;
+
+        try
+        {
+            var portalId = await coreSettings.GetKeyAsync(tenantId);
+            customerInfo = await billingClient.GetCustomerInfoAsync(portalId);
+            answered = true;
+        }
+        catch (Exception error)
+        {
+            // Billing answers "cannot find" for a portal that is not its customer: an answer, unlike a failure
+            answered = error is BillingNotFoundException;
+            LogError(error, tenantId.ToString());
+        }
+
+        if (!answered)
+        {
+            // A failure is no answer: a customer known from before stays in the cache for the rest of its time
+            var known = await GetFromCache<CustomerInfo>(cacheKey);
+            if (known == null || known.IsDefault())
+            {
+                await hybridCache.SetAsync(cacheKey, new CustomerInfo(), TimeSpan.FromMinutes(10));
+            }
+
+            return (null, false);
+        }
+
+        try
+        {
+            await hybridCache.SetAsync(cacheKey, customerInfo ?? new CustomerInfo(), TimeSpan.FromMinutes(10));
+        }
+        catch (Exception error)
+        {
+            LogError(error, tenantId.ToString());
+        }
+
+        // Only an answer of billing is remembered: after a failure the last answer keeps deciding the grace period
+        await RememberDelayedPaymentMethodAsync(tenantId, customerInfo is { IsDelayedPaymentMethod: true });
+
+        return (customerInfo, true);
     }
 
     private static readonly FusionCacheEntryOptions _delayedPaymentMethodReadOptions = new()

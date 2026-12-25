@@ -587,8 +587,9 @@ public class RenewSubscriptionService(
                     var (current, answered) = await tariffService.RefreshCustomerInfoAsync(data.TenantId);
                     customerInfo = WalletRenewalRules.CustomerAfterRefresh(customerInfo, current, answered);
 
-                    // The renewal goes on in the name of the payer billing names now, who gets the failure letter too.
-                    // Without a customer read now, the payer known before stays and gets it, as the owner does.
+                    // The renewal goes on in the name of the payer billing names now, who gets the failure letter with the
+                    // owner; one who is no active user of the portal leaves both to the owner alone. Without a customer
+                    // read now, the payer known before stays.
                     if (current != null)
                     {
                         payer = await userManager.GetActivePayerAsync(current);

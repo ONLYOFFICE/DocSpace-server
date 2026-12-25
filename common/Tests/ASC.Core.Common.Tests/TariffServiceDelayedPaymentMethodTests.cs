@@ -328,6 +328,49 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
         (await RememberedAsync()).Should().BeTrue("the last answer about the payment method stays");
     }
 
+    [Theory]
+    [InlineData("no customer")]
+    [InlineData("no payment method")]
+    [InlineData("delayed")]
+    [InlineData("card")]
+    public async Task RefreshCustomerInfoAsync_LockCannotBeReleased_KeepsTheAnswerOfBilling(string answer)
+    {
+        // The card known before must not decide once billing has answered, whatever becomes of the lock after that
+        await _hybridCache.SetAsync(TariffService.GetBillingCustomerCacheKey(TenantId), CachedCustomer(delayed: false), TimeSpan.FromMinutes(10),
+            token: TestContext.Current.CancellationToken);
+        _billingAnswer = AnswerOf(answer);
+        var service = CreateService(_hybridCache, CreateBillingClient(_billing).client, new UnreleasableLockProvider());
+
+        var (customer, answered) = await service.RefreshCustomerInfoAsync(TenantId);
+
+        ShouldBeTheAnswer(customer, answered, answer);
+    }
+
+    [Theory]
+    [InlineData("no customer")]
+    [InlineData("no payment method")]
+    [InlineData("delayed")]
+    [InlineData("card")]
+    public async Task RefreshCustomerInfoAsync_AnswerCannotBeCached_KeepsTheAnswerOfBilling(string answer)
+    {
+        var key = TariffService.GetBillingCustomerCacheKey(TenantId);
+        await _hybridCache.SetAsync(key, CachedCustomer(delayed: false), TimeSpan.FromMinutes(10), token: TestContext.Current.CancellationToken);
+        var (cache, _) = RecordingProxy<IFusionCache>.Create(_hybridCache, (method, args) =>
+        {
+            if (method.Name == nameof(IFusionCache.SetAsync) && Equals(args[0], key))
+            {
+                throw new InvalidOperationException("The cache does not take the customer");
+            }
+        });
+        _billingAnswer = AnswerOf(answer);
+        var service = CreateService(cache, CreateBillingClient(_billing).client, new InMemoryLockProvider());
+
+        var (customer, answered) = await service.RefreshCustomerInfoAsync(TenantId);
+
+        ShouldBeTheAnswer(customer, answered, answer);
+        (await RememberedAsync()).Should().Be(answer == "delayed", "the answer about the payment method is remembered all the same");
+    }
+
     [Fact]
     public async Task GetCustomerInfoAsync_EarlierAnswerCannotBeRead_KeepsTheNewAnswerAndTellsTheClients()
     {
@@ -474,6 +517,24 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
             $$"""{"PortalId":"{{PaymentRegion}}{{TenantId}}","PaymentMethodStatus":1,"PaymentMethodType":"{{(delayed ? "sepa_debit" : "card")}}","IsDelayedPaymentMethod":{{(delayed ? "true" : "false")}},"Email":"owner@example.com"}""");
     }
 
+    private static Func<StubResponse> AnswerOf(string answer)
+    {
+        return answer switch
+        {
+            "no customer" => () => Reply(HttpStatusCode.OK, """{"Message":"error: cannot find portal"}"""),
+            "no payment method" => () => Reply(HttpStatusCode.OK, $$"""{"PortalId":"{{PaymentRegion}}{{TenantId}}","PaymentMethodStatus":0,"Email":"owner@example.com"}"""),
+            _ => () => Customer(delayed: answer == "delayed")
+        };
+    }
+
+    // The customer billing answered with decides on the top-up of a renewal, not the card known before
+    private static void ShouldBeTheAnswer(CustomerInfo? customer, bool answered, string answer)
+    {
+        answered.Should().BeTrue("billing answered before the failure");
+        (customer == null).Should().Be(answer == "no customer");
+        WalletRenewalRules.AllowsTopUp(WalletRenewalRules.CustomerAfterRefresh(CachedCustomer(delayed: false), customer, answered)).Should().Be(answer == "card");
+    }
+
     private static CustomerInfo CachedCustomer(bool delayed)
     {
         return new CustomerInfo
@@ -497,6 +558,20 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
         public Task RefreshAsync(string key, CancellationToken token = default) => throw new InvalidOperationException("The distributed cache does not answer");
         public void Remove(string key) => throw new InvalidOperationException("The distributed cache does not answer");
         public Task RemoveAsync(string key, CancellationToken token = default) => throw new InvalidOperationException("The distributed cache does not answer");
+    }
+
+    // A lock store that goes out of reach while the lock is held: the lock is given, and its release fails.
+    private sealed class UnreleasableLockProvider : IDistributedLockProvider
+    {
+        public Task<IDistributedLockHandle> TryAcquireFairLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default) => Task.FromResult<IDistributedLockHandle>(new Handle());
+        public Task<IDistributedLockHandle> TryAcquireLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default) => Task.FromResult<IDistributedLockHandle>(new Handle());
+
+        private sealed class Handle : IDistributedLockHandle
+        {
+            public void Dispose() => throw new InvalidOperationException("The lock store does not answer");
+            public ValueTask DisposeAsync() => throw new InvalidOperationException("The lock store does not answer");
+            public ValueTask ReleaseAsync() => throw new InvalidOperationException("The lock store does not answer");
+        }
     }
 
     // A plan with a quota of its own that lapsed two days ago: inside the grace days, and computed without a database.

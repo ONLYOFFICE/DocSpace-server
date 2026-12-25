@@ -725,7 +725,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Payer changed since the customer was cached
 
-- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, and billing, asked for the customer again then, names another payer than the cached customer
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, and billing, asked for the customer again then, names another payer than the cached customer, an active user of the portal
 - **THEN** the audit entry of the renewal names the new payer, and a failure letter goes to the new payer and the owner
 
 #### Scenario: Wallet covers the price without a payment method
