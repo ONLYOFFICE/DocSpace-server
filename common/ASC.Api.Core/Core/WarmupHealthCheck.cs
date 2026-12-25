@@ -35,6 +35,12 @@ namespace ASC.Api.Core.Core;
 
 public class WarmupState
 {
+    /// <summary>
+    /// The longest time the warm-up tasks keep the service not ready: one that hangs must not keep it out of
+    /// rotation for good.
+    /// </summary>
+    public TimeSpan Limit { get; init; } = TimeSpan.FromMinutes(3);
+
     private volatile bool _isReady = true;
     public bool IsReady => _isReady;
     public void StartWarmup() => _isReady = false;

@@ -39,3 +39,10 @@ public interface IStartupTask
 }
 
 public interface IStartupTaskNotAwaitable : IStartupTask;
+
+/// <summary>
+/// A background task that only warms the service up: the host starts without waiting for it, but the service
+/// reports ready only after it ends or <c>WarmupState.Limit</c> passes. A background task that changes data, such as
+/// a migration, does not take this interface: it may run for long and the service works without it.
+/// </summary>
+public interface IWarmupStartupTask : IStartupTaskNotAwaitable;

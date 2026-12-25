@@ -51,6 +51,7 @@ global using ASC.Api.Core.Routing;
 global using ASC.Api.Utils;
 global using ASC.Common;
 global using ASC.Common.Threading;
+global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Web;
 global using ASC.Core;
 global using ASC.Core.Billing;
@@ -96,6 +97,7 @@ global using ASC.Web.Api.Routing;
 global using ASC.Web.Core;
 global using ASC.Web.Core.Files;
 global using ASC.Web.Core.PublicResources;
+global using ASC.Web.Core.Quota;
 global using ASC.Web.Core.Users;
 global using ASC.Files.Core.Services.NotifyService;
 global using ASC.Web.Files;
@@ -117,11 +119,15 @@ global using ASC.Webhooks.Core;
 global using Autofac;
 
 global using Microsoft.AspNetCore.Authorization;
+global using Microsoft.AspNetCore.Hosting.Server;
+global using Microsoft.AspNetCore.Hosting.Server.Features;
 global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.Mvc.ModelBinding;
 global using Microsoft.AspNetCore.RateLimiting;
+global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Hosting.WindowsServices;
+global using Microsoft.Extensions.Options;
 
 global using Newtonsoft.Json.Linq;
 
