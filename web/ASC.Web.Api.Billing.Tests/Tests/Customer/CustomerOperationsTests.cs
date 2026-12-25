@@ -131,6 +131,38 @@ public class CustomerOperationsTests(AspireAppFixture fixture) : BaseTest(fixtur
         charge.Sources.Select(s => (s.SubAccount, s.IsBonus, s.Amount)).Should().Equal((53, true, 1.0), (51, false, 0.5));
     }
 
+    /// <remarks>
+    /// Defect PG-1 of the register: the display name of the participant came back HTML-encoded.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "PG-1")]
+    public async Task GetCustomerOperations_ParticipantNameWithApostrophe_DisplayNameIsPlainText()
+    {
+        // Arrange
+        await _peopleClient.Authenticate(Owner);
+        var fakeMember = Initializer.FakerMember.Generate();
+        var member = (await _profilesApi.AddMemberAsync(new MemberRequestDto
+        {
+            CultureName = "en-US",
+            Email = fakeMember.Email,
+            Password = fakeMember.Password,
+            FirstName = "Autotest",
+            LastName = "O'Hara",
+            Type = EmployeeType.User
+        }, TestContext.Current.CancellationToken)).Response;
+
+        Payments.Customer(Owner.Email).Balance(10m)
+            .On(PaymentService.Accounting, "GET", "/customer/by-name/{portalId}/operations",
+                $$"""{"collection":[{"date":"2026-10-20T10:00:00Z","service":"ai-tools","description":"Chat","quantity":3,"currency":"USD","credit":0,"debit":1.5,"participantName":"{{member.Id}}"}],"offset":0,"limit":25,"totalQuantity":1,"totalPage":1,"currentPage":1}""");
+
+        // Act
+        var report = (await _paymentApi.GetCustomerOperationsAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        report.Collection.Should().ContainSingle().Which.ParticipantDisplayName.Should().Be("Autotest O'Hara");
+    }
+
     [Fact]
     public async Task GetCustomerOperations_PortalIsNotACustomer_ReturnsNothingWithoutAskingAccounting()
     {

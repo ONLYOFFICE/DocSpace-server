@@ -45,7 +45,7 @@ public class EmployeeDto
     public Guid Id { get; set; }
 
     /// <summary>
-    /// The HTML-encoded user's display name formatted according to the default format for the current culture.
+    /// The user's display name as plain text, formatted according to the default format for the current culture.
     /// </summary>
     /// <example>Mike Zanyatski</example>
     public string DisplayName { get; set; }
@@ -170,7 +170,8 @@ public class EmployeeDtoHelper(
     protected async Task<EmployeeDto> InitAsync(EmployeeDto result, UserInfo userInfo)
     {
         result.Id = userInfo.Id;
-        result.DisplayName = _displayUserSettingsHelper.GetFullUserName(userInfo);
+        // Plain text, like FirstName and LastName: a client escapes it where it renders it
+        result.DisplayName = _displayUserSettingsHelper.GetFullUserName(userInfo, withHtmlEncode: false);
         result.HasAvatar = await _userPhotoManager.UserHasAvatar(userInfo.Id);
         result.IsAnonim = userInfo.Id.Equals(ASC.Core.Configuration.Constants.Guest.ID);
 

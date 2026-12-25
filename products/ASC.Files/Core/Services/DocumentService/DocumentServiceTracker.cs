@@ -180,11 +180,11 @@ public class DocumentServiceTrackerHelper(
 
         if (httpContextAccessor?.HttpContext != null)
         {
-            queryParams["request-x-real-ip"] = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+            queryParams[MessageSettings.CallbackClientIpParameter] = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
 
             if (httpContextAccessor.HttpContext.Request.Headers.TryGetValue("User-Agent", out var header))
             {
-                queryParams["request-user-agent"] = header.First();
+                queryParams[MessageSettings.CallbackClientUserAgentParameter] = header.First();
             }
         }
 

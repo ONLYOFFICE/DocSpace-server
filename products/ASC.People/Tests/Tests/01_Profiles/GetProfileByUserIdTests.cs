@@ -54,6 +54,25 @@ public class GetProfileByUserIdTests(AspireAppFixture fixture) : BaseTest(fixtur
         profile.Response.Email.Should().Be(target.Email);
     }
 
+    /// <remarks>
+    /// Defect PG-1 of the register, its other field: <c>department</c> joined the names of the groups HTML-encoded while <c>groups</c> did not.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "PG-1")]
+    public async Task GetProfileByUserId_GroupNameWithApostrophe_DepartmentIsPlainText()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        var groupName = $"O'Hara & Co {Guid.NewGuid():N}";
+        await _peopleClient.Authenticate(Owner);
+        await _groupApi.AddGroupAsync(new GroupRequestDto(groupName: groupName, groupManager: Owner.Id, members: [user.Id]), TestContext.Current.CancellationToken);
+
+        var profile = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        profile.Groups.Should().ContainSingle().Which.Name.Should().Be(groupName);
+        profile.Department.Should().Be(groupName);
+    }
+
     [Fact]
     public async Task GetProfileByUserId_ByUser_ShouldThrowAccessDenied()
     {

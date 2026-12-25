@@ -204,7 +204,7 @@ internal class FolderDao(
         int? groupId = null,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null, bool matchAllTags = false)
     {
         if (withSubfolders && roomTypeOnly.HasValue)
         {
@@ -225,8 +225,8 @@ internal class FolderDao(
         var q = GetFolderQuery(filesDbContext, r => parentsIds.Contains(r.ParentId));
 
         q = !withSubfolders ?
-            BuildRoomsQuery(filesDbContext, q, filter, tags, subjectId, searchByTags, withoutTags, searchByTypes, false, excludeSubject, subjectOwnerId, subjectEntriesIds, quotaFilter, groupId, privacyFilter, withAiFolder, roomTypeOnly) :
-            BuildRoomsWithSubfoldersQuery(filesDbContext, parentsIds, filter, tags, searchByTags, searchByTypes, withoutTags, excludeSubject, subjectId, subjectOwnerId, subjectEntriesIds, privacyFilter, withAiFolder);
+            BuildRoomsQuery(filesDbContext, q, filter, tags, subjectId, searchByTags, withoutTags, searchByTypes, false, excludeSubject, subjectOwnerId, subjectEntriesIds, quotaFilter, groupId, privacyFilter, withAiFolder, roomTypeOnly, matchAllTags) :
+            BuildRoomsWithSubfoldersQuery(filesDbContext, parentsIds, filter, tags, searchByTags, searchByTypes, withoutTags, excludeSubject, subjectId, subjectOwnerId, subjectEntriesIds, privacyFilter, withAiFolder, matchAllTags: matchAllTags);
 
         q = await ApplyFolderSearchAsync(q, filesDbContext, searchText, metadataFilter);
 
@@ -253,7 +253,7 @@ internal class FolderDao(
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool excludeAiProjectContent = false, bool shareFlagsLater = false)
+        bool excludeAiProjectContent = false, bool shareFlagsLater = false, bool matchAllTags = false)
     {
         if (CheckInvalidFilters(filterTypes) || provider != ProviderFilter.None)
         {
@@ -269,8 +269,8 @@ internal class FolderDao(
         var q = GetFolderQuery(filesDbContext, f => roomsIds.Contains(f.Id) || (f.CreateBy == _authContext.CurrentAccount.ID && parentsIds != null && parentsIds.Contains(f.ParentId)));
 
         q = !withSubfolders ?
-            BuildRoomsQuery(filesDbContext, q, filter, tags, subjectId, searchByTags, withoutTags, searchByTypes, false, excludeSubject, subjectOwnerId, subjectEntriesIds, groupId: groupId, privacyFilter: privacyFilter, withAiFolder: withAiFolder) :
-            BuildRoomsWithSubfoldersQuery(filesDbContext, roomsIds, filter, tags, searchByTags, searchByTypes, withoutTags, excludeSubject, subjectId, subjectOwnerId, subjectEntriesIds, privacyFilter, withAiFolder, excludeAiProjectContent);
+            BuildRoomsQuery(filesDbContext, q, filter, tags, subjectId, searchByTags, withoutTags, searchByTypes, false, excludeSubject, subjectOwnerId, subjectEntriesIds, groupId: groupId, privacyFilter: privacyFilter, withAiFolder: withAiFolder, matchAllTags: matchAllTags) :
+            BuildRoomsWithSubfoldersQuery(filesDbContext, roomsIds, filter, tags, searchByTags, searchByTypes, withoutTags, excludeSubject, subjectId, subjectOwnerId, subjectEntriesIds, privacyFilter, withAiFolder, excludeAiProjectContent, matchAllTags);
 
         q = await ApplyFolderSearchAsync(q, filesDbContext, searchText, metadataFilter);
 
@@ -2637,13 +2637,13 @@ internal class FolderDao(
     }
 
     public IAsyncEnumerable<Folder<int>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
-        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null)
+        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null, bool matchAllTags = false)
     {
         return AsyncEnumerable.Empty<Folder<int>>();
     }
 
     public IAsyncEnumerable<Folder<int>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<int> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId,
-        string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null)
+        string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null, bool matchAllTags = false)
     {
         return AsyncEnumerable.Empty<Folder<int>>();
     }
@@ -2732,7 +2732,8 @@ internal class FolderDao(
     }
 
     private IQueryable<DbFolder> BuildRoomsQuery(FilesDbContext filesDbContext, IQueryable<DbFolder> query, IEnumerable<FolderType> folderTypes, IEnumerable<string> tags, Guid subjectId, bool searchByTags, bool withoutTags,
-        bool searchByFilter, bool withSubfolders, bool excludeSubject, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter = QuotaFilter.All, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false, FolderType? roomTypeOnly = null)
+        bool searchByFilter, bool withSubfolders, bool excludeSubject, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter = QuotaFilter.All, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false, FolderType? roomTypeOnly = null,
+        bool matchAllTags = false)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         if (roomTypeOnly.HasValue)
@@ -2783,7 +2784,11 @@ internal class FolderDao(
                 .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom).Any(t => t.EntryId == f.Id.ToString()));
         }
 
-        if (searchByTags && !withSubfolders)
+        if (searchByTags && !withSubfolders && matchAllTags)
+        {
+            query = WhereCarriesAllTags(filesDbContext, query, tags);
+        }
+        else if (searchByTags && !withSubfolders)
         {
             query = query.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag.TagId })
                 .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, result.TagId, tagInfo.TenantId, tagInfo.Name })
@@ -2804,9 +2809,21 @@ internal class FolderDao(
         return query;
     }
 
+    /// <summary>
+    /// Keeps the rooms that carry a custom tag of each given name.
+    /// </summary>
+    private IQueryable<DbFolder> WhereCarriesAllTags(FilesDbContext filesDbContext, IQueryable<DbFolder> query, IEnumerable<string> tags)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        var carrying = filesDbContext.FolderIdsCarryingAllTags(tenantId, tags);
+
+        return query.Where(f => carrying.Contains(f.Id.ToString()));
+    }
+
     private IQueryable<DbFolder> BuildRoomsWithSubfoldersQuery(FilesDbContext filesDbContext, IEnumerable<int> roomsIds, IEnumerable<FolderType> folderTypes, IEnumerable<string> tags, bool searchByTags, bool searchByFilter, bool withoutTags,
         bool withoutMe, Guid subjectId, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        bool excludeAiProjectContent = false)
+        bool excludeAiProjectContent = false, bool matchAllTags = false)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var q1 = GetFolderQuery(filesDbContext, f => roomsIds.Contains(f.Id));
@@ -2817,7 +2834,7 @@ internal class FolderDao(
 
         if (searchByTags)
         {
-            var q2 = q1.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tagLink) => new { folder, tagLink.TagId })
+            var q2 = matchAllTags ? WhereCarriesAllTags(filesDbContext, q1, tags).Select(f => f.Id) : q1.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tagLink) => new { folder, tagLink.TagId })
                 .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tag) => new { result.folder, tag.TenantId, tag.Name })
                 .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => r.folder.Id).Distinct();

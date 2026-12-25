@@ -236,7 +236,7 @@ While `enable` is true and at least one address is stored, the server SHALL answ
 
 ### Requirement: Listing two-factor methods
 
-`getTfaSettings` SHALL answer 200 to the owner with the methods the portal offers, each with `id`, `title`, `enabled`, `available`, `trustedIps`, `mandatoryUsers` and `mandatoryGroups`. An anonymous caller SHALL get 401.
+`getTfaSettings` SHALL answer 200 to the owner with the methods the portal offers, each with `id`, `title`, `enabled`, `available`, `trustedIps`, `mandatoryUsers`, `mandatoryGroups` and `mandatoryRoles`. An anonymous caller SHALL get 401.
 
 #### Scenario: Methods listed
 
@@ -307,7 +307,7 @@ When `updateTfaSettings` or `updateTfaSettingsLink` switches a method on, the se
 
 ### Requirement: Who must pass the second factor
 
-With a method on, `authenticateMe` SHALL ask for the second factor instead of issuing a token, answering `tfa` true and `tfaKey`. A request from an address in `trustedIps` SHALL be exempt unless the account is in `mandatoryUsers` or belongs to a group in `mandatoryGroups`; those lists SHALL take precedence over `trustedIps`.
+With a method on, `authenticateMe` SHALL ask for the second factor instead of issuing a token, answering `tfa` true and `tfaKey`. A request from an address in `trustedIps` SHALL be exempt unless the account is in `mandatoryUsers`, belongs to a group in `mandatoryGroups` or is of a user type in `mandatoryRoles`; those lists SHALL take precedence over `trustedIps`.
 
 #### Scenario: Listed user from a trusted address
 
@@ -316,13 +316,63 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 #### Scenario: Unlisted user from a trusted address
 
-- **WHEN** `trustedIps` covers the request and the account is in neither list
+- **WHEN** `trustedIps` covers the request and none of the three lists takes the account in
 - **THEN** sign-in answers `tfa` false with a token
 
 #### Scenario: Member of a mandatory group
 
 - **WHEN** `trustedIps` covers the request and the account belongs to a group in `mandatoryGroups`
 - **THEN** sign-in answers `tfa` true with `tfaKey`
+
+### Requirement: Mandatory roles of the two-factor policy
+
+`updateTfaSettings` SHALL take `mandatoryRoles`, a list of user types (`DocSpaceAdmin`, `RoomAdmin`, `User`, `Guest`) that replaces the stored one. An account whose type is listed SHALL pass the second factor from an address in `trustedIps` too. The type is the account's own: the owner counts as `DocSpaceAdmin`, and a DocSpace administrator is not a `RoomAdmin`. An element that names no single type (`All`, an unknown name or number, joined names) SHALL answer 400 and store nothing.
+
+#### Scenario: Account of a listed role
+
+- **WHEN** `trustedIps` covers the request and the account's type is in `mandatoryRoles`
+- **THEN** sign-in answers `tfa` true and no token
+- **AND** an account of another type signs in from the same address with a token
+
+#### Scenario: Owner under the DocSpace administrator role
+
+- **WHEN** `trustedIps` covers the request and `mandatoryRoles` holds `DocSpaceAdmin`
+- **THEN** the owner's sign-in answers `tfa` true and no token
+
+#### Scenario: List replaced
+
+- **WHEN** a policy with `mandatoryRoles` is saved and a later request leaves `mandatoryRoles` out
+- **THEN** `getTfaSettings` shows the saved types first and an empty list after the later request
+
+#### Scenario: Not a user type
+
+- **WHEN** `mandatoryRoles` holds `All`, 99, `Owner` or the one string `RoomAdmin, Guest`, with `type` App
+- **THEN** the answer is 400 and the method is not switched on
+
+#### Scenario: Role listed by an administrator who is not the owner
+
+- **WHEN** a DocSpace administrator other than the owner saves `mandatoryRoles` with `DocSpaceAdmin`
+- **THEN** the answer is 200
+- **AND** the owner's sign-in from an address in `trustedIps` answers `tfa` true and no token
+
+### Requirement: The address a sign-in is decided by
+
+The exemption of `trustedIps`, the count of failed sign-ins and the address in the login history SHALL take the address of the request's connection, as the proxies the installation trusts forward it. An address a request names for itself in another way SHALL NOT be taken in its place.
+
+#### Scenario: Trusted address named by the request
+
+- **WHEN** a sign-in comes from an address outside `trustedIps` and names an address of `trustedIps` for itself
+- **THEN** sign-in answers `tfa` true and no token
+
+#### Scenario: Failed sign-ins that name different addresses
+
+- **WHEN** the failed sign-ins of one account come from one address and each names another address for itself
+- **THEN** they are counted together, and the sign-in after `attemptCount` of them answers 403
+
+#### Scenario: Address in the login history
+
+- **WHEN** a sign-in names an address for itself
+- **THEN** the login history does not record that address
 
 ### Requirement: Policy change with a confirmation link
 

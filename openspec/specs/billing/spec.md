@@ -915,6 +915,11 @@ name not sold), `startDate`/`endDate` in the portal time zone, `participantName`
 - **WHEN** `participantName` names nobody
 - **THEN** the system answers 200 with an empty `collection`
 
+#### Scenario: Participant whose name has an apostrophe
+
+- **WHEN** a movement was caused by a member whose surname is `O'Hara`
+- **THEN** its `participantDisplayName` is plain text, with `O'Hara` and not `O&#39;Hara`
+
 #### Scenario: Movement of a kind this build does not know
 
 - **WHEN** the accounting service returns a movement whose `type` this build does not know (a name added after the release, a number it does not define, a null)
