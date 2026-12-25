@@ -751,19 +751,10 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         }
         else if (tags != null && tags.Any() && matchAllTags)
         {
-            // A custom tag of each given name on the room, one condition per name, each compared as the database compares names.
-            // Not precompiled on purpose: the conditions are composed per call from the requested names.
-            var mapped = q.Join(filesDbContext.ThirdpartyIdMapping, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId });
+            var carrying = filesDbContext.FolderIdsCarryingAllTags(tenantId, tags);
 
-            foreach (var name in tags.Distinct(StringComparer.Ordinal))
-            {
-                mapped = mapped.Where(r => filesDbContext.TagLink
-                    .Where(l => l.TenantId == tenantId && l.EntryType == FileEntryType.Folder && l.EntryId == r.HashId)
-                    .Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => t)
-                    .Any(t => t.TenantId == tenantId && t.Type == TagType.Custom && t.Name == name));
-            }
-
-            q1 = mapped.Select(r => new { Account = r.account, Hash = r.HashId });
+            q1 = q.Join(mappings, f => f.FolderId, m => m.Id, (account, map) => new { Account = account, Hash = map.HashId })
+                .Where(r => carrying.Contains(r.Hash));
         }
         else if (tags != null && tags.Any())
         {

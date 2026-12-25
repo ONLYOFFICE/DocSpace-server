@@ -42,6 +42,11 @@ The section SHALL support the ordinary listing filters.
 - **WHEN** a signed-in account resolves a Read link to a folder in someone else's My documents with `getExternalShareData`
 - **THEN** the account's Shared with me lists the folder with access Read once the link has been resolved
 
+#### Scenario: File of an archived room opened through a link
+
+- **WHEN** a member of an archived room adds a file of it to Recent through the file's Read link, and the member is removed from the room after it is restored
+- **THEN** the account's Shared with me does not list the file, while it lists a file of a room that was active when the link was used
+
 #### Scenario: Shared by and owned by
 
 - **WHEN** an entry is read through a share
@@ -70,7 +75,10 @@ The section SHALL support the ordinary listing filters.
 
 ### Requirement: The Recent section
 
-The system SHALL keep a personal Recent section per account: the files the account opened, newest first, files only, from My documents, from rooms of every type or reached through a link. A file of an archived room readable only through a link SHALL NOT be recorded. The listing accepts a folder-type filter. Opening it through the file handler records a file; `addFileToRecent` needs read access and is idempotent. `deleteRecent` SHALL clear the listed files without checking access.
+The system SHALL keep a personal Recent section per account: the files the account opened, newest first,
+files only. Files from My documents, rooms of every type and links are recorded, in an archived room not all; the listing accepts a folder-type filter. A file is recorded when opened through the file
+handler and MAY be added with `addFileToRecent`, which needs read access and is idempotent. `deleteRecent`
+SHALL clear the listed files from the caller's own history without checking access.
 
 #### Scenario: File from My documents added to Recent
 
@@ -101,6 +109,12 @@ The system SHALL keep a personal Recent section per account: the files the accou
 
 - **WHEN** an account has opened more than 1000 files
 - **THEN** the server keeps at most the 1000 most recent marks of that account
+
+## ADDED Requirements
+
+### Requirement: A file of an archived room in Recent
+
+A file of an archived room that the account can read only through a link SHALL NOT be recorded in the account's Recent, neither when it is opened nor with `addFileToRecent`, which still answers with the file. For a member of the room, its owner and a DocSpace admin the file SHALL be recorded as any other.
 
 #### Scenario: File of an archived room opened through its link
 

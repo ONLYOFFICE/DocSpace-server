@@ -3401,9 +3401,25 @@ public class FileSecurity(
 
         var excludeAiProjectContent = withSubfolders && searchArea is SearchArea.Any or SearchArea.AiHub;
 
+        // Read by its id, an archived room does not use a link remembered while it was active: listed by it, the room would show read rights its own page refuses. It is left out of the records the query starts from, so its subfolders and files are not listed either.
+        IEnumerable<int> roomIds = internalRecords.Keys;
+        var idsByLink = searchArea == SearchArea.Any && storageFilter != StorageFilter.ThirdParty
+            ? internalRecords.Where(r => r.Value.IsLink).Select(r => r.Key).ToList()
+            : [];
+
+        if (idsByLink.Count > 0)
+        {
+            var archivedByLink = await folderDao.GetFoldersAsync(idsByLink, checkShare: false)
+                .Where(IsArchivedOfAnother)
+                .Select(f => f.Id)
+                .ToHashSetAsync();
+
+            roomIds = internalRecords.Keys.Where(id => !archivedByLink.Contains(id)).ToList();
+        }
+
         var rooms = storageFilter == StorageFilter.ThirdParty
             ? []
-            : await folderDao.GetRoomsAsync(internalRecords.Keys, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, rootFoldersIds, groupId, privacyFilter, withAiFolder, metadataFilter,
+            : await folderDao.GetRoomsAsync(roomIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, rootFoldersIds, groupId, privacyFilter, withAiFolder, metadataFilter,
                     excludeAiProjectContent, marksOfThePageLater, matchAllTags)
                 .Where(r => withSubfolders || r.IsRoom)
                 .Where(r => MatchesFormsSplit(r, searchArea))
@@ -3416,6 +3432,7 @@ public class FileSecurity(
             ? []
             : await folderThirdPartyDao.GetProviderBasedRoomsAsync(searchArea, thirdPartyRecords.Keys, filterTypes, tagNames, subjectId, search, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, groupId, matchAllTags)
                 .Where(r => withSubfolders || r.IsRoom)
+                .Where(r => !IsArchivedOfAnother(r) || thirdPartyRecords.GetValueOrDefault(r.Id) is not { IsLink: true })
                 .Where(r => Filter(r, thirdPartyRecords))
                 .Distinct()
                 .ToListAsync();
@@ -3440,6 +3457,11 @@ public class FileSecurity(
         entries.AddRange(thirdPartyRooms);
 
         return entries;
+
+        bool IsArchivedOfAnother<T>(Folder<T> folder)
+        {
+            return folder.RootFolderType == FolderType.Archive && folder.CreateBy != authContext.CurrentAccount.ID;
+        }
 
         bool Filter<T>(FileEntry<T> entry, IReadOnlyDictionary<T, FileShareRecord<T>> records)
         {

@@ -19,3 +19,9 @@ link rules themselves.
 
 - **WHEN** a portal member who was never invited resolves the primary link of an archived Public room
 - **THEN** the answer has `shared` false, and after the room is restored it is not in the member's Rooms section
+
+#### Scenario: Room archived after its link was resolved
+
+- **WHEN** a portal User who was never invited resolved the primary link of a Public room, the room is archived afterwards, and the User lists the rooms with `getRoomsFolder` and `searchArea=Any`
+- **THEN** the archived room is not listed; for a User who was invited to the room as well it is listed
+- **AND** the rooms root read with `getFolderByFolderId` and `searchArea=Any` lists the subfolders and files of the room only for the invited User

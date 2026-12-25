@@ -367,7 +367,7 @@ A deleted profile SHALL no longer appear in `getAllProfiles`, including when its
 
 ### Requirement: People search reads the stored names
 
-The text filter of the people searches SHALL match the stored names and email address directly, not a search index, so an empty result is a real miss. The `displayName` of a profile SHALL be plain text, built from the stored names without HTML encoding, in the full profile and in the short one; the `user.*` webhook payloads keep it HTML-encoded.
+The text filter of the people searches SHALL match the stored names and email address directly, not a search index, so an empty result is a real miss. The `displayName` of a profile SHALL be plain text, built from the stored names without HTML encoding, in the full profile and in the short one; every webhook payload that names a person keeps it HTML-encoded.
 
 #### Scenario: Name with an apostrophe
 

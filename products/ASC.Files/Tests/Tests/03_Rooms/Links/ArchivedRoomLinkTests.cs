@@ -147,6 +147,116 @@ public class ArchivedRoomLinkTests(
         shared.Files.Should().NotContain(f => f.Title == archivedFile.Title);
     }
 
+    /// <remarks>
+    /// The link is opened while the room is active, so the caller's lists remember it. Reading an archived room by its id does not use a remembered link, and neither does the listing of all sections.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RoomKnownByItsLinkBeforeArchiving_IsListedInAnyOnlyForAMember(bool invited)
+    {
+        await _filesClient.Authenticate(Owner);
+        var room = await CreatePublicRoom("Autotest Archived Remembered Link " + Guid.NewGuid().ToString()[..8]);
+        var token = (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        var member = await InviteContact(EmployeeType.User);
+
+        await _filesClient.Authenticate(member);
+        await _sharingApi.GetExternalShareDataAsync(token, folderId: room.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken);
+        (await RoomIdsAsync(SearchArea.Any)).Should().Contain(room.Id, "setup control: the active room joined the list through its link");
+
+        await _filesClient.Authenticate(Owner);
+        if (invited)
+        {
+            await InviteToRoom(room.Id, member, FileShare.ContentCreator);
+        }
+
+        await ArchiveRoom(room.Id);
+
+        await _filesClient.Authenticate(member);
+        (await RoomIdsAsync(SearchArea.Any)).Contains(room.Id).Should().Be(invited);
+        (await RoomIdsAsync(SearchArea.Archive)).Contains(room.Id).Should().Be(invited);
+    }
+
+    /// <remarks>
+    /// The rooms root read as a folder lists the subfolders and the files of the rooms too, with the subfolders searched by default.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ContentOfARoomKnownByItsLinkBeforeArchiving_IsListedInTheRoomsRootOnlyForAMember(bool invited)
+    {
+        await _filesClient.Authenticate(Owner);
+        var suffix = Guid.NewGuid().ToString()[..8];
+        var room = await CreatePublicRoom("Autotest Archived Remembered Content " + suffix);
+        var folder = await CreateFolder("Autotest Subfolder " + suffix, room.Id);
+        var roomFile = await CreateFile($"Autotest Room File {suffix}.docx", room.Id);
+        var nestedFile = await CreateFile($"Autotest Nested File {suffix}.docx", folder.Id);
+        var token = (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        var member = await InviteContact(EmployeeType.User);
+        string[] content = [folder.Title, roomFile.Title, nestedFile.Title];
+
+        await _filesClient.Authenticate(member);
+        var rootId = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Active, cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Id;
+        await _sharingApi.GetExternalShareDataAsync(token, folderId: room.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken);
+        (await TitlesUnderAsync(rootId)).Should().Contain(content, "setup control: the content of an active room is listed through its link");
+
+        await _filesClient.Authenticate(Owner);
+        if (invited)
+        {
+            await InviteToRoom(room.Id, member, FileShare.ContentCreator);
+        }
+
+        await ArchiveRoom(room.Id);
+
+        await _filesClient.Authenticate(member);
+        var titles = await TitlesUnderAsync(rootId);
+
+        if (invited)
+        {
+            titles.Should().Contain(content);
+        }
+        else
+        {
+            titles.Should().NotContain(content);
+        }
+    }
+
+    /// <remarks>
+    /// A mark by the link shows once the member has left the room: the file would stay in their Shared with me.
+    /// </remarks>
+    [Fact]
+    public async Task FileLinkInAnArchivedRoom_AddedToRecentByAMember_DoesNotJoinTheirSharedList()
+    {
+        await _filesClient.Authenticate(Owner);
+        var activeRoom = await CreateCustomRoom("Autotest Active File Link Of A Member");
+        var archivedRoom = await CreateCustomRoom("Autotest Archived File Link Of A Member");
+        var activeFile = await CreateFile("Autotest Active Member " + Guid.NewGuid().ToString()[..8] + ".docx", activeRoom.Id);
+        var archivedFile = await CreateFile("Autotest Archived Member " + Guid.NewGuid().ToString()[..8] + ".docx", archivedRoom.Id);
+        var activeToken = (await _filesApi.SetFileExternalLinkAsync(
+            activeFile.Id, new FileLinkRequest(Guid.NewGuid(), FileShare.Read), TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        var archivedToken = (await _filesApi.SetFileExternalLinkAsync(
+            archivedFile.Id, new FileLinkRequest(Guid.NewGuid(), FileShare.Read), TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        var member = await InviteContact(EmployeeType.User);
+        await InviteToRoom(activeRoom.Id, member, FileShare.Read);
+        await InviteToRoom(archivedRoom.Id, member, FileShare.Read);
+        await ArchiveRoom(archivedRoom.Id);
+
+        await _filesClient.Authenticate(member);
+        await WithToken(activeToken, () => _filesApi.AddFileToRecentAsync(activeFile.Id, TestContext.Current.CancellationToken));
+        await WithToken(archivedToken, () => _filesApi.AddFileToRecentAsync(archivedFile.Id, TestContext.Current.CancellationToken));
+
+        await _filesClient.Authenticate(Owner);
+        await _roomsApi.UnarchiveRoomAsync(archivedRoom.Id, new ArchiveRoomRequest(false), TestContext.Current.CancellationToken);
+        await WaitLongOperation();
+        await InviteToRoom(activeRoom.Id, member, FileShare.None);
+        await InviteToRoom(archivedRoom.Id, member, FileShare.None);
+
+        await _filesClient.Authenticate(member);
+        var shared = (await _foldersApi.GetFolderByFolderIdAsync(await GetShareFolderIdAsync(member), cancellationToken: TestContext.Current.CancellationToken)).Response;
+        shared.Files.Should().Contain(f => f.Title == activeFile.Title, "setup control: the link of a file of an active room is remembered for a member too");
+        shared.Files.Should().NotContain(f => f.Title == archivedFile.Title);
+    }
+
     [Fact]
     public async Task FileLinkInAnArchivedRoom_OpensTheFile()
     {
@@ -275,11 +385,23 @@ public class ArchivedRoomLinkTests(
         content.Response.Files.Should().ContainSingle(f => f.Title == file.Title);
     }
 
-    private async Task<List<int>> ActiveRoomIdsAsync()
+    private Task<List<int>> ActiveRoomIdsAsync()
     {
-        var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Active, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        return RoomIdsAsync(SearchArea.Active);
+    }
+
+    private async Task<List<int>> RoomIdsAsync(SearchArea searchArea)
+    {
+        var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: searchArea, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         return (rooms.Folders ?? []).OfType<FolderDto>().Select(f => f.Id).ToList();
+    }
+
+    private async Task<List<string>> TitlesUnderAsync(int rootId)
+    {
+        var listing = (await _foldersApi.GetFolderByFolderIdAsync(rootId, searchArea: SearchArea.Any, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        return [.. (listing.Folders ?? []).Select(f => f.Title), .. (listing.Files ?? []).Select(f => f.Title)];
     }
 
     private async Task<List<string>> RecentTitlesAsync()

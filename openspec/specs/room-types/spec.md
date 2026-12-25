@@ -165,6 +165,7 @@ also attached and detached with `addRoomTags` and `deleteRoomTags`, and rooms ar
 
 - **WHEN** `getRoomsFolder` is called with a `tags` array of 101 names, with `matchAllTags` or without
 - **THEN** the system rejects the request (400), and an array of 100 names is accepted
+- **AND** names given twice count each time, and `withoutTags` does not lift the limit
 - **AND** an empty array filters nothing
 
 #### Scenario: Rooms carrying every named tag
@@ -173,7 +174,7 @@ also attached and detached with `addRoomTags` and `deleteRoomTags`, and rooms ar
 - **THEN** only the rooms carrying both A and B are listed; a room carrying only one of them is not
 - **AND** a name given twice counts once, so `["A","A"]` lists every room carrying A
 - **AND** with `matchAllTags` false or omitted the rooms carrying any of the names are listed
-- **AND** with `withoutTags` true, `tags` and `matchAllTags` are ignored
+- **AND** with `withoutTags` true, `tags` and `matchAllTags` filter nothing
 
 #### Scenario: Single-use tag disappears with its room
 

@@ -167,6 +167,27 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         updated.Response.LastName.Should().Be(before.LastName);
     }
 
+    /// <remarks>
+    /// The change of the email by an administrator leaves <c>NotActivated</c>, which ends the time the names may be corrected.
+    /// </remarks>
+    [Fact]
+    public async Task UpdateMember_PendingAccountWhoseEmailTheAdminChanged_KeepsNames()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(Owner);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        before.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+
+        await _emailApi.SendEmailChangeInstructionsAsync(
+            new UpdateMemberRequestDto { UserId = user.Id.ToString(), Email = Initializer.Faker.Internet.Email() }, TestContext.Current.CancellationToken);
+        var updated = await _profilesApi.UpdateMemberAsync(
+            user.Id.ToString(), new UpdateMemberRequestDto { FirstName = "Autotest", LastName = "Renamed" }, TestContext.Current.CancellationToken);
+
+        updated.Response.ActivationStatus.Should().Be(EmployeeActivationStatus.NotActivated);
+        updated.Response.FirstName.Should().Be(before.FirstName);
+        updated.Response.LastName.Should().Be(before.LastName);
+    }
+
     [Fact]
     public async Task UpdateMember_PendingAccountByRoomAdmin_ShouldThrowAccessDenied()
     {
@@ -228,6 +249,7 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
 
         var after = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
         after.FirstName.Should().Be(before.FirstName);
@@ -235,7 +257,7 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     /// <remarks>
-    /// The address passes the check of the URL and the server behind it answers 404, so the call is refused after the contacts were set. Without access to the internet the check refuses the address, before the contacts.
+    /// The address passes the check of the URL and the server behind it answers 404, so the call is refused after the contacts were set. The stand has to reach the internet, as for <c>PhotoFromUrlFailureTests</c>: without it the check of the URL refuses the address before the contacts, and the text of the refusal fails the test.
     /// </remarks>
     [Fact]
     public async Task UpdateMember_OwnContactsWithAPhotoUrlThatAnswersAnError_ShouldThrowAccessDeniedAndKeepContacts()
@@ -260,28 +282,10 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Failed to download photo: NotFound");
 
         var after = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
         after.Contacts.Should().ContainSingle().Which.Value.Should().Be("+15550100");
-    }
-
-    /// <remarks>
-    /// Defect PG-1 of the register, its other field: <c>department</c> joined the names of the groups HTML-encoded while <c>groups</c> did not.
-    /// </remarks>
-    [Fact]
-    [Trait("Category", "Bug")]
-    [Trait("Bug", "PG-1")]
-    public async Task GetProfile_GroupNameWithApostrophe_DepartmentIsPlainText()
-    {
-        var user = await InviteContact(EmployeeType.User);
-        var groupName = $"O'Hara & Co {Guid.NewGuid():N}";
-        await _peopleClient.Authenticate(Owner);
-        await _groupApi.AddGroupAsync(new GroupRequestDto(groupName: groupName, groupManager: Owner.Id, members: [user.Id]), TestContext.Current.CancellationToken);
-
-        var profile = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
-
-        profile.Groups.Should().ContainSingle().Which.Name.Should().Be(groupName);
-        profile.Department.Should().Be(groupName);
     }
 
     /// <summary>

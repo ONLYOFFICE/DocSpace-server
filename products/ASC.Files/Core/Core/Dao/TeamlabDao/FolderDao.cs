@@ -2810,22 +2810,15 @@ internal class FolderDao(
     }
 
     /// <summary>
-    /// Keeps the rooms that carry a custom tag of each given name, one condition per name, so each name is compared as the database compares names: with a case-insensitive collation a name repeated in another letter case does not ask for a second tag.
+    /// Keeps the rooms that carry a custom tag of each given name.
     /// </summary>
     private IQueryable<DbFolder> WhereCarriesAllTags(FilesDbContext filesDbContext, IQueryable<DbFolder> query, IEnumerable<string> tags)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        // Not precompiled on purpose: one condition per requested name, composed onto the room query built per call
-        foreach (var name in tags.Distinct(StringComparer.Ordinal))
-        {
-            query = query.Where(f => filesDbContext.TagLink
-                .Where(l => l.TenantId == tenantId && l.EntryType == FileEntryType.Folder && l.EntryId == f.Id.ToString())
-                .Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => t)
-                .Any(t => t.TenantId == tenantId && t.Type == TagType.Custom && t.Name == name));
-        }
+        var carrying = filesDbContext.FolderIdsCarryingAllTags(tenantId, tags);
 
-        return query;
+        return query.Where(f => carrying.Contains(f.Id.ToString()));
     }
 
     private IQueryable<DbFolder> BuildRoomsWithSubfoldersQuery(FilesDbContext filesDbContext, IEnumerable<int> roomsIds, IEnumerable<FolderType> folderTypes, IEnumerable<string> tags, bool searchByTags, bool searchByFilter, bool withoutTags,
