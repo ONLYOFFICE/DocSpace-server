@@ -43,6 +43,7 @@ import {
   modelCallGate,
   useUpstream,
 } from "./helpers/upstream.js";
+import { ioTurn, listen, send, until } from "./helpers/rawHttp.js";
 import { useFastTimers } from "./helpers/time.js";
 import { createApp } from "../createApp.js";
 import logger from "../log.js";
@@ -287,6 +288,122 @@ describe("POST /internal/web-search/crawl", () => {
         "web-search crawl: the provider request failed: the answer cannot be read",
       );
     });
+  });
+
+  // An answer whose headers arrive and whose body does not. msw does not end a body when the
+  // request is aborted, so the body follows the signal here.
+  function gatewayStalls(): AbortSignal[] {
+    const signals: AbortSignal[] = [];
+    upstream.use(
+      modelCallGate(),
+      http.post(GATEWAY, ({ request: asked }) => {
+        signals.push(asked.signal);
+        return new HttpResponse(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              asked.signal.addEventListener("abort", () => controller.error(asked.signal.reason));
+            },
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+    return signals;
+  }
+
+  describe("with a provider that stalls after its headers", () => {
+    useFastTimers();
+
+    it("answers 502", async () => {
+      vi.mocked(logger.error).mockClear();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      configIs(onlyoffice);
+      const signals = gatewayStalls();
+
+      const reply = await crawl({ url });
+
+      expect(reply.status).toBe(502);
+      expect(reply.body).toEqual({ error: "Upstream request failed" });
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringMatching(/^web-search crawl: .* failed: upstream timeout$/),
+      );
+    });
+  });
+
+  describe("with a provider whose answer is larger than the limit", () => {
+    // Slow enough for the answer to be read before the engine's timeout of a request.
+    useFastTimers(10);
+
+    it("answers 502 to an answer over 10 MiB instead of reading it whole", async () => {
+      vi.mocked(logger.error).mockClear();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      configIs(onlyoffice);
+      const megabyte = new Uint8Array(1024 * 1024).fill(0x78);
+      upstream.use(
+        modelCallGate(),
+        http.post(GATEWAY, () => {
+          // Without a declared length: the size shows only by reading.
+          const chunks = [
+            new TextEncoder().encode('{"results":[{"text":"'),
+            ...Array.from({ length: 11 }, () => megabyte),
+            new TextEncoder().encode('"}]}'),
+          ];
+          return new HttpResponse(
+            new ReadableStream<Uint8Array>({
+              pull(controller) {
+                const chunk = chunks.shift();
+                if (chunk) {
+                  controller.enqueue(chunk);
+                } else {
+                  controller.close();
+                }
+              },
+            }),
+            { headers: { "Content-Type": "application/json" } },
+          );
+        }),
+      );
+
+      const reply = await crawl({ url });
+
+      expect(reply.status).toBe(502);
+      expect(reply.body).toEqual({ error: "Upstream request failed" });
+      expect(logger.error).toHaveBeenCalledWith(
+        "web-search crawl: the provider request failed: the answer is over 10485760 bytes",
+      );
+    });
+  });
+
+  it("ends the provider request when the caller goes away, and makes no other", async () => {
+    vi.mocked(logger.error).mockClear();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const server = await listen(app);
+    try {
+      configIs(onlyoffice);
+      const signals = gatewayStalls();
+      const exchange = send(server.port, {
+        path: PATH,
+        headers: { ...PORTAL_HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      await until(() => signals.length === 1);
+
+      exchange.abort();
+      await until(() => signals[0]?.aborted === true);
+      // Past the pause after which the engine tries a failed request again.
+      for (let i = 0; i < 30; i += 1) {
+        await vi.advanceTimersByTimeAsync(100);
+        await ioTurn();
+      }
+
+      expect(signals).toHaveLength(1);
+      expect(logger.error).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      await server.close();
+    }
   });
 
   it.each(["get", "put", "delete"] as const)("answers 404 to %s", async (method) => {
