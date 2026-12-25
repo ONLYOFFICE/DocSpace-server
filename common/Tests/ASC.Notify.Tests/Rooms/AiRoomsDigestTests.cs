@@ -66,7 +66,7 @@ public class AiRoomsDigestTests
         var scheduleDate = (await WaitForAuditEventsAsync(scope, [roomId])).Single().Date.AddDays(1);
 
         var activities = await scope.Services.GetRequiredService<FilesProductEntryPoint>()
-            .GetAuditEventsAsync(scheduleDate, scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
+            .GetAuditEventsAsync(scheduleDate, scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture, new WhatsNewPortalData());
 
         var activity = activities.Should().ContainSingle(a => a.RoomTitle == title).Subject;
         activity.RoomUri.Should().Contain("/" + string.Format(link, roomId));
@@ -107,7 +107,7 @@ public class AiRoomsDigestTests
         dates.Select(d => d.Date).Distinct().Should().ContainSingle();
 
         var activities = await scope.Services.GetRequiredService<FilesProductEntryPoint>()
-            .GetAuditEventsAsync(dates[0].Date.AddDays(1), scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
+            .GetAuditEventsAsync(dates[0].Date.AddDays(1), scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture, new WhatsNewPortalData());
 
         activities.Should().ContainSingle(a => a.RoomTitle == room.Title);
         activities.Should().NotContain(a => a.RoomTitle == project.Title);
@@ -116,7 +116,7 @@ public class AiRoomsDigestTests
     /// <summary>
     /// A rename of a skill set or a knowledge base reaches a manager of the room with its text and the link to the AI
     /// rooms section, and neither a member who may only read the room nor a member outside it. The room and its members
-    /// are stored, and each digest is read as the recipient, as <see cref="StudioWhatsNewNotify"/> reads it.
+    /// are stored, and each digest is read as the recipient, all of them in one mailing, as <see cref="StudioWhatsNewNotify"/> reads it.
     /// </summary>
     [Theory]
     [InlineData(MessageAction.SkillSetRenamed, FolderType.InstructionsRoom, "renamed the skill set")]
@@ -144,9 +144,12 @@ public class AiRoomsDigestTests
 
         await AddAuditEventAsync(scope, actor.Id, action, scheduleDate.AddDays(-1).AddHours(12), room.Id, newTitle, roomType, oldTitle);
 
-        var managerActivities = await DigestOfAsync(scope, manager, scheduleDate);
-        var readerActivities = await DigestOfAsync(scope, reader, scheduleDate);
-        var outsiderActivities = await DigestOfAsync(scope, outsider, scheduleDate);
+        // one mailing: what the first recipient reads is shared with the ones after
+        var portalData = new WhatsNewPortalData();
+        var outsiderActivities = await DigestOfAsync(scope, outsider, scheduleDate, portalData);
+        var actorActivities = await DigestOfAsync(scope, actor, scheduleDate, portalData);
+        var readerActivities = await DigestOfAsync(scope, reader, scheduleDate, portalData);
+        var managerActivities = await DigestOfAsync(scope, manager, scheduleDate, portalData);
 
         var activity = managerActivities.Should().ContainSingle(a => a.RoomTitle == newTitle).Subject;
         activity.RoomUri.Should().Contain($"/ai-rooms/{room.Id}/filter?folder={room.Id}");
@@ -156,6 +159,7 @@ public class AiRoomsDigestTests
 
         readerActivities.Should().NotContain(a => a.RoomTitle == newTitle);
         outsiderActivities.Should().NotContain(a => a.RoomTitle == newTitle);
+        actorActivities.Should().NotContain(a => a.RoomTitle == newTitle, "the digest lists what others did");
     }
 
     /// <summary>
@@ -214,12 +218,12 @@ public class AiRoomsDigestTests
         }
     }
 
-    private static async Task<List<ActivityInfo>> DigestOfAsync(LetterScope scope, UserInfo recipient, DateTime scheduleDate)
+    private static async Task<List<ActivityInfo>> DigestOfAsync(LetterScope scope, UserInfo recipient, DateTime scheduleDate, WhatsNewPortalData? portalData = null)
     {
         await scope.Services.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, recipient.Id);
 
         var activities = await scope.Services.GetRequiredService<FilesProductEntryPoint>()
-            .GetAuditEventsAsync(scheduleDate, recipient.Id, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
+            .GetAuditEventsAsync(scheduleDate, recipient.Id, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture, portalData ?? new WhatsNewPortalData());
 
         return activities.ToList();
     }
