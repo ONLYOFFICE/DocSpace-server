@@ -81,6 +81,16 @@ public class WarmupReadinessTests
     }
 
     [Fact]
+    public async Task Ready_AwaitedTaskTimesOut_ServiceStartsAndBecomesReady()
+    {
+        await using var host = await RunningHost.StartAsync(services => services.AddSingleton<IStartupTask>(new TimedOutTask()));
+
+        await host.WaitUntilReadyAsync();
+
+        host.Log.Should().ContainSingle(entry => entry.Level == LogLevel.Error && entry.Message.Contains(nameof(TimedOutTask)));
+    }
+
+    [Fact]
     public async Task Ready_WarmupHangs_ServiceBecomesReadyAtTheLimitAndNamesTheTask()
     {
         await using var host = await RunningHost.StartAsync(services => services
@@ -117,6 +127,17 @@ public class WarmupReadinessTests
 
         (await request.Task.WaitAsync(_hostTimeout, TestContext.Current.CancellationToken)).Should().BeEmpty();
         await host.WaitUntilReadyAsync();
+        host.Log.Should().NotContain(entry => entry.Message.Contains("request failed"), "the refusal is the answer it expects");
+    }
+
+    [Fact]
+    public async Task WarmupFileCreation_RequestIsNotRefusedAsUnauthenticated_LogsThatItFailed()
+    {
+        await using var host = await RunningHost.StartAsync(services => services.AddHttpClient().AddStartupTask<WarmupFileCreationStartupTask>());
+
+        await host.WaitUntilReadyAsync();
+
+        host.Log.Should().ContainSingle(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("request failed"), "nothing answers the path with 401");
     }
 
     [Fact]
@@ -152,6 +173,11 @@ public class WarmupReadinessTests
 
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
         }
+    }
+
+    private sealed class TimedOutTask : IStartupTask
+    {
+        public Task ExecuteAsync(CancellationToken cancellationToken = default) => throw new TaskCanceledException("a call of the task timed out");
     }
 
     private sealed class PendingWarmupTask : PendingTask, IWarmupStartupTask;

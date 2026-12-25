@@ -233,7 +233,7 @@ public class WarmupFileCreationStartupTask(
             .FirstOrDefault(binding => binding.Scheme == Uri.UriSchemeHttp && !binding.IsUnixPipe && !binding.IsNamedPipe);
         if (address == null)
         {
-            return;
+            throw new InvalidOperationException("The service listens on no plain HTTP address.");
         }
 
         var host = address.Host is "0.0.0.0" or "[::]" or "*" or "+" ? "127.0.0.1" : address.Host;
@@ -243,5 +243,11 @@ public class WarmupFileCreationStartupTask(
         using var content = JsonContent.Create(new { title = Title });
         using var response = await httpClientFactory.CreateClient("customHttpClientNoCookie")
             .PostAsync($"http://{host}:{address.Port}/api/2.0/files/@my/file", content, timeout.Token);
+
+        // any other answer comes from an earlier part of the pipeline, or from no service at all
+        if (response.StatusCode != HttpStatusCode.Unauthorized)
+        {
+            throw new HttpRequestException($"The request was answered with {(int)response.StatusCode} instead of 401.");
+        }
     }
 }

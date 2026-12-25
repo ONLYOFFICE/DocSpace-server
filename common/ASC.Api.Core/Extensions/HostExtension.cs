@@ -128,7 +128,7 @@ public static class HostExtension
                         logger.InfoStartupTaskCompleted(taskName, TimeProvider.System.GetElapsedTime(taskStart).TotalMilliseconds);
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     logger.ErrorStartupTaskFailed(taskName, ex);
                 }
