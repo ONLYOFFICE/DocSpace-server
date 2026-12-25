@@ -42,7 +42,8 @@ namespace ASC.Web.Api.ApiModel.RequestsDto;
 ///   "id": {},
 ///   "trustedIps": ["192.0.2.1", "203.0.113.0/24"],
 ///   "mandatoryUsers": [],
-///   "mandatoryGroups": []
+///   "mandatoryGroups": [],
+///   "mandatoryRoles": ["DocSpaceAdmin", "RoomAdmin"]
 /// }
 /// </example>
 public class TfaRequestsDto
@@ -73,19 +74,83 @@ public class TfaRequestsDto
     public List<string> TrustedIps { get; set; }
 
     /// <summary>
-    /// The accounts that must pass the challenge whatever their address, by portal user ID. This is the whole list
-    /// that is to hold afterwards - leaving it out clears it rather than keeping it - and naming the portal owner is
-    /// refused unless the caller is the owner.
+    /// The accounts that must pass the challenge even from an address in `trustedIps`, by portal user ID. This is
+    /// the whole list that is to hold afterwards - leaving it out clears it rather than keeping it - and naming the
+    /// portal owner is refused unless the caller is the owner.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryUsers { get; set; }
 
     /// <summary>
-    /// The groups whose members must pass the challenge whatever their address, by group ID. This is the whole list
-    /// that is to hold afterwards - leaving it out clears it rather than keeping it.
+    /// The groups whose members must pass the challenge even from an address in `trustedIps`, by group ID. This is
+    /// the whole list that is to hold afterwards - leaving it out clears it rather than keeping it.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryGroups { get; set; }
+
+    /// <summary>
+    /// The user types whose accounts must pass the challenge even from an address in `trustedIps`. Each element
+    /// is one of `DocSpaceAdmin`, `RoomAdmin`, `User` and `Guest`; `All` is not the type of an account and is not
+    /// a valid element. A type is the exact type of the account: a room admin is not a DocSpace admin, and the
+    /// portal owner counts as a DocSpace admin. This is the whole list that is to hold afterwards - leaving it out
+    /// clears it rather than keeping it.
+    /// </summary>
+    /// <example>["DocSpaceAdmin", "RoomAdmin"]</example>
+    [JsonConverter(typeof(UserTypeListJsonConverter))]
+    public List<EmployeeType> MandatoryRoles { get; set; }
+}
+
+/// <summary>
+/// Reads a list of user types in which each element names one type, by its name in any letter case or by a number.
+/// <see cref="EmployeeType"/> is a flags enumeration, and its own reader takes a string that joins several names for
+/// the combination of their values, so that <c>"RoomAdmin, Guest"</c> arrives as a DocSpace admin
+/// (<c>EmployeeTypeJsonReadingTests</c>). Such a string is refused here, like any string that is not a type name. A
+/// number is passed on as it is: whether it is a type is the action's to check.
+/// </summary>
+public class UserTypeListJsonConverter : JsonConverter<List<EmployeeType>>
+{
+    private static readonly Dictionary<string, EmployeeType> _typesByName = Enum.GetNames<EmployeeType>()
+        .ToDictionary(name => name, Enum.Parse<EmployeeType>, StringComparer.OrdinalIgnoreCase);
+
+    public override List<EmployeeType> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            throw new JsonException("A list of user types is expected");
+        }
+
+        var result = new List<EmployeeType>();
+
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            if (reader.TokenType == JsonTokenType.String && _typesByName.TryGetValue(reader.GetString(), out var named))
+            {
+                result.Add(named);
+            }
+            else if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number))
+            {
+                result.Add((EmployeeType)number);
+            }
+            else
+            {
+                throw new JsonException("An element of the list is not a user type");
+            }
+        }
+
+        return result;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<EmployeeType> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+
+        foreach (var type in value)
+        {
+            writer.WriteStringValue(type.ToString());
+        }
+
+        writer.WriteEndArray();
+    }
 }
 
 /// <summary>

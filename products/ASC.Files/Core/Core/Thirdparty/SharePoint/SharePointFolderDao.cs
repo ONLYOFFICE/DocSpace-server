@@ -108,7 +108,7 @@ internal class SharePointFolderDao(
         }
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext);
+        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext, _tenantManager1.GetCurrentTenantId());
 
         await foreach (var room in rooms)
         {
