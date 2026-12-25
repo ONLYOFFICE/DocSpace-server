@@ -64,6 +64,15 @@ public interface ITariffService
     Task<Tariff> GetBillingInfoAsync(int? tenant = null, int? id = null);
     bool IsConfigured();
     Task<CustomerInfo> GetCustomerInfoAsync(int tenantId, bool refresh = false);
+
+    /// <summary>
+    /// The billing customer of the portal, asked of the billing service past the cache, and whether billing answered.
+    /// An answer that the portal is not its customer gives null and answered. Null and not answered is everything that
+    /// leaves the customer unknown: a request that fails, an answer that cannot be read or holds no customer, a lock
+    /// another read of the customer holds, or an installation without billing. A failure after the answer, of the cache
+    /// or of the release of the lock, does not lose it. No failure is thrown; each is logged.
+    /// </summary>
+    Task<(CustomerInfo Customer, bool Answered)> RefreshCustomerInfoAsync(int tenantId);
     Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata = null, bool waitForChanges = false);
     Task<bool> EnsureWalletBalanceAsync(int tenantId, decimal requiredAmount, string currency, string customerParticipantName, string siteName, bool auto, Dictionary<string, string> metadata = null, bool allowTopUp = true, CancellationToken cancellationToken = default);
 
