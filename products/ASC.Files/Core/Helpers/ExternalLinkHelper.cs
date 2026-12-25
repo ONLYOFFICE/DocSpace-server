@@ -111,7 +111,8 @@ public class ExternalLinkHelper(
             }
         }
 
-        if (entry == null || entry.RootFolderType is FolderType.TRASH or FolderType.Archive)
+        // An archived room is served through its links, read-only by the Archive rules of the file security; a link of an archived private room was answered Invalid by the gate of private links above.
+        if (entry == null || entry.RootFolderType is FolderType.TRASH)
         {
             result.Status = Status.Invalid;
             return result;
@@ -198,7 +199,8 @@ public class ExternalLinkHelper(
                 };
             }
 
-            if (!result.Shared && result.Status == Status.Ok)
+            // An archived room and its items are only read through the link: they do not join the caller's lists
+            if (!result.Shared && result.Status == Status.Ok && entry.RootFolderType is not FolderType.Archive)
             {
                 result.Shared = entry switch
                 {
@@ -210,7 +212,7 @@ public class ExternalLinkHelper(
                 };
             }
 
-            if (!string.IsNullOrEmpty(password) && entry is IFolder { IsRoom: true })
+            if (!string.IsNullOrEmpty(password) && entry is IFolder { IsRoom: true } && entry.RootFolderType is not FolderType.Archive)
             {
                 switch (entry)
                 {

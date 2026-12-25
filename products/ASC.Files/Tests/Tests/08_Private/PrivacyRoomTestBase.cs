@@ -209,16 +209,6 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
-    protected static string SignAsDocumentServer(string payload)
-    {
-        static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-        var content = $"{Encode(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""))}.{Encode(Encoding.UTF8.GetBytes(payload))}";
-
-        return $"{content}.{Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes("secret"), Encoding.UTF8.GetBytes(content)))}";
-    }
-
     /// <summary>
     /// Polls <paramref name="probe"/> on a deadline until <paramref name="until"/> is satisfied, for
     /// state that is written asynchronously (key deletion propagating to room-access checks). Never

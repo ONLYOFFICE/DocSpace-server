@@ -113,6 +113,16 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 - **WHEN** `firstName` is `12345`
 - **THEN** the answer is 400 and the name is not stored
 
+#### Scenario: Apostrophe accepted
+
+- **WHEN** a member sets their own `lastName` to `O’Brien` (typographic apostrophe) or `O'Brien`
+- **THEN** the name is stored as sent
+
+#### Scenario: Full stop refused
+
+- **WHEN** a member sets their own `firstName` to `J. R.` or `example.com` under the name rule the installation ships
+- **THEN** the answer is 400 "Incorrect firstname or lastname"
+
 ### Requirement: Nobody else edits the Owner
 
 `updateMember` MUST refuse any caller other than the Owner who targets the Owner's profile with 403.
@@ -357,12 +367,12 @@ A deleted profile SHALL no longer appear in `getAllProfiles`, including when its
 
 ### Requirement: People search reads the stored names
 
-The text filter of the people searches SHALL match the stored names and email address directly, not a search index, so an empty result is a real miss. The HTML-encoded `displayName` of a profile is not a valid search term when encoding changes it.
+The text filter of the people searches SHALL match the stored names and email address directly, not a search index, so an empty result is a real miss. The `displayName` of a profile SHALL be plain text, built from the stored names without HTML encoding, in the full profile and in the short one; every webhook payload that names a person keeps it HTML-encoded.
 
 #### Scenario: Name with an apostrophe
 
-- **WHEN** a profile's surname holds an apostrophe and a search sends the `displayName` as returned by the API
-- **THEN** the search finds nothing, and sending the decoded name finds the profile
+- **WHEN** a profile's surname is `O'Hara`
+- **THEN** its `displayName` in `updateMember`, `getProfileByUserId` and `getSimpleByFilter` is the first name, a space and `O'Hara`, not `O&#39;Hara`
 
 ### Requirement: Filtered people lists
 

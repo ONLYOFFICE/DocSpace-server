@@ -56,6 +56,27 @@ public class DeleteDuringReassignTests(AspireAppFixture fixture) : UserDataTestB
         exception.ErrorContent!.ToString().Should().Contain("is not complete.");
     }
 
+    /// <remarks>
+    /// Defect PG-1 of the register: the refusal names the person as plain text.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "PG-1")]
+    public async Task DeleteMember_ReassignRunningForANameWithApostrophe_NamesThePersonAsPlainText()
+    {
+        // Arrange
+        var target = await StartReassignOfTerminatedRoomAdminAsync(lastName: "O'Hara");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _profilesApi.DeleteMemberAsync(target.Id.ToString(), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(409);
+        using var error = JsonDocument.Parse(exception.ErrorContent!.ToString()!);
+        error.RootElement.GetProperty("error").GetProperty("message").GetString().Should().Contain("O'Hara");
+    }
+
     [Fact]
     public async Task RemoveUsers_ReassignRunning_Returns409()
     {
@@ -73,9 +94,16 @@ public class DeleteDuringReassignTests(AspireAppFixture fixture) : UserDataTestB
     }
 
     /// <summary>A disabled room admin with a room and a file, whose data is being reassigned to the Owner.</summary>
-    private async Task<User> StartReassignOfTerminatedRoomAdminAsync()
+    private async Task<User> StartReassignOfTerminatedRoomAdminAsync(string? lastName = null)
     {
         var (target, _) = await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, "Autotest Reassign Room", "Autotest Reassign File");
+
+        if (lastName != null)
+        {
+            await _peopleClient.Authenticate(target);
+            await _profilesApi.UpdateMemberAsync(target.Id.ToString(), new UpdateMemberRequestDto { LastName = lastName }, TestContext.Current.CancellationToken);
+        }
+
         await TerminateUser(target);
 
         await _peopleClient.Authenticate(Owner);

@@ -228,6 +228,37 @@ public class SendEditorNotifyTests(
         result.Response[0].Permissions.Should().Be("Deny Access");
     }
 
+    /// <remarks>
+    /// Defect PG-1 of the register: the name of a mentioned person without access came back HTML-encoded, while the name of one with access did not.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "PG-1")]
+    public async Task SendEditorNotify_NameWithApostropheWithoutRoomAccess_UserIsPlainText()
+    {
+        var room = await CreateCollaborationRoom("Autotest Notify Room Apostrophe");
+        var file = await CreateFile("Autotest Notify File.docx", room.Id);
+
+        await _peopleClient.Authenticate(Owner);
+        var member = Initializer.FakerMember.Generate();
+        await _profilesApi.AddMemberAsync(new MemberRequestDto
+        {
+            CultureName = "en-US",
+            Email = member.Email,
+            Password = member.Password,
+            FirstName = "Autotest",
+            LastName = "O'Hara",
+            Type = EmployeeType.User
+        }, TestContext.Current.CancellationToken);
+
+        var result = await _sharingApi.SendEditorNotifyAsync(
+            file.Id, BuildRequest([member.Email], "test"), TestContext.Current.CancellationToken);
+
+        var entry = result.Response.Should().ContainSingle().Subject;
+        entry.Permissions.Should().Be("Deny Access");
+        entry.User.Should().Be("Autotest O'Hara");
+    }
+
     /// <summary>
     /// BUG 83430: same missing-response defect - mentioning several e-mails should yield one response
     /// entry per mentioned user, but the response is empty.

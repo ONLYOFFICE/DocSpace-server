@@ -50,7 +50,7 @@ public class UserSocketManager(
         var tenantId = _tenantManager.GetCurrentTenantId();
         var dto = await GetUserDtoAsync(userInfo);
         var currentUser = await userManager.GetUsersAsync(securityContext.CurrentAccount.ID);
-        var name = currentUser.DisplayUserName(displayUserSettingsHelper);
+        var name = currentUser.DisplayUserName(false, displayUserSettingsHelper);
 
         await MakeRequest("change-my-type", new { tenantId, user = dto, admin = name, hasPersonalFolder });
     }

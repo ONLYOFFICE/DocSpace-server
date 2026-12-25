@@ -19,6 +19,7 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
   - [Quick Start](#quick-start)
   - [HTTPS & Multi-Portal Dev Setup](#https--multi-portal-dev-setup)
   - [Launch Profiles](#launch-profiles)
+  - [Meetings and Team Chat](#meetings-and-team-chat)
   - [Development with VSCode](#development-with-vscode)
   - [Clear Aspire Docker Artifacts](#clear-aspire-docker-artifacts)
 - [Port Allocation](#port-allocation)
@@ -292,6 +293,35 @@ Navigate to `server/common/ASC.AppHost` and choose a profile:
 
 > **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), the Java Identity containers (with `IDENTITY_JAVA=true`) a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
 
+### Meetings and Team Chat
+
+ONLYOFFICE Meet and ONLYOFFICE Chat can run next to the portals. Both are off by default; each has its own key:
+
+```bash
+MEET=true CHAT=true dotnet run --launch-profile development
+```
+
+"Meetings" and "Chat" then appear in the sidebar of every portal, served under `/meet/` and `/chat/` of the portal's own host. A portal registers itself in both on its first use. The `buildtools` checkout has to be on a branch that has the two services; otherwise the AppHost stops with a message that says so.
+
+The settings are environment variables or appsettings values of the AppHost. A relative path is taken from `common/ASC.AppHost`.
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `MEET`, `CHAT` | off | `true` (or `1`, `yes`, `on`) starts the service and installs its plugin; a start without the key removes the plugin again. A folder `Data/Studio/webplugins/meet` or `chat` that the AppHost has not installed is neither replaced nor removed. The `integration-test*` and `notify-test` profiles ignore both keys |
+| `MEET_IMAGE`, `CHAT_IMAGE` | the tags in `buildtools/install/docker/.env` | The image to run |
+| `MEET_PATH`, `CHAT_PATH` | — | A checkout of `onlyoffice-meet` / `onlyoffice-chat` to build the image from; the image keys go first |
+| `MEET_RECORDING` | `true` | Record meetings on the server into their rooms. `false`: into a file on the person's computer |
+| `MEET_TRANSCRIPTS` | `true` | Transcribe videos in the meeting container |
+| `MEET_RECORDER_IMAGE`, `MEET_TRACKS_IMAGE` | the tags in `buildtools/install/docker/.env` | The images of the recorder and of the service that keeps each participant's sound |
+| `PLUGINS_PATH` | `docspace-plugins` next to the DocSpace folder | A checkout of `docspace-plugins` with built `meet/dist/plugin.zip` and `chat/dist/plugin.zip` |
+| `PLUGINS_REF` | `develop`, or `feature/plugins-sdk-3.1.0` while `develop` has no such plugin | The branch, tag or commit the plugins are built from on GitHub when there is no built archive |
+
+> **Memory:** the 8 GB Docker Desktop default is meant for the stack without these services. The recorder gets 2 GB of shared memory, and a transcript needs 3 GB of free memory; the first one also downloads 2.5 GB of speech models. Give Docker more memory, or start with `MEET_RECORDING=false MEET_TRANSCRIPTS=false`.
+
+> **Network:** the router listens on every interface of the computer, so with these keys `/meet/`, `/chat/` and the routes of `/gate/v1/` can be reached from the local network, like the portals themselves. The passwords and the transcriber's token are written in the source code. The gate answers 404 to a transcriber that comes through the router. Do not turn the keys on in a network you do not trust.
+
+The data is kept between runs in the Docker volumes `onlyoffice-meet-postgres-data`, `onlyoffice-meet-recordings`, `onlyoffice-meet-tracks`, `onlyoffice-meet-transcripts`, `onlyoffice-meet-models`, `onlyoffice-chat-postgres-data`, `onlyoffice-chat-files` and `onlyoffice-meet-chat-keys`.
+
 ### Development with VSCode
 
 **1. Install recommended extensions:**
@@ -322,14 +352,19 @@ To debug a specific service, set breakpoints in the code and attach the debugger
 
 Linux/macOS (bash):
 ```bash
-docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty' | xargs -r docker stop && \
-docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty' | xargs -r docker rm && \
+docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-' | xargs -r docker stop && \
+docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-' | xargs -r docker rm && \
 docker volume prune -f && docker network prune -f
 ```
 
 Windows (PowerShell):
 ```powershell
-$c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty' }; if ($c) { $c | ForEach-Object { docker stop $_ }; $c | ForEach-Object { docker rm $_ } }; docker volume prune -f; docker network prune -f
+$c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-' }; if ($c) { $c | ForEach-Object { docker stop $_ }; $c | ForEach-Object { docker rm $_ } }; docker volume prune -f; docker network prune -f
+```
+
+`docker volume prune -f` leaves named volumes. To delete the meetings, the recordings and the chat messages as well, remove the containers first, then the volumes of [Meetings and Team Chat](#meetings-and-team-chat):
+```bash
+docker volume rm -f onlyoffice-meet-postgres-data onlyoffice-meet-recordings onlyoffice-meet-tracks onlyoffice-meet-transcripts onlyoffice-meet-models onlyoffice-chat-postgres-data onlyoffice-chat-files onlyoffice-meet-chat-keys
 ```
 
 ## Port Allocation
@@ -364,6 +399,8 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | Redis | 6379 | Cache server |
 | RabbitMQ | 5672, 15672 | Message broker + Management UI |
 | OpenSearch | 9200, 9600 | Search engine |
+| Meet | 9543 | Meeting host, HTTPS on `127.0.0.1`, only with `MEET=true` |
+| Meet media | 10200/udp | Sound and video of the meetings, on every interface, only with `MEET=true` |
 
 The identity service is the .NET one by default. `IDENTITY_JAVA=true` starts the two Java containers in its place, for
 a run to compare with; `IDENTITY_DYNAMODB=true` adds a DynamoDB local for its client table on a SaaS stack. Both are read

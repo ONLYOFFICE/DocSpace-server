@@ -756,6 +756,11 @@ data and a `status`. A wrong password SHALL be reported in `status`, not as an H
 - **WHEN** the attempt limit for the link and calling address is reached
 - **THEN** the answer is 403 until the block expires
 
+#### Scenario: Attempts that name different addresses
+
+- **WHEN** the wrong passwords for one link come from one address and each names another address for itself
+- **THEN** they are counted together, and the request after the limit answers 403 even with the right password
+
 ### Requirement: Links of an item of a private room
 
 On an item of a private room, `setFileExternalLink`, `setFolderPrimaryExternalLink`, `createFilePrimaryExternalLink` and
