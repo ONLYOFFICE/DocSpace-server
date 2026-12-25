@@ -98,15 +98,20 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     }
 
     [Fact]
-    public async Task Retry_SameIdTwice_ListsTheWebsiteOnce()
+    public async Task Retry_SameIdTwice_ListsAndQueuesTheWebsiteOnce()
     {
         await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(true, TestContext.Current.CancellationToken, $"DIR-{roomId}");
 
         var websites = await RetryWebsitesAsync(roomId, websiteId, websiteId);
 
         websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, InProgress));
+
+        await socket.WaitForAsync(ModifyKnowledgeWebsite, UpdatedTo(websiteId, Failed), TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
+        socket.CountOf(ModifyKnowledgeWebsite, UpdatedTo(websiteId, InProgress)).Should().Be(1, "each queued indexing is announced once");
     }
 
     [Fact]
@@ -284,5 +289,12 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     private static Dictionary<int, bool> FlagsOf(List<Website> websites)
     {
         return websites.ToDictionary(w => w.Id, w => w.Security!["Vectorization"]);
+    }
+
+    private static Func<JsonElement, bool> UpdatedTo(int websiteId, int vectorizationStatus)
+    {
+        return payload => payload.GetProperty("cmd").GetString() == "update"
+                          && payload.GetProperty("id").GetInt32() == websiteId
+                          && payload.GetProperty("vectorizationStatus").GetInt32() == vectorizationStatus;
     }
 }
