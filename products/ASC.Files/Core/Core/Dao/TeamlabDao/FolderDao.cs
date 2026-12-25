@@ -2480,7 +2480,7 @@ internal class FolderDao(
                 UserShared = filesDbContext.Security.Where(x =>
                         x.TenantId == tenantId &&
                         x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
-                    .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                    .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                 ParentShared = filesDbContext.Security.Any(x =>
                     x.TenantId == tenantId &&
                     (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
@@ -2592,7 +2592,7 @@ internal class FolderDao(
                 UserShared = filesDbContext.Security.Where(x =>
                         x.TenantId == tenantId &&
                         x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
-                    .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                    .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                 Settings = r.settings
             });
     }
@@ -2735,6 +2735,7 @@ internal class FolderDao(
         bool searchByFilter, bool withSubfolders, bool excludeSubject, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter = QuotaFilter.All, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false, FolderType? roomTypeOnly = null,
         bool matchAllTags = false)
     {
+        var tenantId = _tenantManager.GetCurrentTenantId();
         if (roomTypeOnly.HasValue)
         {
             var roomType = roomTypeOnly.Value;
@@ -2779,8 +2780,8 @@ internal class FolderDao(
 
         if (withoutTags)
         {
-            query = query.Where(f => !filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                .Where(r => r.tag.Type == TagType.Custom).Any(t => t.EntryId == f.Id.ToString()));
+            query = query.Where(f => !filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom).Any(t => t.EntryId == f.Id.ToString()));
         }
 
         if (searchByTags && !withSubfolders && matchAllTags)
@@ -2789,9 +2790,9 @@ internal class FolderDao(
         }
         else if (searchByTags && !withSubfolders)
         {
-            query = query.Join(filesDbContext.TagLink, f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag.TagId })
-                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, result.TagId, tagInfo.Name })
-                .Where(r => tags.Contains(r.Name))
+            query = query.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag.TagId })
+                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, result.TagId, tagInfo.TenantId, tagInfo.Name })
+                .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => r.folder).Distinct();
         }
         if (groupId.HasValue)
@@ -2831,6 +2832,7 @@ internal class FolderDao(
         bool withoutMe, Guid subjectId, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
         bool excludeAiProjectContent = false, bool matchAllTags = false)
     {
+        var tenantId = _tenantManager.GetCurrentTenantId();
         var q1 = GetFolderQuery(filesDbContext, f => roomsIds.Contains(f.Id));
 
         q1 = BuildRoomsQuery(filesDbContext, q1, folderTypes, tags, subjectId, searchByTags, withoutTags, searchByFilter, true, withoutMe, subjectOwnerId, subjectEntriesIds, privacyFilter: privacyFilter, withAiFolder: withAiFolder);
@@ -2839,9 +2841,9 @@ internal class FolderDao(
 
         if (searchByTags)
         {
-            var q2 = matchAllTags ? WhereCarriesAllTags(filesDbContext, q1, tags).Select(f => f.Id) : q1.Join(filesDbContext.TagLink, f => f.Id.ToString(), t => t.EntryId, (folder, tagLink) => new { folder, tagLink.TagId })
-                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tag) => new { result.folder, tag.Name })
-                .Where(r => tags.Contains(r.Name))
+            var q2 = matchAllTags ? WhereCarriesAllTags(filesDbContext, q1, tags).Select(f => f.Id) : q1.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), f => f.Id.ToString(), t => t.EntryId, (folder, tagLink) => new { folder, tagLink.TagId })
+                .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tag) => new { result.folder, tag.TenantId, tag.Name })
+                .Where(r => r.TenantId == tenantId && tags.Contains(r.Name))
                 .Select(r => r.folder.Id).Distinct();
 
             subtree = GetFolderQuery(filesDbContext)
@@ -2958,7 +2960,7 @@ internal class FolderDao(
 
         if (roomId != 0)
         {
-            q = q.Join(filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
+            q = q.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
             {
                 t.TenantId,
                 t.Type,
@@ -2966,7 +2968,7 @@ internal class FolderDao(
                 l.EntryId,
                 l.EntryType
             }), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
                             filesDbContext.Folders
                                 .Any(f => f.TenantId == tenantId && f.Id ==
                                     filesDbContext.Tree
@@ -2979,11 +2981,11 @@ internal class FolderDao(
 
         if (folderType is { Count: > 0 })
         {
-            q = q.Join(filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
+            q = q.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
                 {
                     t.TenantId, t.Type, t.Name, l.EntryId, l.EntryType
                 }), f => f.Id.ToString(), t => t.EntryId, (folder, tag) => new { folder, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.Folder &&
                             filesDbContext.Tree.Any(t => t.FolderId == Convert.ToInt32(r.tag.Name) &&
                                                          filesDbContext.Folders.Any(f =>
                                                              f.Id == t.ParentId && f.TenantId == tenantId && folderType.Contains(f.FolderType))))

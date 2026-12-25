@@ -33,7 +33,7 @@
 namespace ASC.Core.Common.Tests.ThirdParty;
 
 /// <summary>
-/// The count behind <c>matchAllTags</c> that <c>ThirdPartyFolderDao</c> and <c>ThirdPartyProviderDao</c> share: a pair is a room and the name of one of its tags among the named ones.
+/// The count behind <c>matchAllTags</c> in the in-memory filter of the connected storages: a pair is a room and the name of one of its tags among the named ones.
 /// </summary>
 public class ThirdPartyRoomTagFilterTests
 {
@@ -65,6 +65,6 @@ public class ThirdPartyRoomTagFilterTests
     {
         var source = pairs.Select(p => (Room: new Folder<string>(null!) { Id = p.Room }, p.Tag)).ToAsyncEnumerable();
 
-        return await BaseFolderDao.WithAllTags(source, tags).Select(r => r.Id).ToListAsync(TestContext.Current.CancellationToken);
+        return await ThirdPartyProviderDao.WithAllTags(source, tags).Select(r => r.Id).ToListAsync(TestContext.Current.CancellationToken);
     }
 }

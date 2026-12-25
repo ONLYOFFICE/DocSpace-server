@@ -255,6 +255,19 @@ public class BaseTest(
     }
 
     /// <summary>
+    /// The token a document server wraps its callback in. The default secret is the one the stack gives the editors
+    /// and the services; another one makes a token the services refuse.
+    /// </summary>
+    protected static string SignAsDocumentServer(string payload, string secret = "secret")
+    {
+        static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        var content = $"{Encode(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""))}.{Encode(Encoding.UTF8.GetBytes(payload))}";
+
+        return $"{content}.{Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(content)))}";
+    }
+
+    /// <summary>
     /// Invites and registers a new member of the given type into the current test's portal.
     /// </summary>
     protected Task<User> InviteContact(EmployeeType employeeType, User? user = null)

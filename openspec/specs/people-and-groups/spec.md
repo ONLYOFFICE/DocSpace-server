@@ -113,6 +113,16 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 - **WHEN** `firstName` is `12345`
 - **THEN** the answer is 400 and the name is not stored
 
+#### Scenario: Apostrophe accepted
+
+- **WHEN** a member sets their own `lastName` to `O’Brien` (typographic apostrophe) or `O'Brien`
+- **THEN** the name is stored as sent
+
+#### Scenario: Full stop refused
+
+- **WHEN** a member sets their own `firstName` to `J. R.` or `example.com` under the name rule the installation ships
+- **THEN** the answer is 400 "Incorrect firstname or lastname"
+
 ### Requirement: Nobody else edits the Owner
 
 `updateMember` MUST refuse any caller other than the Owner who targets the Owner's profile with 403.

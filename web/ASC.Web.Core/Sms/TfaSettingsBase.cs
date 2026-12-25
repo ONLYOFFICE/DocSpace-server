@@ -48,6 +48,14 @@ public abstract class TfaSettingsBase<T> : ISettings<T> where T : ISettings<T>
     [JsonPropertyName("MandatoryGroups")]
     public List<Guid> MandatoryGroups { get; set; }
 
+    /// <summary>
+    /// The user types whose accounts pass the second factor from a trusted address too. A type is the exact type of
+    /// the account (<c>UserManager.GetUserTypeAsync</c>): the owner counts as a DocSpace admin, and a room admin is
+    /// not a DocSpace admin.
+    /// </summary>
+    [JsonPropertyName("MandatoryRoles")]
+    public List<EmployeeType> MandatoryRoles { get; set; }
+
     public static Guid ID { get; }
     
     public abstract T GetDefault();
@@ -90,6 +98,11 @@ public abstract class TfaSettingsHelperBase<T>(SettingsManager settingsManager,
                     return true;
                 }
             }
+        }
+
+        if (settings.MandatoryRoles is { Count: > 0 } && settings.MandatoryRoles.Contains(await userManager.GetUserTypeAsync(userGuid)))
+        {
+            return true;
         }
 
         if (settings.TrustedIps != null && settings.TrustedIps.Count != 0)
