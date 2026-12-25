@@ -279,6 +279,15 @@ public sealed class PortalSocket : IAsyncDisposable
         return FindAll(name, match).Count;
     }
 
+    /// <summary>The place of the first event that matches among all that have arrived, or -1: tells which of two came first.</summary>
+    public int IndexOf(string name, Func<JsonElement, bool> match)
+    {
+        lock (_eventsLock)
+        {
+            return _events.FindIndex(e => e.Name == name && match(e.Payload));
+        }
+    }
+
     private SocketEvent? Find(string name, Func<JsonElement, bool> match)
     {
         lock (_eventsLock)

@@ -67,6 +67,28 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
     }
 
     [Fact]
+    public async Task InvitedPersonallyAndThroughAGroup_InOneRequest_ReceivesCreateFolderOnce()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Twice");
+        var member = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(member);
+        await using var socket = await ConnectAndWatch(member, room.ParentId);
+
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations = [new RoomInvitation { Id = groupId, Access = FileShare.Read }, new RoomInvitation { Id = member.Id, Access = FileShare.Read }],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
+
+        await WaitForModified(socket, "create", "folder", room.Id);
+        await Task.Delay(_noDeliveryWindow, TestContext.Current.CancellationToken);
+        socket.CountOf(ModifyFolder, Modified("create", "folder", room.Id)).Should().Be(1, "the room is new to the member once per request");
+    }
+
+    [Fact]
     public async Task RemovedAdmin_WhoStillListsTheRoom_ReceivesUpdateFolder()
     {
         var room = await CreateCustomRoom("Autotest New Room Socket Removed");
@@ -214,6 +236,36 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
         await using var socket = await ConnectAndWatch(member, room.Id);
 
         await SetGroupAccess(room.Id, second, FileShare.ContentCreator);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.ContentCreator);
+    }
+
+    /// <summary>An entry with both the id of a group and an email does not cost the other entries their events.</summary>
+    [Fact]
+    public async Task InvitedGroup_NextToAnEntryWithAGroupIdAndAnEmail_StillTellsItsRole()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Id And Email");
+        var member = await InviteMember(EmployeeType.User);
+        var named = await InviteMember(EmployeeType.User);
+        var first = await CreateGroupOf(member);
+        var second = await CreateGroupOf(member);
+        var other = await CreateGroupOf(named);
+        await SetGroupAccess(room.Id, first, FileShare.Read);
+        await InviteToRoom(room.Id, named, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations =
+                [
+                    new RoomInvitation { Id = second, Access = FileShare.ContentCreator },
+                    new RoomInvitation { Id = other, Email = named.Email, Access = FileShare.Editing }
+                ],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
 
         (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.ContentCreator);
     }

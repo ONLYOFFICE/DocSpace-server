@@ -59,6 +59,34 @@ public class RoomNewMarkTests(
         (await NewRoomInListAsync(room.Id)).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task InvitedMember_InARequestThatFailsLater_FindsTheRoomMarkedAsNew()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest New Room Invited Partial");
+        var member = await InviteMember(EmployeeType.User);
+        var refused = await InviteMember(EmployeeType.User);
+
+        // Act: a User cannot manage a room, so the second entry refuses the request after the first one is done
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations =
+                [
+                    new RoomInvitation { Id = member.Id, Access = FileShare.Read },
+                    new RoomInvitation { Id = refused.Id, Access = FileShare.RoomManager }
+                ],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+        await _filesClient.Authenticate(member);
+        (await NewRoomInListAsync(room.Id)).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

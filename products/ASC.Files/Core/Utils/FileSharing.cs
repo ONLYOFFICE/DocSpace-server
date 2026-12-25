@@ -67,16 +67,38 @@ public class FileSharingAceHelper(
     private const int MaxInvitationLinks = 1;
 
     /// <summary>
-    /// What one request did to the members of a room and is finished once, after its last write
+    /// What one request wrote about the members of a room. Finished once, after its last write
     /// (<see cref="FinishMemberChangesAsync{T}"/>).
     /// </summary>
-    private sealed class MemberChanges
+    private sealed class MemberChanges<T>
     {
-        /// <summary>The members and groups that lost their access.</summary>
-        public List<AceWrapper> Removed { get; } = [];
+        /// <summary>
+        /// The accounts that held the room before the request. Null when it adds nobody, when it marks nobody or when they
+        /// could not be read.
+        /// </summary>
+        public Dictionary<Guid, FileShareRecord<T>> HoldersBefore { get; set; }
 
-        /// <summary>The groups that were in the room and got another role.</summary>
-        public List<AceWrapper> GroupsWithNewRole { get; } = [];
+        /// <summary>The entries that gave access, in the order of the writes, and whether the subject had no record before.</summary>
+        public List<(AceWrapper Ace, bool IsNew)> Given { get; } = [];
+
+        /// <summary>The entries that took the access of a member or a group away.</summary>
+        public List<AceWrapper> Removed { get; } = [];
+    }
+
+    /// <summary>What the <see cref="MemberChanges{T}"/> of a request mean for the accounts.</summary>
+    private sealed class AccountChanges
+    {
+        /// <summary>The accounts the request brought into the room.</summary>
+        public HashSet<Guid> Added { get; } = [];
+
+        /// <summary>The accounts whose clients put the room on their list: the added ones and everybody invited personally.</summary>
+        public HashSet<Guid> Listed { get; } = [];
+
+        /// <summary>The accounts that lost a record of their own or the one of their group.</summary>
+        public HashSet<Guid> Removed { get; } = [];
+
+        /// <summary>The members of the groups that were in the room and got another role.</summary>
+        public HashSet<Guid> InGroupsWithNewRole { get; } = [];
 
         /// <summary>
         /// The members of the groups the request added who held the room before, and the caller: the role each had, or null.
@@ -85,9 +107,6 @@ public class FileSharingAceHelper(
 
         /// <summary>The accounts whose own record got another role, and that role.</summary>
         public Dictionary<Guid, FileShare> OwnRoles { get; } = [];
-
-        /// <summary>The accounts that may read a room template, once they were needed (<see cref="GetAccountsAsync{T}"/>).</summary>
-        public HashSet<Guid> TemplateReaders { get; set; }
     }
 
     public async Task<AceProcessingResult<T>> SetAceObjectAsync<T>(
@@ -100,11 +119,11 @@ public class FileSharingAceHelper(
         bool beforeOwnerChange = false,
         bool markAsNew = true)
     {
-        var changes = new MemberChanges();
+        var changes = new MemberChanges<T>();
 
         try
         {
-            return await SetAcesAsync(aceWrappers, entry, notify, message, culture, socket, beforeOwnerChange, markAsNew, changes);
+            return await SetAcesAsync(aceWrappers, entry, notify, message, culture, beforeOwnerChange, markAsNew, changes);
         }
         finally
         {
@@ -112,7 +131,7 @@ public class FileSharingAceHelper(
             // a refusal, for the entries that were written before it.
             if (entry is Folder<T> { IsRoom: true } room)
             {
-                await FinishMemberChangesAsync(room, changes, socket);
+                await FinishMemberChangesAsync(room, changes, markAsNew, socket);
             }
         }
     }
@@ -127,10 +146,9 @@ public class FileSharingAceHelper(
         bool notify,
         string message,
         string culture,
-        bool socket,
         bool beforeOwnerChange,
         bool markAsNew,
-        MemberChanges changes)
+        MemberChanges<T> changes)
     {
         if (entry == null)
         {
@@ -194,10 +212,13 @@ public class FileSharingAceHelper(
         var changed = false;
         string warning = null;
 
-        // The accounts that held the room before this request: whoever the request adds besides them finds it new
-        var roomHolders = room != null && (markAsNew || socket) && aceWrappers.Exists(w => !w.IsLink && w.Access != FileShare.None && !shares.ContainsKey(w.Id))
-            ? await TryGetRoomHoldersAsync(room)
-            : null;
+        // The accounts that held the room before this request: whoever the request adds besides them finds it new. An
+        // import marks nobody and writes one record per request, so it does without them. Its create-folder then also
+        // reaches the accounts that held the room, and they are not told a new role.
+        if (room != null && markAsNew && aceWrappers.Exists(w => !w.IsLink && w.Access != FileShare.None && !shares.ContainsKey(w.Id)))
+        {
+            changes.HoldersBefore = await TryGetRoomHoldersAsync(room);
+        }
 
         // Every refusal of a link of a private item comes before the first write of the request.
         if (isPrivate)
@@ -552,42 +573,9 @@ public class FileSharingAceHelper(
                         changes.Removed.Add(w);
                     }
                 }
-                else if (existedShare == null)
-                {
-                    var (added, others) = await SplitAccountsAsync(room, w, roomHolders, changes);
-
-                    // Marked before the room reaches their lists through create-folder, so that it arrives marked
-                    if (markAsNew && roomHolders != null && room.RootFolderType == FolderType.VirtualRooms)
-                    {
-                        await fileMarker.MarkRoomAsNewAsync(room, added);
-                    }
-
-                    foreach (var id in others.Where(id => id != room.CreateBy))
-                    {
-                        var before = roomHolders?.GetValueOrDefault(id)?.Share;
-
-                        if (w.SubjectType == SubjectType.Group)
-                        {
-                            changes.RolesBeforeNewGroups.TryAdd(id, before);
-                        }
-                        else if (before != w.Access)
-                        {
-                            changes.OwnRoles[id] = w.Access;
-                        }
-                    }
-
-                    if (socket)
-                    {
-                        await socketManager.CreateFolderAsync(room, w.SubjectType == SubjectType.Group ? added : [.. added, .. others]);
-                    }
-                }
-                else if (w.SubjectType == SubjectType.Group)
-                {
-                    changes.GroupsWithNewRole.Add(w);
-                }
                 else
                 {
-                    changes.OwnRoles[w.Id] = w.Access;
+                    changes.Given.Add((w, existedShare == null));
                 }
             }
 
@@ -832,15 +820,17 @@ public class FileSharingAceHelper(
             var holders = new Dictionary<Guid, FileShareRecord<T>> { { room.CreateBy, null } };
             var records = await fileSecurity.GetPureSharesAsync(room, ShareFilterType.UserOrGroup, null, null).ToListAsync();
 
+            var members = await userManager.GetMemberIdsByGroupsAsync(records.Where(r => r.SubjectType == SubjectType.Group).Select(r => r.Subject));
+
             foreach (var record in records
                          .OrderBy(r => r.SubjectType == SubjectType.Group)
                          .ThenBy(r => r.Share, new FileShareRecord<T>.ShareComparer(room.RootFolderType)))
             {
                 if (record.SubjectType == SubjectType.Group)
                 {
-                    foreach (var user in await userManager.GetUsersByGroupAsync(record.Subject))
+                    foreach (var id in members[record.Subject])
                     {
-                        holders.TryAdd(user.Id, record);
+                        holders.TryAdd(id, record);
                     }
                 }
                 else
@@ -860,108 +850,197 @@ public class FileSharingAceHelper(
     }
 
     /// <summary>
-    /// The accounts of the ace that the clients are told about: the subject, or the members of a group (a room invitation
-    /// names a group by its subject type, not by SubjectGroup). Clients listen under the id of their account, so an event
-    /// about a group goes to these. Of a room template only the accounts that may read one: a User or a Guest cannot,
-    /// whatever record they have on it.
+    /// The accounts behind the entries of a request, by the id of the entry: the subject, or the members of a group (a room
+    /// invitation names a group by its subject type, not by SubjectGroup). Clients listen under the id of their account, so
+    /// an event about a group goes to these. Of a room template only the accounts that may read one: a User or a Guest
+    /// cannot, whatever record they have on it. Read together, once every entry has its final id and subject type.
     /// </summary>
-    private async Task<List<Guid>> GetAccountsAsync<T>(Folder<T> room, AceWrapper w, MemberChanges changes)
+    private async Task<Dictionary<Guid, List<Guid>>> GetAccountsAsync<T>(Folder<T> room, List<AceWrapper> aces)
     {
-        List<Guid> accounts = w.SubjectType == SubjectType.Group
-            ? [.. (await userManager.GetUsersByGroupAsync(w.Id)).Select(u => u.Id)]
-            : [w.Id];
+        var accounts = await userManager.GetMemberIdsByGroupsAsync(aces.Where(w => w.SubjectType == SubjectType.Group).Select(w => w.Id));
+
+        foreach (var w in aces.Where(w => w.SubjectType != SubjectType.Group))
+        {
+            accounts[w.Id] = [w.Id];
+        }
 
         if (room.RootFolderType == FolderType.RoomTemplates)
         {
             // This system group holds every account that is neither a User nor a Guest, the DocSpace admins too
-            changes.TemplateReaders ??= [.. (await userManager.GetUsersByGroupAsync(Constants.GroupRoomAdmin.ID)).Select(u => u.Id)];
-            accounts.RemoveAll(id => !changes.TemplateReaders.Contains(id));
+            var readers = (await userManager.GetUsersByGroupAsync(Constants.GroupRoomAdmin.ID)).Select(u => u.Id).ToHashSet();
+
+            foreach (var ids in accounts.Values)
+            {
+                ids.RemoveAll(id => !readers.Contains(id));
+            }
         }
 
         return accounts;
     }
 
     /// <summary>
-    /// Splits the accounts of a new ace into the ones it adds to the room, which join <paramref name="roomHolders"/>, and
-    /// the others: the caller and whoever held the room before. Without the holders, every account but the caller counts
-    /// as added. Best effort: the access is already written, so a failure is logged and answers nobody, and the
-    /// invitation goes on.
+    /// Turns the entries of a request into what they mean for the accounts. The accounts a new entry adds to the room join
+    /// the holders, so that a later entry about them adds nobody. The caller and whoever held the room before are not added
+    /// but may have another role now. Without the holders, every account but the caller counts as added.
     /// </summary>
-    private async Task<(List<Guid> Added, List<Guid> Others)> SplitAccountsAsync<T>(
-        Folder<T> room, AceWrapper w, Dictionary<Guid, FileShareRecord<T>> roomHolders, MemberChanges changes)
+    private async Task<AccountChanges> GetAccountChangesAsync<T>(Folder<T> room, MemberChanges<T> changes)
     {
-        try
-        {
-            var accounts = (await GetAccountsAsync(room, w, changes))
-                .ToLookup(id => id != authContext.CurrentAccount.ID && roomHolders?.ContainsKey(id) != true);
+        var accounts = await GetAccountsAsync(room, [.. changes.Given.Select(g => g.Ace), .. changes.Removed]);
+        var callerId = authContext.CurrentAccount.ID;
+        var result = new AccountChanges();
 
-            foreach (var id in accounts[true])
+        foreach (var (w, isNew) in changes.Given)
+        {
+            var ofAGroup = w.SubjectType == SubjectType.Group;
+
+            if (!isNew)
             {
-                roomHolders?.TryAdd(id, null);
+                if (ofAGroup)
+                {
+                    result.InGroupsWithNewRole.UnionWith(accounts[w.Id]);
+                }
+                else
+                {
+                    result.OwnRoles[w.Id] = w.Access;
+                }
+
+                continue;
             }
 
-            return ([.. accounts[true]], [.. accounts[false]]);
-        }
-        catch (Exception e)
-        {
-            logger.WarningAddedMembers(room.Id.ToString(), e);
+            foreach (var id in accounts[w.Id])
+            {
+                if (id != callerId && changes.HoldersBefore?.ContainsKey(id) != true)
+                {
+                    result.Added.Add(id);
+                    result.Listed.Add(id);
+                    changes.HoldersBefore?.Add(id, null);
 
-            return ([], []);
+                    continue;
+                }
+
+                if (!ofAGroup)
+                {
+                    result.Listed.Add(id);
+                }
+
+                if (id == room.CreateBy)
+                {
+                    continue;
+                }
+
+                var before = changes.HoldersBefore?.GetValueOrDefault(id)?.Share;
+
+                if (ofAGroup)
+                {
+                    result.RolesBeforeNewGroups.TryAdd(id, before);
+                }
+                else if (before != w.Access)
+                {
+                    result.OwnRoles[id] = w.Access;
+                }
+            }
         }
+
+        foreach (var w in changes.Removed)
+        {
+            result.Removed.UnionWith(accounts[w.Id]);
+        }
+
+        return result;
     }
 
     /// <summary>
-    /// Finishes a request that changed the members of the room, by who holds it after the last write: clears the new-room
-    /// marks of the removed accounts and tells the clients who lost the room and who has another role. The holders are read
-    /// once for all the events, since that expands every group of the room, and not at all when only own roles changed.
+    /// Finishes a request that changed the members of the room, by who holds it after the last write: marks the room as new
+    /// for the added accounts, clears the marks of the removed ones and tells the clients. The accounts behind the entries
+    /// are read and marked once for the whole request, and the holders are read for the events only when a removal or the
+    /// role of a group needs them. An account that opens the room before the request ends is marked all the same, until it
+    /// opens the room again. Best effort: the access is already written, so a failure is logged.
     /// </summary>
-    private async Task FinishMemberChangesAsync<T>(Folder<T> room, MemberChanges changes, bool socket)
+    private async Task FinishMemberChangesAsync<T>(Folder<T> room, MemberChanges<T> changes, bool markAsNew, bool socket)
     {
+        if (changes.Given.Count == 0 && changes.Removed.Count == 0)
+        {
+            return;
+        }
+
+        AccountChanges accounts = null;
+
+        try
+        {
+            accounts = await GetAccountChangesAsync(room, changes);
+        }
+        catch (Exception e)
+        {
+            logger.WarningChangedMembers(room.Id.ToString(), e);
+        }
+
+        // Marked before the room reaches their lists through create-folder, so that it arrives marked
+        if (accounts != null && markAsNew && changes.HoldersBefore != null && room.RootFolderType == FolderType.VirtualRooms)
+        {
+            await fileMarker.MarkRoomAsNewAsync(room, accounts.Added);
+        }
+
         if (changes.Removed.Count > 0 && room.RootFolderType == FolderType.VirtualRooms)
         {
             await ClearNewRoomMarksOfFormerMembersAsync(room);
         }
 
-        if (!socket)
+        if (accounts == null || !socket)
         {
             return;
         }
 
-        var needsHolders = changes.Removed.Count > 0 || changes.GroupsWithNewRole.Count > 0 || changes.RolesBeforeNewGroups.Count > 0;
+        await SendCreationAsync(room, accounts);
+
+        var needsHolders = accounts.Removed.Count > 0 || accounts.InGroupsWithNewRole.Count > 0 || accounts.RolesBeforeNewGroups.Count > 0;
         var holders = needsHolders ? await TryGetRoomHoldersAsync(room) ?? [] : [];
 
-        var removed = await SendRemovalAsync(room, changes, holders);
-        await SendRolesAsync(room, changes, holders, removed);
+        await SendRemovalAsync(room, accounts, holders);
+        await SendRolesAsync(room, accounts, holders);
     }
 
-    /// <summary>
-    /// Tells the removed accounts what became of the room, and answers them. An account whose room list no longer holds the
-    /// room gets <c>delete-folder</c>, the others <c>update-folder</c>: they hold it by another record, joined it through a
-    /// link, or are DocSpace admins who list every room of the kind (<see cref="IsListedToAdmins"/>). Whoever has another
-    /// role now also gets <c>change-access-rights-folder</c>. Without the holders nobody counts as holding the room by
-    /// another record. Best effort: a failure is logged.
-    /// </summary>
-    private async Task<HashSet<Guid>> SendRemovalAsync<T>(Folder<T> room, MemberChanges changes, Dictionary<Guid, FileShareRecord<T>> holders)
+    /// <summary>Sends <c>create-folder</c> to the accounts that find the room on their list. Best effort: a failure is logged.</summary>
+    private async Task SendCreationAsync<T>(Folder<T> room, AccountChanges accounts)
     {
-        var removed = new HashSet<Guid>();
-
-        if (changes.Removed.Count == 0)
+        if (accounts.Listed.Count == 0)
         {
-            return removed;
+            return;
         }
 
         try
         {
-            foreach (var w in changes.Removed)
-            {
-                removed.UnionWith(await GetAccountsAsync(room, w, changes));
-            }
+            await socketManager.CreateFolderAsync(room, accounts.Listed);
+        }
+        catch (Exception e)
+        {
+            logger.WarningNotifyMembers(room.Id.ToString(), e);
+        }
+    }
 
-            var linkRoles = await GetLinkRolesAsync(room);
+    /// <summary>
+    /// Tells the removed accounts what became of the room. An account whose room list no longer holds the room gets
+    /// <c>delete-folder</c>, the others <c>update-folder</c>: they hold it by another record, joined it through a link, or
+    /// are DocSpace admins who list every room of the kind (<see cref="IsListedToAdmins"/>). Whoever has another role now
+    /// also gets <c>change-access-rights-folder</c>. Without the holders nobody counts as holding the room by another
+    /// record. Best effort: a failure is logged.
+    /// </summary>
+    private async Task SendRemovalAsync<T>(Folder<T> room, AccountChanges accounts, Dictionary<Guid, FileShareRecord<T>> holders)
+    {
+        if (accounts.Removed.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            // The links and the admins matter only to an account that no longer holds the room
+            var anyoneLeft = accounts.Removed.Any(id => !holders.ContainsKey(id));
+            var linkRoles = anyoneLeft ? await GetLinkRolesAsync(room) : [];
+            var admins = anyoneLeft ? await GetDocSpaceAdminsAsync() : [];
             var gone = new List<Guid>();
             var listing = new List<Guid>();
 
-            foreach (var id in removed)
+            foreach (var id in accounts.Removed)
             {
                 if (holders.TryGetValue(id, out var record))
                 {
@@ -973,7 +1052,7 @@ public class FileSharingAceHelper(
                         await socketManager.ChangeAccessRightsAsync(room, id, record.Share);
                     }
                 }
-                else if (await userManager.IsDocSpaceAdminAsync(id))
+                else if (admins.Contains(id))
                 {
                     (IsListedToAdmins(room) ? listing : gone).Add(id);
                     await socketManager.ChangeAccessRightsAsync(room, id, FileShare.None);
@@ -996,40 +1075,34 @@ public class FileSharingAceHelper(
         {
             logger.WarningNotifyMembers(room.Id.ToString(), e);
         }
-
-        return removed;
     }
 
     /// <summary>
     /// Sends <c>change-access-rights-folder</c> to the accounts that have another role after the request, except the ones
-    /// <see cref="SendRemovalAsync"/> has told. The role of a group does not reach the owner of the room, who has no record,
+    /// <see cref="SendRemovalAsync"/> tells. The role of a group does not reach the owner of the room, who has no record,
     /// and the members with a record of their own, which stands above it; without the holders it reaches nobody. Best
     /// effort: a failure is logged.
     /// </summary>
-    private async Task SendRolesAsync<T>(Folder<T> room, MemberChanges changes, Dictionary<Guid, FileShareRecord<T>> holders, HashSet<Guid> removed)
+    private async Task SendRolesAsync<T>(Folder<T> room, AccountChanges accounts, Dictionary<Guid, FileShareRecord<T>> holders)
     {
         try
         {
-            foreach (var (id, access) in changes.OwnRoles)
+            foreach (var (id, access) in accounts.OwnRoles)
             {
                 // An account removed by one entry may have got its record back by another one
-                if (!removed.Contains(id) || holders.GetValueOrDefault(id) is { SubjectType: not SubjectType.Group })
+                if (!accounts.Removed.Contains(id) || holders.GetValueOrDefault(id) is { SubjectType: not SubjectType.Group })
                 {
                     await socketManager.ChangeAccessRightsAsync(room, id, access);
                 }
             }
 
-            var accounts = new HashSet<Guid>();
+            var throughGroups = accounts.RolesBeforeNewGroups
+                .Where(r => holders.GetValueOrDefault(r.Key)?.Share != r.Value)
+                .Select(r => r.Key)
+                .Union(accounts.InGroupsWithNewRole)
+                .Except(accounts.Removed);
 
-            foreach (var w in changes.GroupsWithNewRole)
-            {
-                accounts.UnionWith(await GetAccountsAsync(room, w, changes));
-            }
-
-            accounts.UnionWith(changes.RolesBeforeNewGroups.Where(r => holders.GetValueOrDefault(r.Key)?.Share != r.Value).Select(r => r.Key));
-            accounts.ExceptWith(removed);
-
-            foreach (var id in accounts)
+            foreach (var id in throughGroups)
             {
                 if (holders.GetValueOrDefault(id) is { SubjectType: SubjectType.Group } record)
                 {
@@ -1041,6 +1114,12 @@ public class FileSharingAceHelper(
         {
             logger.WarningNotifyMembers(room.Id.ToString(), e);
         }
+    }
+
+    /// <summary>The DocSpace admins of the portal, read as one list for a loop over accounts.</summary>
+    private async Task<HashSet<Guid>> GetDocSpaceAdminsAsync()
+    {
+        return [.. (await userManager.GetUsersByGroupAsync(Constants.GroupAdmin.ID)).Select(u => u.Id)];
     }
 
     /// <summary>
@@ -1102,12 +1181,9 @@ public class FileSharingAceHelper(
                 return;
             }
 
-            var admins = await former
-                .ToAsyncEnumerable()
-                .Where(async (id, _) => await userManager.IsDocSpaceAdminAsync(id))
-                .ToListAsync();
+            var admins = await GetDocSpaceAdminsAsync();
 
-            await socketManager.UpdateFolderAsync(room, admins);
+            await socketManager.UpdateFolderAsync(room, former.Where(admins.Contains));
         }
         catch (Exception e)
         {
@@ -1138,7 +1214,7 @@ public class FileSharingAceHelper(
 
             if (marks.Count > 0)
             {
-                await tagDao.RemoveTagLinksAsync(marks);
+                await tagDao.RemoveTagsAsync(room, marks.Select(mark => mark.Id).ToList());
             }
 
             return [.. marks.Select(mark => mark.Owner)];

@@ -754,6 +754,9 @@ that account's clients. Losing the room, becoming its owner or its archiving SHA
 
 - **WHEN** a group is invited into a room
 - **THEN** its members receive `create-folder` and find the room marked, except the account that invites, the owner of the room and a member who already held it personally or through a group
+- **AND** a member that one request invites both personally and through a group receives `create-folder` once
+- **AND** the members added before a refused entry of the request find the room marked
+- **AND** the marks are set when the request ends, so a member who opens the room while it still runs finds it marked until opening it again
 - **AND** a change of a member's role does not mark the room again
 - **AND** a DocSpace admin who saw the room without being a member receives `create-folder` and finds it marked once invited
 

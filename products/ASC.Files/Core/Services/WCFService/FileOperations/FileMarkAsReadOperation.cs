@@ -103,29 +103,40 @@ internal class FileMarkAsReadOperation<T> : FileOperation<FileMarkAsReadOperatio
             entries = entries.Concat(await fileSecurity.CanReadAsync(FileDao.GetFilesAsync(Files)).Where(r => r.Item2).Select(r => r.Item1).ToListAsync());
         }
 
-        foreach (var entry in entries)
+        var readRooms = new List<Folder<T>>();
+
+        try
         {
-            CancellationToken.ThrowIfCancellationRequested();
-
-            await fileMarker.RemoveMarkAsNewAsync(entry, CurrentUserId);
-
-            if (entry is Folder<T> { IsRoom: true, RootFolderType: FolderType.VirtualRooms } room)
+            foreach (var entry in entries)
             {
-                await fileMarker.RemoveNewRoomMarkAsync(room, CurrentUserId);
-            }
+                CancellationToken.ThrowIfCancellationRequested();
 
-            if (entry.FileEntryType == FileEntryType.File)
-            {
-                ProcessedFile(((File<T>)entry).Id);
-                await filesMessageService.SendAsync(MessageAction.FileMarkedAsRead, entry, _headers, entry.Title);
-            }
-            else
-            {
-                ProcessedFolder(((Folder<T>)entry).Id);
-                await filesMessageService.SendAsync(MessageAction.FolderMarkedAsRead, entry, _headers, entry.Title);
-            }
+                await fileMarker.RemoveMarkAsNewAsync(entry, CurrentUserId);
 
-            await ProgressStep();
+                if (entry is Folder<T> { IsRoom: true, RootFolderType: FolderType.VirtualRooms } room)
+                {
+                    readRooms.Add(room);
+                }
+
+                if (entry.FileEntryType == FileEntryType.File)
+                {
+                    ProcessedFile(((File<T>)entry).Id);
+                    await filesMessageService.SendAsync(MessageAction.FileMarkedAsRead, entry, _headers, entry.Title);
+                }
+                else
+                {
+                    ProcessedFolder(((Folder<T>)entry).Id);
+                    await filesMessageService.SendAsync(MessageAction.FolderMarkedAsRead, entry, _headers, entry.Title);
+                }
+
+                await ProgressStep();
+            }
+        }
+        finally
+        {
+            // After the new files of the rooms: update-folder makes the client read a room again, and it would bring their
+            // old count back. Also when the operation is cancelled, for the rooms it had read by then.
+            await fileMarker.RemoveNewRoomMarksAsync(readRooms, CurrentUserId);
         }
 
 

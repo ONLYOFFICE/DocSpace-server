@@ -821,6 +821,43 @@ public class FileMarker(
         }
     }
 
+    /// <summary>
+    /// The same as <see cref="RemoveNewRoomMarkAsync{T}"/> for a list of rooms: the marks are read and cleared together.
+    /// </summary>
+    public async Task RemoveNewRoomMarksAsync<T>(IReadOnlyCollection<Folder<T>> rooms, Guid userId)
+    {
+        if (rooms.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var tagDao = daoFactory.GetTagDao<T>();
+            var marks = await tagDao.GetMarksAsync(userId, [], [], [TagType.NewRoom], rooms).ToListAsync();
+
+            if (marks.Count == 0)
+            {
+                return;
+            }
+
+            await tagDao.RemoveTagLinksAsync(marks);
+
+            var marked = marks.Select(mark => mark.EntryId).ToHashSet();
+            var socketManager = serviceProvider.GetRequiredService<SocketManager>();
+
+            foreach (var room in rooms.Where(room => marked.Contains(room.Id)))
+            {
+                room.NewRoom = false;
+                await socketManager.UpdateFolderAsync(room, [userId]);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningRemoveNewRoomMark(string.Join(", ", rooms.Select(room => room.Id)), e);
+        }
+    }
+
     public async Task RemoveMarkAsNewForAllAsync<T>(FileEntry<T> fileEntry)
     {
         var tagDao = daoFactory.GetTagDao<T>();

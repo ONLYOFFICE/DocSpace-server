@@ -103,6 +103,33 @@ public class RoomNewMarkEndTests(
     }
 
     [Fact]
+    public async Task MarkAsRead_OfTwoRoomsByTheMember_EndsBothMarksAndNoOther()
+    {
+        // Arrange
+        var member = await InviteMember(EmployeeType.User);
+        var first = await CreateCustomRoom("Autotest New Room Read First");
+        var second = await CreateCustomRoom("Autotest New Room Read Second");
+        var other = await CreateCustomRoom("Autotest New Room Read Other");
+        await InviteToRoom(first.Id, member, FileShare.Read);
+        await InviteToRoom(second.Id, member, FileShare.Read);
+        await InviteToRoom(other.Id, member, FileShare.Read);
+        await _filesClient.Authenticate(member);
+
+        // Act
+        var operation = (await _filesOperationsApi.MarkAsReadAsync(
+            new BaseBatchRequestDto(folderIds: [new BaseBatchRequestDtoAllOfFolderIds(first.Id), new BaseBatchRequestDtoAllOfFolderIds(second.Id)]) { ReturnSingleOperation = true },
+            TestContext.Current.CancellationToken)).Response.Single();
+
+        var statuses = await WaitLongOperation(operation.Id);
+        statuses.Should().AllSatisfy(s => s.Finished.Should().BeTrue("the marks end when the operation does"));
+
+        // Assert
+        (await NewRoomInListAsync(first.Id)).Should().BeFalse();
+        (await NewRoomInListAsync(second.Id)).Should().BeFalse();
+        (await NewRoomInListAsync(other.Id)).Should().BeTrue("the operation did not name this room");
+    }
+
+    [Fact]
     public async Task OpeningTheRoom_ByOneMember_KeepsTheMarkOfAnother()
     {
         // Arrange

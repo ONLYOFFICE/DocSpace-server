@@ -41,8 +41,8 @@ internal static partial class FileSharingAceHelperLogger
     [LoggerMessage(LogLevel.Warning, "Could not read the members of room {roomId}")]
     public static partial void WarningRoomHolders(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "Could not read the accounts an invitation added to room {roomId}")]
-    public static partial void WarningAddedMembers(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "Could not read the accounts whose access to room {roomId} changed")]
+    public static partial void WarningChangedMembers(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients about the changed members of room {roomId}")]
     public static partial void WarningNotifyMembers(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
