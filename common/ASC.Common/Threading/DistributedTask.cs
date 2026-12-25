@@ -53,6 +53,14 @@ public class DistributedTask
     /// <type>System.String, System</type>
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
+    /// <summary>
+    /// Tells the runs of tasks that share an id apart: an opaque value, new each time the task is enqueued. Null for a
+    /// task that was published without being enqueued.
+    /// </summary>
+    /// <type>System.String, System</type>
+    [JsonInclude]
+    public string Generation { get; internal set; }
+
     /// <summary>Status</summary>
     /// <type>ASC.Common.Threading.DistributedTaskStatus, ASC.Common</type>
     public DistributedTaskStatus Status { get; set; }

@@ -75,6 +75,7 @@ public class DistributedTaskQueue<T>(
     public async Task EnqueueTask(T distributedTask)
     {
         distributedTask.InstanceId = INSTANCE_ID;
+        distributedTask.Generation = Guid.NewGuid().ToString();
 
         if (distributedTask.LastModifiedOn.Equals(DateTime.MinValue))
         {
@@ -155,8 +156,10 @@ public class DistributedTaskQueue<T>(
     /// </summary>
     public async Task CancelTask(string id)
     {
+        var generation = (await PeekTask(id))?.Generation;
+
         await hybridCache.SetAsync(GetCancelRequestedKey(id), true, _recordDuration);
-        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id }, CacheNotifyAction.Remove);
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation }, CacheNotifyAction.Remove);
     }
 
     /// <summary>
@@ -176,11 +179,13 @@ public class DistributedTaskQueue<T>(
 
     public async Task DequeueTask(string id)
     {
+        var generation = (await PeekTask(id))?.Generation;
+
         // the record goes first: a worker that reacts to the notify writes its final state after this removal,
         // never before it - in the other order the removal could wipe the record the cancelled task had just written
         await hybridCache.RemoveAsync(_name + id);
 
-        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id }, CacheNotifyAction.Remove);
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation }, CacheNotifyAction.Remove);
 
         logger.TraceEnqueueTask(id, INSTANCE_ID);
     }
