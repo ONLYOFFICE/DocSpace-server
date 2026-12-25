@@ -314,7 +314,7 @@ The settings are environment variables or appsettings values of the AppHost. A r
 | `MEET_TRANSCRIPTS` | `true` | Transcribe videos in the meeting container |
 | `MEET_RECORDER_IMAGE`, `MEET_TRACKS_IMAGE` | the tags in `buildtools/install/docker/.env` | The images of the recorder and of the service that keeps each participant's sound |
 | `PLUGINS_PATH` | `docspace-plugins` next to the DocSpace folder | A checkout of `docspace-plugins` with built `meet/dist/plugin.zip` and `chat/dist/plugin.zip` |
-| `PLUGINS_REF` | `develop`, or `feature/meet-chat` while `develop` has no such plugin | The branch, tag or commit the plugins are built from on GitHub when there is no built archive |
+| `PLUGINS_REF` | `develop`, or `feature/plugins-sdk-3.1.0` while `develop` has no such plugin | The branch, tag or commit the plugins are built from on GitHub when there is no built archive |
 
 > **Memory:** the 8 GB Docker Desktop default is meant for the stack without these services. The recorder gets 2 GB of shared memory, and a transcript needs 3 GB of free memory; the first one also downloads 2.5 GB of speech models. Give Docker more memory, or start with `MEET_RECORDING=false MEET_TRANSCRIPTS=false`.
 
