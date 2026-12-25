@@ -227,6 +227,7 @@ caller is joined instead of duplicated.
 
 - **WHEN** the report is stopped right after it was started
 - **THEN** the task ends either Canceled — `isCompleted` true, no result file, name or link — or Completed with a downloadable file, depending on which came first
+- **AND** a report that still waited for other reports to end is not built, and reading it answers no task
 - **AND** stopping a completed report keeps its result file unchanged, and stopping a folder with no report is accepted, also repeatedly, and leaves no task
 
 #### Scenario: Unknown folder

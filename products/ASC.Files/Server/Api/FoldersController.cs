@@ -191,7 +191,8 @@ public class FoldersControllerInternal(
     /// `POST api/2.0/files/folder/{folderId}/log/report`. Each caller can stop only their own report. Any user with
     /// read access to the folder can call it, except a guest. Other callers get 403. For an AI project and the
     /// folders inside it, the call returns 403. The call only queues a request to stop the job and returns no body. To see the task end as cancelled, use
-    /// `GET api/2.0/files/folder/{folderId}/log/report`. If no report runs, the call changes nothing, so you can
+    /// `GET api/2.0/files/folder/{folderId}/log/report`. A report that still waits in the queue is deleted, so that call
+    /// then returns no task. If no report runs, the call changes nothing, so you can
     /// repeat it. A finished report stays, and its file remains in "My documents". If the folder does not exist, the
     /// call returns 404. It returns 402 if the login history and audit trail section is turned off for the portal.
     /// </remarks>

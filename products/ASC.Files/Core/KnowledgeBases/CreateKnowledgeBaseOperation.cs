@@ -48,8 +48,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     /// <summary>
     /// How long the queue keeps the record of a job after its last publish, in seconds: eleven minutes, the window of
     /// <see cref="Services.DocumentBuilderService.FormFillingReportTask"/>. The queue's cleaner drops an older record and cancels its job. A running job
-    /// publishes it after a file it read, copied or deleted, at most every <see cref="ProgressInterval"/>; nothing
-    /// publishes the record of a job that waits in the queue.
+    /// publishes it after a file it read, copied or deleted, at most every <see cref="ProgressInterval"/>; the
+    /// queue publishes the record of a job that waits for a thread.
     /// </summary>
     public const int TimeUntilUnregisterInSeconds = 60 * 11;
 

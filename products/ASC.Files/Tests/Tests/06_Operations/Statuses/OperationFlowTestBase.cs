@@ -144,8 +144,7 @@ public abstract class OperationFlowTestBase(
     /// <summary>
     /// Polls one operation until <paramref name="until"/> holds or it finishes; returns the last record read
     /// (<c>null</c> when it never showed up before the deadline). It stops at a finished record because reading one
-    /// consumes it, and keeps polling while the record is missing: a cancelled task is dequeued at once and its
-    /// final state is published again only when the worker notices the cancellation.
+    /// consumes it. A cancelled operation keeps its record until its job has written the final state there.
     /// </summary>
     protected async Task<FileOperationDto?> PollOperation(string id, Func<FileOperationDto, bool> until, int timeoutSeconds = 60)
     {

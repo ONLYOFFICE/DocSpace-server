@@ -546,6 +546,12 @@ caller's operations cancels nothing and is not an error (200).
 - **WHEN** a delete to Trash, a duplicate, a copy, a move, a mark-as-read or an empty-trash of fifty files is started and terminated by its id
 - **THEN** the call answers 200 and the operation disappears from `getOperationStatuses`
 
+#### Scenario: Copy that has not begun
+
+- **WHEN** a copy of five files waits because the server is busy with other copies, and it is terminated by its id
+- **THEN** its record is finished with Canceled and a non-empty `error` while those copies still run
+- **AND** no file arrives at the destination, also after they have ended, and the source is whole
+
 #### Scenario: Copy, move and duplication stopped half way
 
 - **WHEN** a copy, a move of a folder's content, or a duplication of sixty files is terminated at 15 % and the record is read

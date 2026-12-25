@@ -626,6 +626,11 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 - **WHEN** the Owner cancels a job just started
 - **THEN** the answer has status Canceled and an empty `error`
 
+#### Scenario: Cancelled while it waits
+
+- **WHEN** the Owner cancels a reassignment that waits for another reassignment to end
+- **THEN** the answer has status Canceled, and the job does not run: the data stays with its owner
+
 ### Requirement: Starting a data removal
 
 `startRemove` SHALL queue the erasure of a disabled user's data and return the running job. The rooms of that user SHALL
@@ -651,6 +656,7 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 
 - **WHEN** the Owner, or a DocSpace admin on the job of an account that is neither a DocSpace admin nor a People administrator, calls `terminateRemove`
 - **THEN** the call succeeds
+- **AND** a removal that still waits for another removal to end does not run
 
 #### Scenario: Non-administrator
 

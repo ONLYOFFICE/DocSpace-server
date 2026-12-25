@@ -296,7 +296,7 @@ file still in the database but unreadable SHALL fail the backup.
 When a backup job fails, the server SHALL e-mail the "backup failed" letter to the account that
 started it (to every active DocSpace admin for a scheduled backup), record "backup failed" in the
 audit trail and close the paid billing session (v3.6). `cancelBackup` SHALL drop the job of the
-portal from the queue, running or finished, and answer true, or false when the queue holds none.
+portal from the queue, waiting, running or finished, and answer true, or false when the queue holds none.
 
 #### Scenario: What a cancelled job leaves behind
 
@@ -314,6 +314,11 @@ portal from the queue, running or finished, and answer true, or false when the q
 
 - **WHEN** the owner or a DocSpace admin calls `cancelBackup` while the job is Running
 - **THEN** the system answers true, the audit trail records "backup cancelled", the job settles as Canceled or disappears from the queue, and `getBackupHistory` never lists it
+
+#### Scenario: Cancel while the job waits for its turn
+
+- **WHEN** `cancelBackup` is called after the worker has registered the job, while the job waits because the worker is busy with the backups of other portals
+- **THEN** the system answers true, the backup is not made and `getBackupProgress` reports no job
 
 #### Scenario: Cancel after the job finished
 
