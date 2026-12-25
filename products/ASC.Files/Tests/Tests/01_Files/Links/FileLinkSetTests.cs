@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._01_Files.Links;
 /// links.
 /// </summary>
 [Trait("Category", "Files")]
+[SlowClass]
 public class FileLinkSetTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)
@@ -209,9 +210,10 @@ public class FileLinkSetTests(
                 access: FileShare.Read,
                 primary: false,
                 title: "Short Link",
-                expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddSeconds(10) }),
+                expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddDays(1) }),
             TestContext.Current.CancellationToken)).Response;
 
+        await ExpireLinkAsync(created.SharedLink.Id);
         var expired = await ReadLinkUntilExpired(file.Id, created.SharedLink.Id);
         expired.SharedLink.IsExpired.Should().BeTrue();
 
@@ -294,7 +296,7 @@ public class FileLinkSetTests(
                 return link;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

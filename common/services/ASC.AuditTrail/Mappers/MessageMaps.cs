@@ -142,14 +142,6 @@ internal class MessageMapsDictionary() : IDictionary<MessageAction, MessageMaps>
         _moduleType = moduleType;
     }
 
-    public void Add(IEnumerable<MessageAction> value)
-    {
-        foreach (var item in value)
-        {
-            Add(item);
-        }
-    }
-
     public void Add(EntryType key, Dictionary<ActionType, MessageAction[]> value)
     {
         foreach (var item in value)
@@ -187,14 +179,6 @@ internal class MessageMapsDictionary() : IDictionary<MessageAction, MessageMaps>
         foreach (var item in value)
         {
             Add(item, key);
-        }
-    }
-
-    public void Add(EntryType entryType1, EntryType entryType2, Dictionary<ActionType, MessageAction> value)
-    {
-        foreach (var item in value)
-        {
-            Add(item.Value, item.Key, entryType1, entryType2);
         }
     }
 

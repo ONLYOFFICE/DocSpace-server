@@ -348,16 +348,18 @@ public class UpdateMemberRequestDto
     public bool? IsUser { get; set; }
 
     /// <summary>
-    /// The new first name, up to 255 characters. It is applied only to the caller's own profile, is left alone on an
-    /// LDAP or SSO account, and a pair the portal does not accept as a name answers 400.
+    /// The new first name, up to 255 characters. It is applied to the caller's own profile, and to another account
+    /// only while its `activationStatus` is `Pending`. It is left alone on an LDAP or SSO account, and a pair the
+    /// portal does not accept as a name answers 400.
     /// </summary>
     /// <example>John</example>
     [StringLength(255)]
     public string FirstName { get; set; }
 
     /// <summary>
-    /// The new last name, up to 255 characters. It is applied only to the caller's own profile, is left alone on an
-    /// LDAP or SSO account, and a pair the portal does not accept as a name answers 400.
+    /// The new last name, up to 255 characters. It is applied to the caller's own profile, and to another account
+    /// only while its `activationStatus` is `Pending`. It is left alone on an LDAP or SSO account, and a pair the
+    /// portal does not accept as a name answers 400.
     /// </summary>
     /// <example>Doe</example>
     [StringLength(255)]
@@ -617,38 +619,6 @@ public class UpdateMemberSimpleRequestDto
     /// </summary>
     /// <example>00000000-0000-0000-0000-000000000000</example>
     public string UserId { get; set; }
-}
-
-/// <summary>
-/// The contacts request.
-/// </summary>
-public class ContactsRequest
-{
-    /// <summary>
-    /// The list of user contacts.
-    /// </summary>
-    /// <example>[{"type": "email", "value": "john.doe@example.com"}]</example>
-    public IEnumerable<Contact> Contacts { get; set; }
-}
-
-/// <summary>
-/// The request parameters for updating user contacts.
-/// </summary>
-public class ContactsRequestDto
-{
-    /// <summary>
-    /// The user ID.
-    /// </summary>
-    /// <example>00000000-0000-0000-0000-000000000000</example>
-    [FromRoute(Name = "userId")]
-    public required string UserId { get; set; }
-
-    /// <summary>
-    /// The contacts request.
-    /// </summary>
-    /// <example>{"contacts": [{"type": "email", "value": "john.doe@example.com"}]}</example>
-    [FromBody]
-    public required ContactsRequest Contacts { get; set; }
 }
 
 /// <summary>

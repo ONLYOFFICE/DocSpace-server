@@ -43,9 +43,6 @@ internal static partial class LdapUserManagerLogger
     [LoggerMessage(LogLevel.Debug, "TryAddLDAPUser(SID: {sid}): Username '{userName}' already exists.")]
     public static partial void DebugUserAlredyExistsForUserName(this ILogger<LdapUserManager> logger, string sid, string userName);
 
-    [LoggerMessage(LogLevel.Debug, "TryAddLDAPUser(SID: {sid}): Username '{userName}' adding this user would exceed quota.")]
-    public static partial void DebugExceedQuota(this ILogger<LdapUserManager> logger, string sid, string userName);
-
     [LoggerMessage(LogLevel.Debug, "CoreContext.UserManager.SaveUserInfo({userInfo})")]
     public static partial void DebugSaveUserInfo(this ILogger<LdapUserManager> logger, string userInfo);
 

@@ -412,6 +412,8 @@ public class TagDescriptionsDocumentFilter : IDocumentFilter
         { "Settings / Banners visibility", "Operations for managing visibility of settings banners." },
         { "Settings / Telegram", "Operations for managing Telegram integration." },
         { "Api keys", "Operations for working with api keys." },
+        { "API System / Portal", "Operations of the system API for working with portals." },
+        { "API System / Settings", "Operations of the system API for working with the settings of a portal." },
         { "AI / Agents", "Operations for working with AI agents." },
         { "AI / Chat", "Operations for working with AI chat." },
         { "AI / Messages", "Operations for working with AI messages." },

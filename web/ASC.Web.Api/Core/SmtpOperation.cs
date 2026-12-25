@@ -38,6 +38,7 @@ public class SmtpOperation(IServiceProvider serviceProvider, IDistributedTaskQue
 {
     private readonly DistributedTaskQueue<SmtpJob> _progressQueue = queueFactory.CreateQueue<SmtpJob>();
 
+    // The record of a job that runs is left to the job: the copy read here can be older than the state it has published.
     public async Task StartSmtpJob(SmtpSettingsDto smtpSettings, Tenant tenant, Guid user)
     {
         var item = (await _progressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenant.Id);
@@ -54,8 +55,6 @@ public class SmtpOperation(IServiceProvider serviceProvider, IDistributedTaskQue
             item.Init(smtpSettings, tenant.Id, user);
             await _progressQueue.EnqueueTask(item);
         }
-
-        await item.PublishChanges();
     }
 
     public async Task<SmtpOperationStatusDto> GetStatus(Tenant tenant)

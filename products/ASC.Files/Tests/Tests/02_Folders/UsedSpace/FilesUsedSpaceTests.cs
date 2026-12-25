@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._02_Folders.UsedSpace;
 /// </summary>
 [Trait("Category", "Folders")]
 [Trait("Feature", "UsedSpace")]
+[SlowClass]
 public class FilesUsedSpaceTests(
     AspireAppFixture fixture)
     : UsedSpaceTestBase(fixture)

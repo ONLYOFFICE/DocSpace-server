@@ -41,6 +41,7 @@ namespace ASC.AI.Tests.Tests.McpTests;
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/Mcp")]
+[SlowClass]
 public class McpToolPermissionModeChatTests(AspireAppFixture fixture) : McpTestBase(fixture)
 {
     private static readonly HostTool _requiresApproval = _weatherTool with { RequireApproval = true };

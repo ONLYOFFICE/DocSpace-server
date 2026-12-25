@@ -49,39 +49,14 @@ public class StudioNotifySource(UserManager userManager, IRecipientProvider reci
             return await provider.GetSubscriptionRecordAsync(GetAdminAction(action), recipient, objectID);
         }
 
-        public async Task<string[]> GetSubscriptionsAsync(INotifyAction action, IRecipient recipient, bool checkSubscribe = true)
-        {
-            return await provider.GetSubscriptionsAsync(GetAdminAction(action), recipient, checkSubscribe);
-        }
-
         public async Task SubscribeAsync(INotifyAction action, string objectID, IRecipient recipient)
         {
             await provider.SubscribeAsync(GetAdminAction(action), objectID, recipient);
         }
 
-        public async Task UnSubscribeAsync(INotifyAction action, IRecipient recipient)
-        {
-            await provider.UnSubscribeAsync(GetAdminAction(action), recipient);
-        }
-
-        public async Task UnSubscribeAsync(INotifyAction action)
-        {
-            await provider.UnSubscribeAsync(GetAdminAction(action));
-        }
-
-        public async Task UnSubscribeAsync(INotifyAction action, string objectID)
-        {
-            await provider.UnSubscribeAsync(GetAdminAction(action), objectID);
-        }
-
         public async Task UnSubscribeAsync(INotifyAction action, string objectID, IRecipient recipient)
         {
             await provider.UnSubscribeAsync(GetAdminAction(action), objectID, recipient);
-        }
-
-        public async Task UpdateSubscriptionMethodAsync(INotifyAction action, IRecipient recipient, params string[] senderNames)
-        {
-            await provider.UpdateSubscriptionMethodAsync(GetAdminAction(action), recipient, senderNames);
         }
 
         public async Task<IRecipient[]> GetRecipientsAsync(INotifyAction action, string objectID)

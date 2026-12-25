@@ -43,7 +43,7 @@ public class PortalWizardTests(AspireAppFixture fixture) : PortalLifecycleTestBa
 {
     private Task<PortalClients> CreateWizardPortalAsync()
     {
-        return Fixture.CreatePortalAsync(model => model.Password = null, TestContext.Current.CancellationToken);
+        return Fixture.CreatePortalAsync(model => model.Password = null!, TestContext.Current.CancellationToken);
     }
 
     private static async Task<string> WizardTokenAsync(PortalClients portal)

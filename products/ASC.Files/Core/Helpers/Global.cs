@@ -848,12 +848,6 @@ public class GlobalFolder(
         return id;
     }
 
-    public void SetFolderTrashAsync(object value)
-    {
-        var cacheKey = $"trash/{tenantManager.GetCurrentTenantId()}/{value}";
-        TrashFolderCache.Remove(cacheKey);
-    }
-
     private async Task<int> GetFolderIdAndProcessFirstVisitAsync(IDaoFactory daoFactory, bool my)
     {
         var folderDao = (FolderDao)daoFactory.GetFolderDao<int>();
@@ -1085,10 +1079,5 @@ public class GlobalFolderHelper(IDaoFactory daoFactory, GlobalFolder globalFolde
     }
 
     public ValueTask<int> FolderShareAsync => globalFolder.GetFolderShareAsync(daoFactory);
-
-    public void SetFolderTrashAsync(object value)
-    {
-        globalFolder.SetFolderTrashAsync(value);
-    }
     public ValueTask<int> FolderTrashAsync => globalFolder.GetFolderTrashAsync(daoFactory);
 }

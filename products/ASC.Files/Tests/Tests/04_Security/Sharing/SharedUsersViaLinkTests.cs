@@ -43,6 +43,7 @@ namespace ASC.Files.Tests.Tests._04_Security.Sharing;
 /// </remarks>
 [Trait("Category", "Security")]
 [Trait("Feature", "Sharing")]
+[SlowClass]
 public class SharedUsersViaLinkTests(
     AspireAppFixture fixture)
     : SharingTestBase(fixture)
@@ -72,12 +73,11 @@ public class SharedUsersViaLinkTests(
     [Trait("Bug", "85375")]
     public async Task GetSharedUsers_UserAdmittedByALink_IsDroppedWhenTheLinkExpires()
     {
-        var (file, member, link) = await FileOpenedByLink(new ApiDateTime { UtcTime = DateTime.UtcNow.AddSeconds(20) });
+        var (file, member, link) = await FileOpenedByLink(new ApiDateTime { UtcTime = DateTime.UtcNow.AddDays(1) });
 
-        // the link is watched, not the clock: a past date is ignored by the setter and the portal reads the one it got
-        // in its own time zone
+        await ExpireLinkAsync(link.Id);
         await _filesClient.Authenticate(member);
-        var status = await PollLinkStatus(link.RequestToken, ExternalShareStatus.Expired);
+        var status = (await _sharingApi.GetExternalShareDataAsync(link.RequestToken, cancellationToken: TestContext.Current.CancellationToken)).Response.Status;
         status.Should().Be(ExternalShareStatus.Expired, "setup: the link has to expire");
 
         var exception = await Assert.ThrowsAsync<ApiException>(
@@ -114,22 +114,5 @@ public class SharedUsersViaLinkTests(
         var users = (await _sharingApi.GetSharedUsersAsync(fileId, TestContext.Current.CancellationToken)).Response;
 
         return [.. users.Select(u => u.Id)];
-    }
-
-    private async Task<ExternalShareStatus?> PollLinkStatus(string requestToken, ExternalShareStatus expected)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(90);
-
-        while (true)
-        {
-            var status = (await _sharingApi.GetExternalShareDataAsync(requestToken, cancellationToken: TestContext.Current.CancellationToken)).Response.Status;
-
-            if (status == expected || DateTime.UtcNow >= deadline)
-            {
-                return status;
-            }
-
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
-        }
     }
 }

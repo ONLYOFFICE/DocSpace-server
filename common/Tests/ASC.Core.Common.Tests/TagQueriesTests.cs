@@ -48,6 +48,64 @@ public class TagQueriesTests
         recorded.Sql.Should().Contain("`create_by` = @").And.Contain("`owner` = @").And.NotContain(" IN (");
     }
 
+    /// <summary>
+    /// Both conditions start the index of the links: without the tenant the database reads the links of every portal,
+    /// and a file that goes to the trash waits for it.
+    /// </summary>
+    [Fact]
+    public async Task DeleteTagsOfEntryAsync_ReadsTheLinksOfTheEntryByTheirIndex()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.DeleteTagsOfEntryAsync(1, "5", FileEntryType.File, TagType.RecentByLink));
+
+        Regex.IsMatch(recorded.Sql, @"FROM `files_tag_link` AS `(\w+)`.*`\1`\.`tenant_id` = @\w+\) AND \(`\1`\.`entry_id` = @\w+\)\) AND \(`\1`\.`entry_type` = @")
+            .Should().BeTrue(recorded.Sql);
+    }
+
+    /// <summary>
+    /// The entry has one tag per account that opened it by a link, and the ids are written into the text of the
+    /// statement, so they go to the database in portions; each portion first loses its links to the entry, then the tags
+    /// without any link are deleted.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(1001, 2)]
+    public async Task DeleteTagsOfEntryAsync_ManyTags_AreDeletedInPortions(int tags, int portions)
+    {
+        var ids = new DataTable();
+        ids.Columns.Add("id", typeof(int));
+        for (var i = 1; i <= tags; i++)
+        {
+            ids.Rows.Add(i);
+        }
+
+        var commands = await RecordedFilesCommand.RunAsync(_ => ids, context => context.DeleteTagsOfEntryAsync(1, "5", FileEntryType.File, TagType.RecentByLink));
+
+        commands.Select(c => c.Sql.Split(' ')[0]).Should().Equal(Enumerable.Repeat("DELETE", 2 * portions).Prepend("SELECT"));
+
+        for (var i = 1; i < commands.Count; i += 2)
+        {
+            commands[i].Sql.Should().Contain("`files_tag_link`").And.Contain("`entry_id` = @");
+            commands[i + 1].Sql.Should().Contain("`files_tag`").And.Contain("NOT EXISTS");
+
+            // the tenant, the entry and its type; the ids are in the text
+            commands[i].Parameters.Should().Be(3);
+            commands[i + 1].Parameters.Should().Be(1);
+            IdsInText(commands[i].Sql).Should().Be(Math.Min(1000, tags - (i / 2 * 1000)));
+            IdsInText(commands[i + 1].Sql).Should().Be(IdsInText(commands[i].Sql));
+        }
+    }
+
+    /// <summary>The number of ids the condition on the tag names: a list, or a single value for one id.</summary>
+    private static int IdsInText(string sql)
+    {
+        var list = Regex.Match(sql, @"`(tag_id|id)` (IN \(|= )(?<ids>\d+(, \d+)*)");
+        list.Success.Should().BeTrue(sql);
+
+        return list.Groups["ids"].Value.Split(',').Length;
+    }
+
     [Fact]
     public async Task AnyNewTagAsync_AnAccount_AsksForALinkedTagOfThatAccountOnly()
     {

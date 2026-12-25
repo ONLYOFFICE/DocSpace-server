@@ -35,8 +35,6 @@ namespace ASC.Web.Files.Utils;
 
 public class MailMergeTask : IDisposable
 {
-    internal const string _messageBodyFormat = "id={0}&from={1}&subject={2}&to%5B%5D={3}&body={4}&mimeReplyToId=";
-
     public string From { get; init; }
     public string Subject { get; set; }
     public string To { get; init; }

@@ -46,8 +46,7 @@ public static class BackupWorkerServiceExtensions
         services.RegisterQueue<BackupProgressItem>(5, 60 * 60 * 24);
         services.RegisterQueue<RestoreProgressItem>(5, 60 * 60 * 24);
         services.RegisterQueue<TransferProgressItem>(5, 60 * 60 * 24);
-        services.RegisterQueue<AsyncTaskData<int>>();
-        services.RegisterQueue<AsyncTaskData<string>>();
+        services.RegisterFileMarkerQueues();
 
         services.AddHostedService<BackupListenerService>();
         services.AddHostedService<BackupCleanerTempFileService>();

@@ -227,11 +227,4 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
 
         return Task.CompletedTask;
     }
-
-    public async Task<IConnection> GetConnection()
-    {
-        await TryConnectAsync();
-
-        return _connection;
-    }
 }

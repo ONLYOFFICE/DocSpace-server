@@ -79,11 +79,11 @@ invitation link. The Guest type SHALL be refused through this operation for ever
 
 ### Requirement: Adding a member directly
 
-The system SHALL let an allowed caller create a portal account without an invitation email through
-`POST /api/2.0/people` (`addMember`) with a password or password hash. Such an account SHALL be Active at
-once, with its email activation still Pending, and SHALL record the caller as its creator. Guests SHALL
-NOT be created through this operation; the server creates them through the undocumented
-`POST /api/2.0/people/active`, which produces an activated account.
+The system SHALL let an allowed caller create a portal account through `POST /api/2.0/people`
+(`addMember`) without an invitation link. Such an account SHALL be Active at once, with its email
+activation Pending, and SHALL record the caller as its creator. The system SHALL mail the new address the
+portal invitation with an activation link, also when the request gives a password or password hash. Guests
+SHALL NOT be created through this operation.
 
 #### Scenario: Member created with the flags of the requested type
 
@@ -99,6 +99,12 @@ NOT be created through this operation; the server creates them through the undoc
 
 - **WHEN** the active-status list is read after a member was added directly
 - **THEN** the member appears with status Active
+
+#### Scenario: Invitation mailed after a direct add
+
+- **WHEN** the DocSpace Owner adds a User with a password through `POST /api/2.0/people`
+- **THEN** the new address receives the portal invitation with an activation link
+- **AND** the returned profile's activation status is Pending
 
 #### Scenario: Guest type is refused
 
@@ -124,6 +130,19 @@ NOT be created through this operation; the server creates them through the undoc
 
 - **WHEN** a Room admin or DocSpace admin is added while the portal has no free paid seat
 - **THEN** the account is still created, as a User
+
+### Requirement: Adding an account without a letter
+
+The undocumented `POST /api/2.0/people/active` SHALL create an account of the requested type, a guest
+included, and SHALL send the new address no letter. The account SHALL
+be Active at once with its email activation Pending, the same state as after `addMember`; the operation does
+not confirm the address.
+
+#### Scenario: Guest added without a letter
+
+- **WHEN** the DocSpace Owner adds a Guest through `POST /api/2.0/people/active`
+- **THEN** the profile is returned as a guest (`isVisitor`) with status Active and activation status Pending
+- **AND** no letter is sent to the new address
 
 ### Requirement: Account statuses Pending invite, Active and Disabled
 

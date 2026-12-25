@@ -39,11 +39,6 @@ public class TreeSet : ArrayList, ISortedSet
 
     public TreeSet() { }
 
-    public TreeSet(ICollection c)
-    {
-        AddAll(c);
-    }
-
     public TreeSet(IComparer c)
     {
         Comparator = c;
@@ -105,14 +100,6 @@ public class TreeSet : ArrayList, ISortedSet
         }
 
         return newList;
-    }
-
-    public static TreeSet UnmodifiableTreeSet(ICollection collection)
-    {
-        var items = new ArrayList(collection);
-        items = ReadOnly(items);
-
-        return new TreeSet(items);
     }
 
     private bool AddWithoutSorting(object obj)

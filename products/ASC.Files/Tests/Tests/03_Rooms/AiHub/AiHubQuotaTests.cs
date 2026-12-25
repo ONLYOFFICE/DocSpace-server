@@ -220,7 +220,7 @@ public class AiHubQuotaTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
                 return usedSpace;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

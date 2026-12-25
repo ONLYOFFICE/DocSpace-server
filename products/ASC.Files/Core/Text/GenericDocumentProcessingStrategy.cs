@@ -34,23 +34,14 @@
 namespace ASC.Files.Core.Text;
 
 [Singleton]
-public class GenericDocumentProcessingStrategy(DocumentTextExtractor documentTextExtractor) : IDocumentProcessingStrategy
+public class GenericDocumentProcessingStrategy([FromKeyedServices(ExtractionPriority.Background)] DocumentTextExtractor documentTextExtractor) : IDocumentProcessingStrategy
 {
     public async IAsyncEnumerable<string> ProcessAsync(
-        Stream content,
-        long contentLength,
-        string fileExtension,
+        DocumentContent document,
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var text = await documentTextExtractor.ExtractAsync(content, contentLength, fileExtension);
-
-        // No text at all is a file the extractor could not parse, a damaged one; an empty text is a file it parsed
-        // and found nothing in, such as a blank document, which has nothing to index and is not an error.
-        if (text == null)
-        {
-            throw new InvalidDataException("The text of the file could not be extracted");
-        }
+        var text = await documentTextExtractor.ExtractOrThrowAsync(document, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(text))
         {

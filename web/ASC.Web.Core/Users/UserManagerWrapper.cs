@@ -116,7 +116,7 @@ public sealed class UserManagerWrapper(
             var linkedUser = await userManager.GetUsersAsync(result.UserId);
             var pattern = await customNamingPeople.Substitute<Resource>("ErrorEmailLinked");
 
-            throw new ArgumentException(string.Format(pattern, linkedUser.DisplayUserName(displayUserSettingsHelper)));
+            throw new ArgumentException(string.Format(pattern, linkedUser.DisplayUserName(false, displayUserSettingsHelper)));
         }
 
         var currentUserId = securityContext.CurrentAccount.ID;
@@ -420,18 +420,6 @@ public sealed class UserManagerWrapper(
     public static string GeneratePassword()
     {
         return Guid.NewGuid().ToString();
-    }
-
-    internal static string GeneratePassword(int minLength, int maxLength, string noise)
-    {
-        var length = RandomNumberGenerator.GetInt32(minLength, maxLength + 1);
-
-        var sb = new StringBuilder();
-        while (length-- > 0)
-        {
-            sb.Append(noise[RandomNumberGenerator.GetInt32(noise.Length - 1)]);
-        }
-        return sb.ToString();
     }
 
     private async Task<(bool Linked, Guid UserId)> IsEmailLinkedAsync(string email)

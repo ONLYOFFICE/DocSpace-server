@@ -93,7 +93,8 @@ public class ProjectConfigurator(
             .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly)
             // The project's own appsettings.json points at buildtools by a relative path, which misses it in a git
             // worktree (server/.claude/worktrees/<name>/); the AppHost already found it.
-            .WithEnvironment("pathToConf", AppPaths.GetConfigDirectory(basePath));
+            .WithEnvironment("pathToConf", AppPaths.GetConfigDirectory(basePath))
+            .WithoutCliTelemetry();
 
         // The testing builder randomizes every proxied endpoint port, but the router's upstream map
         // (NginxConfiguration) and the document server reach the services through host.docker.internal at a port
@@ -110,6 +111,8 @@ public class ProjectConfigurator(
                 e.Port = e.TargetPort = port;
                 e.IsProxied = false;
             });
+
+            project.WithoutUnreachableOtlp();
         }
 
         if (int.TryParse(builder.Configuration["Replicas"], out var replicas) && replicas > 1)
@@ -161,6 +164,9 @@ public class ProjectConfigurator(
                 .WithEnvironment("migration:maxExtractedSize", Constants.MigrationTestMaxExtractedSize.ToString(CultureInfo.InvariantCulture))
                 .WithEnvironment("migration:maxExtractedEntries", Constants.MigrationTestMaxExtractedEntries.ToString(CultureInfo.InvariantCulture))
 
+                // The trusted address of the template gallery's files, see Constants.TemplateGalleryTrustedUrl.
+                .WithEnvironment("files:oform:trustedUrl", Constants.TemplateGalleryTrustedUrl)
+
                 // Without an absolute authority IdentityClient calls {ServerRootPath}/api/2.0/oauth2/, the
                 // portal's own host on the calling service's port: <alias>.docspace.localhost, which Windows
                 // does not resolve, so deleting a user failed. Before the tests had a base domain that host was
@@ -176,6 +182,11 @@ public class ProjectConfigurator(
             {
                 project.WithEnvironment($"core:queue:{queue}:maxThreadsCount", threads.ToString(CultureInfo.InvariantCulture));
             }
+
+            // A cancelled report stays readable until the queue drops it, a minute after its last change by default; the
+            // test that waits for it to be gone does not have to wait that long. Half a minute is the lowest value the
+            // queue takes: a running report that publishes nothing for that long is dropped and cancelled.
+            project.WithEnvironment("core:queue:AuditReportTask:timeUntilUnregisterInSeconds", "30");
         }
 
         switch (builder.Configuration["APP_EDITION"])

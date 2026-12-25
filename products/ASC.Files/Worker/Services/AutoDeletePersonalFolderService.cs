@@ -32,7 +32,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using ASC.Common.Security.Authorizing;
-using ASC.Core.Users;
 using ASC.Web.Files.Services.WCFService;
 
 using Constants = ASC.Core.Configuration.Constants;

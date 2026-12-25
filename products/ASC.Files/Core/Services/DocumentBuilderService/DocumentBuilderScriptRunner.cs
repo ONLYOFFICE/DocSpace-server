@@ -475,14 +475,14 @@ public class DocumentBuilderScriptRunner(
             // service reads it as a poll for a build it never started and answers "cannot read run file".
             (var key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument), Sign = sign });
 
-            while (urls == null)
+            for (var request = 1; urls == null; request++)
             {
                 if (string.IsNullOrEmpty(key))
                 {
                     throw new InvalidOperationException("The document service did not hand back a key for the build");
                 }
 
-                await Task.Delay(1000, deadline.Token);
+                await Task.Delay(DocumentServicePolling.GetDelay(request), deadline.Token);
 
                 (key, urls) = await documentServiceConnector.DocbuilderRequestAsync(key, null, true, deadline.Token);
                 await heartbeat();
