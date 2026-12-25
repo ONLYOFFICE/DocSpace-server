@@ -113,7 +113,8 @@ public class FileStorageService //: IFileStorageService
     AiAccessibility aiAccessibility,
     DocumentServiceLicense documentServiceLicense,
     PrivateRoomsGate privateRoomsGate,
-    ShareLinkKeyDao shareLinkKeyDao)
+    ShareLinkKeyDao shareLinkKeyDao,
+    AiProjectRoomDao aiProjectRoomDao)
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger("ASC.Files");
 
@@ -4378,6 +4379,24 @@ public class FileStorageService //: IFileStorageService
         }
 
         await fileDao.ReassignRoomsFilesAsync(userFromId);
+    }
+
+    /// <summary>
+    /// Gives the websites a user added to Knowledge rooms to another user, as <see cref="ReassignFilesAsync{T}"/> does with
+    /// the files.
+    /// </summary>
+    public async Task ReassignWebsitesAsync(Guid userFromId, Guid userToId)
+    {
+        await aiProjectRoomDao.ReassignKnowledgeWebsitesAsync(tenantManager.GetCurrentTenantId(), userFromId, userToId);
+    }
+
+    /// <summary>
+    /// Gives the websites a user added to Knowledge rooms to the owner of each room, as <see cref="ReassignRoomsFilesAsync"/>
+    /// does with the files. The rooms of the user are reassigned before it.
+    /// </summary>
+    public async Task ReassignRoomsWebsitesAsync(Guid userFromId)
+    {
+        await aiProjectRoomDao.ReassignKnowledgeWebsitesToRoomOwnersAsync(tenantManager.GetCurrentTenantId(), userFromId);
     }
 
     public async Task DeleteAiProjectThreadsAsync(Guid userId)

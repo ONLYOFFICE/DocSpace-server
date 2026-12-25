@@ -289,6 +289,32 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.RequeueKnowledgeWebsiteAsync(tenantId, roomId, id, expected) > 0;
     }
 
+    /// <summary>
+    /// Gives the websites the user added to the Knowledge rooms to the owner of each room. A website marked deleted is left
+    /// as it is.
+    /// </summary>
+    public async Task ReassignKnowledgeWebsitesToRoomOwnersAsync(int tenantId, Guid userFromId)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        var rooms = await filesDbContext.KnowledgeRoomOwnersByWebsiteCreatorAsync(tenantId, userFromId).ToListAsync();
+
+        foreach (var group in rooms.GroupBy(r => r.OwnerId))
+        {
+            await filesDbContext.ReassignKnowledgeWebsitesByRoomsAsync(tenantId, group.Select(r => r.RoomId), userFromId, group.Key);
+        }
+    }
+
+    /// <summary>
+    /// Gives the websites the user added to the Knowledge rooms to another user. A website marked deleted is left as it is.
+    /// </summary>
+    public async Task ReassignKnowledgeWebsitesAsync(int tenantId, Guid userFromId, Guid userToId)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        await filesDbContext.ReassignKnowledgeWebsitesAsync(tenantId, userFromId, userToId);
+    }
+
     private static string ToLowerText(string text)
     {
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();

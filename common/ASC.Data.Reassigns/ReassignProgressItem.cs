@@ -157,6 +157,8 @@ public class ReassignProgressItem : DistributedTaskProgress
 
             await fileStorageService.ReassignFilesAsync(FromUser, ToUser, personalFolderIds);
 
+            await fileStorageService.ReassignWebsitesAsync(FromUser, ToUser);
+
             await SetPercentageAndCheckCancellationAsync(90, true);
 
             await SendSuccessNotifyAsync(userManager, studioNotifyService, messageService, displayUserSettingsHelper);
