@@ -645,7 +645,7 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 
 ### Requirement: Watching and cancelling a data removal
 
-`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator, also after the job deleted that profile.
+`getRemoveProgress` SHALL report the removal job to the Owner and DocSpace admins, and `terminateRemove` SHALL let them cancel it while it waits and the account exists. A removal that already runs is not stopped, and the removal of an already deleted account stays in the queue; the call still answers 200. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator, also after the job deleted that profile.
 
 #### Scenario: Reading the job
 
@@ -657,6 +657,11 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 - **WHEN** the Owner, or a DocSpace admin on the job of an account that is neither a DocSpace admin nor a People administrator, calls `terminateRemove`
 - **THEN** the call succeeds
 - **AND** a removal started with `startRemove` that still waits for another removal to end does not run
+
+#### Scenario: Account already deleted
+
+- **WHEN** the Owner deletes an account and calls `terminateRemove` while the removal of its data waits for another removal to end
+- **THEN** the call succeeds, the removal still runs and the room of the account passes to the Owner
 
 #### Scenario: Non-administrator
 

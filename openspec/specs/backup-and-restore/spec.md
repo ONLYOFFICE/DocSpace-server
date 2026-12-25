@@ -339,7 +339,7 @@ portal from the queue, waiting, running or finished, and answer true, or false w
 #### Scenario: Cancel before the worker has the job
 
 - **WHEN** `cancelBackup` is called right after `startBackup`, before the worker has registered the job
-- **THEN** the call may answer true while the job still runs to the end and is archived, or false when the queue was empty; either way the queue is not left stuck
+- **THEN** the call answers true and the job ends as in "Cancel while the job waits for its turn", or answers false when the queue was empty and the job runs to the end; either way the queue is not left stuck
 
 ### Requirement: Contents of a portal archive
 

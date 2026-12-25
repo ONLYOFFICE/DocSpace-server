@@ -459,6 +459,11 @@ already imported is undone.
 - **THEN** the system answers 200, the parse stops, `getMigrationStatus` soon returns an empty result and the upload folder is deleted
 - **AND** once the parse has stopped, the next parse or import runs without a second cancel
 
+#### Scenario: Parse still waiting
+
+- **WHEN** the owner calls `cancelMigration` while the parse waits for a free thread of the worker
+- **THEN** the system answers 200, the parse is removed from the queue and does not run
+
 #### Scenario: Stopped while unpacking
 
 - **WHEN** the job is stopped while it unpacks the backup
