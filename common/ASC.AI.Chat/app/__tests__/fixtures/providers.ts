@@ -43,6 +43,7 @@ type Upstream = ReturnType<typeof useUpstream>;
 export const PROFILE_ID = "8d6a4c1e-2f0b-4d8e-9c37-5a1f0e2b7c44";
 export const CHAT = `/api/2.0/ai/openai/${PROFILE_ID}/v1/chat/completions`;
 export const IMAGES = `/api/2.0/ai/openai/${PROFILE_ID}/v1/images/generations`;
+export const EDITS = `/api/2.0/ai/openai/${PROFILE_ID}/v1/images/edits`;
 export const PROVIDER = "https://provider.test/v1";
 /** Where an `onlyoffice` profile is sent: the gateway of the AI service (profilesStorage.ts). */
 export const GATEWAY = `${aiServiceBaseUrl}/api/2.0/ai/gateway`;
