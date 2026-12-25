@@ -237,6 +237,13 @@ describe("images of a Google profile", () => {
       () => HttpResponse.json({ error: { code: 413 } }, { status: 413 }),
       "The image request failed",
     ],
+    ["is a JSON string", () => HttpResponse.json("No", { status: 413 }), "No"],
+    ["has a plain detail", () => HttpResponse.json({ detail: "No" }, { status: 413 }), "No"],
+    [
+      "has a number for a message",
+      () => HttpResponse.json({ error: { message: "404" } }, { status: 413 }),
+      "404",
+    ],
   ])("tells the reason of a refusal of Google whose body %s", async (_what, refusal, message) => {
     google(refusal);
 

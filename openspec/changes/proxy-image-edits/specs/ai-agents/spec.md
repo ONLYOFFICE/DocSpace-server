@@ -151,8 +151,8 @@ of `text/event-stream`. A failure after that 200 is reported in the body. In a r
 
 For a Google profile (`genai`) `aiOpenaiImagesGenerations` and `aiOpenaiImagesEdits` SHALL ask Google through its own API
 and answer one picture as `b64_json`. Read are `model` (else the profile's), `prompt`, `n` and the `image`, `mask` and
-`stream` of an edit. A `mask`, an `n` above 1 and an Imagen model SHALL answer
-400 without calling Google; a 4xx of Google its status and message; no picture 422.
+`stream` of an edit. A `mask`, an `n` above 1 and an Imagen model SHALL answer 400 without calling Google; a 4xx of
+Google it can read, its status and the message if any; no picture 422.
 
 #### Scenario: Generation and edit
 

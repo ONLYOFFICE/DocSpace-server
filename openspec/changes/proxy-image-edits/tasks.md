@@ -7,7 +7,7 @@
 - [x] 1.3 The gateway proxy: the path `images/edits`, the form left unread by MVC, 400 for a `Content-Type` that does not parse
 - [x] 1.4 The keep-alive comment only between two events
 - [x] 1.5 At most 100 parts in a form
-- [x] 1.6 The chat library `1.1.0-release.6.image.6`; `fromConnectedCloud` dropped from a profile write and the document
+- [x] 1.6 The chat library `1.1.0-release.6.image.7`; `fromConnectedCloud` dropped from a profile write and the document
 - [x] 1.7 The images of a Google profile: the translation, its 400 and 422, the OpenAPI texts
 - [x] 1.8 The envelope read without parsing its base64; `stream` of the form counts for an envelope
 - [x] 1.9 The gateway proxy: the `Content-Type` of the request judged before the key; an answer without a type relayed without one

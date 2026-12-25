@@ -20,7 +20,7 @@ any other path, so an edit cannot be made from the editor on a DocSpace profile.
 - The gateway proxy answers 400 to a `Content-Type` that does not parse, before it asks for a key, and relays an answer
   without a `Content-Type` without one instead of naming it `application/octet-stream`.
 - The keep-alive comment of a relayed event stream is written only between two events, for chat completions as well.
-- The chat library is updated to `1.1.0-release.6.image.6`. The model of a chat with an image model gets the tool
+- The chat library is updated to `1.1.0-release.6.image.7`. The model of a chat with an image model gets the tool
   `edit_image`, which changes a picture of the thread. The routes the library adds (`profiles/portal-account`,
   `web-search/search`, `web-search/crawl`) are not served. Its mark of a profile from a connected portal
   (`fromConnectedCloud`) is dropped from a profile write.
