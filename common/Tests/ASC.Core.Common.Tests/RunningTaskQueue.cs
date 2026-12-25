@@ -55,7 +55,11 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
     /// <summary>The service that runs the tasks, for a test that calls the pass of its cleaner without waiting for the timer.</summary>
     public ASC.Common.Threading.DistributedTaskQueueService<T> Worker { get; }
 
-    public static async Task<RunningTaskQueue<T>> StartAsync(int maxThreadsCount, ILogger<ASC.Common.Threading.DistributedTaskQueue<T>>? logger = null)
+    public static async Task<RunningTaskQueue<T>> StartAsync(
+        int maxThreadsCount,
+        ILogger<ASC.Common.Threading.DistributedTaskQueue<T>>? logger = null,
+        ILogger<ASC.Common.Threading.DistributedTaskQueueService<T>>? workerLogger = null,
+        IFusionCache? cache = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -64,8 +68,13 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
             services.AddSingleton(logger);
         }
 
+        if (workerLogger != null)
+        {
+            services.AddSingleton(workerLogger);
+        }
+
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        services.AddSingleton<IFusionCache>(_ => ServiceHybridCache.Create());
+        services.AddSingleton(_ => cache ?? ServiceHybridCache.Create());
         services.AddSingleton<ICacheNotify<DistributedTaskCancelation>, MemoryCacheNotify<DistributedTaskCancelation>>();
         services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
         services.AddSingleton<ASC.Common.Threading.IDistributedTaskQueueFactory, DefaultDistributedTaskQueueFactory>();
@@ -79,6 +88,22 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
         await running.Worker.StartAsync(CancellationToken.None);
 
         return running;
+    }
+
+    /// <summary>
+    /// The queue as a caller has it whose cancel messages do not reach the worker: the same records, another notify.
+    /// </summary>
+    public ASC.Common.Threading.DistributedTaskQueue<T> CreateQueueWithLostMessages()
+    {
+        return new ASC.Common.Threading.DistributedTaskQueue<T>(
+            _provider.GetRequiredService<ChannelWriter<T>>(),
+            new MemoryCacheNotify<DistributedTaskCancelation>(),
+            _provider.GetRequiredService<IFusionCache>(),
+            _provider.GetRequiredService<ILogger<ASC.Common.Threading.DistributedTaskQueue<T>>>(),
+            _provider.GetRequiredService<IDistributedLockProvider>())
+        {
+            Name = typeof(T).FullName ?? typeof(T).Name
+        };
     }
 
     /// <summary>

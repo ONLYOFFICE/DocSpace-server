@@ -1,0 +1,394 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// The cancel of a task in each of its states: while it waits for a thread, once a thread has taken it, while its job runs.
+/// </summary>
+public sealed class DistributedTaskQueueCancelTests
+{
+    private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
+
+    [Fact]
+    public async Task DequeueTask_WaitingTask_ItDoesNotRunAndItsRecordIsNotWritten()
+    {
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger);
+        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+
+        await running.Queue.DequeueTask(waiting.Task.Id);
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        (await running.Queue.PeekTask(waiting.Task.Id)).Should().BeNull("the refresh of the record has stopped");
+        await ReleaseAndPassTheChannelAsync(running, holder);
+
+        waiting.TokensAtStart.Should().BeEmpty();
+        (await running.Queue.PeekTask(waiting.Task.Id)).Should().BeNull();
+        logger.Informations.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
+    }
+
+    [Fact]
+    public async Task DequeueTask_WaitingTask_TheNextTaskUnderItsIdRuns()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var dequeued = new Job();
+        var next = new Job();
+        next.Task.Id = dequeued.Task.Id;
+        await running.Queue.EnqueueTask(dequeued.Task);
+
+        await running.Queue.DequeueTask(dequeued.Task.Id);
+        await running.Queue.EnqueueTask(next.Task);
+        await ReleaseAndPassTheChannelAsync(running, holder);
+
+        dequeued.TokensAtStart.Should().BeEmpty();
+        next.TokensAtStart.Should().Equal(false);
+        next.Task.Status.Should().Be(DistributedTaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task RemoveExpiredRecords_WaitingTaskWithAnExpiredRecord_ItDoesNotRun()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+
+        await running.Worker.RemoveExpiredRecords(running.Queue, TestContext.Current.CancellationToken);
+        await ReleaseAndPassTheChannelAsync(running, holder);
+
+        waiting.TokensAtStart.Should().BeEmpty();
+        (await running.Queue.PeekTask(waiting.Task.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CancelTask_WaitingTask_ItsJobEndsItAtOnceWithACancelledToken()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+
+        await running.Queue.CancelTask(waiting.Task.Id);
+
+        (await running.WaitForEndAsync(waiting.Task)).Should().Equal([DistributedTaskStatus.Canceled], "the only thread is still held");
+        await ReleaseAndPassTheChannelAsync(running, holder);
+        waiting.TokensAtStart.Should().Equal([true], "the thread leaves out the task the cancel has ended");
+    }
+
+    [Fact]
+    public async Task CancelTask_WaitingTask_ItsJobDoesNotSeeTheContextOfTheCaller()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var context = new AsyncLocal<string?>();
+        var seen = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new DelegateTask(_ =>
+        {
+            seen.SetResult(context.Value);
+
+            return Task.CompletedTask;
+        });
+        await running.Queue.EnqueueTask(waiting);
+
+        context.Value = "the request that cancels";
+        await running.Queue.CancelTask(waiting.Id);
+
+        (await seen.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CancelTask_TheMessageIsLost_TheThreadRunsTheTaskWithACancelledToken()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+
+        await running.CreateQueueWithLostMessages().CancelTask(waiting.Task.Id);
+        waiting.TokensAtStart.Should().BeEmpty();
+        holder.Release();
+
+        (await running.WaitForEndAsync(waiting.Task)).Should().Equal(DistributedTaskStatus.Canceled);
+        waiting.TokensAtStart.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task DequeueTask_AThreadHasTakenTheTaskButNotStartedItsJob_TheJobGetsACancelledToken()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var holder = await HoldThreadAsync(running);
+        var taken = new Job();
+        await running.Queue.EnqueueTask(taken.Task);
+        var publication = taken.Task.Publication;
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        taken.Task.Publication = async _ =>
+        {
+            writing.TrySetResult();
+            await written.Task;
+        };
+
+        try
+        {
+            await writing.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+            holder.Release();
+            await WaitUntilAsync(() => holder.Task.Status == DistributedTaskStatus.Completed);
+            await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+
+            await running.Queue.DequeueTask(taken.Task.Id);
+            taken.TokensAtStart.Should().BeEmpty("the thread waits for the refresh in progress");
+            taken.Task.Publication = publication;
+        }
+        finally
+        {
+            written.SetResult();
+        }
+
+        await WaitUntilAsync(() => taken.Task.Status == DistributedTaskStatus.Canceled);
+        taken.TokensAtStart.Should().Equal(true);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancelOrDequeueTask_RunningTask_ItsTokenIsCancelled(bool keepRecord)
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var task = new DelegateTask(async token =>
+        {
+            started.SetResult();
+            await Task.Delay(_deadline, token);
+        });
+        await running.Queue.EnqueueTask(task);
+        await started.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+
+        await (keepRecord ? running.Queue.CancelTask(task.Id) : running.Queue.DequeueTask(task.Id));
+
+        (await running.WaitForEndAsync(task)).Should().Equal(DistributedTaskStatus.Canceled);
+    }
+
+    [Fact]
+    public async Task CancelTask_WaitingTaskAndTheMarkCannotBeRead_TheTaskDoesNotRun()
+    {
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger, cache: CacheWithoutMarks.Create());
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+
+        await running.Queue.CancelTask(waiting.Task.Id);
+        await ReleaseAndPassTheChannelAsync(running, holder);
+
+        waiting.TokensAtStart.Should().BeEmpty();
+        logger.Informations.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
+        logger.Warnings.Should().ContainSingle("the repeats within a minute are not logged");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_TheMarkCannotBeRead_TheTaskRunsAsUsual()
+    {
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger, cache: CacheWithoutMarks.Create());
+        var job = new Job();
+
+        await running.Queue.EnqueueTask(job.Task);
+
+        (await running.WaitForEndAsync(job.Task)).Should().Equal(DistributedTaskStatus.Completed);
+        job.TokensAtStart.Should().Equal(false);
+        logger.Warnings.Should().ContainSingle(message => message.Contains(job.Task.Id));
+    }
+
+    [Fact]
+    public async Task CancelTask_TheFinalStateOfAWaitingTaskCannotBeWritten_TheErrorIsLoggedAndTheQueueGoesOn()
+    {
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger);
+        await using var holder = await HoldThreadAsync(running);
+        var failing = new Job();
+        await running.Queue.EnqueueTask(failing.Task);
+        var failure = new TimeoutException("the cache does not answer");
+        failing.Task.Publication = _ => throw failure;
+
+        await running.Queue.CancelTask(failing.Task.Id);
+
+        await WaitUntilAsync(() => logger.ErrorExceptions.Count > 0);
+        logger.ErrorExceptions.Should().Equal(failure);
+        await ReleaseAndPassTheChannelAsync(running, holder);
+        failing.TokensAtStart.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task CancelTask_ThreadsTakeTheTasksAtTheSameMoment_EachJobRunsOnce()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 4);
+        Job[] jobs = [.. Enumerable.Range(0, 200).Select(_ => new Job())];
+
+        await Parallel.ForEachAsync(jobs, TestContext.Current.CancellationToken, async (job, _) =>
+        {
+            var enqueue = running.Queue.EnqueueTask(job.Task);
+            await running.Queue.CancelTask(job.Task.Id);
+            await enqueue;
+            await running.Queue.CancelTask(job.Task.Id);
+        });
+
+        (await running.WaitForEndAsync([.. jobs.Select(job => job.Task)])).Should().NotContain(status => status == null || status == DistributedTaskStatus.Running);
+        await PassTheChannelAsync(running);
+        jobs.Should().OnlyContain(job => job.TokensAtStart.Count == 1);
+    }
+
+    /// <summary>
+    /// Gives a thread of the queue a job that keeps it until the job is released or disposed.
+    /// </summary>
+    private static async Task<Holder> HoldThreadAsync(RunningTaskQueue<DelegateTask> running)
+    {
+        var holder = new Holder();
+        await running.Queue.EnqueueTask(holder.Task);
+        await holder.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+
+        return holder;
+    }
+
+    private static async Task ReleaseAndPassTheChannelAsync(RunningTaskQueue<DelegateTask> running, Holder holder)
+    {
+        holder.Release();
+        await PassTheChannelAsync(running);
+    }
+
+    /// <summary>
+    /// Waits until one more task has gone through the channel: with one thread, everything enqueued before it has ended.
+    /// </summary>
+    private static async Task PassTheChannelAsync(RunningTaskQueue<DelegateTask> running)
+    {
+        var last = new DelegateTask(_ => Task.CompletedTask);
+        await running.Queue.EnqueueTask(last);
+        (await running.WaitForEndAsync(last)).Should().Equal(DistributedTaskStatus.Completed);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var elapsed = Stopwatch.StartNew();
+
+        while (!condition() && elapsed.Elapsed < _deadline)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        condition().Should().BeTrue("it was waited for up to the deadline");
+    }
+
+    /// <summary>
+    /// A task that ends at once and remembers, for each start of its job, whether the token was already cancelled.
+    /// </summary>
+    private sealed class Job
+    {
+        public Job()
+        {
+            Task = new DelegateTask(token =>
+            {
+                TokensAtStart.Enqueue(token.IsCancellationRequested);
+
+                return System.Threading.Tasks.Task.CompletedTask;
+            });
+        }
+
+        public DelegateTask Task { get; }
+
+        public ConcurrentQueue<bool> TokensAtStart { get; } = new();
+    }
+
+    private sealed class Holder : IAsyncDisposable
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Holder()
+        {
+            Task = new DelegateTask(_ =>
+            {
+                _started.SetResult();
+
+                return _release.Task;
+            });
+        }
+
+        public DelegateTask Task { get; }
+
+        public Task Started => _started.Task;
+
+        public void Release()
+        {
+            _release.TrySetResult();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Release();
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// The cache of the services, except that a read of a cancel mark fails.
+    /// </summary>
+    public class CacheWithoutMarks : DispatchProxy
+    {
+        private FusionCache _cache = null!;
+
+        public static IFusionCache Create()
+        {
+            var proxy = Create<IFusionCache, CacheWithoutMarks>();
+            ((CacheWithoutMarks)(object)proxy)._cache = ServiceHybridCache.Create();
+
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IFusionCache.TryGetAsync) && ((string)args![0]!).Contains("cancelrequested"))
+            {
+                throw new TimeoutException("the cache does not answer");
+            }
+
+            return targetMethod.Invoke(_cache, BindingFlags.DoNotWrapExceptions, null, args, null);
+        }
+    }
+}

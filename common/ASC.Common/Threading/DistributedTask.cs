@@ -42,11 +42,16 @@ public class DistributedTask
     [JsonInclude]
     protected string _exeption = string.Empty;
 
+    private int _taken;
+
     [JsonIgnore]
     public Func<DistributedTask, Task> Publication { get; set; }
 
     /// <summary>Set by the queue: stops refreshing the record of a task that waits for a thread.</summary>
     internal Func<Task> StopRefreshing { get; set; } = () => Task.CompletedTask;
+
+    /// <summary>Set by the queue when the task is enqueued: its token is the one the job runs with.</summary>
+    internal CancellationTokenSource Cancellation { get; private set; }
 
     /// <summary>Instance ID</summary>
     /// <type>System.Int32, System</type>
@@ -89,6 +94,20 @@ public class DistributedTask
     /// channel of this process, and <see cref="PublishChanges"/> is not to be called for it.
     /// </summary>
     protected internal virtual bool KeepsRecord => true;
+
+    /// <summary>Makes the task ready to be taken, by a thread of the queue or by a cancel.</summary>
+    internal void StartWaiting()
+    {
+        // not disposed: a cancel may still hold it after the task has ended
+        Cancellation = new CancellationTokenSource();
+        Volatile.Write(ref _taken, 0);
+    }
+
+    /// <summary>Whether the caller is the one to end the task: true for one caller per enqueue.</summary>
+    internal bool TryTake()
+    {
+        return Interlocked.Exchange(ref _taken, 1) == 0;
+    }
 
     public virtual async Task RunJob(CancellationToken cancellationToken)
     {

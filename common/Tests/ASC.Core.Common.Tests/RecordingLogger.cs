@@ -34,11 +34,13 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// A logger that keeps the text of the warnings and of the errors written to it, and the exceptions of its errors and
+/// A logger that keeps the text of the information entries, the warnings and the errors written to it, and the exceptions of its errors and
 /// critical entries, for tests of what is logged and which failures are.
 /// </summary>
 internal class RecordingLogger : ILogger
 {
+    public List<string> Informations { get; } = [];
+
     public List<string> Warnings { get; } = [];
 
     public List<string> Errors { get; } = [];
@@ -51,7 +53,11 @@ internal class RecordingLogger : ILogger
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
-        if (logLevel == LogLevel.Warning)
+        if (logLevel == LogLevel.Information)
+        {
+            Informations.Add(formatter(state, exception));
+        }
+        else if (logLevel == LogLevel.Warning)
         {
             Warnings.Add(formatter(state, exception));
         }

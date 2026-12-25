@@ -42,4 +42,10 @@ internal static partial class DistributedTaskQueueLogger
 
     [LoggerMessage(LogLevel.Warning, "The record of the task '{distributedTaskId}', which waits for a thread, was not refreshed; the next tick tries again")]
     public static partial void WarningRefreshWaitingTask(this ILogger logger, string distributedTaskId, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "The task '{distributedTaskId}' was cancelled while it waited for a thread; its job is not run")]
+    public static partial void InformationWaitingTaskDequeued(this ILogger logger, string distributedTaskId);
+
+    [LoggerMessage(LogLevel.Warning, "The cancel mark of the task '{distributedTaskId}' was not read; the task is handled as one without the mark")]
+    public static partial void WarningCancelMarkNotRead(this ILogger logger, string distributedTaskId, Exception exception);
 }

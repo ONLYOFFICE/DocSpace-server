@@ -88,7 +88,7 @@ public class DistributedTaskQueue<T>(
 
         if (!distributedTask.KeepsRecord)
         {
-            await channelWriter.WriteAsync(distributedTask);
+            await WriteToChannel(distributedTask);
             logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
 
             return;
@@ -104,10 +104,16 @@ public class DistributedTaskQueue<T>(
         finally
         {
             distributedTask.StopRefreshing = StartRefreshing(distributedTask);
-            await channelWriter.WriteAsync(distributedTask);
+            await WriteToChannel(distributedTask);
         }
 
         logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
+    }
+
+    private async Task WriteToChannel(T distributedTask)
+    {
+        DistributedTaskQueueService<T>.Track(distributedTask);
+        await channelWriter.WriteAsync(distributedTask);
     }
 
     /// <summary>Keeps the record of a waiting task from expiring. The returned delegate stops it and waits for a write in progress.</summary>
@@ -185,15 +191,10 @@ public class DistributedTaskQueue<T>(
     }
 
     /// <summary>
-    /// Asks the worker that runs the task to stop it and leaves the record of the task in place. Only a task a worker
-    /// thread has taken hears it: one that still waits for a thread runs when it gets one (the open defect F16 of the
-    /// file-operations spec). The worker writes the
-    /// final state over the record, and the read that hands that state out removes it (<see cref="DequeueTask"/>).
-    /// For a task that has not ended: with its record removed first, the task had no record until the worker wrote the
-    /// final state, so a read in between answered that there was no such task and a later one listed it again. A
-    /// record whose worker is gone is removed by the cleaner on its first pass (one every 10 seconds) later than
-    /// <see cref="TimeUntilUnregisterInSeconds"/> after its last change. The cancel is also kept as a mark next to the record (<see cref="IsCancelRequested"/>): the
-    /// record itself still says that the task runs, and the worker writes its own copy over it.
+    /// Cancels a task that has not ended and keeps its record, so that the job writes its own outcome there. A running job
+    /// has its token cancelled; the job of a waiting task is run at once with a cancelled token.
+    /// The cancel is also kept as a mark (<see cref="IsCancelRequested"/>). It goes by id, so do not reuse the id of a
+    /// cancelled task.
     /// </summary>
     public async Task CancelTask(string id)
     {
@@ -218,6 +219,9 @@ public class DistributedTaskQueue<T>(
         return _name + "cancelrequested" + id;
     }
 
+    /// <summary>
+    /// Removes the record of a task and cancels the task: a running job has its token cancelled, a waiting one is not run.
+    /// </summary>
     public async Task DequeueTask(string id)
     {
         var generation = (await PeekTask(id))?.Generation;
@@ -326,49 +330,48 @@ public class DistributedTaskQueueService<T>(
     ILogger<DistributedTaskQueueService<T>> logger
 ) : BackgroundService where T : DistributedTask
 {
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellations = new();
+    private static readonly ConcurrentDictionary<string, T> _tasks = new();
+
+    private readonly WarningThrottle _cancelMarkWarnings = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
+
+    /// <summary>Lets a cancel find the task from its enqueue until it has ended: one set for the process, as its channel is.</summary>
+    internal static void Track(T distributedTask)
+    {
+        distributedTask.StartWaiting();
+        _tasks[distributedTask.Id] = distributedTask;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
-        await cancelTaskNotify.SubscribeWithRetryAsync(c =>
-        {
-            if (_cancellations.TryGetValue(c.Id, out var s))
-            {
-                s.Cancel();
-            }
-        }, CacheNotifyAction.Remove, logger, CacheNotifyExtensions.SubscribeRetryDelay, stoppingToken);
-
         var scope = serviceProvider.CreateAsyncScope();
         var queueFactory = scope.ServiceProvider.GetRequiredService<IDistributedTaskQueueFactory>();
         var queue = queueFactory.CreateQueue<T>();
+
+        // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
+        await cancelTaskNotify.SubscribeWithRetryAsync(c => Cancel(c.Id, queue), CacheNotifyAction.Remove, logger, CacheNotifyExtensions.SubscribeRetryDelay, stoppingToken);
 
         var tasks = Enumerable.Range(0, queue.MaxThreadsCount).Select(_ => Task.Run(async () =>
         {
             await foreach (var distributedTask in channelReader.ReadAllAsync(stoppingToken))
             {
+                if (!distributedTask.TryTake())
+                {
+                    continue;
+                }
+
                 // a failure of one task (including transient Redis/cache errors while publishing its
                 // status) must not fault the reader loop: that would stop the host process itself
                 try
                 {
                     await distributedTask.StopRefreshing();
 
-                    // not disposed: the cancel notify may still hold it after the task is removed from the dictionary
-                    var cancellation = new CancellationTokenSource();
-                    var token = cancellation.Token;
-                    _cancellations[distributedTask.Id] = cancellation;
+                    if (await IsCancelRequested(distributedTask, queue))
+                    {
+                        await distributedTask.Cancellation.CancelAsync();
+                    }
 
-                    try
-                    {
-                        var task = distributedTask.RunJob(token);
-                        await task.ContinueWith(async t => await OnCompleted(t, distributedTask, queue, token), CancellationToken.None).Unwrap().ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        // ids are reused (a report is restarted under the same id), so only this run's entry goes
-                        _cancellations.TryRemove(new KeyValuePair<string, CancellationTokenSource>(distributedTask.Id, cancellation));
-                    }
+                    await Run(distributedTask, queue);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -405,6 +408,96 @@ public class DistributedTaskQueueService<T>(
         tasks.Add(cleanerTask);
 
         await Task.WhenAll(tasks);
+    }
+
+    /// <summary>
+    /// Cancels the token of a task a thread has taken; a waiting one is taken here and ended outside the threads of the
+    /// queue and without the context of the caller, which can be the request that cancels.
+    /// </summary>
+    private void Cancel(string id, DistributedTaskQueue<T> queue)
+    {
+        if (!_tasks.TryGetValue(id, out var distributedTask))
+        {
+            return;
+        }
+
+        if (!distributedTask.TryTake())
+        {
+            distributedTask.Cancellation.Cancel();
+
+            return;
+        }
+
+        using (ExecutionContext.SuppressFlow())
+        {
+            _ = Task.Run(() => EndWaitingTask(distributedTask, queue));
+        }
+    }
+
+    private async Task EndWaitingTask(T distributedTask, DistributedTaskQueue<T> queue)
+    {
+        try
+        {
+            await distributedTask.StopRefreshing();
+
+            if (await IsCancelRequested(distributedTask, queue))
+            {
+                await distributedTask.Cancellation.CancelAsync();
+                await Run(distributedTask, queue);
+            }
+            else
+            {
+                Untrack(distributedTask);
+                logger.InformationWaitingTaskDequeued(distributedTask.Id);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.ErrorWithException(e);
+        }
+    }
+
+    private async Task<bool> IsCancelRequested(T distributedTask, DistributedTaskQueue<T> queue)
+    {
+        if (!distributedTask.KeepsRecord)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await queue.IsCancelRequested(distributedTask.Id);
+        }
+        catch (Exception e)
+        {
+            if (_cancelMarkWarnings.ShouldLog())
+            {
+                logger.WarningCancelMarkNotRead(distributedTask.Id, e);
+            }
+
+            return false;
+        }
+    }
+
+    private static async Task Run(T distributedTask, DistributedTaskQueue<T> queue)
+    {
+        var token = distributedTask.Cancellation.Token;
+
+        try
+        {
+            var task = distributedTask.RunJob(token);
+            await task.ContinueWith(async t => await OnCompleted(t, distributedTask, queue, token), CancellationToken.None).Unwrap().ConfigureAwait(false);
+        }
+        finally
+        {
+            Untrack(distributedTask);
+        }
+    }
+
+    private static void Untrack(T distributedTask)
+    {
+        // ids are reused (a report is restarted under the same id), so only this task goes, not the next one under its id
+        _tasks.TryRemove(new KeyValuePair<string, T>(distributedTask.Id, distributedTask));
     }
 
     /// <summary>One pass of the cleaner: removes the expired records and the listed ids without a record.</summary>
