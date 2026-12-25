@@ -100,6 +100,65 @@ public class KnowledgeWebsiteVectorizationTaskEndTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_AnotherRunIndexedTheWebsiteMeanwhile_KeepsItsChunksAndStatus(bool throws)
+    {
+        using var openSearch = new WebsiteChunksStub();
+
+        await RunAsync(openSearch, () =>
+        {
+            _website.Status = VectorizationStatus.Completed;
+
+            return throws ? throw new TimeoutException("provider") : Ended.Failed;
+        });
+
+        _website.Status.Should().Be(VectorizationStatus.Completed);
+        openSearch.Deletes.Should().Be(0);
+        IsHeld().Should().BeFalse();
+        _notified.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Failed_AnotherRunHoldsTheHeartBeat_LeavesTheWebsiteToIt()
+    {
+        using var openSearch = new WebsiteChunksStub();
+        var heartBeats = new HeartBeats { TakenAgain = () => throw new HeartBeatExistsException() };
+
+        await RunAsync(openSearch, () => Ended.Failed, heartBeats);
+
+        _website.Status.Should().Be(VectorizationStatus.InProgress);
+        _websites.Writes.Should().BeEmpty();
+        openSearch.Deletes.Should().Be(0);
+        _notified.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_WhoHoldsTheHeartBeatIsNotKnown_IsWrittenAndKeepsTheChunks(bool releaseFails)
+    {
+        using var openSearch = new WebsiteChunksStub();
+        var heartBeats = new HeartBeats
+        {
+            Released = () =>
+            {
+                if (releaseFails)
+                {
+                    throw new TimeoutException("Redis");
+                }
+            },
+            TakenAgain = () => throw new TimeoutException("Redis")
+        };
+
+        await RunAsync(openSearch, () => Ended.Failed, heartBeats);
+
+        _website.Status.Should().Be(VectorizationStatus.Failed);
+        openSearch.Deletes.Should().Be(0);
+        _notified.Should().Be(1);
+    }
+
+    [Theory]
     [InlineData(Ended.Completed)]
     [InlineData(Ended.Deleted)]
     public async Task DeletedMeanwhile_LosesTheChunksAndKeepsTheMarkedRow(Ended ended)
@@ -124,11 +183,11 @@ public class KnowledgeWebsiteVectorizationTaskEndTests
         return new InMemoryHeartBeatMonitor().IsAliveAsync(KnowledgeWebsiteVectors.GetHeartBeatKey(_website.Id)).Result;
     }
 
-    private async Task RunAsync(WebsiteChunksStub openSearch, Func<Ended> index)
+    private async Task RunAsync(WebsiteChunksStub openSearch, Func<Ended> index, IHeartBeatFactory? heartBeats = null)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IHeartBeatFactory, InMemoryHeartBeatFactory>()
+            .AddSingleton(heartBeats ?? new InMemoryHeartBeatFactory())
             .AddSingleton(openSearch.Vectors)
             .AddScoped(_ => new AiProjectRoomDao(_websites, null!))
             .AddScoped<SocketManager>(_ =>
@@ -157,6 +216,33 @@ public class KnowledgeWebsiteVectorizationTaskEndTests
         Completed,
         Failed,
         Deleted
+    }
+
+    private sealed class HeartBeats : IHeartBeatFactory
+    {
+        private int _taken;
+
+        public Action Released { get; init; } = () => { };
+
+        public required Action TakenAgain { get; init; }
+
+        public ValueTask<IHeartBeat> CreateAsync(string key, TimeSpan timeout, TimeSpan pulseInterval, CancellationToken cancellationToken = default)
+        {
+            if (_taken++ > 0)
+            {
+                TakenAgain();
+            }
+
+            return ValueTask.FromResult(StubProxy<IHeartBeat>.Create(new()
+            {
+                [nameof(IHeartBeat.StopAsync)] = _ =>
+                {
+                    Released();
+
+                    return ValueTask.CompletedTask;
+                }
+            }));
+        }
     }
 
     /// <summary>Ends a run where it asks for the service that tells the clients.</summary>
