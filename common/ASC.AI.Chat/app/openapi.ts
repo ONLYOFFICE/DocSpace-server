@@ -252,6 +252,7 @@ const OPERATION_PARAM_EXAMPLES: Readonly<Record<string, Readonly<Record<string, 
   aiPromptsGetFolderById: { id: EXAMPLE_IDS.promptFolder },
   aiOpenaiChatCompletions: { profileId: EXAMPLE_IDS.profile },
   aiOpenaiImagesGenerations: { profileId: EXAMPLE_IDS.profile },
+  aiOpenaiImagesEdits: { profileId: EXAMPLE_IDS.profile },
 };
 
 // Resolve the prose for one parameter of one operation, or `undefined` when
@@ -381,8 +382,10 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   // OpenAI passthrough - the editor plugin's external-provider transport.
   aiOpenaiChatCompletions:
     "OpenAI-compatible chat completions for the document editor's AI plugin. The profile is resolved server-side, its credentials are attached, and the body is forwarded to the provider as sent - the payload is owned by the plugin's SDK on one end and the provider on the other - with two exceptions: a JSON body which names no `model` gets the profile's model filled in (a `model` the body carries wins), and for a profile of the ONLYOFFICE provider a `metadata` object naming the entry the round is billed to is added, and a streaming body of up to 2 MB that carries no prompt-cache breakpoints gets them placed in its `messages`. The provider's 4xx answers are relayed with their status and body, so a 429 and the provider's own error envelope surface as they stand; a 5xx from the provider or from the hop in front of it is not relayed - the server log names its status, not its body, and the call answers a fixed 502 envelope. That holds while the status line is still to be sent. A request with `stream: true` whose provider has sent no headers 10 seconds after the request arrived is answered 200 as an event stream kept alive with comment lines; whatever the provider answers after that other than a stream - a 4xx, a 5xx, no answer at all - arrives as one error event of that stream, a 4xx with the provider's own envelope and anything else with a generic one. A client disconnect cancels the provider call.",
+  aiOpenaiImagesEdits:
+    "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. For a profile of the ONLYOFFICE provider, the service may add a `metadata` form field. It names the entry the edit is billed to. A Google profile has no such route, so the service translates the edit. It reads `model`, `prompt`, `image`, `mask`, `n` and `stream` of the form and ignores the other fields. A `mask`, an `n` above 1 and an Imagen model answer 400. The answer holds one picture, as `b64_json`, and is 422 when the model returned none. An envelope is streamed when its `stream` or the `stream` field of its form is `true`. A raw multipart request is streamed when the `stream` field of its form is `true` or, without that field, when its `Accept` header names `text/event-stream`. Both waits below start when the request arrives, so they include its upload. A streaming request without provider headers after 10 seconds receives SSE comments. A request that is not streamed receives JSON whitespace after 20 seconds without them. If the provider answers a streaming request with JSON, each image of it that has `b64_json` arrives as an `image_edit.completed` event, and an answer without one as an error event. An answer to it without a `Content-Type` is relayed as a stream when it starts like one, and is read as JSON otherwise. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
   aiOpenaiImagesGenerations:
-    "OpenAI-compatible image generation for the document editor's AI plugin, working as the chat-completions passthrough does: the profile named by `profileId` is resolved server-side, its credentials are attached, and the body reaches the provider as sent, except that a profile of the ONLYOFFICE provider gets a `metadata` object naming the entry the request is billed to added to a JSON body. The documented OpenAI fields are checked first - a body sent as JSON has to be a JSON object, `prompt` a non-empty string, `n` a positive integer, `model`, `size`, `quality`, `style` and `response_format` strings when present - and a body failing that answers 400 instead of whatever the provider would have made of it; fields outside that set are passed on untouched. The provider's 4xx status and body are relayed, so its 429 and its own error envelope surface as they stand; a 5xx is replaced by a fixed 502 envelope with only its status named in the server log. That holds while the status line is still to be sent: when the provider has sent no headers 20 seconds after the request arrived, the call answers 200 with a JSON content type and whitespace that keeps the connection alive, and the outcome follows in the body - the provider's own body for a 2xx or a 4xx, the fixed error envelope for a 5xx or a provider that could not be reached - so a client has to read `error` from a 200 as well. A body larger than this route accepts is refused before it is forwarded, and so is a body sent as JSON that is larger than 2 MB: the documented fields of such a body are not checked, so it is not relayed either. A client disconnect aborts the provider call.",
+    "OpenAI-compatible image generation for the document editor's AI plugin, working as the chat-completions passthrough does: the profile named by `profileId` is resolved server-side, its credentials are attached, and the body reaches the provider as sent, except that a profile of the ONLYOFFICE provider gets a `metadata` object naming the entry the request is billed to added to a JSON body. The documented OpenAI fields are checked first - a body sent as JSON has to be a JSON object, `prompt` a non-empty string, `n` a positive integer, `model`, `size`, `quality`, `style` and `response_format` strings when present - and a body failing that answers 400 instead of whatever the provider would have made of it; fields outside that set are passed on untouched. A Google profile has no such route, so for it the request is translated instead of forwarded: `model`, `prompt` and `n` are read, the other fields are not used, `n` above 1 and an Imagen model answer 400, and the answer holds one picture, as `b64_json`, or is 422 when the model returned none. The provider's 4xx status and body are relayed, so its 429 and its own error envelope surface as they stand (of a Google refusal, the status and the message); a 5xx is replaced by a fixed 502 envelope with only its status named in the server log. That holds while the status line is still to be sent: when the provider has sent no headers 20 seconds after the request arrived, the call answers 200 with a JSON content type and whitespace that keeps the connection alive, and the outcome follows in the body - the provider's own body for a 2xx or a 4xx, the fixed error envelope for a 5xx or a provider that could not be reached - so a client has to read `error` from a 200 as well. A body larger than this route accepts is refused before it is forwarded, and so is a body sent as JSON that is larger than 2 MB: the documented fields of such a body are not checked, so it is not relayed either. A client disconnect aborts the provider call.",
 
   // Preferences - per-scope extended-thinking settings. One value is stored
   // per scope (the depth); deep mode is its on/off view.
@@ -901,9 +904,21 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "502":
       "The provider, or the hop in front of it, failed or answered a 5xx; the failure, or the status of that answer without its body, is in the server log.",
   },
+  aiOpenaiImagesEdits: {
+    "400":
+      "The request is neither JSON nor multipart, the bridge envelope is invalid or holds over 64 KiB besides the base64, the form is empty, has no boundary of 1 to 70 characters or has more than 100 parts, the provider refused the multipart request, or the AI service refused the profile identifier. For a Google profile also: the form has no `prompt` or no `image`, has an empty `image`, a `mask` or an `n` above 1, or names an Imagen model.",
+    "403": "The caller lacks permission to make a model call or read the profile.",
+    "404": "No provider profile with this identifier is available to the caller.",
+    "413":
+      "Multipart requests are limited to 100 MiB, or 28 MiB for the ONLYOFFICE provider. The JSON bridge also allows base64 expansion and 4 KiB of envelope overhead.",
+    "422": "The model of a Google profile returned no picture.",
+    "429": true,
+    "502":
+      "The provider could not be reached or returned a 5xx response before the keep-alive committed the status.",
+  },
   aiOpenaiImagesGenerations: {
     "400":
-      "A body sent as JSON is not a JSON object (it does not parse, or is an array or a scalar), `prompt` is missing or empty, `n` is not a positive integer, or a documented string field has another type. Relayed from the AI service as well, when `profileId` is not a UUID.",
+      "A body sent as JSON is not a JSON object (it does not parse, or is an array or a scalar), `prompt` is missing or empty, `n` is not a positive integer, or a documented string field has another type. For a Google profile also: `n` is above 1, or the model is an Imagen one. Relayed from the AI service as well, when `profileId` is not a UUID.",
     "403":
       "Relayed from the AI service, which refused to read the profile: AI is disabled for this portal or the caller is a guest.",
     "500":
@@ -911,6 +926,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "404": "No profile with this identifier exists for the caller.",
     "413":
       "The request body is larger than this route accepts: 100 MB, 28 MB for the ONLYOFFICE provider, and 2 MB for a body sent as JSON, which carries a prompt and its options only.",
+    "422": "The model of a Google profile returned no picture.",
     "429": true,
     "502":
       "The provider, or the hop in front of it, failed or answered a 5xx; the failure, or the status of that answer without its body, is in the server log.",
@@ -1189,6 +1205,7 @@ const OPERATION_SUCCESS_CODES: Readonly<Record<string, string>> = {
 const UNPARSED_BODY_OPERATIONS: ReadonlySet<string> = new Set([
   "aiOpenaiChatCompletions",
   "aiOpenaiImagesGenerations",
+  "aiOpenaiImagesEdits",
 ]);
 
 // The JSON parser's refusal of a body it cannot parse, answered by `errorHandler` before the
@@ -1471,12 +1488,17 @@ const REQUEST_BODY_DOCS: Readonly<Record<string, RequestBodyDoc>> = {
       "For a profile of the ONLYOFFICE provider the service adds `metadata` and, to a " +
       "streaming body, prompt-cache breakpoints.",
   },
+  aiOpenaiImagesEdits: {
+    description:
+      "The multipart fields follow the provider's image edit API. The bridge envelope carries the same multipart bytes and their original Content-Type header. For a profile of the ONLYOFFICE provider the service may add a `metadata` field to the form. For a Google profile only `model`, `prompt`, `image`, `mask`, `n` and `stream` are read.",
+  },
   aiOpenaiImagesGenerations: {
     description:
       "An OpenAI image-generation request, forwarded to the provider as sent once its documented " +
       "fields pass a type check. The shape is the provider's, not this API's, and the credentials " +
       "come from the profile in the path. For a profile of the ONLYOFFICE provider the service " +
-      "adds `metadata` to a JSON body.",
+      "adds `metadata` to a JSON body. For a Google profile only `model`, `prompt` and `n` are " +
+      "read, and the request is translated.",
   },
   aiSettingsSetUser: {
     description:
@@ -1656,7 +1678,9 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
   aiOpenaiChatCompletions:
     "The provider's own response, relayed with its status and content type (a 5xx excepted).",
   aiOpenaiImagesGenerations:
-    "The provider's own response, relayed with its status and content type (a 5xx excepted).",
+    "The provider's own response, relayed with its status and content type (a 5xx excepted). For a Google profile, one picture as `b64_json`.",
+  aiOpenaiImagesEdits:
+    "The provider's image response or server-sent events. For a Google profile, one picture as `b64_json`. A failure after a keep-alive starts is delivered in the response body.",
 
   aiPreferencesGetDeepMode:
     "Whether deep mode is on, falling back to the configured default when the scope has no value " +
@@ -2007,6 +2031,7 @@ const OPERATION_RESPONSE_SCHEMAS: Readonly<Record<string, Json>> = {
 
   aiOpenaiChatCompletions: PROVIDER_RELAY_SCHEMA,
   aiOpenaiImagesGenerations: PROVIDER_RELAY_SCHEMA,
+  aiOpenaiImagesEdits: PROVIDER_RELAY_SCHEMA,
   aiWebSearchPassthroughSearch: PROVIDER_RELAY_SCHEMA,
   aiWebSearchPassthroughContents: PROVIDER_RELAY_SCHEMA,
 };
@@ -2258,6 +2283,7 @@ const TEMPLATE_INSTALL_ERROR_SCHEMA: Json = {
 const OPERATION_ERROR_SCHEMAS: Readonly<Record<string, Readonly<Record<string, Json>>>> = {
   aiOpenaiChatCompletions: { "*": OPENAI_ERROR_SCHEMA },
   aiOpenaiImagesGenerations: { "*": OPENAI_ERROR_SCHEMA },
+  aiOpenaiImagesEdits: { "*": OPENAI_ERROR_SCHEMA },
   aiProfilesListProviderModels: { "400": FIELD_OR_PLAIN_ERROR_SCHEMA },
   aiProfilesCreate: { "400": PROFILE_OR_PLAIN_ERROR_SCHEMA },
   aiProfilesUpdate: { "400": PROFILE_OR_PLAIN_ERROR_SCHEMA },
@@ -2314,6 +2340,15 @@ const OPERATION_ERROR_SCHEMAS: Readonly<Record<string, Readonly<Record<string, J
 function responseFor(operations: OperationSchemaLookup, operationId: string): Json {
   const declared = OPERATION_RESPONSE_SCHEMAS[operationId];
   const schema = declared ?? operations[operationId]?.response;
+  if (operationId === "aiOpenaiImagesEdits") {
+    return {
+      description: SUCCESS_DESCRIPTIONS[operationId] ?? "Success.",
+      content: {
+        "application/json": { schema: PROVIDER_RELAY_SCHEMA },
+        "text/event-stream": { schema: { type: "string" } },
+      },
+    };
+  }
   const streaming = STREAMING_RESPONSES[operationId];
   if (streaming && schema !== undefined) {
     // The schema types a single streamed item; the media type frames the
@@ -2345,6 +2380,27 @@ function responseFor(operations: OperationSchemaLookup, operationId: string): Js
 // operations read the request themselves and expect a different shape, so what the
 // controller actually parses is declared here and wins over the generated schema.
 const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
+  aiOpenaiImagesEdits: {
+    type: "object",
+    required: ["multipartBase64", "contentType"],
+    properties: {
+      multipartBase64: { type: "string", contentEncoding: "base64", minLength: 4 },
+      contentType: {
+        type: "string",
+        examples: ["multipart/form-data; boundary=editor-upload"],
+      },
+      model: {
+        type: "string",
+        description: "Not read by this service: the profile comes from the path.",
+      },
+      stream: {
+        type: "boolean",
+        default: false,
+        description:
+          "Whether a stream is asked for. The `stream` field of the form, when `true`, does it as well.",
+      },
+    },
+  },
   // The controller takes the id as the body itself (a bare string), as its
   // `profileId` field or from the query; the named form is the one documented.
   aiAssignmentsCascadeProfileDelete: {
@@ -2502,6 +2558,18 @@ function requestBodyFor(
   const schema = (OPERATION_REQUEST_SCHEMAS[operationId] ??
     operations[operationId]?.request ??
     JSON_OBJECT_SCHEMA) as Json;
+  if (operationId === "aiOpenaiImagesEdits") {
+    const envelope = `${capitalize(operationId)}Request`;
+    requestComponents[envelope] = schema;
+    return {
+      required: true,
+      description: REQUEST_BODY_DOCS[operationId]?.description ?? "",
+      content: {
+        "application/json": { schema: { $ref: `#/components/schemas/${envelope}` } },
+        "multipart/form-data": { schema: JSON_OBJECT_SCHEMA },
+      },
+    };
+  }
   const body = jsonBody(schema, operationId);
   if (!isObject(schema) || !isObject(body)) {
     return body;
