@@ -200,7 +200,7 @@ public class NextcloudWorkspaceMigrator : Migrator
                     }
                     catch (Exception ex)
                     {
-                        Log(string.Format(MigrationResource.CanNotParseUser, user.Value.Info.DisplayUserName(DisplayUserSettingsHelper)), ex);
+                        Log(string.Format(MigrationResource.CanNotParseUser, user.Value.Info.DisplayUserName(false, DisplayUserSettingsHelper)), ex);
                     }
                 }
             }

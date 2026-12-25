@@ -44,6 +44,305 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         (EmployeeType?)null, EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.Guest
     };
 
+    /// <remarks>
+    /// Defect PG-1 of the register: <c>displayName</c> came back HTML-encoded (<c>O&amp;#39;Hara</c>) while <c>firstName</c> and <c>lastName</c> did not, in the full profile and in the short one alike.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "PG-1")]
+    public async Task UpdateMember_NameWithApostrophe_DisplayNameIsPlainText()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(user);
+
+        var firstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
+        const string lastName = "O'Hara";
+        var expected = $"{firstName} {lastName}";
+
+        var updated = await _profilesApi.UpdateMemberAsync(
+            user.Id.ToString(),
+            new UpdateMemberRequestDto { FirstName = firstName, LastName = lastName },
+            TestContext.Current.CancellationToken);
+
+        updated.Response.DisplayName.Should().Be(expected);
+
+        var full = await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken);
+        full.Response.DisplayName.Should().Be(expected);
+
+        // The short profile, read by the Owner: the filtered list answers 403 to a User
+        await _peopleClient.Authenticate(Owner);
+        var simple = await _peopleSearchApi.GetSimpleByFilterAsync(filterValue: firstName, cancellationToken: TestContext.Current.CancellationToken);
+        simple.Response.Should().ContainSingle(u => u.Id == user.Id).Which.DisplayName.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task UpdateMember_PendingAccountByDocSpaceAdmin_AppliesNames()
+    {
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _peopleClient.Authenticate(admin);
+        var pendingId = await InvitePendingUserAsync();
+
+        var firstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
+        var lastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
+
+        var updated = await _profilesApi.UpdateMemberAsync(
+            pendingId.ToString(),
+            new UpdateMemberRequestDto { FirstName = firstName, LastName = lastName },
+            TestContext.Current.CancellationToken);
+
+        updated.Response.FirstName.Should().Be(firstName);
+        updated.Response.LastName.Should().Be(lastName);
+        updated.Response.DisplayName.Should().Be($"{firstName} {lastName}");
+        updated.Response.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+
+        var stored = (await _profilesApi.GetProfileByUserIdAsync(pendingId.ToString(), TestContext.Current.CancellationToken)).Response;
+        stored.FirstName.Should().Be(firstName);
+        stored.LastName.Should().Be(lastName);
+    }
+
+    [Fact]
+    public async Task UpdateMember_PendingAccountWithIncorrectName_ShouldReturnValidationErrorAndKeepNames()
+    {
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _peopleClient.Authenticate(admin);
+        var pendingId = await InvitePendingUserAsync();
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                pendingId.ToString(),
+                new UpdateMemberRequestDto { FirstName = "12345", LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz") },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("Incorrect firstname or lastname");
+
+        var stored = (await _profilesApi.GetProfileByUserIdAsync(pendingId.ToString(), TestContext.Current.CancellationToken)).Response;
+        stored.FirstName.Should().BeNullOrEmpty();
+        stored.LastName.Should().BeNullOrEmpty();
+    }
+
+    /// <remarks>
+    /// The web client sends the whole profile when it changes another account: the empty names of an invitation sent back with <c>disable</c> are no change of names, so they are neither validated nor refused.
+    /// </remarks>
+    [Fact]
+    public async Task UpdateMember_PendingAccountDisabledWithItsEmptyNames_IsNotRefused()
+    {
+        await _peopleClient.Authenticate(Owner);
+        var pendingId = await InvitePendingUserAsync();
+
+        var updated = await _profilesApi.UpdateMemberAsync(
+            pendingId.ToString(),
+            new UpdateMemberRequestDto { FirstName = "", LastName = "", Disable = true },
+            TestContext.Current.CancellationToken);
+
+        updated.Response.Status.Should().Be(EmployeeStatus.Terminated);
+        updated.Response.FirstName.Should().BeNullOrEmpty();
+        updated.Response.LastName.Should().BeNullOrEmpty();
+    }
+
+    /// <remarks>
+    /// <c>InviteContact</c> is no account of this kind: a profile an admin adds through <c>POST api/2.0/people</c> stays <c>Pending</c> until the person follows their own link, so this one registers through the invitation link.
+    /// </remarks>
+    [Fact]
+    public async Task UpdateMember_RegisteredAccountByDocSpaceAdmin_KeepsNames()
+    {
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var userId = await RegisterThroughInvitationLinkAsync();
+        await _peopleClient.Authenticate(admin);
+
+        var before = (await _profilesApi.GetProfileByUserIdAsync(userId.ToString(), TestContext.Current.CancellationToken)).Response;
+        before.ActivationStatus.Should().NotBe(EmployeeActivationStatus.Pending);
+        before.FirstName.Should().NotBeNullOrEmpty();
+
+        var updated = await _profilesApi.UpdateMemberAsync(
+            userId.ToString(),
+            new UpdateMemberRequestDto
+            {
+                FirstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz")
+            },
+            TestContext.Current.CancellationToken);
+
+        updated.Response.FirstName.Should().Be(before.FirstName);
+        updated.Response.LastName.Should().Be(before.LastName);
+    }
+
+    /// <remarks>
+    /// The change of the email by an administrator leaves <c>NotActivated</c>, which ends the time the names may be corrected.
+    /// </remarks>
+    [Fact]
+    public async Task UpdateMember_PendingAccountWhoseEmailTheAdminChanged_KeepsNames()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(Owner);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        before.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+
+        await _emailApi.SendEmailChangeInstructionsAsync(
+            new UpdateMemberRequestDto { UserId = user.Id.ToString(), Email = Initializer.Faker.Internet.Email() }, TestContext.Current.CancellationToken);
+        var updated = await _profilesApi.UpdateMemberAsync(
+            user.Id.ToString(), new UpdateMemberRequestDto { FirstName = "Autotest", LastName = "Renamed" }, TestContext.Current.CancellationToken);
+
+        updated.Response.ActivationStatus.Should().Be(EmployeeActivationStatus.NotActivated);
+        updated.Response.FirstName.Should().Be(before.FirstName);
+        updated.Response.LastName.Should().Be(before.LastName);
+    }
+
+    [Fact]
+    public async Task UpdateMember_PendingAccountByRoomAdmin_ShouldThrowAccessDenied()
+    {
+        await _peopleClient.Authenticate(Owner);
+        var pendingId = await InvitePendingUserAsync();
+
+        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        await _peopleClient.Authenticate(roomAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                pendingId.ToString(),
+                new UpdateMemberRequestDto
+                {
+                    FirstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                    LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz")
+                },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    [Fact]
+    public async Task UpdateMember_PendingAccountRenamed_RecordsAUserUpdatedEvent()
+    {
+        await _peopleClient.Authenticate(Owner);
+        var pendingId = await InvitePendingUserAsync();
+
+        await _profilesApi.UpdateMemberAsync(
+            pendingId.ToString(),
+            new UpdateMemberRequestDto
+            {
+                FirstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz")
+            },
+            TestContext.Current.CancellationToken);
+
+        var events = await PollAuditAsync(MessageAction.UserUpdated, pendingId);
+        events.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task UpdateMember_OwnNamesWithARefusedPhotoUrl_ShouldThrowAccessDeniedAndKeepNames()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(user);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                user.Id.ToString(),
+                new UpdateMemberRequestDto
+                {
+                    FirstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                    LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                    Files = "http://169.254.169.254/"
+                },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+
+        var after = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        after.FirstName.Should().Be(before.FirstName);
+        after.LastName.Should().Be(before.LastName);
+    }
+
+    /// <remarks>
+    /// The address passes the check of the URL and the server behind it answers 404, so the call is refused after the contacts were set. The stand has to reach the internet, as for <c>PhotoFromUrlFailureTests</c>: without it the check of the URL refuses the address before the contacts, and the text of the refusal fails the test.
+    /// </remarks>
+    [Fact]
+    public async Task UpdateMember_OwnContactsWithAPhotoUrlThatAnswersAnError_ShouldThrowAccessDeniedAndKeepContacts()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(user);
+        await _profilesApi.UpdateMemberAsync(
+            user.Id.ToString(),
+            new UpdateMemberRequestDto { Contacts = [new Contact(type: "phone", value: "+15550100")] },
+            TestContext.Current.CancellationToken);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        before.Contacts.Should().ContainSingle().Which.Value.Should().Be("+15550100");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                user.Id.ToString(),
+                new UpdateMemberRequestDto
+                {
+                    Contacts = [new Contact(type: "phone", value: "+15550199")],
+                    Files = "https://www.google.com/images/branding/no-such-image.png"
+                },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Failed to download photo: NotFound");
+
+        var after = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        after.Contacts.Should().ContainSingle().Which.Value.Should().Be("+15550100");
+    }
+
+    /// <summary>
+    /// Invites a User by e-mail as the signed-in caller and returns the account, which stays <c>Pending</c> with no names.
+    /// </summary>
+    private async Task<Guid> InvitePendingUserAsync()
+    {
+        var email = Initializer.Faker.Internet.Email();
+        var invited = await _profilesApi.InviteUsersAsync(
+            new InviteUsersRequestDto([new UserInvitationRequestDto { Type = EmployeeType.User, Email = email }]),
+            TestContext.Current.CancellationToken);
+
+        return invited.Response.Single(u => u.DisplayName == email).Id;
+    }
+
+    /// <summary>
+    /// Registers a User the way a person does it: through the portal's invitation link, with names of their own. Such an account is not <c>Pending</c>; a profile an admin adds through the API is, until the person follows their link.
+    /// </summary>
+    private async Task<Guid> RegisterThroughInvitationLinkAsync()
+    {
+        await _webApiClient.Authenticate(Owner);
+        var link = (await _portalUsersApi.CreateInvitationLinkAsync(
+            new InvitationLinkCreateRequestDto(EmployeeType.User),
+            TestContext.Current.CancellationToken)).Response;
+
+        // The short /s/ link redirects to the long one, whose query carries the key (as in ProfileLookupRulesTests)
+        using var shortResponse = await _webApiClient.GetAsync(new Uri(link.Url).PathAndQuery, TestContext.Current.CancellationToken);
+        var url = (shortResponse.Headers.Location ?? shortResponse.RequestMessage!.RequestUri!).ToString();
+        var query = new Uri(url).Query.TrimStart('?');
+        var key = Uri.UnescapeDataString(query.Split('&').Single(p => p.StartsWith("key=", StringComparison.Ordinal))["key=".Length..]);
+
+        var member = Initializer.FakerMember.Generate();
+        await _peopleClient.Authenticate(null);
+        _peopleClient.DefaultRequestHeaders.Add("confirm", query);
+
+        try
+        {
+            var created = await _profilesApi.AddMemberAsync(new MemberRequestDto
+            {
+                PasswordHash = Initializer.GetClientPassword(member.Password),
+                Email = member.Email,
+                FirstName = member.FirstName,
+                LastName = member.LastName,
+                Type = EmployeeType.User,
+                FromInviteLink = true,
+                Key = key,
+                CultureName = "en-US"
+            }, TestContext.Current.CancellationToken);
+
+            return created.Response.Id;
+        }
+        finally
+        {
+            _peopleClient.DefaultRequestHeaders.Remove("confirm");
+        }
+    }
+
     [Theory]
     [MemberData(nameof(SelfUpdaters))]
     public async Task UpdateMember_UpdatingOwnProfile_ShouldPersistNameChange(EmployeeType? actorType)
@@ -56,9 +355,8 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         };
         await _peopleClient.Authenticate(actor);
 
-        // Letters only on purpose: DisplayName comes back HTML-encoded while FirstName and LastName
-        // do not, so a faker surname like "O'Hara" reads as "O&#39;Hara" in DisplayName alone. That
-        // inconsistency is the server's, not the test's, and is not what this case is about.
+        // Letters only on purpose: a name with an apostrophe is the case of
+        // UpdateMember_NameWithApostrophe_DisplayNameIsPlainText, not of this one.
         var firstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
         var lastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
 
@@ -81,9 +379,8 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         var user = await InviteContact(EmployeeType.User);
         await _peopleClient.Authenticate(user);
 
-        // Letters only on purpose: DisplayName comes back HTML-encoded while FirstName and LastName
-        // do not, so a faker surname like "O'Hara" reads as "O&#39;Hara" in DisplayName alone. That
-        // inconsistency is the server's, not the test's, and is not what this case is about.
+        // Letters only on purpose: a name with an apostrophe is the case of
+        // UpdateMember_NameWithApostrophe_DisplayNameIsPlainText, not of this one.
         var firstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
         var lastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz");
 
@@ -119,7 +416,7 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -132,7 +429,7 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain("Incorrect firstname or lastname");
+        exception.ErrorContent!.ToString().Should().Contain("Incorrect firstname or lastname");
     }
 
     /// <summary>
@@ -197,8 +494,8 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain("FirstName must be a string with a maximum length of 255");
-        exception.ErrorContent?.ToString().Should().Contain("LastName must be a string with a maximum length of 255");
+        exception.ErrorContent!.ToString().Should().Contain("FirstName must be a string with a maximum length of 255");
+        exception.ErrorContent!.ToString().Should().Contain("LastName must be a string with a maximum length of 255");
     }
 
     [Fact]
@@ -214,8 +511,8 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain("FirstName must be a string with a maximum length of 255");
-        exception.ErrorContent?.ToString().Should().Contain("LastName must be a string with a maximum length of 255");
+        exception.ErrorContent!.ToString().Should().Contain("FirstName must be a string with a maximum length of 255");
+        exception.ErrorContent!.ToString().Should().Contain("LastName must be a string with a maximum length of 255");
     }
 
     [Fact]
@@ -246,6 +543,6 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(404);
-        exception.ErrorContent?.ToString().Should().Contain("The user could not be found");
+        exception.ErrorContent!.ToString().Should().Contain("The user could not be found");
     }
 }
