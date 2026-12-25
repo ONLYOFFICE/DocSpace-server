@@ -41,6 +41,14 @@ internal static class RecordedFilesCommand
     private static readonly CommandRecorder _recorder = new();
     private static readonly ClosedConnection _closedConnection = new();
 
+    // one model for all contexts: a compiled query runs with the model it was compiled against only
+    private static readonly Lazy<IModel> _model = new(() =>
+    {
+        using var context = new FilesDbContext(ProviderOptions().Options);
+
+        return context.Model;
+    });
+
     public static async Task<RecordedCommandException> RecordAsync(Func<FilesDbContext, Task> run)
     {
         await using var context = new FilesDbContext(Options().Options);
@@ -50,17 +58,64 @@ internal static class RecordedFilesCommand
 
     public static DbContextOptionsBuilder<FilesDbContext> Options()
     {
-        return ClosedOptions().AddInterceptors(_recorder);
+        return Options(_recorder);
     }
 
     /// <summary>The options of a context whose connection is never opened; an interceptor has to answer its commands.</summary>
     public static DbContextOptionsBuilder<FilesDbContext> ClosedOptions()
+    {
+        return ProviderOptions().UseModel(_model.Value);
+    }
+
+    private static DbContextOptionsBuilder<FilesDbContext> Options(IInterceptor recorder)
+    {
+        return ClosedOptions().AddInterceptors(recorder);
+    }
+
+    private static DbContextOptionsBuilder<FilesDbContext> ProviderOptions()
     {
         return new DbContextOptionsBuilder<FilesDbContext>()
             .EnableServiceProviderCaching(false)
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
             .UseMySql("Server=localhost;Database=none;User ID=none", ServerVersion.Parse("8.4.0-mysql"), providerOptions => providerOptions.UseMicrosoftJson())
             .AddInterceptors(_closedConnection);
+    }
+
+    /// <summary>
+    /// Runs statements that follow one another: every command is recorded with its text and its number of parameters, a
+    /// read gets the rows <paramref name="answer"/> gives for its text, and a write changes nothing.
+    /// </summary>
+    public static async Task<List<RecordedCommandException>> RunAsync(Func<string, DataTable> answer, Func<FilesDbContext, Task> run)
+    {
+        var commands = new List<RecordedCommandException>();
+
+        await using var context = new FilesDbContext(Options(new AnsweringRecorder(commands, answer)).Options);
+        await run(context);
+
+        return commands;
+    }
+
+    private sealed class AnsweringRecorder(List<RecordedCommandException> commands, Func<string, DataTable> answer) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            return new ValueTask<InterceptionResult<DbDataReader>>(InterceptionResult<DbDataReader>.SuppressWithResult(answer(Record(command)).CreateDataReader()));
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Record(command);
+
+            return new ValueTask<InterceptionResult<int>>(InterceptionResult<int>.SuppressWithResult(0));
+        }
+
+        private string Record(DbCommand command)
+        {
+            var sql = command.CommandText.ReplaceLineEndings(" ");
+            commands.Add(new RecordedCommandException(sql, command.Parameters.Count));
+
+            return sql;
+        }
     }
 
     private sealed class CommandRecorder : DbCommandInterceptor

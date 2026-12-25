@@ -777,23 +777,21 @@ internal abstract class BaseTagDao<T>(
 
     public async IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries)
     {
-        var entryIds = new HashSet<string>();
-        var entryTypes = new HashSet<int>();
+        var filesId = new HashSet<string>();
+        var foldersId = new HashSet<string>();
 
         foreach (var r in fileEntries)
         {
             var (id, _) = await daoFactory.GetMapping<T>().MappingIdAsync(r.Id);
-            var entryType = r.FileEntryType == FileEntryType.File ? FileEntryType.File : FileEntryType.Folder;
 
-            entryIds.Add(id);
-            entryTypes.Add((int)entryType);
+            (r.FileEntryType == FileEntryType.File ? filesId : foldersId).Add(id);
         }
 
-        if (entryIds.Count > 0)
+        if (filesId.Count > 0 || foldersId.Count > 0)
         {
             var tenantId = _tenantManager.GetCurrentTenantId();
             await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-            var fromDb = await filesDbContext.TagLinkDataAsync(tenantId, entryIds, entryTypes, subject).ToListAsync();
+            var fromDb = await filesDbContext.TagLinkDataAsync(tenantId, filesId, foldersId, subject).ToListAsync();
 
             foreach (var e in fromDb)
             {

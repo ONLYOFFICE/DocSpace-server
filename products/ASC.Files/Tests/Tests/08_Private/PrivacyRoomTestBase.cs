@@ -61,7 +61,6 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return keys.Single(k => k.Id == id);
     }
 
-    /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
     /// <summary>The audit records of this portal with the action whose description names the id.</summary>
     protected async Task<long> AuditRecords(int action, Guid mentioned)
     {
@@ -74,15 +73,6 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         command.Parameters.AddWithValue("@mentioned", $"%{mentioned}%");
 
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
-    }
-
-    protected static string SignAsDocumentServer(string payload)
-    {
-        static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-        var content = $"{Encode(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""))}.{Encode(Encoding.UTF8.GetBytes(payload))}";
-
-        return $"{content}.{Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes("secret"), Encoding.UTF8.GetBytes(content)))}";
     }
 
     /// <summary>

@@ -53,8 +53,7 @@ public static class AiWorkerServiceExtensions
         services.RegisterQueue<VectorizationTask>(20, timeUntilUnregisterInSeconds: 60 * 10);
         services.RegisterQueue<KnowledgeWebsiteVectorizationTask>(10, timeUntilUnregisterInSeconds: 60 * 10);
         services.RegisterQueue<MdTextToDocxTask>(10);
-        services.RegisterQueue<AsyncTaskData<int>>();
-        services.RegisterQueue<AsyncTaskData<string>>();
+        services.RegisterFileMarkerQueues();
 
         services.AddActivePassiveHostedService<OrphanVectorsCleanerService>(configuration);
         services.AddActivePassiveHostedService<OrphanAttachmentsCleanerService>(configuration);
