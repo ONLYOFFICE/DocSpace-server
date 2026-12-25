@@ -37,7 +37,7 @@ SHALL need `security.CreateWebsite` of the room (403) and answer 404 for any id 
 
 #### Scenario: Address that is no web address
 
-- **WHEN** the owner adds an empty address, a missing `url`, `example.com/pricing`, `/help`, `ftp://example.com/file` or `mailto:a@example.com`
+- **WHEN** the owner adds an empty address, a `url` that is missing or `null`, `example.com/pricing`, `/help`, `ftp://example.com/file` or `mailto:a@example.com`
 - **THEN** each call answers 400 and nothing is added
 
 #### Scenario: Same address twice
@@ -70,6 +70,12 @@ SHALL need `security.CreateWebsite` of the room (403) and answer 404 for any id 
 - **WHEN** the deletion of a Knowledge room ends while `addKnowledgeWebsite` checks an address for it
 - **THEN** the system answers 404 and the add is neither audited nor reported to the clients
 
+#### Scenario: Room cannot be read after the website is stored
+
+- **WHEN** `addKnowledgeWebsite` stores a website and the read of its room that follows fails
+- **THEN** the call fails with that failure, and the website is marked deleted, neither audited nor reported to the
+  clients nor queued for indexing
+
 #### Scenario: Vectorization switched off after the room was made
 
 - **WHEN** vectorization is switched off and the owner adds a website to an existing Knowledge room
@@ -79,6 +85,27 @@ SHALL need `security.CreateWebsite` of the room (403) and answer 404 for any id 
 
 - **WHEN** the portal has no web search and the owner adds a website to a Knowledge room
 - **THEN** the system answers 403 and nothing is added, while a file can still be added to the room
+
+### Requirement: Adding a website changes the Knowledge room
+
+A website that `addKnowledgeWebsite` stores SHALL make the caller and the time of the call the author and the date of
+the last change of the Knowledge room. An add refused because the room holds the address, and
+`deleteKnowledgeWebsite`, SHALL leave both as they are.
+
+#### Scenario: Content creator adds a website
+
+- **WHEN** a Content creator adds a website to a Knowledge room that the owner changed last, years ago
+- **THEN** the last change of the room is the time of the call, by the Content creator
+
+#### Scenario: Address the room holds
+
+- **WHEN** a Content creator adds an address the room already holds
+- **THEN** the system answers 409 and the date and the author of the last change of the room stay
+
+#### Scenario: Website deleted
+
+- **WHEN** the owner deletes a website of a Knowledge room that a Content creator changed last
+- **THEN** the date and the author of the last change of the room stay
 
 ### Requirement: A room tells whether a website may be added
 
@@ -161,8 +188,8 @@ else 400.
 
 #### Scenario: Filtered by address
 
-- **WHEN** the owner lists the same websites with `filterValue` `/B`
-- **THEN** the page holds b only and the total is 1
+- **WHEN** the owner lists the websites of a Knowledge room to which `https://203.0.113.1/a`, `https://203.0.113.1/b` and `https://203.0.113.1/c` were added in that order with `filterValue` `/B`
+- **THEN** the page holds `https://203.0.113.1/b` only and the total is 1
 
 #### Scenario: Filtered by title
 
@@ -181,12 +208,12 @@ else 400.
 
 #### Scenario: One page
 
-- **WHEN** the owner lists the three websites with `count` 1 and `startIndex` 1
-- **THEN** the page holds the second one in the order and the total is 3
+- **WHEN** the owner lists the websites of a Knowledge room to which `https://203.0.113.1/a`, `https://203.0.113.1/b` and `https://203.0.113.1/c` were added in that order with `count` 1, `startIndex` 1 and no sort
+- **THEN** the page holds `https://203.0.113.1/b` only and the total is 3
 
 #### Scenario: Start index past the end
 
-- **WHEN** the owner lists the three websites with `startIndex` 3
+- **WHEN** the owner lists the websites of a Knowledge room that holds three with `startIndex` 3
 - **THEN** the page is empty and the total is 3
 
 #### Scenario: Count of zero
@@ -359,20 +386,25 @@ NOT change it, and a deleted website SHALL NOT count. Another room type SHALL NO
 
 ### Requirement: Filters of a Knowledge room listing and its websites
 
-In `getFolderByFolderId` of a Knowledge room, a `filterType` other than None and ByUser, `extension` and a
-metadata filter SHALL leave the websites out of the page and of `total`. `filterValue` SHALL keep the websites
-whose address or page title holds it, case-insensitive, and `userIdOrGroupId` with `excludeSubject` SHALL select them by their
-creator as it selects files by theirs, a group by the creators among its members.
+In `getFolderByFolderId` and `searchFolder` of a Knowledge room, a `filterType` other than None and ByUser and a
+metadata filter SHALL leave the websites out of the page and of `total`, and `filterValue` SHALL keep the websites
+whose address or page title holds it, case-insensitive.
 
 #### Scenario: Filter by type
 
-- **WHEN** the owner lists a Knowledge room with two websites and three documents with `filterType` Documents
+- **WHEN** the owner lists, or searches with `searchFolder`, a Knowledge room with two websites and three documents with `filterType` Documents
 - **THEN** `websites` is empty and `total` is 3
 
 #### Scenario: Search text
 
-- **WHEN** the owner lists a Knowledge room holding `https://203.0.113.1/pricing` and a file `pricing.docx` with `filterValue` `pricing`
+- **WHEN** the owner lists, or searches with `searchFolder`, a Knowledge room holding `https://203.0.113.1/pricing` and a file `pricing.docx` with `filterValue` `pricing`
 - **THEN** the page holds that website and that file and `total` is 2
+
+### Requirement: Filters of a Knowledge room listing by extension and by creator
+
+In `getFolderByFolderId` of a Knowledge room, `extension` SHALL leave the websites out of the page and of `total`, and
+`userIdOrGroupId` with `excludeSubject` SHALL select them by their creator as it selects files by theirs, a group by
+the creators among its members.
 
 #### Scenario: Creator filter
 
@@ -401,6 +433,29 @@ their pages, so a restored website SHALL be `Failed`, which allows indexing it a
 - **WHEN** a portal with a Knowledge room that holds two websites is backed up and restored
 - **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators,
   each with `vectorizationStatus` `Failed`
+
+### Requirement: Websites of a user whose data is removed or reassigned
+
+`startRemove` SHALL make the owner of the room the creator (`createdBy`) of each website the removed user added, after
+the rooms of that user have passed to their new owner. `startReassign` SHALL make the recipient the creator of each
+website the source user added. The websites of other users SHALL keep their creators.
+
+#### Scenario: Websites in the rooms of others
+
+- **WHEN** a user added a website to a Knowledge room of the portal owner and one to a Knowledge room of a Room admin,
+  another user added one to the portal owner's room, and the data of the first user is removed
+- **THEN** the first two websites have the portal owner and the Room admin as `createdBy`, and the third keeps its creator
+
+#### Scenario: Website in the user's own room
+
+- **WHEN** a Room admin added a website to their own Knowledge room and the portal owner removes their data
+- **THEN** the portal owner is `createdBy` of the website
+
+#### Scenario: Data reassigned
+
+- **WHEN** a Room admin added a website to a Knowledge room of the portal owner and one to their own, and their data is
+  reassigned to another Room admin with the profile kept
+- **THEN** the other Room admin is `createdBy` of both websites
 
 ### Requirement: Websites of a duplicated Knowledge room
 
@@ -470,21 +525,52 @@ stored, leaves `InProgress`. Only `retryKnowledgeWebsitesVectorization` SHALL in
 - **WHEN** the indexing of a website that is already `Completed` is started a second time by a repeated message
 - **THEN** its status and its chunks stay as they are and the page is not read again
 
+### Requirement: The search index is asked before the page is read
+
+An indexing SHALL delete the chunks that earlier ones left of the website before it reads the page, whatever the page
+then holds. When the search index is not configured, cannot be reached or answers with an error at that moment, the
+page SHALL NOT be read and the website becomes `Failed`.
+
+#### Scenario: Website indexed again
+
+- **WHEN** chunks of a failed indexing are left and the website is indexed again
+- **THEN** they are deleted before the page is read
+
+#### Scenario: Search index does not answer
+
+- **WHEN** the search index cannot be reached, or answers with an error, when the indexing of a website starts
+- **THEN** the web-search provider is not asked for the page and the website becomes `Failed`
+
 ### Requirement: Chunks of a failed indexing
 
-When the indexing of a website ends `Failed`, the chunks it stored SHALL be deleted. When that delete fails, the
-failure SHALL be logged, and the knowledge search MAY find those chunks until the website is indexed again or the
-background delete of a deleted website removes them.
+When the indexing of a website ends `Failed`, the chunks it stored SHALL be deleted. When that delete fails, or it is
+not known whether another indexing of the website runs, the chunks stay and the failure SHALL be logged: the knowledge
+search MAY find them until the next indexing of the website, or the background delete of a deleted website, deletes them.
 
 #### Scenario: Search index refuses a part of the page
 
 - **WHEN** the search index refuses some chunks of a page and stores the others
 - **THEN** the website becomes `Failed` and the stored chunks are deleted
 
-#### Scenario: Website indexed again
+#### Scenario: Not known whether another indexing runs
 
-- **WHEN** chunks of a failed indexing are left and the website is indexed again with a page that has text
-- **THEN** the earlier chunks are deleted before the new ones are stored
+- **WHEN** an indexing fails and the store of the heartbeats does not answer
+- **THEN** the website becomes `Failed` and its chunks stay
+
+### Requirement: A failed indexing leaves the website to another one
+
+An indexing that fails SHALL leave the chunks and the status of the website as they are when it finds that another
+indexing holds the website's heartbeat, or that another one has already ended `Completed`.
+
+#### Scenario: Another indexing runs
+
+- **WHEN** an indexing fails while another indexing of the same website holds its heartbeat
+- **THEN** the website stays `InProgress`, no chunk of it is deleted and no updated-website event is sent
+
+#### Scenario: Another indexing has ended
+
+- **WHEN** an indexing fails after another indexing of the same website ended `Completed`
+- **THEN** the website stays `Completed` and keeps its chunks
 
 ### Requirement: Title of a website
 
@@ -592,8 +678,8 @@ updated-website event of each queued one.
 
 #### Scenario: The list
 
-- **WHEN** the owner sends an empty list, a list of 101 ids, or one id twice
-- **THEN** the system answers 400 to the first two, and lists the website once for the third
+- **WHEN** the owner sends an empty list, a list of 101 ids, `null` for the list, no list, or one id twice
+- **THEN** the system answers 400 to the first four, and lists the website once for the last
 
 #### Scenario: Who may index again
 
