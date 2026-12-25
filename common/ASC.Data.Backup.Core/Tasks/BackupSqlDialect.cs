@@ -152,6 +152,21 @@ public abstract class BackupSqlDialect
         throw new NotSupportedException("a dump of rows is restored on PostgreSQL only");
     }
 
+    /// <summary>
+    /// The last value each sequence of the table gave out, by column. It can be past the largest id of the rows: that of
+    /// a deleted row must not be given out again after a restore.
+    /// </summary>
+    public virtual Task<Dictionary<string, long>> ReadSequencesAsync(DbConnection connection, DbTransaction transaction, TableInfo table)
+    {
+        throw new NotSupportedException("a dump of rows is written on PostgreSQL only");
+    }
+
+    /// <summary>Moves the sequences of the table forward to the values <see cref="ReadSequencesAsync"/> read, never back.</summary>
+    public virtual Task RestoreSequencesAsync(DbConnection connection, DbTransaction transaction, TableInfo table, IReadOnlyDictionary<string, long> sequences)
+    {
+        throw new NotSupportedException("a dump of rows is restored on PostgreSQL only");
+    }
+
     public abstract string Quote(string identifier);
 
     /// <summary>The value of a parameter for a column of the target table.</summary>
@@ -479,6 +494,51 @@ internal sealed class PostgreSqlBackupSqlDialect : BackupSqlDialect
             $"cross join (select max({Quote(column)}) as top from {Quote(table)}) m " +
             "left join pg_sequences q on quote_ident(q.schemaname) || '.' || quote_ident(q.sequencename) = s.seq " +
             "where s.seq is not null and m.top > coalesce(q.last_value, 0);";
+    }
+
+    private const string SequenceOfColumn =
+        "from (select pg_get_serial_sequence(quote_ident(@table), @column) as seq) s " +
+        "left join pg_sequences q on quote_ident(q.schemaname) || '.' || quote_ident(q.sequencename) = s.seq ";
+
+    public override async Task<Dictionary<string, long>> ReadSequencesAsync(DbConnection connection, DbTransaction transaction, TableInfo table)
+    {
+        var values = new Dictionary<string, long>();
+
+        foreach (var column in table.SequenceColumns ?? [])
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = $"select q.last_value {SequenceOfColumn};";
+            AddParameter(command, "table", table.Name);
+            AddParameter(command, "column", column);
+
+            // null for a sequence that has given out nothing yet
+            if (await command.ExecuteScalarAsync() is long last)
+            {
+                values[column] = last;
+            }
+        }
+
+        return values;
+    }
+
+    public override async Task RestoreSequencesAsync(DbConnection connection, DbTransaction transaction, TableInfo table, IReadOnlyDictionary<string, long> sequences)
+    {
+        foreach (var column in table.SequenceColumns ?? [])
+        {
+            if (!sequences.TryGetValue(column, out var last))
+            {
+                continue;
+            }
+
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = $"select setval(s.seq, @last) {SequenceOfColumn}where s.seq is not null and @last > coalesce(q.last_value, 0);";
+            AddParameter(command, "table", table.Name);
+            AddParameter(command, "column", column);
+            AddParameter(command, "last", last);
+            await command.WithTimeout(120).ExecuteNonQueryAsync();
+        }
     }
 
     private static string[] ReadPrimaryKey(DbConnection connection, TableInfo table)

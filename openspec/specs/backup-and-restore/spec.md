@@ -808,6 +808,11 @@ on failure the original portal is active again.
 - **WHEN** a server dump is restored that was taken on other EF migrations than the restoring database has applied (earlier or later ones), lacks a page its manifest names, holds rows and is restored on MySQL, or holds MySQL statements and is restored on PostgreSQL
 - **THEN** the job fails with the invalid-backup message before any data or file of the server is changed, and the portals are active again
 
+#### Scenario: Rows deleted before a server dump on PostgreSQL
+
+- **WHEN** the last rows of a table were deleted before a server dump, and the dump is restored on another PostgreSQL installation
+- **THEN** a new row does not get the id of a deleted one; a dump written without the last ids of its sequences continues from the largest restored id
+
 ### Requirement: Webhook journal after a restore
 
 A restore SHALL bring the webhook subscriptions and their delivery journal back under their new ids,

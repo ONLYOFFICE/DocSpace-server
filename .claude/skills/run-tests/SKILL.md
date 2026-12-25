@@ -43,6 +43,8 @@ dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj --no-build -- --filt
   `identity_*` and `identity_oauth_*` tables and add portals and users, so give them a database of their own, never
   the one of a stand in use. A run that has to cover the service sets `IDENTITY_TESTS_REQUIRED=true`: a test that
   would be skipped fails instead. Report a run without the variables as "the service's database tests did not run".
+- `NeutralDumpSequenceTests` of `common/Tests/ASC.Data.Backup.Core.Tests` needs a PostgreSQL in `BACKUP_TESTS_POSTGRESQL`
+  (a connection string) and is skipped without it. It needs no DocSpace schema: each test works in a schema of its own.
 - Tests are self-contained: do NOT run `aspire start` before running tests — the fixture
   boots its own AppHost instance, and a separately running app would compete for resources.
 - A test run binds free ports (`HostPorts` in `common/ASC.AppHost/Configuration/`), not the

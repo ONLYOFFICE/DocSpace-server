@@ -465,6 +465,7 @@ public class RestorePortalTask(DbFactory dbFactory,
         }
 
         await dialect.AfterTableRestoredAsync(connection, table);
+        await dialect.RestoreSequencesAsync(connection, transaction, table, dumped.Sequences);
     }
 
     private async Task InsertRowsAsync(DbConnection connection, DbTransaction transaction, BackupSqlDialect dialect, TableInfo table, List<string> columns, List<DataRowInfo> rows)

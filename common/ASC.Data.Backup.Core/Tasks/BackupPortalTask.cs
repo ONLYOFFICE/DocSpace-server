@@ -232,7 +232,7 @@ public partial class BackupPortalTask(
             var table = new TableInfo(name);
             dialect.ReadColumns(connection, table);
 
-            var dumped = new NeutralDumpTable { Name = name };
+            var dumped = new NeutralDumpTable { Name = name, Sequences = await dialect.ReadSequencesAsync(connection, transaction, table) };
 
             // a cursor in the snapshot reads the table once, page after page
             await ExecuteAsync(connection, transaction, dialect.DeclareCursor(table));

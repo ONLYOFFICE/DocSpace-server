@@ -64,6 +64,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private ReferenceExpression? FormsAdminConnectionString { get; set; }
     private IResourceBuilder<RabbitMQServerResource>? RabbitMqResource { get; set; }
     private IResourceBuilder<RedisResource>? RedisResource { get; set; }
+    private int? RedisDatabase { get; set; }
     private bool BrokersForContainersOnly { get; set; }
     private IResourceBuilder<ProjectResource>? MigrateResource { get; set; }
     private IResourceBuilder<ContainerResource>? SchemaDumpResource { get; set; }
@@ -424,8 +425,13 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         return this;
     }
 
-    public ConnectionStringManager AddRedis(bool withRedisInsight = false)
+    /// <param name="withRedisInsight">Adds the RedisInsight UI.</param>
+    /// <param name="database">The database of the services; null leaves the one of buildtools/config. The test profiles
+    /// pass 0, the one the tests read.</param>
+    public ConnectionStringManager AddRedis(bool withRedisInsight = false, int? database = null)
     {
+        RedisDatabase = database;
+
 #pragma warning disable ASPIRECERTIFICATES001
         RedisResource = builder
             .AddRedis("cache")
@@ -1209,9 +1215,12 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         {
             resourceBuilder
                 .WithEnvironment("Redis:Hosts:0:Host", () => (isDocker ? SubstituteLocalhost(Redis?.Host) : Redis?.Host) ?? string.Empty)
-                .WithEnvironment("Redis:Hosts:0:Port", () => Redis?.Port ?? string.Empty)
-                // The database the tests read (RenewalJournal), whatever buildtools/config says.
-                .WithEnvironment("Redis:Database", "0");
+                .WithEnvironment("Redis:Hosts:0:Port", () => Redis?.Port ?? string.Empty);
+
+            if (RedisDatabase is { } database)
+            {
+                resourceBuilder.WithEnvironment("Redis:Database", database.ToString(CultureInfo.InvariantCulture));
+            }
 
             if (!string.IsNullOrEmpty(Redis?.Password))
             {

@@ -90,7 +90,7 @@ switch (launchProfile)
             // a short limit for the read-only roles, so a long query of one is ended within seconds on the test stack
             .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
             .AddRabbitMq(withManagementPlugin: false)
-            .AddRedis()
+            .AddRedis(database: 0)
             // no data volume, like MySQL: the tenant and entry ids start over with every run, so documents
             // kept from a previous run would match the new entries by (TenantId, Id) and leak into the search
             .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
@@ -136,7 +136,7 @@ switch (launchProfile)
         // router's CSP block, a test that reads the cache or the bus directly - is not there.
         connectionManager
             .AddRabbitMq(withManagementPlugin: false)
-            .AddRedis()
+            .AddRedis(database: 0)
             .KeepBrokersFromServices()
             .AddMainDatabase(mainDbOnPostgres, withDataVolume: false, withTmpfs: true)
             .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
@@ -174,7 +174,7 @@ switch (launchProfile)
         connectionManager
             .AddMainDatabase(mainDbOnPostgres, withDataVolume: false, withTmpfs: true)
             .AddRabbitMq(withManagementPlugin: false)
-            .AddRedis()
+            .AddRedis(database: 0)
             .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
             .UsePaymentServices($"http://{Constants.PaymentStubHost}:{HostPorts.Of(Constants.PaymentStubPort)}")
             .AllowPortalRegistration();
@@ -195,7 +195,7 @@ switch (launchProfile)
         connectionManager
             .AddMainDatabase(mainDbOnPostgres, withDataVolume: false, withTmpfs: true)
             .AddRabbitMq(withManagementPlugin: false)
-            .AddRedis()
+            .AddRedis(database: 0)
             // no data volume, like MySQL: the tenant and entry ids start over with every run, so documents
             // kept from a previous run would match the new entries by (TenantId, Id) and leak into the search
             .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)

@@ -36,7 +36,7 @@ namespace ASC.Data.Backup.Tasks;
 /// <summary>
 /// The server-wide dump of a database as rows rather than statements: the rows of every table, in pages written as
 /// the portal backup writes a table (DataTable XML), and a manifest naming the database it was taken on, the tables,
-/// their pages and the migrations the database had applied. The schema is not in the archive: the restoring database
+/// their pages, the last ids their sequences gave out and the migrations the database had applied. The schema is not in the archive: the restoring database
 /// has it from its own migrations. Only PostgreSQL writes and restores such a dump: the EF migrations of MySQL have
 /// ids of their own, so a dump cannot be checked against its schema; a database whose applied migrations are not
 /// those of the dump refuses it. A dump of MySQL statements (<see cref="KeyHelper.GetDatabaseSchema()"/>) is the kind MySQL writes.
@@ -177,4 +177,10 @@ public sealed class NeutralDumpTable
     public int Pages { get; set; }
 
     public long Rows { get; set; }
+
+    /// <summary>
+    /// The last value each sequence of the table gave out, by column; without a sequence not used yet. Empty in a dump
+    /// written before the field was added.
+    /// </summary>
+    public Dictionary<string, long> Sequences { get; init; } = [];
 }

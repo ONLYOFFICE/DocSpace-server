@@ -136,6 +136,14 @@ public class NeutralDumpTests
     }
 
     [Fact]
+    public void Manifest_WrittenBeforeTheSequences_ReadsWithNone()
+    {
+        var table = System.Text.Json.JsonSerializer.Deserialize<NeutralDumpTable>("""{"Name":"files_file","Pages":1,"Rows":2}""");
+
+        table!.Sequences.Should().BeEmpty();
+    }
+
+    [Fact]
     public void EnsureConnectionTimeout_PostgreSqlConnection_RunsInUtc()
     {
         var configuration = new ConfigurationBuilder()
