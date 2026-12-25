@@ -41,6 +41,9 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Wallet;
 public class WalletAccountCurrencyTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string DepositRoute = "/billing/Deposit";
+    private const string ChangeRoute = "/billing/ChangeSubscription";
+    private const string CalculateRoute = "/billing/CalculateSubscription";
+    private const string PromoCodeRoute = "/billing/applypromocode";
 
     // the stub profile runs the poller every Constants.PaymentStubTopUpPeriod; a few runs fit, for a busy machine
     private static readonly TimeSpan _pollerDeadline = Constants.PaymentStubTopUpPeriod * 8;
@@ -58,9 +61,69 @@ public class WalletAccountCurrencyTests(AspireAppFixture fixture) : BaseTest(fix
 
         // Assert
         refused.ErrorCode.Should().Be(400);
-        refused.ErrorContent!.ToString().Should().Contain("Unsupported currency");
+        refused.ErrorContent!.ToString().Should().Contain("Unsupported currency. Use EUR", "the payer need not be able to read the balance");
         accepted.Should().BeTrue();
         BillingValue(PaymentCalls.Should().ContainSingle(c => c.Route == DepositRoute).Subject, "Currency").Should().Be("EUR");
+    }
+
+    [Fact]
+    public async Task UpdateWalletPayment_AccountInEuro_BuysInEuro()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(1000m, "EUR").On(PaymentService.Billing, "POST", ChangeRoute, "true");
+
+        // Act
+        var bought = (await _paymentApi.UpdateWalletPaymentAsync(StorageRequest(), TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        bought.Should().BeTrue();
+        BillingValue(PaymentCalls.Should().ContainSingle(c => c.Route == ChangeRoute).Subject, "Currency").Should().Be("EUR");
+    }
+
+    [Fact]
+    public async Task CalculateWalletPayment_AccountInEuro_CalculatesInEuro()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(1000m, "EUR");
+
+        // Act
+        await _paymentApi.CalculateWalletPaymentAsync(StorageRequest(), TestContext.Current.CancellationToken);
+
+        // Assert
+        BillingValue(PaymentCalls.Should().ContainSingle(c => c.Route == CalculateRoute).Subject, "Currency").Should().Be("EUR");
+    }
+
+    [Fact]
+    public async Task ApplyPromoCode_AccountInEuro_TellsBillingTheCurrency()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(0m, "EUR").On(PaymentService.Billing, "POST", PromoCodeRoute,
+            """{"Status":"completed","Amount":10,"Currency":"EUR","ExpiresAt":null}""");
+
+        // Act
+        await _paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), TestContext.Current.CancellationToken);
+
+        // Assert
+        BillingValue(PaymentCalls.Should().ContainSingle(c => c.Route == PromoCodeRoute).Subject, "AccountCurrency").Should().Be("EUR");
+    }
+
+    // The current plan is looked at for being a non-profit one only, so it is not priced for that.
+    [Fact]
+    public async Task GetPaymentQuotas_PlanPaidFromTheWallet_ReadsTheBalanceOnce()
+    {
+        // Arrange
+        Payments.Paid(Plans.AdminWalletProductId, quantity: 3, DateTime.UtcNow.Date.AddMonths(1), Owner.Email)
+            .Customer(Owner.Email)
+            .Balance(100m, "EUR");
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+        var before = PaymentCalls.Count(c => c.Route == PortalPayments.BalanceRoute);
+
+        // Act
+        var quotas = (await _paymentApi.GetPaymentQuotasAsync(additional: false, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        quotas.Should().ContainSingle(q => q.Id == Plans.AdminWalletQuotaId).Which.Price.IsoCurrencySymbol.Should().Be("EUR");
+        PaymentCalls.Count(c => c.Route == PortalPayments.BalanceRoute).Should().Be(before + 1);
     }
 
     [Fact]
@@ -235,6 +298,7 @@ public class WalletAccountCurrencyTests(AspireAppFixture fixture) : BaseTest(fix
         // Assert
         shown.Currency.Should().Be("EUR");
         refused.ErrorCode.Should().Be(400);
+        refused.ErrorContent!.ToString().Should().Contain("Unsupported currency. Use EUR");
     }
 
     [Fact]
@@ -295,6 +359,11 @@ public class WalletAccountCurrencyTests(AspireAppFixture fixture) : BaseTest(fix
         {
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
+    }
+
+    private static WalletQuantityRequestDto StorageRequest()
+    {
+        return new WalletQuantityRequestDto(new Dictionary<string, int?> { ["storage"] = 100 }, ProductQuantityType.Add);
     }
 
     private async Task<bool> TopUpAsync(string currency)

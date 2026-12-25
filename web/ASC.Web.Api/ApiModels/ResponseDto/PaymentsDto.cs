@@ -264,7 +264,8 @@ public class OperationDto
 }
 
 /// <summary>
-/// What the portal spent from its wallet in one calendar month, added up across every service.
+/// What the portal spent from its wallet in one calendar month and one currency, added up across every service. A month
+/// with operations in two currencies has an item for each.
 /// </summary>
 /// <example>
 /// {
@@ -272,6 +273,8 @@ public class OperationDto
 ///   "month": 1,
 ///   "currency": "USD",
 ///   "totalAmount": 199.98,
+///   "accountAmount": 183.98,
+///   "accountCurrency": "EUR",
 ///   "operationCount": 3
 /// }
 /// </example>
@@ -310,12 +313,13 @@ public class CustomerMonthlyUsageDto
     /// currency it is the converted amount, the one to show next to the wallet balance. Missing with an accounting
     /// service that does not send it.
     /// </summary>
-    /// <example>199.98</example>
+    /// <example>183.98</example>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public decimal? AccountAmount { get; set; }
 
     /// <summary>
-    /// The currency of the wallet account `accountAmount` is in, as a three-letter ISO 4217 code.
+    /// The currency of the wallet account `accountAmount` is in, as a three-letter ISO 4217 code. Missing when
+    /// `accountAmount` is.
     /// </summary>
     /// <example>EUR</example>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -351,8 +355,11 @@ public class CustomerMonthlyUsageDto
 ///   "currency": "USD",
 ///   "totalQuantity": 100,
 ///   "totalAmount": 49.99,
+///   "accountAmount": 45.99,
+///   "accountCurrency": "EUR",
 ///   "operationCount": 2,
 ///   "price": 0.14,
+///   "priceCurrency": "USD",
 ///   "subscription": true,
 ///   "byok": false,
 ///   "sources": [{"subAccount": 53, "isBonus": true, "amount": 20.0}, {"subAccount": 0, "isBonus": false, "amount": 29.99}]
@@ -406,12 +413,13 @@ public class CustomerServiceUsageDto
     /// currency it is the converted amount, the one to show next to the wallet balance. Missing with an accounting
     /// service that does not send it, and on a total merged from several that do not all have one in the same currency.
     /// </summary>
-    /// <example>49.99</example>
+    /// <example>45.99</example>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public decimal? AccountAmount { get; set; }
 
     /// <summary>
-    /// The currency of the wallet account `accountAmount` is in, as a three-letter ISO 4217 code.
+    /// The currency of the wallet account `accountAmount` is in, as a three-letter ISO 4217 code. Missing when
+    /// `accountAmount` is.
     /// </summary>
     /// <example>EUR</example>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

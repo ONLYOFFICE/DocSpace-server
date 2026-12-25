@@ -20,11 +20,15 @@ account, the prices and the rate in separate requests, each of which can fail.
    `GetCustomerBalanceAsync` keeps a failure for ten minutes, so opening a price list during a failure would have
    blocked purchases after it.
 3. **The currency of the account is not cached**: the accounting service may still change it before the account has
-   money of its own.
+   money of its own. So `moveSubscriptionToWallet`, whose move brings that money, reads the account again after it, also
+   for a portal that had one.
 4. **A price is asked by the service name** (`TenantQuota.GetPriceId`). `GetPaymentId` gives the product ID, which the
    subscription calls of the billing service need, so it stays as it is.
 5. **A renewal waits instead of failing** when it cannot learn its currency or amount. Nothing has been paid at that
-   point, so the entry goes back as it was read, bounded by `WalletRenewalRules.CanWaitForBilling`.
+   point, so the entry goes back as it was read, bounded by `WalletRenewalRules.CanWaitForBilling`. The tariff can become
+   overdue meanwhile, with the main plan waiting for the same answer. An add-on is closed quietly for an overdue tariff only
+   on the run that queued it (`WalletRenewalRules.ClosesAsOverdue`); one that has waited goes on waiting until the main plan
+   is renewed, and gets the failure letter when its time is over (`AfterBillingAnswer`).
 
 6. **A definite refusal does not wait.** When the accounting service does not know one of the currencies
    (`bad_request`), the renewal ends with the failure letter at once. A rate it does not have now
@@ -32,7 +36,8 @@ account, the prices and the rate in separate requests, each of which can fail.
    the route for a currency ID) are failures, and the renewal waits. A stop of the service during the reads leaves the
    entry as it was. Both are decided in `WalletRenewalRules.OutcomeOfUnreadPrice`.
 7. **A failed read for display is remembered for a minute** in the memory of the process, under keys of its own, so an
-   outage costs a page one wait and one log line per read of `WalletCurrencyHelper`. The base prices of the quota list are
+   outage costs a page one wait per read of `WalletCurrencyHelper`. A failure of a payment service as a whole is logged
+   through `WarningThrottle` (`WalletReadWarnings`), one line a minute per read and process, however many portals ask. The base prices of the quota list are
    read before, without that limit. The reads that decide about money do not look at it.
    A failure of the prices is remembered per service, as each payment service fails for its own. The account, the prices
    and the currencies each have the whole limit: with one limit for all, a slow account of one portal would have counted
@@ -46,19 +51,28 @@ account, the prices and the rate in separate requests, each of which can fail.
    in the base currency, is a failure before any money moves
    (`WalletServiceNotPricedException`): the stored price would have the wallet topped up for what is not sold now. "No
    price" is asked again by the move and by the renewal of the main plan, also while the lists have it in their cache.
-10. **One silence of the accounting service per question and run.** After a read of the account without an answer the
-   other renewals that may still wait do not read theirs (`WalletRenewalAccountingSilence`); the same goes for the amount
-   of a plan in a currency. One silence for all questions was rejected: a rate that is never answered would have held the
-   renewals that need no rate. A service that answers with an error is asked by every renewal.
+10. **One silence of the accounting service per question and run.** After a read of the amount of a plan in a currency
+   without an answer the other renewals that may still wait do not ask for it (`WalletRenewalAccountingSilence`). The account
+   is a question of its own for each portal: a silence holds the other renewals of that portal, and those of all portals
+   only after two portals in a row got no answer. One silence for all questions was rejected: a rate that is never answered
+   would have held the renewals that need no rate, and one portal the service is slow about those of all others. A
+   service that answers with an error is asked by every renewal.
+11. **The amount is read once more after the top-up** (`WalletCurrencyHelper.EnsureWalletAmountAsync`). The top-up covers the
+   shortfall to the cent, and the accounting service converts at the rate it has when it is charged. When the amount has
+   risen, the wallet is topped up to the new one, once. An amount that cannot be read again is taken as unchanged. The
+   `validUntil` of a rate is not used: the rate is read anew each time.
 
 Existing behaviour the design relies on, all in `billing`: "Buying wallet services" (the purchase is in the currency it
 is given), "Automatic top-up and low-balance watch" (settings without a currency top up nothing).
 
 ## Risks / Trade-offs
 
-- `moveSubscriptionToWallet` of a portal without an account learns the final currency only after the move: it reads the
-  account again, and the amount when the currency is another one; a failure there comes after the subscription has ended, and the money stays in the wallet.
+- `moveSubscriptionToWallet` learns the final currency only after the move: it reads the account again, and the amount when
+  the currency is another one; a failure there comes after the subscription has ended, nothing is bought, and the money
+  stays in the wallet.
+- A rate that rises again between the second read of the amount and the payment can still leave the wallet short.
 - A price list asks for the balance whenever a listed service has a price in another currency than its base one;
   the wait for each read of `WalletCurrencyHelper` is limited (`WalletCurrencyHelper._shownReadTimeout`), so a page waits
-  longer when several of them are slow.
+  longer when several of them are slow. The same read is made for the price of the current quota of a portal on a wallet
+  plan that has a price in another currency (`GET payment/quota`, `GET portal/quota`).
 - For up to a minute after a failure a page goes on showing base prices although the accounting service answers again.

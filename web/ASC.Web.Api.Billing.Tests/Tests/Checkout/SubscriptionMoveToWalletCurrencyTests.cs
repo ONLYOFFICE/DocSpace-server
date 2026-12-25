@@ -83,11 +83,11 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
     // A rate the service cannot give now, or a service without the route, is a failure to repeat; a currency it does not
     // know is a refusal. The body of the accounting service stays out of the answer.
     [Theory]
-    [InlineData(PaymentServiceStub.CurrencyWithoutARateNow, 502)]
-    [InlineData(PaymentServiceStub.CurrencyWithoutTheRoute, 502)]
-    [InlineData(PaymentServiceStub.UnknownCurrency, 402)]
-    [InlineData(PaymentServiceStub.CurrencyForbidden, 500)]
-    public async Task MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing(string accountCurrency, int expected)
+    [InlineData(PaymentServiceStub.CurrencyWithoutARateNow, 502, "has no exchange rate now")]
+    [InlineData(PaymentServiceStub.CurrencyWithoutTheRoute, 502, "does not give exchange rates")]
+    [InlineData(PaymentServiceStub.UnknownCurrency, 402, "does not know")]
+    [InlineData(PaymentServiceStub.CurrencyForbidden, 500, "exchange rate request failed")]
+    public async Task MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing(string accountCurrency, int expected, string reason)
     {
         // Arrange: the yearly plan has no price in EUR, so a rate is needed
         await ArrangeSubscriptionAsync(Plans.AdminYearProductId);
@@ -98,7 +98,7 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
 
         // Assert
         exception.ErrorCode.Should().Be(expected);
-        exception.Message.Should().NotContain(PaymentServiceStub.RateRefusalDetail);
+        exception.ErrorContent!.ToString().Should().Contain(reason).And.NotContain(PaymentServiceStub.RateRefusalDetail);
         PaymentCalls.Should().NotContain(c => c.Route == MoveRoute || c.Route == DepositRoute || c.Route == ChangeRoute);
     }
 
@@ -119,13 +119,16 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         PaymentCalls.Should().NotContain(c => c.Route == DepositRoute || c.Route == ChangeRoute);
     }
 
-    // The portal has no account, so the amount is first worked out in USD; the move opens the account in EUR.
-    [Fact]
-    public async Task MoveSubscriptionToWallet_MoveOpensAEuroAccount_PaysInEuro()
+    // The amount is first worked out in USD: the portal has no account, or an empty one in USD. The move brings the first
+    // money, and the account is in EUR after it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MoveSubscriptionToWallet_MoveOpensAEuroAccount_PaysInEuro(bool hadAnAccount)
     {
         // Arrange
         await ArrangeSubscriptionAsync(Plans.AdminProductId);
-        CustomerWithoutAnAccount();
+        ArrangeAccountBeforeTheMove(hadAnAccount);
         Payments.On(PaymentService.Billing, "POST", MoveRoute, _ =>
         {
             Payments.Balance(0m, "EUR");
@@ -140,12 +143,14 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         AssertPaidInEuro(PaymentServiceStub.AdminWalletEuroPrice * Admins);
     }
 
-    [Fact]
-    public async Task MoveSubscriptionToWallet_OpenedAccountCannotBeRead_ThrowsAndChargesNothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MoveSubscriptionToWallet_OpenedAccountCannotBeRead_ThrowsAndChargesNothing(bool hadAnAccount)
     {
         // Arrange
         await ArrangeSubscriptionAsync(Plans.AdminProductId);
-        CustomerWithoutAnAccount();
+        ArrangeAccountBeforeTheMove(hadAnAccount);
         Payments.On(PaymentService.Billing, "POST", MoveRoute, _ =>
         {
             Payments.BalanceUnavailable();
@@ -162,8 +167,15 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         PaymentCalls.Should().NotContain(c => c.Route == DepositRoute || c.Route == ChangeRoute);
     }
 
-    private void CustomerWithoutAnAccount()
+    private void ArrangeAccountBeforeTheMove(bool hadAnAccount)
     {
+        if (hadAnAccount)
+        {
+            Payments.Balance(0m, "USD");
+
+            return;
+        }
+
         Payments.On(PaymentService.Accounting, "GET", PortalPayments.BalanceRoute,
             $$"""{"title":"Resource not found","status":404,"detail":"Customer '{{Payments.PortalId}}' not found","code":"not_found"}""", HttpStatusCode.NotFound);
     }

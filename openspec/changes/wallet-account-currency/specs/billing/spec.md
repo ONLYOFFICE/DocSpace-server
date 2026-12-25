@@ -217,6 +217,12 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 - **WHEN** the account is in EUR, the plan has no EUR price and the accounting service converts USD to EUR
 - **THEN** the amount to pay is the base price at that rate, rounded up to cents, and a missing part is topped up in EUR
 
+#### Scenario: Move changes the currency of the account
+
+- **WHEN** the portal has an empty account in USD, or none, and the account is in EUR after the move
+- **THEN** the price is taken, topped up and paid in EUR
+- **AND** when the account cannot be read after the move, the system answers 502, charges nothing and buys nothing
+
 #### Scenario: Account, price or rate cannot be read
 
 - **WHEN** before the move the accounting service answers one of these reads with a server error, has no rate now (`exchange_rate_unavailable`) or is older than the rate request (404 or `validation_error`)
@@ -262,6 +268,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 - **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is not a delayed one
 - **THEN** the wallet is topped up for the shortfall and the next period is then paid from it; while other spending keeps them short, it is topped up again, five deposits at most
+- **AND** when the amount to pay has risen meanwhile, the wallet is topped up once more to the new one, in five deposits at most
 
 #### Scenario: Top-up cut short
 
@@ -282,6 +289,11 @@ owner, unless it is no longer wanted or its due date moved.
 
 - **WHEN** the due date of an additional wallet service comes near while the portal's tariff is restricted
 - **THEN** it is not renewed and no failure letter is sent
+
+#### Scenario: Tariff overdue while the renewal of an additional service waited
+
+- **WHEN** the tariff becomes restricted while an interrupted renewal of an additional service waits, and billing does not report it extended
+- **THEN** it is paid once the tariff is in force again; thirty minutes after it was queued or last started the failure letter is sent instead
 
 #### Scenario: Interrupted and already extended
 
@@ -352,7 +364,7 @@ owner, unless it is no longer wanted or its due date moved.
 #### Scenario: Currency or amount of the renewal unknown
 
 - **WHEN** the balance, the price or the exchange rate cannot be read, or the plan has no price now, before a renewal pays
-- **THEN** nothing is topped up or paid, and the renewal is tried again on the following runs; the failure letter is sent only once it has waited for thirty minutes
+- **THEN** nothing is topped up or paid, and the renewal is tried again on the following runs; the failure letter is sent by the first run that fails so thirty minutes or more after the renewal was queued or last started
 - **AND** a renewal the service stops during such a read is left for the next start, without the letter
 
 #### Scenario: Currency of the renewal unknown to the accounting service

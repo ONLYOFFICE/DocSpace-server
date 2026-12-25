@@ -53,8 +53,8 @@ public enum WalletRenewalOutcome
     Settled,
 
     /// <summary>
-    /// Nothing was paid in this process: billing has not said yet what became of an interrupted renewal, or the currency
-    /// or the amount of the renewal could not be read. The entry goes back as it was read.
+    /// Nothing was paid in this process: billing has not said yet what became of an interrupted renewal, its tariff is
+    /// overdue, or the currency or the amount of the renewal could not be read. The entry goes back as it was read.
     /// </summary>
     WaitsForBilling,
 
@@ -88,11 +88,17 @@ public enum WalletRenewalAnswerStep
     /// <summary>Closed without a payment and without the failure letter.</summary>
     CloseQuietly,
 
-    /// <summary>Ended with the failure letter: the payment change was requested, or the attempts are spent.</summary>
+    /// <summary>
+    /// Ended with the failure letter: the payment change was requested, the attempts are spent, or the tariff stayed
+    /// overdue for as long as the renewal may wait.
+    /// </summary>
     Fail,
 
-    /// <summary>Billing answered about the subscription but not about the customer: asked again on the next run.</summary>
-    WaitForCustomer,
+    /// <summary>
+    /// Not extended, but it cannot be paid yet - billing did not answer about the customer, or the tariff is overdue:
+    /// tried again on the next run.
+    /// </summary>
+    Wait,
 
     /// <summary>Not extended, nothing in the way: the renewal is made now.</summary>
     Pay
@@ -170,14 +176,20 @@ public sealed record WalletPendingRenewal(
 /// The questions the accounting service gave no answer to in a run of the wallet renewal. A renewal that may still wait
 /// takes that silence for the answer to the same question without asking (<see cref="WalletRenewalRules.AsksBilling"/>),
 /// so that one outage does not hold every renewal for the client timeout. Another question is still asked: a rate that
-/// is never answered must not hold the renewals that need no rate.
+/// is never answered must not hold the renewals that need no rate. The account is a question of its own for each
+/// portal: see <see cref="AskAccountAsync"/>.
 /// </summary>
 public class WalletRenewalAccountingSilence
 {
-    /// <summary>The question every renewal asks: the account of its portal.</summary>
-    public const string AccountQuestion = "account";
+    /// <summary>How many portals in a row get no answer about their accounts before no other portal is asked about.</summary>
+    private const int SilentPortalsOfAnOutage = 2;
 
     private readonly Dictionary<string, AccountingTransportException> _silences = [];
+
+    private readonly Dictionary<int, AccountingTransportException> _silentAccounts = [];
+
+    // the portals of _silentAccounts since the last answer about an account
+    private readonly HashSet<int> _silentInARow = [];
 
     /// <summary>The question of what a wallet in <paramref name="currency"/> pays for the plan.</summary>
     public static string AmountQuestion(int quotaId, string currency)
@@ -189,6 +201,43 @@ public class WalletRenewalAccountingSilence
     public void Clear()
     {
         _silences.Clear();
+        _silentAccounts.Clear();
+        _silentInARow.Clear();
+    }
+
+    /// <summary>
+    /// What <paramref name="ask"/> reads about the account of the portal <paramref name="tenantId"/>. Throws
+    /// <see cref="AccountingTransportException"/> without asking after a silence about the same portal, and after
+    /// <see cref="SilentPortalsOfAnOutage"/> silent portals with no answer in between: one portal the service is slow
+    /// about must not hold the others.
+    /// </summary>
+    public async Task<T> AskAccountAsync<T>(int tenantId, DateTime waitingSince, DateTime now, Func<Task<T>> ask)
+    {
+        var silence = _silentAccounts.GetValueOrDefault(tenantId);
+
+        if (silence == null && _silentInARow.Count >= SilentPortalsOfAnOutage)
+        {
+            silence = _silentAccounts[_silentInARow.First()];
+        }
+
+        ThrowIfSilent(silence, waitingSince, now);
+
+        try
+        {
+            var answer = await ask();
+
+            _silentAccounts.Remove(tenantId);
+            _silentInARow.Clear();
+
+            return answer;
+        }
+        catch (AccountingTransportException e)
+        {
+            _silentAccounts[tenantId] = e;
+            _silentInARow.Add(tenantId);
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -198,12 +247,7 @@ public class WalletRenewalAccountingSilence
     /// </summary>
     public async Task<T> AskAsync<T>(string question, DateTime waitingSince, DateTime now, Func<Task<T>> ask)
     {
-        var silence = _silences.GetValueOrDefault(question);
-
-        if (!WalletRenewalRules.AsksBilling(silence != null, waitingSince, now))
-        {
-            throw new AccountingTransportException("The accounting service gave no answer earlier in this run", silence);
-        }
+        ThrowIfSilent(_silences.GetValueOrDefault(question), waitingSince, now);
 
         try
         {
@@ -218,6 +262,14 @@ public class WalletRenewalAccountingSilence
             _silences[question] = e;
 
             throw;
+        }
+    }
+
+    private static void ThrowIfSilent(AccountingTransportException silence, DateTime waitingSince, DateTime now)
+    {
+        if (!WalletRenewalRules.AsksBilling(silence != null, waitingSince, now))
+        {
+            throw new AccountingTransportException("The accounting service gave no answer earlier in this run", silence);
         }
     }
 }
@@ -518,14 +570,27 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
+    /// Whether the renewal of an add-on is closed at once, without a payment and without the letter, because the tariff
+    /// is restricted: only on the run that queued it, as the tariff was overdue before the add-on was due. An
+    /// interrupted one has waited, and the tariff may have become overdue meanwhile: <see cref="AfterBillingAnswer"/>
+    /// decides on it.
+    /// </summary>
+    public static bool ClosesAsOverdue(bool overdue, bool interrupted)
+    {
+        return overdue && !interrupted;
+    }
+
+    /// <summary>
     /// What an interrupted renewal does once billing has answered whether the subscription was extended meanwhile.
     /// <paramref name="resumed"/>: it was started, so the process that left it may have paid. Extended by that process
     /// - its audit entry; extended otherwise (paid by hand, or a renewal left queued) - closed quietly. Not extended: a
     /// row that is gone or whose due date moved, and a renewal no longer wanted, are closed quietly; one whose payment
-    /// change was requested, or that spent its attempts, fails with the letter; one whose customer billing did not
-    /// answer about waits while <paramref name="canWait"/>; anything else is paid now.
+    /// change was requested, or that spent its attempts, fails with the letter. One of an add-on whose tariff is
+    /// <paramref name="overdue"/> waits while <paramref name="canWait"/> - the main plan, due the same day, may be waiting
+    /// for its own renewal - and then fails with the letter. One whose customer billing did not answer about waits while
+    /// it can; anything else is paid now.
     /// </summary>
-    public static WalletRenewalAnswerStep AfterBillingAnswer(bool extended, bool resumed, bool outdated, bool notToRenew, bool paymentRequested, int attempt, bool customerKnown, bool canWait)
+    public static WalletRenewalAnswerStep AfterBillingAnswer(bool extended, bool resumed, bool outdated, bool notToRenew, bool overdue, bool paymentRequested, int attempt, bool customerKnown, bool canWait)
     {
         if (extended)
         {
@@ -542,9 +607,14 @@ public static class WalletRenewalRules
             return WalletRenewalAnswerStep.Fail;
         }
 
+        if (overdue)
+        {
+            return canWait ? WalletRenewalAnswerStep.Wait : WalletRenewalAnswerStep.Fail;
+        }
+
         if (!customerKnown && canWait)
         {
-            return WalletRenewalAnswerStep.WaitForCustomer;
+            return WalletRenewalAnswerStep.Wait;
         }
 
         return WalletRenewalAnswerStep.Pay;

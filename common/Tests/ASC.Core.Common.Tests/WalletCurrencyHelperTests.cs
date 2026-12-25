@@ -260,6 +260,77 @@ public class WalletCurrencyHelperTests
         logger.Warnings.Should().Be(1);
     }
 
+    // A service that is down fails every portal that opens a page: one line a minute, not one per portal.
+    [Fact]
+    public async Task GetShownPrices_ServiceIsDown_LogsOnceForAllPortals()
+    {
+        var logger = new CountingLogger();
+        var helper = CreateHelper("US", logger,
+            Answer("ReadCustomerBalanceAsync", _ => Task.FromException<Balance>(new AccountingTransportException("no answer", null))),
+            Answer("ReadProductPriceInfoAsync", _ => Task.FromResult(BackupPrices())));
+
+        await helper.GetShownPricesAsync(TenantId, [Backup()]);
+        await helper.GetShownPricesAsync(TenantId + 1, [Backup()]);
+        await helper.FindShownAccountCurrencyAsync(TenantId + 2);
+
+        logger.Warnings.Should().Be(1);
+    }
+
+    // A failure about one portal is not the service's: each is logged.
+    [Fact]
+    public async Task FindShownAccountCurrency_PortalsRefused_LogsEach()
+    {
+        var logger = new CountingLogger();
+        var helper = CreateHelper("US", logger, BalanceFails());
+
+        await helper.FindShownAccountCurrencyAsync(TenantId);
+        await helper.FindShownAccountCurrencyAsync(TenantId + 1);
+
+        logger.Warnings.Should().Be(2);
+    }
+
+    // The rate rises from 0.5 to 0.6 while the wallet is topped up: 10 USD cost 5 EUR before it and 6 EUR after.
+    [Theory]
+    [InlineData(0.5, new[] { 5.0 })]
+    [InlineData(0.4, new[] { 5.0 })]
+    [InlineData(0.6, new[] { 5.0, 6.0 })]
+    public async Task EnsureWalletAmount_RateMovedDuringTheTopUp_CoversWhatIsChargedNow(double rateAfter, double[] expected)
+    {
+        var ensured = new List<decimal>();
+        var helper = CreateHelper(Prices(("USD", 10m)), Rate((decimal)rateAfter));
+
+        var covered = await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, amount =>
+        {
+            ensured.Add(amount);
+
+            return Task.FromResult(true);
+        }, TestContext.Current.CancellationToken);
+
+        covered.Should().BeTrue();
+        ensured.Should().Equal(expected.Select(amount => (decimal)amount));
+    }
+
+    [Fact]
+    public async Task EnsureWalletAmount_WalletStaysShort_IsNotCovered()
+    {
+        var helper = CreateHelper(Prices(("USD", 10m)), Rate(0.6m));
+
+        (await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, _ => Task.FromResult(false), TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, amount => Task.FromResult(amount < 6m), TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    // The money is in the wallet by then, and most likely enough: the payment decides, not the second read.
+    [Fact]
+    public async Task EnsureWalletAmount_AmountCannotBeReadAgain_KeepsTheKnownOne()
+    {
+        var logger = new CountingLogger();
+        var helper = CreateHelper("US", logger, Answer("ReadWalletServicePricesAsync", _ => Task.FromException<Dictionary<string, decimal>>(Failure())));
+
+        (await helper.EnsureWalletAmountAsync(Backup(), 1, "EUR", 5m, _ => Task.FromResult(true), TestContext.Current.CancellationToken)).Should().BeTrue();
+
+        logger.Warnings.Should().Be(1);
+    }
+
     // Two pages opened during a failure: the service is asked and the failure is logged once for both.
     [Fact]
     public async Task GetShownPrices_RepeatedDuringAFailure_AsksAndLogsOnce()
@@ -465,7 +536,7 @@ public class WalletCurrencyHelperTests
         var accessor = new HttpContextAccessor { HttpContext = context };
         var region = new RegionHelper(null!, accessor, new GeolocationHelper(null, NullLogger<GeolocationHelper>.Instance, accessor, null), null!);
 
-        return new WalletCurrencyHelper(tariffService, null!, region, MemoryCacheProvider(), logger ?? NullLogger<WalletCurrencyHelper>.Instance);
+        return new WalletCurrencyHelper(tariffService, null!, region, MemoryCacheProvider(), new WalletReadWarnings(), logger ?? NullLogger<WalletCurrencyHelper>.Instance);
     }
 
     // The memory cache as AddMemoryCache registers it without Redis; one per helper, so no test reads another's entry.

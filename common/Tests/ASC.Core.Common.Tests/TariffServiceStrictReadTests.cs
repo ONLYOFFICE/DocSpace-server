@@ -266,6 +266,15 @@ public class TariffServiceStrictReadTests
         await Assert.ThrowsAnyAsync<AccountingException>(() => service.GetAccountingAccountCurrenciesAsync());
     }
 
+    [Fact]
+    public async Task GetAccountingAccountCurrencies_MarkedCurrencies_AreThoseOpenForAccounts()
+    {
+        var (service, _) = CreateService(_ => Reply(HttpStatusCode.OK,
+            """[{"id":1,"code":"USD","usage":"Accounts"},{"id":2,"code":"EUR","usage":"Prices"},{"id":3,"code":"GBP","usage":"None"},{"id":4,"code":"CNY","usage":"Accounts"}]"""));
+
+        (await service.GetAccountingAccountCurrenciesAsync()).Should().BeEquivalentTo("USD", "CNY");
+    }
+
     private static StubResponse ServerError()
     {
         return Reply(HttpStatusCode.InternalServerError, """{"title":"Internal error","status":500}""");

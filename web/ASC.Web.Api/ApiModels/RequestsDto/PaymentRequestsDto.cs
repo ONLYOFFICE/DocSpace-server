@@ -223,6 +223,7 @@ public class TopUpDepositRequestDto
     /// The three-letter ISO 4217 code of the currency to top up in: the `accountCurrency` of
     /// `GET api/2.0/portal/payment/customer/balance` once the wallet has an account, and before that a
     /// currency the accounting service opens accounts in, such as `USD`. The letter case has to match.
+    /// The refusal of another currency names the accepted ones.
     /// </summary>
     /// <example>USD</example>
     [StringLength(3)]

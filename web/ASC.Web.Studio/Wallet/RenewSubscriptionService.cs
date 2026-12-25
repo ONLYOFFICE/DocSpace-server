@@ -337,9 +337,8 @@ public class RenewSubscriptionService(
         // whether the tariff row is no longer the one the renewal was queued for
         var outdated = false;
 
-        // Whether the subscription is not to be renewed any more: the renewal was switched off, the tariff is overdue,
-        // the scheduled quota is unknown. A renewal that paid nothing ends right there. One the process that left it
-        // may have paid goes on to billing first: if the payment was applied, it is put on record all the same - only
+        // Whether the subscription is not to be renewed any more: the renewal was switched off, the scheduled quota is
+        // unknown. A renewal that paid nothing ends right there. One the process that left it may have paid goes on to billing first: if the payment was applied, it is put on record all the same - only
         // the renewal itself, and the failure letter, are left out.
         var notToRenew = false;
 
@@ -406,14 +405,13 @@ public class RenewSubscriptionService(
             var currentTariff = await tariffService.GetTariffAsync(data.TenantId, refresh: false);
             var walletQuota = _walletQuotas[data.Quota];
 
-            if (currentTariff.IsRestricted && walletQuota.Additional)
-            {
-                if (!resumed)
-                {
-                    return WalletRenewalOutcome.Settled;
-                }
+            // An add-on is not renewed on an overdue tariff. One that has waited may have seen the tariff become overdue
+            // meanwhile, with the main plan waiting for the same answer: it goes on, and AfterBillingAnswer decides.
+            var overdue = currentTariff.IsRestricted && walletQuota.Additional;
 
-                notToRenew = true;
+            if (WalletRenewalRules.ClosesAsOverdue(overdue, interrupted))
+            {
+                return WalletRenewalOutcome.Settled;
             }
 
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager>();
@@ -456,7 +454,7 @@ public class RenewSubscriptionService(
 
                 billingAnswered = true;
 
-                var step = WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew,
+                var step = WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, overdue,
                     data.PaymentRequestedAt != null, data.Attempt, customerInfo != null, WalletRenewalRules.CanWaitForBilling(data, DateTime.UtcNow));
 
                 switch (step)
@@ -487,11 +485,15 @@ public class RenewSubscriptionService(
                     case WalletRenewalAnswerStep.Fail:
                         // A requested payment change is not sent a second time - billing may yet apply the first - and a
                         // renewal that stopped a process on each of its attempts is not started again: the customer is told.
-                        throw new BillingException(data.PaymentRequestedAt != null
-                            ? "The payment change was requested and billing does not report the subscription as extended"
-                            : $"The renewal was interrupted on each of its {data.Attempt} attempts");
+                        // So is the one of an add-on whose tariff did not come back into force while the renewal waited.
+                        throw new BillingException((data.PaymentRequestedAt, overdue) switch
+                        {
+                            (not null, _) => "The payment change was requested and billing does not report the subscription as extended",
+                            (_, true) => "The tariff of the portal is overdue",
+                            _ => $"The renewal was interrupted on each of its {data.Attempt} attempts"
+                        });
 
-                    case WalletRenewalAnswerStep.WaitForCustomer:
+                    case WalletRenewalAnswerStep.Wait:
                         logger.WarningRenewSubscriptionServiceWaits(data.TenantId, Describe(targetQuota, renewedQuantity), null);
 
                         return WalletRenewalOutcome.WaitsForBilling;
@@ -573,7 +575,7 @@ public class RenewSubscriptionService(
             {
                 var waitingSince = data.PaymentRequestedAt ?? data.StageSince;
 
-                currency = await _accountingSilence.AskAsync(WalletRenewalAccountingSilence.AccountQuestion, waitingSince, DateTime.UtcNow,
+                currency = await _accountingSilence.AskAccountAsync(data.TenantId, waitingSince, DateTime.UtcNow,
                     async () => tariffService.GetAccountingWalletCurrency(await tariffService.ReadCustomerBalanceAsync(data.TenantId, stoppingToken)));
 
                 // priced off the target quota
@@ -620,6 +622,7 @@ public class RenewSubscriptionService(
                 // A delayed payment method is topped up manually, so the renewal is paid from whatever the
                 // wallet and the bonus already hold; if that is not enough the customer is notified instead.
                 var allowTopUp = !customerInfo.IsDelayedPaymentMethod;
+                var walletCurrencyHelper = scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>();
 
                 // The top-up is held to the limit of the claim and stops with the service: a deposit already sent is let
                 // finish, no further one is begun, and the poll of the balance after it is cut short.
@@ -630,7 +633,8 @@ public class RenewSubscriptionService(
 
                 try
                 {
-                    covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, currency, null, siteName, true, metadata, allowTopUp, topUpLimit.Token);
+                    covered = await walletCurrencyHelper.EnsureWalletAmountAsync(targetQuota, nextQuantity, currency, requiredAmount,
+                        amount => tariffService.EnsureWalletBalanceAsync(data.TenantId, amount, currency, null, siteName, true, metadata, allowTopUp, topUpLimit.Token), topUpLimit.Token);
                 }
                 catch (OperationCanceledException) when (topUpLimit.IsCancellationRequested)
                 {

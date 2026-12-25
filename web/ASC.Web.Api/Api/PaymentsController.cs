@@ -517,16 +517,17 @@ public class PaymentController(
     /// The call returns 402 if the plan
     /// is a trial or the balance cannot be moved. It also returns 402 if the tariff is restricted, as `restricted` of
     /// `GET api/2.0/portal/tariff` shows. The call pays in the currency of the wallet account. If the plan has no price
-    /// in it, the call converts the base price. Before it moves anything, the call reads the account, the price, and
-    /// the exchange rate from the accounting service. The price can come from a cache up to an hour old. If the
+    /// in it, the call converts the base price. Before it moves anything, the call reads the wallet account, the price,
+    /// and the exchange rate from the accounting service. The price can come from a cache up to an hour old. If the
     /// accounting service does not know one of the currencies, the call returns 402. If it gives no answer, a server
     /// error, or has no price or exchange rate now, the call returns 502. If it refuses the request or its answer cannot be read, the call returns 500. Nothing is moved then.
     /// If the billing service fails or gives no answer to the move, the call returns 402. If that answer
     /// cannot be read, it returns 500. The subscription may have ended all the same. Some errors come after the subscription has ended.
     /// The moved money is then in the wallet. If the wallet and the bonus still fall short after the top-up, the call
-    /// returns 402. If the wallet balance cannot be read for the top-up, the call returns 404. If the portal had no
-    /// account, the call reads the new account after the move. If its currency is not the expected one, the call reads
-    /// the price and the rate again. These reads can fail after the move.
+    /// returns 402. If the wallet balance cannot be read for the top-up, the call returns 404. The move can
+    /// open the wallet account or change its currency. So the call reads the wallet account again after the move. If
+    /// the currency is another one, the call also reads the price and the rate again. These reads can fail after the
+    /// move. The call returns the same codes for them and buys nothing.
     /// </remarks>
     /// <summary>
     /// Move the subscription to the wallet
@@ -538,8 +539,8 @@ public class PaymentController(
     [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, the billing service failed or gave no answer to the move, the accounting service does not know the currency of the price or of the wallet account, or the wallet and the bonus are still short of the price after the top-up")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer, its paid plan has no subscription, or after the move the wallet balance cannot be read")]
-    [SwaggerResponse(500, "The accounting service refused the request for the wallet account, the price or the exchange rate, or its answer could not be read: nothing was moved, unless the portal had no wallet account before the call; or the answer of the billing service to the move could not be read: the subscription may have ended")]
-    [SwaggerResponse(502, "The accounting service did not answer, answered with a server error or had no price or exchange rate now when it was asked for the wallet account, the price or the exchange rate; nothing was moved, unless the portal had no wallet account before the call")]
+    [SwaggerResponse(500, "The accounting service refused the request for the wallet account, the price or the exchange rate, or its answer could not be read: nothing was moved if it failed before the move, and nothing was bought if it failed after it; or the answer of the billing service to the move could not be read: the subscription may have ended")]
+    [SwaggerResponse(502, "The accounting service did not answer, answered with a server error or had no price or exchange rate now when it was asked for the wallet account, the price or the exchange rate; nothing was moved if this happened before the move, and nothing was bought if it happened after it")]
     [HttpPost("subscription/movetowallet")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<bool> MoveSubscriptionToWallet(QuantityRequestDto inDto)
@@ -602,16 +603,15 @@ public class PaymentController(
         // Move the unused subscription balance to the wallet.
         await paymentHelper.SubscriptionBalanceToWalletAsync(tenant.Id, productId);
 
-        // The move opens the account of a portal that had none, and the billing service chooses its currency.
-        if (string.IsNullOrEmpty(openedCurrency))
-        {
-            openedCurrency = (await tariffService.ReadCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
+        // The move opens the account of a portal that had none, and may change the currency of one that had no money yet:
+        // the billing service chooses it. So the account is read again after every move, and a failure ends the call: the
+        // money stays in the wallet, and nothing is charged in a guessed currency.
+        openedCurrency = (await tariffService.ReadCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
 
-            if (!string.IsNullOrEmpty(openedCurrency) && openedCurrency != currency)
-            {
-                currency = openedCurrency;
-                requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(quota, productQty, currency);
-            }
+        if (!string.IsNullOrEmpty(openedCurrency) && openedCurrency != currency)
+        {
+            currency = openedCurrency;
+            requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(quota, productQty, currency);
         }
 
         // Make sure the wallet and the bonus cover the cost, topping the wallet up for the missing amount if necessary.
@@ -619,7 +619,8 @@ public class PaymentController(
         var siteName = tenant.GetTenantDomain(coreSettings);
         var allowTopUp = !customerInfo.IsDelayedPaymentMethod;
 
-        if (!await tariffService.EnsureWalletBalanceAsync(tenant.Id, requiredAmount, currency, participant, siteName, false, null, allowTopUp))
+        if (!await walletCurrencyHelper.EnsureWalletAmountAsync(quota, productQty, currency, requiredAmount,
+                amount => tariffService.EnsureWalletBalanceAsync(tenant.Id, amount, currency, participant, siteName, false, null, allowTopUp)))
         {
             throw new BillingException("Insufficient balance");
         }
@@ -733,8 +734,8 @@ public class PaymentController(
     /// an omitted filter keeps both kinds. If the portal is on a non-profit quota, `additional=false` returns only
     /// that quota. The list does not mark the current quota of the portal. To read it, use
     /// `GET api/2.0/portal/payment/quota`. A DocSpace admin gets wallet services in the currency of the wallet
-    /// account. Without an account, it is the currency of a new account. A service without a price in it keeps its
-    /// base price. All services keep it if the account cannot be read.
+    /// account. Without a wallet account, it is the currency of a new one. A service without a price in it keeps its
+    /// base price. All services keep it if the wallet account cannot be read.
     /// </remarks>
     /// <summary>
     /// Get the purchasable quotas
@@ -751,10 +752,11 @@ public class PaymentController(
 
         if (inDto.Additional.HasValue && !inDto.Additional.Value)
         {
-            var currentQuota = await tariffHelper.GetCurrentQuotaAsync(false, false);
+            // Decided before the quota is priced: pricing it reads the account, which the list below reads itself.
+            var currentQuota = await tenantManager.GetCurrentTenantQuotaAsync();
             if (currentQuota.NonProfit)
             {
-                return [currentQuota];
+                return [await tariffHelper.GetCurrentQuotaAsync(false, false)];
             }
         }
 
@@ -770,8 +772,8 @@ public class PaymentController(
     /// services. To read the services that run on the portal, use `GET api/2.0/portal/payment/activeservices`. To
     /// read one service, use `GET api/2.0/portal/payment/walletservice`. To turn a service on or off, use
     /// `POST api/2.0/portal/payment/servicestate`. A DocSpace admin gets the prices in the currency of the wallet
-    /// account. A portal without an account gets the currency that a new account would have. If a service has no price
-    /// in it, or the account cannot be read, the price is the base price.
+    /// account. A portal without a wallet account gets the currency that a new one would have. A service without a
+    /// price in it has its base price. All services have it if the wallet account cannot be read.
     /// </remarks>
     /// <summary>
     /// Get wallet services
@@ -796,8 +798,8 @@ public class PaymentController(
     /// portal. If `service` is empty or is not a wallet service, the call returns 400. The item has the fields of an
     /// item of `GET api/2.0/portal/payment/walletservices`. Unlike that list, it does not group the variants of a
     /// service in `innerServices`. A DocSpace admin gets the price in the currency of the wallet account. A portal
-    /// without an account gets the currency that a new account would have. If the service has no price in it, or the
-    /// account cannot be read, the price is the base price.
+    /// without a wallet account gets the currency that a new one would have. A service without a price in it has its
+    /// base price. The same price comes back if the wallet account cannot be read.
     /// </remarks>
     /// <summary>
     /// Get a wallet service
@@ -836,8 +838,8 @@ public class PaymentController(
     /// empty object and `dueDate` is missing. If the plan has the `statistic` feature or the installation is
     /// standalone, every caller gets `usersQuota`, `roomsQuota`, `aiAgentsQuota`, and `tenantCustomQuota`. The price is
     /// the total for the bought quantity. For a plan paid from the wallet, it is in the currency of the wallet account.
-    /// A plan without a price in it keeps its base currency. It also keeps it if the account cannot be read. To read
-    /// the quotas that the portal can buy, use `GET api/2.0/portal/payment/quotas`.
+    /// A plan without a price in it keeps its base currency. It also keeps it if the wallet account cannot be read. To
+    /// read the quotas that the portal can buy, use `GET api/2.0/portal/payment/quotas`.
     /// </remarks>
     /// <summary>
     /// Get the current plan and limits
@@ -900,8 +902,8 @@ public class PaymentController(
     /// read-only. The payment provider stores the payment method when the user completes the page. After this,
     /// `GET api/2.0/portal/payment/customerinfo` reports the method as set. The URL carries the email of the caller
     /// and the language of the request. It also carries a currency that the call picks from the IP address of the
-    /// caller. Another parameter is the currency of the wallet account. Without an account, it is the currency that a
-    /// new account would have. If the accounting service gives no answer or a server error, the call returns 502. If it
+    /// caller. Another parameter is the currency of the wallet account. Without a wallet account, it is the currency
+    /// that a new one would have. If the accounting service gives no answer or a server error, the call returns 502. If it
     /// refuses the request or its answer cannot be read, the call returns 500. The page redirects to `successUrl` or
     /// `backUrl` when the user finishes or cancels. If `backUrl` or `successUrl` is missing, invalid, or too long, the
     /// call returns 400. The page buys nothing. To buy a plan, use `PUT api/2.0/portal/payment/url`.
@@ -1020,10 +1022,11 @@ public class PaymentController(
     /// gone through. The call also returns 500 if the accounting service refuses a request or its answer cannot be
     /// read. That is before the charge, so nothing is charged. After a 402, a 500, or a timeout, check the balance
     /// before you repeat the call. With a delayed payment method, the balance shows the money only after the transfer
-    /// settles. To find a top-up that is still open, use `GET api/2.0/portal/payment/deposit/open`. If the wallet has
-    /// an account, `currency` must be the currency of the account. To read it, use `accountCurrency` of `GET
-    /// api/2.0/portal/payment/customer/balance`. Without an account, `currency` must be one that the accounting service
-    /// opens accounts in. Any other currency returns 400. The call also returns 400 if `amount` is out of range. If the
+    /// settles. To find a top-up that is still open, use `GET api/2.0/portal/payment/deposit/open`. If the portal
+    /// has a wallet account, `currency` must be the currency of that wallet account. A DocSpace admin can read it as
+    /// `accountCurrency` of `GET api/2.0/portal/payment/customer/balance`. Without a wallet account, `currency` must be
+    /// one that the accounting service opens wallet accounts in. Any other currency returns 400, and the error names
+    /// the accepted ones. The call also returns 400 if `amount` is out of range. If the
     /// accounting service gives no answer or a server error, the call returns 502. Nothing is charged then. To read the
     /// new balance, use `GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute per
     /// user. More calls return 429.
@@ -1034,7 +1037,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/deposit</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the payment provider accepted the charge, `false` when it declined it; with a delayed payment method the wallet is credited only after the transfer settles", typeof(bool))]
-    [SwaggerResponse(400, "`currency` is not the currency of the wallet account or, while there is no account, not one of the currencies the accounting service opens accounts in; or `amount` is outside 1 to 999999")]
+    [SwaggerResponse(400, "`currency` is not the currency of the wallet account or, while there is no account, not one of the currencies the accounting service opens accounts in - the error names the accepted ones; or `amount` is outside 1 to 999999")]
     [SwaggerResponse(402, "The billing service rejected the request, failed or did not answer; the charge may still have gone through")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer yet, or the billing service did not answer when the customer was read")]
@@ -1060,7 +1063,7 @@ public class PaymentController(
 
         if (!WalletCurrencyRules.AcceptsDeposit(inDto.Currency, accountCurrency, openCurrencies))
         {
-            throw new ArgumentException("Unsupported currency");
+            throw new ArgumentException(WalletCurrencyRules.UnsupportedCurrencyMessage(string.IsNullOrEmpty(accountCurrency) ? openCurrencies : [accountCurrency]));
         }
 
         if (customerInfo.PaymentMethodStatus != PaymentMethodStatus.Set)
@@ -1898,7 +1901,8 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Starts a job that builds the wallet spending per calendar month as an `xlsx` file. If the portal has no
+    /// Starts a job that builds the wallet spending per calendar month and currency as an `xlsx` file. A month with
+    /// operations in two currencies has two rows. If the portal has no
     /// billing customer, the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also
     /// returns 403 if the installation has no billing service. The call queues the job and returns it. The file is
     /// not ready when the response arrives. The body takes only the period, `startDate` and `endDate`. An empty body
@@ -2023,10 +2027,10 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/accounting/currencies</path>
     [ApiExplorerSettings(IgnoreApi = true)]
     [Tags("Portal / Payment")]
-    [SwaggerResponse(200, "The list of currencies", typeof(List<Currency>))]
+    [SwaggerResponse(200, "The list of currencies", typeof(List<AccountingCurrencyDto>))]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [HttpGet("accounting/currencies")]
-    public async Task<List<Currency>> GetAccountingCurrencies()
+    public async Task<List<AccountingCurrencyDto>> GetAccountingCurrencies()
     {
         paymentHelper.DemandConfigured();
 
@@ -2036,7 +2040,7 @@ public class PaymentController(
 
         var allCurrencies = await tariffService.GetAllAccountingCurrenciesAsync();
 
-        return WalletCurrencyRules.InOrderOf(supportedCurrencies, allCurrencies);
+        return WalletCurrencyRules.InOrderOf(supportedCurrencies, allCurrencies).Map();
     }
 
     /// <remarks>
@@ -2557,8 +2561,8 @@ public class PaymentController(
     /// The call also returns 403 if the installation has no billing service. The body replaces all stored settings, and
     /// an omitted body resets them to the defaults. The call returns 400 if `minBalance` or `upToBalance` is missing or
     /// out of range. It also returns 400 if `upToBalance` is not greater than `minBalance`. The currency must be the
-    /// one of the wallet account. The wallet must have a sub-account in it. Otherwise the call returns 400 and keeps
-    /// the stored settings. If you omit the currency, the call saves the settings, but the portal tops up nothing. The
+    /// one of the wallet account. The wallet must have a sub-account in it. Otherwise the call returns 400, keeps
+    /// the stored settings, and names the accepted currency in the error. If you omit the currency, the call saves the settings, but the portal tops up nothing. The
     /// call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores them. The call changes
     /// data but charges nothing. You can repeat it with the same body. Turning the top-up on also resets the
     /// low-balance warning. The call returns the settings as the portal saved them.
@@ -2569,7 +2573,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/topupsettings</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The automatic top-up settings as they were stored", typeof(TenantWalletSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` that is not the currency of the wallet account or that the wallet has no sub-account in")]
+    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` that is not the currency of the wallet account or that the wallet has no sub-account in; the error names the accepted currency")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or its wallet has no balance yet")]
     [HttpPost("topupsettings")]
@@ -2589,11 +2593,10 @@ public class PaymentController(
         // currency would be stored and never charged, and without that sub-account neither of them does anything. With an
         // omitted currency nothing is topped up, and the low-balance check still uses the currency of the account.
         var currency = inDto?.Settings?.Currency;
-        if (!string.IsNullOrEmpty(currency)
-            && ((!string.IsNullOrEmpty(balance.AccountCurrency) && balance.AccountCurrency != currency)
-                || balance.SubAccounts?.Any(x => x.Currency == currency) != true))
+        var acceptedCurrencies = WalletCurrencyRules.AutoTopUpCurrencies(balance);
+        if (!string.IsNullOrEmpty(currency) && !acceptedCurrencies.Contains(currency))
         {
-            throw new ArgumentException("Unsupported currency");
+            throw new ArgumentException(WalletCurrencyRules.UnsupportedCurrencyMessage(acceptedCurrencies));
         }
 
         // The request carries only what a payer chooses; the low-balance warning state is always carried over from

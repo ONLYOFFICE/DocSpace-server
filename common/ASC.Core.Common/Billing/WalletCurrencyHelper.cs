@@ -50,6 +50,7 @@ public class WalletCurrencyHelper(
     TenantManager tenantManager,
     RegionHelper regionHelper,
     IFusionCacheProvider cacheProvider,
+    WalletReadWarnings warnings,
     ILogger<WalletCurrencyHelper> logger)
 {
     private static readonly TimeSpan _shownReadTimeout = TimeSpan.FromSeconds(5);
@@ -132,6 +133,35 @@ public class WalletCurrencyHelper(
     }
 
     /// <summary>
+    /// Has <paramref name="ensure"/> bring the wallet up to <paramref name="requiredAmount"/>, and once more when the units
+    /// cost more by then: a top-up takes time, the accounting service charges at the rate it has when it is paid, and
+    /// the top-up covers the shortfall to the cent. False when the wallet stays short. An amount that cannot be read
+    /// again is taken as unchanged: the money is in the wallet by then, and the payment itself decides.
+    /// </summary>
+    public async Task<bool> EnsureWalletAmountAsync(TenantQuota quota, int quantity, string walletCurrency, decimal requiredAmount, Func<decimal, Task<bool>> ensure, CancellationToken cancellationToken = default)
+    {
+        if (!await ensure(requiredAmount))
+        {
+            return false;
+        }
+
+        decimal amountNow;
+
+        try
+        {
+            amountNow = await GetWalletAmountAsync(quota, quantity, walletCurrency, cancellationToken);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.WarningWalletAmountNotReadAgain(quota.Name, quantity, walletCurrency, e);
+
+            return true;
+        }
+
+        return amountNow <= requiredAmount || await ensure(amountNow);
+    }
+
+    /// <summary>
     /// The prices of one unit of the wallet services among <paramref name="quotas"/>, by the ID of the quota: the price
     /// in the currency of the wallet when the service has one, otherwise the base price, which the accounting service
     /// converts when it charges. All the prices are the base ones when the currency of the wallet cannot be read; it is
@@ -159,7 +189,7 @@ public class WalletCurrencyHelper(
 
         var walletCurrency = await ReadShownAsync(GetAccountFailureCacheKey(tenantId),
             token => GetWalletCurrencyAsync(tenantId, token),
-            e => logger.WarningWalletCurrencyNotRead(tenantId, e));
+            e => WarnAccountNotRead(tenantId, e));
 
         if (walletCurrency == null)
         {
@@ -207,7 +237,7 @@ public class WalletCurrencyHelper(
     {
         var currency = await ReadShownAsync(GetAccountFailureCacheKey(tenantId),
             async token => (await tariffService.ReadCustomerBalanceAsync(tenantId, token))?.AccountCurrency,
-            e => logger.WarningWalletCurrencyNotRead(tenantId, e));
+            e => WarnAccountNotRead(tenantId, e));
 
         return string.IsNullOrEmpty(currency) ? null : currency;
     }
@@ -271,7 +301,10 @@ public class WalletCurrencyHelper(
 
         foreach (var failure in failures)
         {
-            logger.WarningWalletPricesNotRead(failure);
+            if (IsToLog(failure, failure is BillingException ? warnings.BillingPrices : warnings.Prices))
+            {
+                logger.WarningWalletPricesNotRead(failure);
+            }
         }
 
         return prices;
@@ -289,13 +322,34 @@ public class WalletCurrencyHelper(
     {
         return await ReadShownAsync(GetCurrenciesFailureCacheKey(),
             token => WaitForAsync(tariffService.GetAllAccountingCurrenciesAsync(), token),
-            logger.WarningCurrenciesNotRead) ?? [];
+            e =>
+            {
+                if (IsToLog(e, warnings.Currencies))
+                {
+                    logger.WarningCurrenciesNotRead(e);
+                }
+            }) ?? [];
+    }
+
+    private void WarnAccountNotRead(int tenantId, Exception e)
+    {
+        if (IsToLog(e, warnings.Account))
+        {
+            logger.WarningWalletCurrencyNotRead(tenantId, e);
+        }
+    }
+
+    // A service that fails or is silent - the end of the wait included - fails for every portal: the throttle lets one
+    // line through. Another failure is about what was asked, so it is logged, as often as ReadShownAsync remembers it.
+    private static bool IsToLog(Exception e, WarningThrottle serviceFailures)
+    {
+        return e is not (AccountingException { ServiceFailed: true } or BillingException { ServiceFailed: true } or OperationCanceledException) || serviceFailures.ShouldLog();
     }
 
     /// <summary>
     /// A read that only shows something, waited for <see cref="_shownReadTimeout"/>: null when it fails. The failure is
-    /// remembered for <see cref="_shownFailureDuration"/> and logged when it is, so that pages opened meanwhile neither
-    /// wait for the silent service again nor log it. The time is the read's own: the prices and the currencies are
+    /// remembered for <see cref="_shownFailureDuration"/> and passed to <paramref name="log"/> when it is, so that pages
+    /// opened meanwhile neither wait for the silent service again nor log it. The time is the read's own: the prices and the currencies are
     /// remembered for every portal, so a slow account of one portal must not cut them short. The reads that decide about
     /// money do not look at that memory.
     /// </summary>
@@ -351,4 +405,22 @@ public class WalletCurrencyHelper(
     {
         return "wallet-currencies-not-read";
     }
+}
+
+/// <summary>
+/// The limits of the warnings of <see cref="WalletCurrencyHelper"/> about a payment service that fails as a whole: one line
+/// a minute for each of the reads, per process, however many portals ask meanwhile.
+/// </summary>
+[Singleton]
+public class WalletReadWarnings
+{
+    internal WarningThrottle Account { get; } = new();
+
+    /// <summary>The prices the accounting service gives.</summary>
+    internal WarningThrottle Prices { get; } = new();
+
+    /// <summary>The prices the billing service gives.</summary>
+    internal WarningThrottle BillingPrices { get; } = new();
+
+    internal WarningThrottle Currencies { get; } = new();
 }

@@ -59,6 +59,34 @@ public static class WalletCurrencyRules
         return string.IsNullOrEmpty(accountCurrency) ? openCurrencies.Contains(currency) : currency == accountCurrency;
     }
 
+    /// <summary>
+    /// The refusal of a currency, with the ones that are accepted: whoever tops the wallet up need not have the right to
+    /// read its balance.
+    /// </summary>
+    public static string UnsupportedCurrencyMessage(IReadOnlyCollection<string> accepted)
+    {
+        const string message = "Unsupported currency";
+
+        return accepted.Count switch
+        {
+            0 => message,
+            1 => $"{message}. Use {accepted.First()}",
+            _ => $"{message}. Use one of: {string.Join(", ", accepted)}"
+        };
+    }
+
+    /// <summary>
+    /// The currencies the automatic top-up can be stored in: those the wallet has a sub-account in, and only that of the
+    /// account when the account names one.
+    /// </summary>
+    public static List<string> AutoTopUpCurrencies(Balance balance)
+    {
+        return (balance.SubAccounts ?? [])
+            .Select(subAccount => subAccount.Currency)
+            .Where(currency => string.IsNullOrEmpty(balance.AccountCurrency) || currency == balance.AccountCurrency)
+            .ToList();
+    }
+
     /// <summary>An amount converted at the rate, rounded up to cents.</summary>
     public static decimal Convert(decimal amount, decimal rate)
     {

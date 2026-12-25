@@ -605,7 +605,7 @@ public class PortalController(
     /// tariff. If a switch to another quota is planned, the entry shows the next quota and its quantity. With
     /// `refresh` set to `true`, the call reads the tariff from the billing system instead of the cache. Wallet services
     /// are in the currency of the wallet account. A service without a price in it keeps its base currency. All
-    /// services keep it if the account cannot be read.
+    /// services keep it if the wallet account cannot be read.
     /// </remarks>
     /// <summary>
     /// Get upcoming payments

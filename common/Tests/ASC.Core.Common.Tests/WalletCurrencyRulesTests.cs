@@ -146,4 +146,14 @@ public class WalletCurrencyRulesTests
     {
         return new WalletPrice(value, "EUR", "€");
     }
+
+    // The payer need not be able to read the balance, so the refusal is where they learn the currency.
+    [Theory]
+    [InlineData(new[] { "EUR" }, "Unsupported currency. Use EUR")]
+    [InlineData(new[] { "USD", "EUR" }, "Unsupported currency. Use one of: USD, EUR")]
+    [InlineData(new string[0], "Unsupported currency")]
+    public void UnsupportedCurrencyMessage_NamesWhatIsAccepted(string[] accepted, string expected)
+    {
+        WalletCurrencyRules.UnsupportedCurrencyMessage(accepted).Should().Be(expected);
+    }
 }

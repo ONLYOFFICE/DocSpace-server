@@ -278,9 +278,69 @@ public class WalletRenewalRulesTests
         await FluentActions.Awaiting(() => silence.AskAsync(pounds, _now, _now, () => Task.FromException<int>(new AccountingTransportException("no answer", null))))
             .Should().ThrowAsync<AccountingTransportException>();
 
-        (await silence.AskAsync(WalletRenewalAccountingSilence.AccountQuestion, _now, _now, () => Task.FromResult(1))).Should().Be(1);
+        (await silence.AskAccountAsync(TenantId, _now, _now, () => Task.FromResult(1))).Should().Be(1);
         (await silence.AskAsync(WalletRenewalAccountingSilence.AmountQuestion(-14, "USD"), _now, _now, () => Task.FromResult(2))).Should().Be(2);
         await FluentActions.Awaiting(() => silence.AskAsync(pounds, _now, _now, () => Task.FromResult(3))).Should().ThrowAsync<AccountingTransportException>();
+    }
+
+    // The account is another one for each portal, so one that is not answered is a silence of the service only once a
+    // second portal gets none either.
+    [Fact]
+    public async Task AccountingSilence_OfOneAccount_HoldsItsPortalOnly()
+    {
+        var silence = new WalletRenewalAccountingSilence();
+        var asked = new List<int>();
+
+        await AskSilentAsync(1);
+        await AskSilentAsync(1);
+
+        asked.Should().Equal([1], "the other renewals of the portal take the silence for their answer");
+
+        (await silence.AskAccountAsync(2, _now, _now, () => Task.FromResult(2))).Should().Be(2, "the account of another portal is asked about");
+
+        await AskSilentAsync(3);
+        await AskSilentAsync(4);
+        await AskSilentAsync(5);
+
+        asked.Should().Equal([1, 3, 4], "an answer in between starts the count anew, and after two silent portals no other is asked");
+
+        async Task AskSilentAsync(int tenantId)
+        {
+            await FluentActions.Awaiting(() => silence.AskAccountAsync(tenantId, _now, _now, () =>
+            {
+                asked.Add(tenantId);
+
+                return Task.FromException<int>(new AccountingTransportException("no answer", null));
+            })).Should().ThrowAsync<AccountingTransportException>();
+        }
+    }
+
+    [Fact]
+    public async Task AccountingSilence_OfAnAccountInANewRun_IsAskedAboutAgain()
+    {
+        var silence = new WalletRenewalAccountingSilence();
+
+        foreach (var tenantId in new[] { 1, 2 })
+        {
+            await FluentActions.Awaiting(() => silence.AskAccountAsync(tenantId, _now, _now, () => Task.FromException<int>(new AccountingTransportException("no answer", null))))
+                .Should().ThrowAsync<AccountingTransportException>();
+        }
+
+        silence.Clear();
+
+        (await silence.AskAccountAsync(1, _now, _now, () => Task.FromResult(1))).Should().Be(1);
+        (await silence.AskAccountAsync(3, _now, _now, () => Task.FromResult(3))).Should().Be(3);
+    }
+
+    // An interrupted renewal has waited, so the tariff may have become overdue meanwhile: AfterBillingAnswer decides on it.
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    public void ClosesAsOverdue_OnlyOnTheRunThatQueuedIt(bool overdue, bool interrupted, bool expected)
+    {
+        WalletRenewalRules.ClosesAsOverdue(overdue, interrupted).Should().Be(expected);
     }
 
     [Fact]
@@ -412,23 +472,33 @@ public class WalletRenewalRulesTests
 
     [Theory]
     // extended: by the process that left it, or otherwise
-    [InlineData(true, true, false, false, false, 1, true, true, WalletRenewalAnswerStep.ReportRenewed)]
-    [InlineData(true, false, false, false, false, 0, true, true, WalletRenewalAnswerStep.CloseQuietly)]
-    [InlineData(true, true, true, true, true, 3, false, false, WalletRenewalAnswerStep.ReportRenewed)]
+    [InlineData(true, true, false, false, false, false, 1, true, true, WalletRenewalAnswerStep.ReportRenewed)]
+    [InlineData(true, false, false, false, false, false, 0, true, true, WalletRenewalAnswerStep.CloseQuietly)]
+    [InlineData(true, true, true, true, false, true, 3, false, false, WalletRenewalAnswerStep.ReportRenewed)]
     // not extended, and the row moved or the renewal is no longer wanted
-    [InlineData(false, true, true, false, true, 3, true, true, WalletRenewalAnswerStep.CloseQuietly)]
-    [InlineData(false, true, false, true, true, 3, true, true, WalletRenewalAnswerStep.CloseQuietly)]
+    [InlineData(false, true, true, false, false, true, 3, true, true, WalletRenewalAnswerStep.CloseQuietly)]
+    [InlineData(false, true, false, true, false, true, 3, true, true, WalletRenewalAnswerStep.CloseQuietly)]
     // not extended: the payment change was requested, or the attempts are spent
-    [InlineData(false, true, false, false, true, 1, true, true, WalletRenewalAnswerStep.Fail)]
-    [InlineData(false, true, false, false, false, WalletRenewalRules.MaxAttempts, true, true, WalletRenewalAnswerStep.Fail)]
-    [InlineData(false, true, false, false, false, WalletRenewalRules.MaxAttempts - 1, true, true, WalletRenewalAnswerStep.Pay)]
+    [InlineData(false, true, false, false, false, true, 1, true, true, WalletRenewalAnswerStep.Fail)]
+    [InlineData(false, true, false, false, false, false, WalletRenewalRules.MaxAttempts, true, true, WalletRenewalAnswerStep.Fail)]
+    [InlineData(false, true, false, false, false, false, WalletRenewalRules.MaxAttempts - 1, true, true, WalletRenewalAnswerStep.Pay)]
     // not extended, the customer unknown: waits while it may, then is paid - and fails on the missing customer
-    [InlineData(false, true, false, false, false, 1, false, true, WalletRenewalAnswerStep.WaitForCustomer)]
-    [InlineData(false, true, false, false, false, 1, false, false, WalletRenewalAnswerStep.Pay)]
-    [InlineData(false, false, false, false, false, 0, true, true, WalletRenewalAnswerStep.Pay)]
-    public void AfterBillingAnswer_EachCase(bool extended, bool resumed, bool outdated, bool notToRenew, bool paymentRequested, int attempt, bool customerKnown, bool canWait, WalletRenewalAnswerStep expected)
+    [InlineData(false, true, false, false, false, false, 1, false, true, WalletRenewalAnswerStep.Wait)]
+    [InlineData(false, true, false, false, false, false, 1, false, false, WalletRenewalAnswerStep.Pay)]
+    [InlineData(false, false, false, false, false, false, 0, true, true, WalletRenewalAnswerStep.Pay)]
+    // not extended, the tariff overdue: waits while it may, then fails with the letter - whether it was queued or started
+    [InlineData(false, false, false, false, true, false, 0, true, true, WalletRenewalAnswerStep.Wait)]
+    [InlineData(false, false, false, false, true, false, 0, true, false, WalletRenewalAnswerStep.Fail)]
+    [InlineData(false, true, false, false, true, false, 1, true, true, WalletRenewalAnswerStep.Wait)]
+    [InlineData(false, true, false, false, true, false, 1, true, false, WalletRenewalAnswerStep.Fail)]
+    [InlineData(false, true, false, false, true, true, 1, true, true, WalletRenewalAnswerStep.Fail)]
+    // overdue, but extended, moved or switched off meanwhile: closed as without it
+    [InlineData(true, false, false, false, true, false, 0, true, true, WalletRenewalAnswerStep.CloseQuietly)]
+    [InlineData(false, false, true, false, true, false, 0, true, false, WalletRenewalAnswerStep.CloseQuietly)]
+    [InlineData(false, false, false, true, true, false, 0, true, false, WalletRenewalAnswerStep.CloseQuietly)]
+    public void AfterBillingAnswer_EachCase(bool extended, bool resumed, bool outdated, bool notToRenew, bool overdue, bool paymentRequested, int attempt, bool customerKnown, bool canWait, WalletRenewalAnswerStep expected)
     {
-        WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, paymentRequested, attempt, customerKnown, canWait).Should().Be(expected);
+        WalletRenewalRules.AfterBillingAnswer(extended, resumed, outdated, notToRenew, overdue, paymentRequested, attempt, customerKnown, canWait).Should().Be(expected);
     }
 
     [Theory]
