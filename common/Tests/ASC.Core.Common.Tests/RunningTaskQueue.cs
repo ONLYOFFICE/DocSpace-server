@@ -42,21 +42,28 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
     private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
 
     private readonly ServiceProvider _provider;
-    private readonly IHostedService _worker;
 
     private RunningTaskQueue(ServiceProvider provider)
     {
         _provider = provider;
-        _worker = provider.GetServices<IHostedService>().Single();
+        Worker = (ASC.Common.Threading.DistributedTaskQueueService<T>)provider.GetServices<IHostedService>().Single();
         Queue = provider.GetRequiredService<ASC.Common.Threading.IDistributedTaskQueueFactory>().CreateQueue<T>();
     }
 
     public ASC.Common.Threading.DistributedTaskQueue<T> Queue { get; }
 
-    public static async Task<RunningTaskQueue<T>> StartAsync(int maxThreadsCount)
+    /// <summary>The service that runs the tasks, for a test that calls the pass of its cleaner without waiting for the timer.</summary>
+    public ASC.Common.Threading.DistributedTaskQueueService<T> Worker { get; }
+
+    public static async Task<RunningTaskQueue<T>> StartAsync(int maxThreadsCount, ILogger<ASC.Common.Threading.DistributedTaskQueue<T>>? logger = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        if (logger != null)
+        {
+            services.AddSingleton(logger);
+        }
+
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddSingleton<IFusionCache>(_ => ServiceHybridCache.Create());
         services.AddSingleton<ICacheNotify<DistributedTaskCancelation>, MemoryCacheNotify<DistributedTaskCancelation>>();
@@ -69,7 +76,7 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
         ASC.Common.Threading.DefaultDistributedTaskQueueFactoryExtension.RegisterQueue<T>(services, maxThreadsCount);
 
         var running = new RunningTaskQueue<T>(services.BuildServiceProvider());
-        await running._worker.StartAsync(CancellationToken.None);
+        await running.Worker.StartAsync(CancellationToken.None);
 
         return running;
     }
@@ -102,7 +109,7 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
     public async ValueTask DisposeAsync()
     {
         using var timeout = new CancellationTokenSource(_deadline);
-        await _worker.StopAsync(timeout.Token);
+        await Worker.StopAsync(timeout.Token);
         await _provider.DisposeAsync();
     }
 }

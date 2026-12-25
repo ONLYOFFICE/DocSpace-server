@@ -45,6 +45,9 @@ public class DistributedTask
     [JsonIgnore]
     public Func<DistributedTask, Task> Publication { get; set; }
 
+    /// <summary>Set by the queue: stops refreshing the record of a task that waits for a thread.</summary>
+    internal Func<Task> StopRefreshing { get; set; } = () => Task.CompletedTask;
+
     /// <summary>Instance ID</summary>
     /// <type>System.Int32, System</type>
     public int InstanceId { get; set; }

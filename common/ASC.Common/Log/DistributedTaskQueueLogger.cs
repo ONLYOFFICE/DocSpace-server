@@ -39,4 +39,7 @@ internal static partial class DistributedTaskQueueLogger
 
     [LoggerMessage(LogLevel.Trace, "Publication DistributedTask '{DistributedTaskId}' by instanse id '{instanceId}' ")]
     public static partial void TracePublicationDistributedTask(this ILogger logger, string DistributedTaskId, int instanceId);
+
+    [LoggerMessage(LogLevel.Warning, "The record of the task '{distributedTaskId}', which waits for a thread, was not refreshed; the next tick tries again")]
+    public static partial void WarningRefreshWaitingTask(this ILogger logger, string distributedTaskId, Exception exception);
 }

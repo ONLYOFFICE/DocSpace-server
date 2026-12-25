@@ -49,6 +49,8 @@ public class DistributedTaskQueue<T>(
     // how long the cache keeps the record of a task after its last change, and the mark of its cancel
     private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
 
+    private static readonly WarningThrottle _refreshWarnings = new();
+
     private string _name;
     public string LockKey => $"{Name}_lock";
     public int TimeUntilUnregisterInSeconds { get; set; }
@@ -101,10 +103,49 @@ public class DistributedTaskQueue<T>(
         }
         finally
         {
+            distributedTask.StopRefreshing = StartRefreshing(distributedTask);
             await channelWriter.WriteAsync(distributedTask);
         }
 
         logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
+    }
+
+    /// <summary>Keeps the record of a waiting task from expiring. The returned delegate stops it and waits for a write in progress.</summary>
+    private Func<Task> StartRefreshing(T distributedTask)
+    {
+        // the queue is not registered in this process
+        if (TimeUntilUnregisterInSeconds <= 0)
+        {
+            return () => Task.CompletedTask;
+        }
+
+        var timer = new PeriodicTimer(TimeSpan.FromSeconds(TimeUntilUnregisterInSeconds / 3.0));
+        var refreshing = RefreshAsync();
+
+        return () =>
+        {
+            timer.Dispose();
+
+            return refreshing;
+        };
+
+        async Task RefreshAsync()
+        {
+            while (await timer.WaitForNextTickAsync())
+            {
+                try
+                {
+                    await distributedTask.PublishChanges();
+                }
+                catch (Exception e)
+                {
+                    if (_refreshWarnings.ShouldLog())
+                    {
+                        logger.WarningRefreshWaitingTask(distributedTask.Id, e);
+                    }
+                }
+            }
+        }
     }
 
     public async Task<List<T>> GetAllTasks(int? instanceId = null)
@@ -311,6 +352,8 @@ public class DistributedTaskQueueService<T>(
                 // status) must not fault the reader loop: that would stop the host process itself
                 try
                 {
+                    await distributedTask.StopRefreshing();
+
                     // not disposed: the cancel notify may still hold it after the task is removed from the dictionary
                     var cancellation = new CancellationTokenSource();
                     var token = cancellation.Token;
@@ -346,43 +389,7 @@ public class DistributedTaskQueueService<T>(
                 // tick; letting it fault would take down the whole host process via StopHost
                 try
                 {
-                    var now = DateTime.UtcNow;
-                    var queueTasks = await queue.LoadKeysFromCache();
-                    var toRemove = new List<string>();
-
-                    foreach (var q in queueTasks)
-                    {
-                        var task = await queue.PeekTask(q);
-                        if (task == null)
-                        {
-                            toRemove.Add(q);
-                        }
-                        else if (task.LastModifiedOn.AddSeconds(queue.TimeUntilUnregisterInSeconds) < now)
-                        {
-                            toRemove.Add(q);
-                            await queue.DequeueTask(q);
-                        }
-                    }
-
-                    if (toRemove.Count > 0)
-                    {
-                        await using (await distributedLockProvider.TryAcquireFairLockAsync(queue.LockKey, cancellationToken: stoppingToken))
-                        {
-                            // a task that finished after the sweep looked at it (a cancelled one republishes its final
-                            // state) has a record again and keeps its key; under the lock, as OnCompleted adds keys under it
-                            var stillGone = new List<string>();
-                            foreach (var id in toRemove)
-                            {
-                                if (await queue.PeekTask(id) == null)
-                                {
-                                    stillGone.Add(id);
-                                }
-                            }
-
-                            var queueTasksFromCache = await queue.LoadKeysForUpdate();
-                            await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
-                        }
-                    }
+                    await RemoveExpiredRecords(queue, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -398,6 +405,48 @@ public class DistributedTaskQueueService<T>(
         tasks.Add(cleanerTask);
 
         await Task.WhenAll(tasks);
+    }
+
+    /// <summary>One pass of the cleaner: removes the expired records and the listed ids without a record.</summary>
+    public async Task RemoveExpiredRecords(DistributedTaskQueue<T> queue, CancellationToken stoppingToken)
+    {
+        var now = DateTime.UtcNow;
+        var queueTasks = await queue.LoadKeysFromCache();
+        var toRemove = new List<string>();
+
+        foreach (var q in queueTasks)
+        {
+            var task = await queue.PeekTask(q);
+            if (task == null)
+            {
+                toRemove.Add(q);
+            }
+            else if (task.LastModifiedOn.AddSeconds(queue.TimeUntilUnregisterInSeconds) < now)
+            {
+                toRemove.Add(q);
+                await queue.DequeueTask(q);
+            }
+        }
+
+        if (toRemove.Count > 0)
+        {
+            await using (await distributedLockProvider.TryAcquireFairLockAsync(queue.LockKey, cancellationToken: stoppingToken))
+            {
+                // a task that finished after the sweep looked at it (a cancelled one republishes its final
+                // state) has a record again and keeps its key; under the lock, as OnCompleted adds keys under it
+                var stillGone = new List<string>();
+                foreach (var id in toRemove)
+                {
+                    if (await queue.PeekTask(id) == null)
+                    {
+                        stillGone.Add(id);
+                    }
+                }
+
+                var queueTasksFromCache = await queue.LoadKeysForUpdate();
+                await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
+            }
+        }
     }
 
     private static async Task OnCompleted(Task task, DistributedTask distributedTask, DistributedTaskQueue<T> queue, CancellationToken token)
