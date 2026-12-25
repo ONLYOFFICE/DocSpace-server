@@ -681,6 +681,33 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Stops a service of the stack and waits until it has ended, for a test of what happens while the service is away.
+    /// The test starts it again (<see cref="StartResourceAsync"/>) in a <c>finally</c>.
+    /// </summary>
+    public async Task StopResourceAsync(string resourceName, CancellationToken cancellationToken = default)
+    {
+        await RunCommandAsync(resourceName, KnownResourceCommands.StopCommand, cancellationToken);
+        await _app.ResourceNotifications.WaitForResourceAsync(resourceName, KnownResourceStates.TerminalStates, cancellationToken);
+    }
+
+    /// <summary>Starts a service <see cref="StopResourceAsync"/> has stopped and waits until it is healthy.</summary>
+    public async Task StartResourceAsync(string resourceName, CancellationToken cancellationToken = default)
+    {
+        await RunCommandAsync(resourceName, KnownResourceCommands.StartCommand, cancellationToken);
+        await _app.ResourceNotifications.WaitForResourceHealthyAsync(resourceName, cancellationToken);
+    }
+
+    private async Task RunCommandAsync(string resourceName, string command, CancellationToken cancellationToken)
+    {
+        var result = await _app.ResourceCommands.ExecuteCommandAsync(resourceName, command, cancellationToken);
+
+        if (!result.Success)
+        {
+            throw new InvalidOperationException($"The command '{command}' of '{resourceName}' failed.");
+        }
+    }
+
+    /// <summary>
     /// The connection string Aspire published for a resource — for a suite that talks to a container
     /// directly instead of through a service.
     /// </summary>

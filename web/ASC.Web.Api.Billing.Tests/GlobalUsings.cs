@@ -53,6 +53,7 @@ global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
 global using ASC.Web.Api.Billing.Tests.ApiFactories;
 
+global using DocSpace.API.SDK.Api.Backup;
 global using DocSpace.API.SDK.Api.People;
 global using DocSpace.API.SDK.Api.Settings;
 global using DocSpace.API.SDK.Client;

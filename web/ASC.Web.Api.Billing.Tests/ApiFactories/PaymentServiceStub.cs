@@ -76,6 +76,7 @@ public sealed class PaymentServiceStub : IDisposable
     private readonly ConcurrentDictionary<string, PortalPayments> _portals = new();
     private readonly ConcurrentQueue<PaymentServiceCall> _calls = new();
     private readonly ServiceLimitStore _serviceLimits = new();
+    private readonly ConcurrentDictionary<string, Func<PaymentServiceAnswer>> _sessionExtensions = new();
 
     private PaymentServiceStub()
     {
@@ -161,6 +162,40 @@ public sealed class PaymentServiceStub : IDisposable
         return _serviceLimits.Snapshot(accountNumber);
     }
 
+    /// <summary>
+    /// Whether accounting was asked to close the payment session <paramref name="sessionId"/>, which gives back what the
+    /// session reserved. The request names no portal and is missing from <see cref="CallsFor"/>.
+    /// </summary>
+    public bool IsSessionClosed(long sessionId)
+    {
+        return IsSessionAsked(SessionRoute(sessionId, "close"));
+    }
+
+    /// <summary>
+    /// Whether accounting was asked to prolong the payment session <paramref name="sessionId"/>, answered or not. The
+    /// request names no portal and is missing from <see cref="CallsFor"/>.
+    /// </summary>
+    public bool IsSessionExtensionAsked(long sessionId)
+    {
+        return IsSessionAsked(SessionRoute(sessionId, "extend"));
+    }
+
+    /// <summary>Answers the request to prolong the payment session <paramref name="sessionId"/> with <paramref name="answer"/>.</summary>
+    public void OnSessionExtension(long sessionId, Func<PaymentServiceAnswer> answer)
+    {
+        _sessionExtensions[SessionRoute(sessionId, "extend")] = answer;
+    }
+
+    private bool IsSessionAsked(string route)
+    {
+        return _calls.Any(call => call.Service == PaymentService.Accounting && call.Method == "POST" && call.Route == route);
+    }
+
+    private static string SessionRoute(long sessionId, string action)
+    {
+        return $"/session/{sessionId.ToString(CultureInfo.InvariantCulture)}/{action}";
+    }
+
     public void Dispose()
     {
         _server.Stop();
@@ -180,6 +215,11 @@ public sealed class PaymentServiceStub : IDisposable
         var answer = call.PortalId is not null && _portals.TryGetValue(call.PortalId, out var portal)
             ? portal.AnswerFor(call)
             : null;
+
+        if (call.Service == PaymentService.Accounting && call.Method == "POST" && _sessionExtensions.TryGetValue(call.Route, out var extension))
+        {
+            answer ??= extension();
+        }
 
         answer ??= _serviceLimits.TryAnswer(call, portalId => _portals.GetValueOrDefault(portalId));
 
@@ -259,6 +299,10 @@ public sealed class PaymentServiceStub : IDisposable
                 PaymentServiceAnswer.Json($$"""[{"id":12,"serviceId":{{CatalogueServiceId}},"timeUnit":"Minute","servicePrice":{{CataloguePrice.ToString(CultureInfo.InvariantCulture)}},"status":"Approved"}]"""),
             (PaymentService.Accounting, "GET", _) when call.Route.StartsWith("/service/by-name/", StringComparison.Ordinal) =>
                 PaymentServiceAnswer.Json(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404}"""),
+
+            // Closing a payment session names the session only.
+            (PaymentService.Accounting, "POST", _) when call.Route.StartsWith("/session/", StringComparison.Ordinal)
+                && call.Route.EndsWith("/close", StringComparison.Ordinal) => PaymentServiceAnswer.Json("{}"),
 
             (PaymentService.Accounting, "GET", "/currency/all") => PaymentServiceAnswer.Json("[]"),
 

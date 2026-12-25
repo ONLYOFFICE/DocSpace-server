@@ -184,7 +184,10 @@ switch (launchProfile)
             .AddProject<ASC_ApiSystem>(Constants.ApiSystemPort)
             .AddProject<ASC_People>(Constants.PeoplePort)
             // The wallet top-up and low-balance services run in Web.Studio.
-            .AddProject<ASC_Web_Studio>(Constants.WebstudioPort);
+            .AddProject<ASC_Web_Studio>(Constants.WebstudioPort)
+            // The paid backups: the API opens the payment session, the worker completes or closes it.
+            .AddProject<ASC_Data_Backup>(Constants.BackupPort)
+            .AddProject<ASC_Data_Backup_Worker>(Constants.BackupWorkerPort);
 
         break;
     case "notify-test":

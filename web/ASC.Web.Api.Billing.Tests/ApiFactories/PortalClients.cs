@@ -46,6 +46,10 @@ public sealed class PortalClients : PortalClientsBase
     public UserStatusApi UserStatusApi { get; }
     public DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi { get; }
 
+    // Backup service - the paid backups
+    public HttpClient BackupHttpClient { get; }
+    public BackupApi BackupApi { get; }
+
     // WebApi service
     public PaymentApi PaymentApi { get; }
     public PortalQuotaApi PortalQuotaApi { get; }
@@ -62,6 +66,9 @@ public sealed class PortalClients : PortalClientsBase
         ProfilesApi = new ProfilesApi(PeopleHttpClient, peopleConfig);
         UserStatusApi = new UserStatusApi(PeopleHttpClient, peopleConfig);
         PeopleQuotaApi = new DocSpace.API.SDK.Api.People.QuotaApi(PeopleHttpClient, new Configuration { BasePath = BasePathOf(ResourceNames.People) });
+
+        BackupHttpClient = CreateClient(ResourceNames.Backup);
+        BackupApi = new BackupApi(BackupHttpClient, new Configuration { BasePath = BasePathOf(ResourceNames.Backup) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
         PaymentApi = new PaymentApi(WebApiHttpClient, webApiConfig);
