@@ -205,12 +205,23 @@ export async function until(condition: () => boolean, turns = 2000): Promise<voi
   throw new Error("the condition did not hold in time");
 }
 
-export async function listen(app: Express): Promise<{ port: number; close: () => Promise<void> }> {
+export async function listen(app: Express): Promise<{
+  port: number;
+  /** The connections the server still holds: 0 once it has seen every client leave. */
+  connections: () => number;
+  close: () => Promise<void>;
+}> {
   const server: Server = await new Promise((resolve) => {
     const started = app.listen(0, "127.0.0.1", () => resolve(started));
   });
+  let open = 0;
+  server.on("connection", (socket) => {
+    open += 1;
+    socket.on("close", () => (open -= 1));
+  });
   return {
     port: (server.address() as AddressInfo).port,
+    connections: () => open,
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

@@ -49,6 +49,8 @@ public abstract class ChatPart3TestBase(AspireAppFixture fixture) : AssignmentsS
     protected const string ChatCompletionsPath = "/v1/chat/completions";
     protected const string ImageGenerationsPath = "/v1/images/generations";
     protected const string GenerateImageTool = "generate_image";
+    protected const string ImageEditsPath = "/v1/images/edits";
+    protected const string EditImageTool = "edit_image";
 
     /// <summary>The one request every drawing test makes, and the arguments the scripted model draws it with.</summary>
     protected const string PictureRequest = "Generate an image of a red circle on a white background.";
@@ -102,11 +104,12 @@ public abstract class ChatPart3TestBase(AspireAppFixture fixture) : AssignmentsS
     }
 
     /// <summary>A profile on <paramref name="provider"/> declaring exactly <paramref name="capabilities"/>.</summary>
-    protected async Task<AiProfile> CreateCapableProfileAsync(StubModelProvider provider, decimal capabilities)
+    protected async Task<AiProfile> CreateCapableProfileAsync(StubModelProvider provider, decimal capabilities, string? modelId = null)
     {
         var input = BuildProfileInput();
         input.BaseUrl = provider.BaseUrl;
         input.Capabilities = capabilities;
+        input.ModelId = modelId ?? input.ModelId;
 
         var result = await _aiProfiles.AiProfilesCreateAsync(input, TestContext.Current.CancellationToken);
         result.Success.Should().BeTrue($"profiles/create rejected the profile: {result.Error}\n{provider.Describe()}");
@@ -118,12 +121,12 @@ public abstract class ChatPart3TestBase(AspireAppFixture fixture) : AssignmentsS
     /// A chat model that cannot draw (the portal's first profile, so its default) and a model that can, bound to
     /// ImageGeneration — each on a provider of its own, so the requests each one saw are told apart.
     /// </summary>
-    protected async Task<(StubModelProvider Chat, AiProfile ChatProfile, StubModelProvider Image, AiProfile ImageProfile)> ArrangeDrawingAsync()
+    protected async Task<(StubModelProvider Chat, AiProfile ChatProfile, StubModelProvider Image, AiProfile ImageProfile)> ArrangeDrawingAsync(string? imageModelId = null)
     {
         var chat = NewProvider();
         var chatProfile = await CreateCapableProfileAsync(chat, ChatCapabilities);
         var image = NewProvider();
-        var imageProfile = await CreateCapableProfileAsync(image, ChatAndImageCapabilities);
+        var imageProfile = await CreateCapableProfileAsync(image, ChatAndImageCapabilities, imageModelId);
 
         await AssignAsync(AiActionType.ImageGeneration, imageProfile.Id);
 
