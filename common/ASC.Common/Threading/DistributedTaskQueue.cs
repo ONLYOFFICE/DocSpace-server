@@ -337,6 +337,9 @@ public class DistributedTaskQueueService<T>(
 {
     private static readonly ConcurrentDictionary<string, T> _tasks = new();
 
+    // what the threads of the queue inherit, for the tasks that end outside them; null until the service has started
+    private static ExecutionContext _threadsContext;
+
     private readonly WarningThrottle _cancelMarkWarnings = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
 
@@ -363,6 +366,9 @@ public class DistributedTaskQueueService<T>(
         var scope = serviceProvider.CreateAsyncScope();
         var queueFactory = scope.ServiceProvider.GetRequiredService<IDistributedTaskQueueFactory>();
         var queue = queueFactory.CreateQueue<T>();
+
+        // before the subscription: its first message can already end a task
+        _threadsContext = ExecutionContext.Capture();
 
         // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
         await cancelTaskNotify.SubscribeWithRetryAsync(c => Cancel(c, queue), CacheNotifyAction.Remove, logger, CacheNotifyExtensions.SubscribeRetryDelay, stoppingToken);
@@ -428,8 +434,8 @@ public class DistributedTaskQueueService<T>(
 
     /// <summary>
     /// Cancels the token of a task a thread has taken; a waiting one is taken here and ended outside the threads of the
-    /// queue and without the context of the caller, which can be the request that cancels. A message for another run under
-    /// the id is left out; one without a generation does not say which run it is for and goes by id.
+    /// queue, but in their context and not in the one of the caller, which can be the request that cancels. A message for
+    /// another run under the id is left out; one without a generation does not say which run it is for and goes by id.
     /// </summary>
     private void Cancel(DistributedTaskCancelation cancelation, DistributedTaskQueue<T> queue)
     {
@@ -453,10 +459,13 @@ public class DistributedTaskQueueService<T>(
         EndWaitingTask(distributedTask, queue, () => IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger), logger);
     }
 
-    /// <summary>Ends a task cancelled before its enqueue. Called after <see cref="Track"/>: the message of a later cancel finds the task.</summary>
+    /// <summary>
+    /// Ends a task cancelled before its enqueue. Called after <see cref="Track"/>: the message of a later cancel finds the
+    /// task. Until the service has started the task is left to its threads, which read the mark themselves.
+    /// </summary>
     internal static async Task EndIfCancelRequested(T distributedTask, DistributedTaskQueue<T> queue, WarningThrottle cancelMarkWarnings, ILogger logger)
     {
-        if (await IsCancelRequested(distributedTask, queue, cancelMarkWarnings, logger) && distributedTask.TryTake())
+        if (_threadsContext != null && await IsCancelRequested(distributedTask, queue, cancelMarkWarnings, logger) && distributedTask.TryTake())
         {
             EndWaitingTask(distributedTask, queue, () => Task.FromResult(true), logger);
         }
@@ -464,7 +473,8 @@ public class DistributedTaskQueueService<T>(
 
     private static void EndWaitingTask(T distributedTask, DistributedTaskQueue<T> queue, Func<Task<bool>> isCancelRequested, ILogger logger)
     {
-        using (ExecutionContext.SuppressFlow())
+        // Task.Run hands the job the context it is called in
+        ExecutionContext.Run(_threadsContext, _ =>
         {
             _ = Task.Run(async () =>
             {
@@ -488,7 +498,7 @@ public class DistributedTaskQueueService<T>(
                     logger.ErrorWithException(e);
                 }
             });
-        }
+        }, null);
     }
 
     private static async Task<bool> IsCancelRequested(T distributedTask, DistributedTaskQueue<T> queue, WarningThrottle cancelMarkWarnings, ILogger logger)

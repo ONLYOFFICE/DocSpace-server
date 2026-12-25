@@ -59,7 +59,8 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
         int maxThreadsCount,
         ILogger<ASC.Common.Threading.DistributedTaskQueue<T>>? logger = null,
         ILogger<ASC.Common.Threading.DistributedTaskQueueService<T>>? workerLogger = null,
-        IFusionCache? cache = null)
+        IFusionCache? cache = null,
+        Func<ASC.Common.Threading.DistributedTaskQueue<T>, Task>? beforeStart = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -85,6 +86,11 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
         ASC.Common.Threading.DefaultDistributedTaskQueueFactoryExtension.RegisterQueue<T>(services, maxThreadsCount);
 
         var running = new RunningTaskQueue<T>(services.BuildServiceProvider());
+        if (beforeStart != null)
+        {
+            await beforeStart(running.Queue);
+        }
+
         await running.Worker.StartAsync(CancellationToken.None);
 
         return running;

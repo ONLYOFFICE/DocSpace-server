@@ -111,25 +111,41 @@ public sealed class DistributedTaskQueueCancelTests
         waiting.TokensAtStart.Should().Equal([true], "the thread leaves out the task the cancel has ended");
     }
 
-    [Fact]
-    public async Task CancelTask_WaitingTask_ItsJobDoesNotSeeTheContextOfTheCaller()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelTask_BeforeOrAfterTheEnqueue_ItsJobSeesTheContextOfTheServiceAndNotOfTheCaller(bool cancelledBeforeTheEnqueue)
     {
-        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
-        await using var holder = await HoldThreadAsync(running);
-        var context = new AsyncLocal<string?>();
-        var seen = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var waiting = new DelegateTask(_ =>
+        var context = new AsyncLocal<string?> { Value = "the service" };
+        await using var running = await RunningTaskQueue<ContextTask>.StartAsync(maxThreadsCount: 1);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = new ContextTask(context, release.Task);
+        var ended = new ContextTask(context, Task.CompletedTask);
+
+        try
         {
-            seen.SetResult(context.Value);
+            context.Value = "the request that enqueues";
+            await running.Queue.EnqueueTask(holder);
+            (await holder.SeenAsync()).Should().Be("the service", "a thread of the queue runs it");
 
-            return Task.CompletedTask;
-        });
-        await running.Queue.EnqueueTask(waiting);
+            if (cancelledBeforeTheEnqueue)
+            {
+                await running.Queue.CancelTask(ended.Id);
+                await running.Queue.EnqueueTask(ended);
+            }
+            else
+            {
+                await running.Queue.EnqueueTask(ended);
+                context.Value = "the request that cancels";
+                await running.Queue.CancelTask(ended.Id);
+            }
 
-        context.Value = "the request that cancels";
-        await running.Queue.CancelTask(waiting.Id);
-
-        (await seen.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken)).Should().BeNull();
+            (await ended.SeenAsync()).Should().Be("the service", "the only thread is still held");
+        }
+        finally
+        {
+            release.SetResult();
+        }
     }
 
     [Fact]
@@ -165,24 +181,20 @@ public sealed class DistributedTaskQueueCancelTests
     }
 
     [Fact]
-    public async Task EnqueueTask_UnderACancelledId_ItsJobDoesNotSeeTheContextOfTheCaller()
+    public async Task EnqueueTask_UnderACancelledIdBeforeTheServiceStarts_AThreadRunsItWithACancelledToken()
     {
-        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
-        await using var holder = await HoldThreadAsync(running);
-        var context = new AsyncLocal<string?>();
-        var seen = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var enqueued = new DelegateTask(_ =>
+        var context = new AsyncLocal<string?> { Value = "the service" };
+        var enqueued = new EarlyTask(context);
+
+        await using var running = await RunningTaskQueue<EarlyTask>.StartAsync(maxThreadsCount: 1, beforeStart: async queue =>
         {
-            seen.SetResult(context.Value);
-
-            return Task.CompletedTask;
+            context.Value = "the request that enqueues";
+            await queue.CancelTask(enqueued.Id);
+            await queue.EnqueueTask(enqueued);
         });
-        await running.Queue.CancelTask(enqueued.Id);
 
-        context.Value = "the request that enqueues";
-        await running.Queue.EnqueueTask(enqueued);
-
-        (await seen.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken)).Should().BeNull();
+        (await enqueued.SeenAsync()).Should().Be("the service");
+        (await running.WaitForEndAsync(enqueued)).Should().Equal(DistributedTaskStatus.Canceled);
     }
 
     [Fact]
@@ -533,6 +545,30 @@ public sealed class DistributedTaskQueueCancelTests
 
         public ConcurrentQueue<bool> TokensAtStart { get; } = new();
     }
+
+    /// <summary>
+    /// A task that remembers the value its job sees. The context of a service is kept per task type, so a type of its own
+    /// keeps the tests of other classes out.
+    /// </summary>
+    private class ContextTask(AsyncLocal<string?> context, Task end) : ASC.Common.Threading.DistributedTask
+    {
+        private readonly TaskCompletionSource<string?> _seen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string?> SeenAsync()
+        {
+            return _seen.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+        }
+
+        protected override Task DoJob()
+        {
+            _seen.SetResult(context.Value);
+
+            return end;
+        }
+    }
+
+    /// <summary>The type of one test only: no service of it has started in this process before.</summary>
+    private sealed class EarlyTask(AsyncLocal<string?> context) : ContextTask(context, Task.CompletedTask);
 
     private sealed class Holder : IAsyncDisposable
     {
