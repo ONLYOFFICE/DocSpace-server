@@ -93,6 +93,55 @@ public class ExternalSharePasswordLimitTests(
         }
     }
 
+    /// <summary>
+    /// The calling address is the connection's: an address named in the <c>request-x-real-ip</c> query parameter,
+    /// which only the document server's callback URL carries, does not give each attempt a counter of its own.
+    /// The call is raw because the generated SDK cannot add a query parameter.
+    /// </summary>
+    [Fact]
+    public async Task ApplyExternalSharePassword_WrongAttemptsFromDifferentQueryAddresses_StillBlockTheLink()
+    {
+        // Arrange
+        var room = await CreateCustomRoom("Autotest Password Spoof Room");
+        var primary = (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.SharedLink;
+        var password = NewPassword();
+        var link = (await _roomsApi.SetRoomLinkAsync(
+            room.Id,
+            new RoomLinkRequest(primary.Id, FileShare.Read, linkType: LinkType.External, password: password),
+            TestContext.Current.CancellationToken)).Response.SharedLink;
+        var raw = new RawApiClient(_filesClient);
+
+        await _filesClient.Authenticate(null);
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, link.RequestToken);
+
+        try
+        {
+            // Act - each wrong attempt names another address
+            for (var i = 0; i < DefaultAttemptCount; i++)
+            {
+                using var answer = await PostPasswordAsync(raw, link.RequestToken, password + "x", $"198.51.100.{i + 10}");
+                answer.StatusCode.Should().Be(HttpStatusCode.OK, $"wrong attempt #{i + 1} is answered with an invalid-password status");
+            }
+
+            using var blocked = await PostPasswordAsync(raw, link.RequestToken, password, "203.0.113.99");
+
+            // Assert
+            blocked.StatusCode.Should().Be(HttpStatusCode.Forbidden, "blocked despite the query parameter");
+        }
+        finally
+        {
+            _filesClient.DefaultRequestHeaders.Remove(HttpRequestExtensions.RequestTokenHeader);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> PostPasswordAsync(RawApiClient raw, string key, string password, string address)
+    {
+        return await raw.PostAsync(
+            $"api/2.0/files/share/{Uri.EscapeDataString(key)}/password?request-x-real-ip={Uri.EscapeDataString(address)}",
+            new { password },
+            TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public async Task ApplyExternalSharePassword_RightPassword_IsNotCountedAsAnAttempt()
     {

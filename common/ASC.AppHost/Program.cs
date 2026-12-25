@@ -43,6 +43,9 @@ var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", Strin
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var isIntegrationTest = launchProfile is "integration-test" or "integration-test-monolith" or "notify-test" or "integration-test-billing";
+// Meetings and the team chat of the portals, from their published images (MeetChatConfiguration); not in a test run.
+var meet = MeetChatConfiguration.Runs(builder.Configuration, "MEET", isIntegrationTest);
+var chat = MeetChatConfiguration.Runs(builder.Configuration, "CHAT", isIntegrationTest);
 // The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
 var isMonolithTest = launchProfile == "integration-test-monolith";
 
@@ -282,6 +285,25 @@ switch (launchProfile)
         break;
 }
 
+var meetChat = meet || chat ? new MeetChatConfiguration(builder, basePath) : null;
+
+if (meet)
+{
+    meetChat!.AddMeet(chat);
+}
+
+if (chat)
+{
+    meetChat!.AddChat();
+}
+
+// A test run has a storage of its own (AppPaths.GetTestStorageRoot) and leaves the development stack's plugins alone.
+if (!isIntegrationTest)
+{
+    meetChat?.InstallPlugins(meet, chat);
+    MeetChatConfiguration.RemovePlugins(basePath, meet, chat);
+}
+
 IResourceBuilder<ExecutableResource>? startPackages = null;
 
 var clientBasePath = Path.Combine(basePath, "client");
@@ -323,6 +345,8 @@ if (launchProfile is not ("notify-test" or "integration-test-billing"))
     {
         connectionManager.WithCspRedis(openresty);
     }
+
+    meetChat?.Route(openresty, meet, chat);
 
     playwright?.WaitFor(openresty);
 }

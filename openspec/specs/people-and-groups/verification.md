@@ -49,6 +49,9 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Editing a profile** | | |
 | Own names persist; `displayName` built from them (letters only, see PG-1) | `P/UpdateMemberTests.cs::UpdateMember_UpdatingOwnProfile_ShouldPersistNameChange` | TEST-CONFIRMED [run: PASS] |
 | `12345` → 400 "Incorrect firstname or lastname" | `P/UpdateMemberTests.cs::UpdateMember_IncorrectName_ShouldReturnValidationError` | TEST-CONFIRMED [run: PASS] |
+| Scenario "Apostrophe accepted": `O’Brien` (U+2019) stored | `P/UpdateMemberTests.cs::UpdateMember_NameWithTypographicApostrophe_ShouldPersistName`; the rule is `core:username:regex` in `buildtools/config/appsettings.json` and `apisystem.json` (`UserFormatter.cs::IsValidUserName`) | TEST-CONFIRMED |
+| … `O'Brien` (straight apostrophe) stored | `P/UpdateMemberTests.cs::UpdateMember_NameWithStraightApostrophe_ShouldPersistName` | TEST-CONFIRMED |
+| Scenario "Full stop refused": `J. R.`, `example.com` → 400, under the shipped rule: without the key the code accepts every name (`UserFormatter.cs::UserFormatter`) | `P/UpdateMemberTests.cs::UpdateMember_NameWithFullStop_ShouldReturnValidationError` | TEST-CONFIRMED |
 | Overlong names 400 (User, Guest); unknown 404; anonymous 401 | `P/UpdateMemberTests.cs::UpdateMember_UserWithLongNames_ShouldReturnValidationError, UpdateMember_GuestWithLongNames_ShouldReturnValidationError, UpdateMember_NonExistentUser_ShouldThrowNotFound, UpdateMember_Anonymous_ShouldThrowUnauthorized` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Nobody else edits the Owner** | | |
 | 403 for the listed actors, bug 79724 | `P/UpdateMemberTests.cs::UpdateMember_UpdatingOwner_ShouldThrowAccessDeniedForEveryoneElse`; `00_Regressions/UserTest.cs::UpdateDocspaceAdmin_ByDocspaceAdmin_ShouldThrowAccessDenied` | TEST-CONFIRMED [run: PASS] |

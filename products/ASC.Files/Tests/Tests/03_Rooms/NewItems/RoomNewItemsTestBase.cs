@@ -146,4 +146,29 @@ public abstract class RoomNewItemsTestBase(
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
+
+    /// <summary>The "new" marks of the portal as they are stored, each as "member type id count".</summary>
+    protected async Task<List<string>> MarksAsync()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            SELECT CONCAT(t.owner, ' ', ELT(l.entry_type, 'Folder', 'File'), ' ', l.entry_id, ' ', l.tag_count)
+            FROM files_tag t JOIN files_tag_link l ON l.tenant_id = t.tenant_id AND l.tag_id = t.id
+            WHERE t.tenant_id = @tenant AND t.flag = @new
+            """;
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@new", (int)TagType.New);
+
+        var marks = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            marks.Add(reader.GetString(0));
+        }
+
+        return marks;
+    }
 }
