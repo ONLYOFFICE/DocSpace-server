@@ -44,6 +44,7 @@ public class RetryKnowledgeWebsitesVectorizationRequest
     /// base, where `security.Vectorization` is true.
     /// </summary>
     /// <example>[42, 43]</example>
+    [Required]
     [MinLength(1)]
     [MaxLength(ApiContext.MaxCount)]
     public required HashSet<int> WebsiteIds { get; set; }
