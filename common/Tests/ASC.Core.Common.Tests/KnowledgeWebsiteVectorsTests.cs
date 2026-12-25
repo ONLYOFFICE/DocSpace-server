@@ -48,7 +48,7 @@ public class KnowledgeWebsiteVectorsTests
     [Fact]
     public async Task Delete_OpenSearchIsConfiguredAndCannotBeReached_Throws()
     {
-        await DeleteShouldThrowAsync(WebsiteChunksStub.Unreachable());
+        await DeleteShouldThrowAsync<InvalidOperationException>(WebsiteChunksStub.Unreachable());
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class KnowledgeWebsiteVectorsTests
     {
         using var openSearch = new WebsiteChunksStub(status);
 
-        await DeleteShouldThrowAsync(openSearch.Vectors);
+        await DeleteShouldThrowAsync<VectorStoreException>(openSearch.Vectors);
     }
 
     [Fact]
@@ -89,8 +89,8 @@ public class KnowledgeWebsiteVectorsTests
         await FluentActions.Awaiting(() => vectors.DeleteByWebsiteAsync(1, 2, TestContext.Current.CancellationToken)).Should().NotThrowAsync();
     }
 
-    private static async Task DeleteShouldThrowAsync(KnowledgeWebsiteVectors vectors)
+    private static async Task DeleteShouldThrowAsync<TException>(KnowledgeWebsiteVectors vectors) where TException : Exception
     {
-        await FluentActions.Awaiting(() => vectors.DeleteByWebsiteAsync(1, 2, TestContext.Current.CancellationToken)).Should().ThrowAsync<Exception>();
+        await FluentActions.Awaiting(() => vectors.DeleteByWebsiteAsync(1, 2, TestContext.Current.CancellationToken)).Should().ThrowExactlyAsync<TException>();
     }
 }
