@@ -46,7 +46,7 @@ public class SetEncryptionInfoBatchItemRequest
     public int FileId { get; set; }
 
     /// <summary>
-    /// One key per recipient of the file, in the shape `PUT api/2.0/files/{fileId}/access` takes.
+    /// One key per recipient of the file, at most 500, in the shape `PUT api/2.0/files/{fileId}/access` takes.
     /// </summary>
     /// <example type="array">
     /// [
@@ -66,7 +66,7 @@ public class SetEncryptionInfoBatchItemRequest
 public class GetOwnEncryptionInfoBatchRequestDto
 {
     /// <summary>
-    /// The files to read the caller's file keys of, by their numeric ids.
+    /// The files to read the caller's file keys of, by their numeric ids, at most 200.
     /// </summary>
     /// <example>[12345, 12346]</example>
     public List<int> FileIds { get; set; }

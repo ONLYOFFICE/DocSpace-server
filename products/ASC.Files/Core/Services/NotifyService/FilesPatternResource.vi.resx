@@ -360,7 +360,7 @@ $AdministratorName, quản trị viên khôi phục của tổ chức bạn, đ�
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Phòng của bạn có chủ sở hữu mới
 
-$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã chỉ định $NewOwnerName làm chủ sở hữu phòng "Phòng mã hóa":"$RoomURL" của bạn. Bạn vẫn ở lại phòng với vai trò quản lý phòng.</value>
+$AdministratorName, quản trị viên khôi phục của tổ chức bạn, đã chỉ định $NewOwnerName làm chủ sở hữu phòng "Phòng mã hóa":"$RoomURL" của bạn. Bạn vẫn ở lại phòng.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Đã thêm một thành viên vào phòng của bạn

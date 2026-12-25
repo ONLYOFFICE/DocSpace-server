@@ -360,7 +360,7 @@ $AdministratorName さんがポータルの復元キーを無効にしました�
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. ルームの所有者が変わりました
 
-組織の復元管理者である $AdministratorName さんが、あなたのルーム "暗号化ルーム":"$RoomURL" の所有者を $NewOwnerName さんに変更しました。あなたは引き続きルーム管理者としてルームに残ります。</value>
+組織の復元管理者である $AdministratorName さんが、あなたのルーム "暗号化ルーム":"$RoomURL" の所有者を $NewOwnerName さんに変更しました。あなたは引き続きルームに残ります。</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. ルームにメンバーが追加されました

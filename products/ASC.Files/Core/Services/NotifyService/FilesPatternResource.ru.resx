@@ -360,7 +360,7 @@ $AdministratorName, администратор восстановления ва
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. У вашей комнаты новый владелец
 
-$AdministratorName, администратор восстановления вашей организации, назначил(а) нового владельца вашей комнаты "Зашифрованная комната":"$RoomURL". Новый владелец: $NewOwnerName. Вы остаётесь в комнате как менеджер комнаты.</value>
+$AdministratorName, администратор восстановления вашей организации, назначил(а) нового владельца вашей комнаты "Зашифрованная комната":"$RoomURL". Новый владелец: $NewOwnerName. Вы остаётесь в комнате.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. В вашу комнату добавлен участник

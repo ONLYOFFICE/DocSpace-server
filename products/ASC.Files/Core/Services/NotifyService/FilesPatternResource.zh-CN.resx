@@ -359,7 +359,7 @@ $AdministratorName 停用了您门户的恢复密钥。在密钥停用期间，�
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. 您的房间有了新的所有者
 
-您组织的恢复管理员 $AdministratorName 将 $NewOwnerName 设为您的房间 "加密房间":"$RoomURL" 的所有者。您将作为房间负责人留在该房间。</value>
+您组织的恢复管理员 $AdministratorName 将 $NewOwnerName 设为您的房间 "加密房间":"$RoomURL" 的所有者。您将留在该房间。</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. 您的房间添加了一名成员

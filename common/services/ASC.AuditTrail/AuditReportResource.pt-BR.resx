@@ -1423,7 +1423,7 @@
     <value>Usuário adicionado pela organização: {0}. Função: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Proprietário da sala {0} atribuído com a chave de recuperação: {2}, proprietário anterior {1}</value>
+    <value>Proprietário da sala {0} atribuído com a chave de recuperação. Novo proprietário: {2}, proprietário anterior: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Cabeçalhos de arquivos lidos com a chave de recuperação {2} na sala {0}, arquivos: {1}</value>

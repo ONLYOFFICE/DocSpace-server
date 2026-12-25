@@ -360,7 +360,7 @@ Kuruluşunuzun kurtarma yöneticisi $AdministratorName, "Şifreli oda":"$RoomURL
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Odanızın yeni bir sahibi var
 
-Kuruluşunuzun kurtarma yöneticisi $AdministratorName, "Şifreli oda":"$RoomURL" odanıza yeni bir sahip atadı. Yeni sahip: $NewOwnerName. Odada oda sorumlusu olarak kalıyorsunuz.</value>
+Kuruluşunuzun kurtarma yöneticisi $AdministratorName, "Şifreli oda":"$RoomURL" odanıza yeni bir sahip atadı. Yeni sahip: $NewOwnerName. Odada kalıyorsunuz.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Odanıza bir üye eklendi

@@ -1423,7 +1423,7 @@
     <value>Përdorues i shtuar nga organizata: {0}. Roli: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Pronari i dhomës {0} u caktua me çelësin e rikuperimit: {2}, pronari i mëparshëm {1}</value>
+    <value>Pronari i dhomës {0} u caktua me çelësin e rikuperimit. Pronari i ri: {2}, pronari i mëparshëm: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Kokat e skedarëve u lexuan me çelësin e rikuperimit {2} në dhomën {0}, skedarë: {1}</value>

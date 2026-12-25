@@ -51,7 +51,7 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         var statuses = await Statuses(routes, request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Owner.Token));
 
-        statuses.Should().HaveCount(24).And.NotContain([401, 403]);
+        statuses.Should().HaveCount(24).And.NotContain([401, 403]).And.OnlyContain(status => status < 500);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         var withTheCookie = await Statuses(routes, request => request.Headers.Add("Cookie", $"asc_auth_key={Owner.Token}"));
 
-        withTheCookie.Should().Equal(withTheHeader).And.NotContain([401, 403]);
+        withTheCookie.Should().Equal(withTheHeader).And.NotContain([401, 403]).And.OnlyContain(status => status < 500);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
         var withASession = await Statuses(routes, request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", scene.Member.Token));
         var withTheKey = await Statuses(routes, request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey));
 
-        withTheKey.Should().Equal(withASession).And.NotContain([401, 403]);
+        withTheKey.Should().Equal(withASession).And.NotContain([401, 403]).And.OnlyContain(status => status < 500);
     }
 
     private sealed record Route(HttpMethod Method, string Path, string? Json = null);

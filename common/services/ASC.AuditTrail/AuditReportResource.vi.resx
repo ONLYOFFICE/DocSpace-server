@@ -1423,7 +1423,7 @@
     <value>Người dùng do tổ chức thêm: {0}. Vai trò: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Đã chỉ định chủ sở hữu phòng {0} bằng khóa khôi phục: {2}, chủ sở hữu trước {1}</value>
+    <value>Đã chỉ định chủ sở hữu phòng {0} bằng khóa khôi phục. Chủ sở hữu mới: {2}, chủ sở hữu trước: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Đã đọc phần đầu tệp bằng khóa khôi phục {2} trong phòng {0}, tệp: {1}</value>

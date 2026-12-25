@@ -360,7 +360,7 @@ $AdministratorName, administrator de recuperare al organizației dvs., a șters 
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Sala dvs. are un nou proprietar
 
-$AdministratorName, administrator de recuperare al organizației dvs., a desemnat un nou proprietar al sălii dvs. "Sală criptată":"$RoomURL". Noul proprietar: $NewOwnerName. Rămâneți în sală ca manager de sală.</value>
+$AdministratorName, administrator de recuperare al organizației dvs., a desemnat un nou proprietar al sălii dvs. "Sală criptată":"$RoomURL". Noul proprietar: $NewOwnerName. Rămâneți în sală.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Un membru a fost adăugat în sala dvs.

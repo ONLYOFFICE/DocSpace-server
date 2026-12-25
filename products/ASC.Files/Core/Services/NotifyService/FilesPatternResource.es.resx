@@ -360,7 +360,7 @@ $AdministratorName, administrador de recuperación de su organización, ha elimi
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Su sala tiene un nuevo propietario
 
-$AdministratorName, administrador de recuperación de su organización, ha designado a $NewOwnerName como propietario de su sala "Sala cifrada":"$RoomURL". Usted permanece en la sala como gestor de sala.</value>
+$AdministratorName, administrador de recuperación de su organización, ha designado a $NewOwnerName como propietario de su sala "Sala cifrada":"$RoomURL". Usted permanece en la sala.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Se ha añadido un miembro a su sala

@@ -41,7 +41,7 @@ namespace ASC.Notify.Tests.Rooms;
 public class RoomUserAddedByOrganizationLetterTests : LetterTestBase<RoomUserAddedByOrganizationNotifyAction>
 {
     private const string UserName = "Added <Member>";
-    private const string AdministratorName = "Recovery Admin";
+    private const string AdministratorName = "Recovery <Admin>";
 
     protected override Task InitAsync(RoomUserAddedByOrganizationNotifyAction action, LetterScope scope)
     {
@@ -53,7 +53,7 @@ public class RoomUserAddedByOrganizationLetterTests : LetterTestBase<RoomUserAdd
     protected override void AssertContent(RenderedLetter letter, LetterScope scope)
     {
         letter.Body.Should().Contain("Added &lt;Member&gt;").And.NotContain(UserName)
-            .And.Contain(AdministratorName)
+            .And.Contain("Recovery &lt;Admin&gt;").And.NotContain(AdministratorName)
             .And.Contain("/rooms/shared/4242");
     }
 

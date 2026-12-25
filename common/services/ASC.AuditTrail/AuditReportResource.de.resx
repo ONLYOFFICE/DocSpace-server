@@ -1423,7 +1423,7 @@
     <value>Von der Organisation hinzugefügter Benutzer: {0}. Rolle: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Besitzer des Raums {0} mit dem Wiederherstellungsschlüssel zugewiesen: {2}, früherer Besitzer {1}</value>
+    <value>Besitzer des Raums {0} mit dem Wiederherstellungsschlüssel zugewiesen. Neuer Besitzer: {2}, früherer Besitzer: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Dateikopfdaten mit dem Wiederherstellungsschlüssel {2} im Raum {0} gelesen, Dateien: {1}</value>

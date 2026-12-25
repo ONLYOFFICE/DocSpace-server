@@ -1423,7 +1423,7 @@
     <value>Użytkownik dodany przez organizację: {0}. Rola: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Wyznaczono właściciela pokoju {0} za pomocą klucza odzyskiwania: {2}, poprzedni właściciel {1}</value>
+    <value>Wyznaczono właściciela pokoju {0} za pomocą klucza odzyskiwania. Nowy właściciel: {2}, poprzedni właściciel: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Odczytano nagłówki plików za pomocą klucza odzyskiwania {2} w pokoju {0}, pliki: {1}</value>

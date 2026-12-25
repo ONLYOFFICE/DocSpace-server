@@ -48,6 +48,7 @@ public class ApiRefusalTests
         new ArgumentException(null, "privateKeyEnc"),
         new System.Security.SecurityException("Not allowed"),
         new UnauthorizedAccessException("Not allowed"),
+        new AuthorizingException(ASC.Core.Configuration.Constants.Guest, ASC.Core.Users.Constants.Action_EditUser, null, null),
         new InvalidOperationException("You don't have enough permission to perform the operation"),
         new CustomHttpException(HttpStatusCode.Conflict, "Already there")
     };
@@ -61,10 +62,16 @@ public class ApiRefusalTests
         ApiRefusal.Of(exception).Should().Be((status, message!));
     }
 
-    [Fact]
-    public async Task AFault_IsNoRefusal()
+    public static TheoryData<Exception> Faults => new()
     {
-        var exception = new Exception("Broken");
+        new Exception("Broken"),
+        new CustomHttpException(HttpStatusCode.InternalServerError, "Broken")
+    };
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task AFault_IsNoRefusal(Exception exception)
+    {
         var (status, _) = await Handle(exception);
 
         status.Should().Be(500);

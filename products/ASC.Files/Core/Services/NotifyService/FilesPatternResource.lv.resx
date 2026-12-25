@@ -360,7 +360,7 @@ $AdministratorName, jūsu organizācijas atkopšanas administrators, izdzēsa fa
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Jūsu telpai ir jauns īpašnieks
 
-$AdministratorName, jūsu organizācijas atkopšanas administrators, iecēla jaunu īpašnieku jūsu telpai "Šifrētā telpa":"$RoomURL". Jaunais īpašnieks: $NewOwnerName. Jūs paliekat telpā kā telpas pārvaldnieks.</value>
+$AdministratorName, jūsu organizācijas atkopšanas administrators, iecēla jaunu īpašnieku jūsu telpai "Šifrētā telpa":"$RoomURL". Jaunais īpašnieks: $NewOwnerName. Jūs paliekat telpā.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Jūsu telpai pievienots dalībnieks

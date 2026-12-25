@@ -360,7 +360,7 @@ $AdministratorName, amministratore di recupero della tua organizzazione, ha elim
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. La tua stanza ha un nuovo proprietario
 
-$AdministratorName, amministratore di recupero della tua organizzazione, ha nominato $NewOwnerName proprietario della tua stanza "Stanza crittografata":"$RoomURL". Rimani nella stanza come manager della stanza.</value>
+$AdministratorName, amministratore di recupero della tua organizzazione, ha nominato $NewOwnerName proprietario della tua stanza "Stanza crittografata":"$RoomURL". Rimani nella stanza.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Un membro è stato aggiunto alla tua stanza

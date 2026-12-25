@@ -1357,16 +1357,23 @@ public class FileSecurity(
 
 
     /// <summary>
-    /// Whether the user reads each entry by an access of their own: the link the request came on is not counted, not for
+    /// Whether the user reads each room by an access of their own: the link the request came on is not counted, not for
     /// the caller either. The links the user remembers count as in the other checks. For the caller, call it before any other
-    /// check on that link: such a check keeps the record of the link, and it is taken here.
+    /// check on that link: such a check keeps the record of the link, and it is taken here. The access records of all
+    /// <paramref name="rooms"/> are read in one query.
     /// </summary>
-    public IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanReadByOwnAccessAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId)
+    public async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanReadByOwnAccessAsync<T>(IReadOnlyCollection<Folder<T>> rooms, Guid userId)
     {
-        return CanAsync(entries, userId, FilesSecurityActions.Read, includeRequestLink: false);
+        var records = await daoFactory.GetSecurityDao<T>().GetPureShareRecordsAsync(rooms).ToLookupAsync(r => r.EntryId);
+
+        await foreach (var result in CanAsync(rooms.ToAsyncEnumerable<FileEntry<T>>(), userId, FilesSecurityActions.Read, records))
+        {
+            yield return result;
+        }
     }
 
-    private async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId, FilesSecurityActions action, bool includeRequestLink = true)
+    // With the records of the entries (roomRecords), the link the request came on is not counted.
+    private async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId, FilesSecurityActions action, ILookup<T, FileShareRecord<T>> roomRecords = null)
     {
         var caller = await GetCallerFactsAsync(userId);
         var isOutsider = caller.IsOutsider;
@@ -1395,7 +1402,7 @@ public class FileSecurity(
                 parentFoldersOf.Add(entry.ParentId, parentFolders);
             }
 
-            var shares = includeRequestLink ? new EntryShares<T>(shares: null) : await OwnSharesAsync(entry);
+            var shares = roomRecords == null ? new EntryShares<T>(shares: null) : await OwnSharesAsync(entry);
 
             yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
         }
@@ -1408,7 +1415,9 @@ public class FileSecurity(
                 subjects = subjectsOf[includeAvailableLinks] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, includeRequestLink: false);
             }
 
-            return new EntryShares<T>(() => GetSharesAsync(entry, subjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiHub), subjects);
+            var subjectIds = subjects.Select(s => s.Subject).ToHashSet();
+
+            return new EntryShares<T>(() => Task.FromResult<IEnumerable<FileShareRecord<T>>>([.. roomRecords[entry.Id].Where(r => subjectIds.Contains(r.Subject))]), subjects);
         }
     }
 
@@ -2395,7 +2404,7 @@ public class FileSecurity(
             var cachedRecords = GetCachedRecords<T>();
             if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                  cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
-                // The link the request came on is the caller's alone: another account checked in the request does not read by it.
+                // The record kept for the link the request came on is the caller's alone: it is not taken for another account.
                 (userId == authContext.CurrentAccount.ID && cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value))) &&
                 value != null)
             {

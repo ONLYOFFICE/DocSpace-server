@@ -53,8 +53,7 @@ public class RecoveryKeyDto
     public required string PublicKey { get; set; }
 
     /// <summary>
-    /// The state of the key. `active`: clients wrap new file keys for it. `disabled`: they wrap nothing for it, and the
-    /// key is deleted at `deletesOn`.
+    /// The state of the key. The date a disabled key is deleted on is `deletesOn`.
     /// </summary>
     /// <example>active</example>
     public required RecoveryKeyState State { get; set; }

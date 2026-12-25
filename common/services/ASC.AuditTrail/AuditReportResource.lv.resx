@@ -1423,7 +1423,7 @@
     <value>Organizācijas pievienots lietotājs: {0}. Loma: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Telpas {0} īpašnieks iecelts ar atkopšanas atslēgu: {2}, iepriekšējais īpašnieks {1}</value>
+    <value>Telpas {0} īpašnieks iecelts ar atkopšanas atslēgu. Jaunais īpašnieks: {2}, iepriekšējais īpašnieks: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Failu galvenes nolasītas ar atkopšanas atslēgu {2} telpā {0}, faili: {1}</value>

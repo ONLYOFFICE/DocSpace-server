@@ -253,7 +253,7 @@ $AdministratorName, a recovery administrator of your organization, deleted recov
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Your room has a new owner
 
-$AdministratorName, a recovery administrator of your organization, made $NewOwnerName the owner of your room "Encrypted room":"$RoomURL". You stay in the room as a room manager.</value>
+$AdministratorName, a recovery administrator of your organization, made $NewOwnerName the owner of your room "Encrypted room":"$RoomURL". You stay in the room.</value>
   </data>
   <data name="pattern_RoomRemoved" xml:space="preserve">
     <value>h1. $__AuthorName deleted a room

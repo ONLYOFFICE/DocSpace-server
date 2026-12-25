@@ -360,7 +360,7 @@ $Message</value>
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Το δωμάτιό σας έχει νέο κάτοχο
 
-Ο/Η $AdministratorName, διαχειριστής ανάκτησης του οργανισμού σας, όρισε νέο κάτοχο του δωματίου σας "Κρυπτογραφημένο δωμάτιο":"$RoomURL". Νέος κάτοχος: $NewOwnerName. Παραμένετε στο δωμάτιο ως διαχειριστής δωματίου.</value>
+Ο/Η $AdministratorName, διαχειριστής ανάκτησης του οργανισμού σας, όρισε νέο κάτοχο του δωματίου σας "Κρυπτογραφημένο δωμάτιο":"$RoomURL". Νέος κάτοχος: $NewOwnerName. Παραμένετε στο δωμάτιο.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Προστέθηκε μέλος στο δωμάτιό σας

@@ -360,7 +360,7 @@ $AdministratorName, администратор по възстановяване
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Вашата стая има нов собственик
 
-$AdministratorName, администратор по възстановяването във вашата организация, определи $NewOwnerName за собственик на вашата стая "Криптирана стая":"$RoomURL". Вие оставате в стаята като управител на стая.</value>
+$AdministratorName, администратор по възстановяването във вашата организация, определи $NewOwnerName за собственик на вашата стая "Криптирана стая":"$RoomURL". Вие оставате в стаята.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Във вашата стая е добавен член

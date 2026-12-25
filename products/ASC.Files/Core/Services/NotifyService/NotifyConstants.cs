@@ -590,7 +590,10 @@ public sealed class RoomOwnerReplacedByOrganizationNotifyAction(TenantManager te
     }
 }
 
-/// <summary>A letter to the portal owner about a change of the recovery key somebody else made, by e-mail only. It names who made it.</summary>
+/// <summary>
+/// A letter to the portal owner or a listed recovery administrator about a change of the recovery key somebody else made,
+/// by e-mail only. It names who made it.
+/// </summary>
 public abstract class RecoveryKeyChangedNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
 {
     public void Init(string administratorName)

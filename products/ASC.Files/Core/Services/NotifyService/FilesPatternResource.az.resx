@@ -360,7 +360,7 @@ Təşkilatınızın bərpa administratoru $AdministratorName bu otaqdakı faylla
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Otağınızın yeni sahibi var
 
-Təşkilatınızın bərpa administratoru $AdministratorName otağınıza yeni sahib təyin etdi: $NewOwnerName. Otaq: "Şifrələnmiş otaq":"$RoomURL". Siz otaqda otaq meneceri kimi qalırsınız.</value>
+Təşkilatınızın bərpa administratoru $AdministratorName otağınıza yeni sahib təyin etdi: $NewOwnerName. Otaq: "Şifrələnmiş otaq":"$RoomURL". Siz otaqda qalırsınız.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Otağınıza üzv əlavə edildi

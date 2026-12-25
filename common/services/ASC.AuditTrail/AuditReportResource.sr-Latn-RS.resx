@@ -1423,7 +1423,7 @@
     <value>Korisnik koga je dodala organizacija: {0}. Uloga: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Vlasnik sobe {0} određen pomoću ključa za oporavak: {2}, prethodni vlasnik {1}</value>
+    <value>Vlasnik sobe {0} određen pomoću ključa za oporavak. Novi vlasnik: {2}, prethodni vlasnik: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Zaglavlja datoteka pročitana pomoću ključa za oporavak {2} u sobi {0}, datoteke: {1}</value>

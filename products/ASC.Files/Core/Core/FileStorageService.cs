@@ -5690,23 +5690,13 @@ public class FileStorageService //: IFileStorageService
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
             }
 
-            bool changed;
-            try
-            {
-                changed = (await fileSharingAceHelper.SetAceObjectAsync(
+            var changed = true;
+            await StoredChange.RunAsync(
+                async () => changed = (await fileSharingAceHelper.SetAceObjectAsync(
                     [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
-                    room, notify: false, message: null, waiveCallerRight: true)).Changed;
-            }
-            catch (Exception e)
-            {
-                if (!await IsStoredAsync(async () => await fileSecurity.GetPureSharesAsync(await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId), [userId]).AnyAsync(r => r.Share == access)))
-                {
-                    throw;
-                }
-
-                _logger.WarningOrganizationChangeStored(roomId, e);
-                changed = true;
-            }
+                    room, notify: false, message: null, waiveCallerRight: true)).Changed,
+                async () => await fileSecurity.GetPureSharesAsync(await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId), [userId]).AnyAsync(r => r.Share == access),
+                e => _logger.WarningOrganizationChangeStored(roomId, e));
 
             // A record that appeared through another route in the meantime is no addition by the organization.
             if (!changed)
@@ -5741,24 +5731,8 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// Whether a change of a room that failed is in the store all the same, since a step after the write can fail it. A read
-    /// that fails too answers no, so the caller keeps the first failure.
-    /// </summary>
-    private static async Task<bool> IsStoredAsync(Func<Task<bool>> read)
-    {
-        try
-        {
-            return await read();
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Puts the access records of <paramref name="subjects"/> in a room back as <paramref name="records"/> holds them, when
-    /// its new owner was not stored: the change of the owner writes the records first. A failure is logged, so the caller
+    /// its new owner was not stored or may not have been: the change of the owner writes the records first. A failure is logged, so the caller
     /// throws the first one.
     /// </summary>
     private async Task RestoreRecordsAsync(int roomId, List<Guid> subjects, List<FileShareRecord<int>> records)
@@ -5827,20 +5801,15 @@ public class FileStorageService //: IFileStorageService
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no key of a file of the room that has a wrap");
             }
 
-            try
-            {
-                await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false, allowArchived: true).ToListAsync();
-            }
-            catch (Exception e)
-            {
-                if (!await IsStoredAsync(async () => (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).CreateBy == userId))
-                {
-                    await RestoreRecordsAsync(roomId, [userId, formerOwnerId], records);
-                    throw;
-                }
+            // the role of a room manager is not open to a user, and an account made one keeps the private rooms it owns
+            var formerOwnerRole = await userManager.IsUserAsync(formerOwnerId) ? FileShare.ContentCreator : FileShare.RoomManager;
 
-                _logger.WarningOrganizationChangeStored(roomId, e);
-            }
+            await StoredChange.RunAsync(
+                () => ChangeOwnerAsync([room.Id], [], userId, formerOwnerRole, checkAccess: false, allowArchived: true).ToListAsync().AsTask(),
+                async () => (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).CreateBy == userId,
+                e => _logger.WarningOrganizationChangeStored(roomId, e),
+                // while it is not known who owns the room, the record of the former owner stays: it may be their only access
+                known => RestoreRecordsAsync(roomId, known ? [userId, formerOwnerId] : [userId], records));
 
             return true;
         }, async () =>

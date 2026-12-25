@@ -380,15 +380,23 @@ public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTes
     public async Task WriteKeys_EveryRecipientGone_StoresNothingAndRecordsNothing()
     {
         var gone = await InviteWithKeys(EmployeeType.User);
-        var (_, fileId) = await CreateRoomWithEncryptedFile();
+        var member = await InviteWithKeys(EmployeeType.User);
+        var (room, fileId) = await CreateRoomWithEncryptedFile();
+        await InviteToRoom(room.Id, member, FileShare.Read);
 
         var written = await WriteFileKeys(fileId, (gone.Id, "wrapped"));
         written.Skipped.Should().BeEquivalentTo([gone.Id]);
         written.AlreadyWritten.Should().BeEmpty();
 
-        var history = (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        (await GetMissing(room.Id, gone.Id)).Should().ContainSingle();
 
-        history.Should().NotContain(e => e.Action!.Id == MessageAction.FileKeysSet);
+        // the entry goes over the event bus: the one of a later write shows that an earlier one would be there
+        (await WriteFileKeys(fileId, (member.Id, "wrapped"))).Skipped.Should().BeEmpty();
+        var history = await PollUntil(
+            async () => (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response,
+            entries => entries.Exists(e => e.Action?.Id == MessageAction.FileKeysSet));
+
+        history.Should().ContainSingle(e => e.Action!.Id == MessageAction.FileKeysSet);
     }
 
     [Fact]

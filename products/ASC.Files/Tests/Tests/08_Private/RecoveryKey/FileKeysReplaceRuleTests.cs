@@ -44,6 +44,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 [Trait("Feature", "PrivacyRoom")]
 public class FileKeysReplaceRuleTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
+    private const int FileKeysSet = 5164;
+
     private sealed record Room(int RoomId, int FileId, User Creator, User Member);
 
     /// <summary>A private room of the owner with an encrypted file, a content creator and a member with Read.</summary>
@@ -64,14 +66,6 @@ public class FileKeysReplaceRuleTests(AspireAppFixture fixture) : RecoveryKeyTes
         await _filesClient.Authenticate(caller);
 
         return await WriteFileKeys(fileId, entries);
-    }
-
-    private async Task<int> FileKeysSetRecords(int fileId)
-    {
-        await _filesClient.Authenticate(Owner);
-
-        return (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response
-            .Count(e => e.Action?.Id == MessageAction.FileKeysSet);
     }
 
     [Fact]
@@ -140,13 +134,15 @@ public class FileKeysReplaceRuleTests(AspireAppFixture fixture) : RecoveryKeyTes
     {
         var room = await RoomWithMembers();
         (await WriteAs(room.Creator, room.FileId, (room.Member.Id, Guid.Empty, "earlier"))).Refused.Should().BeEmpty();
-        (await PollUntil(() => FileKeysSetRecords(room.FileId), count => count == 1)).Should().Be(1);
+        (await PollUntil(() => AuditRecordsOf(FileKeysSet), count => count == 1)).Should().Be(1);
 
         var written = await WriteAs(room.Creator, room.FileId, (room.Member.Id, Guid.Empty, "later"));
 
         written.Status.Should().Be(200);
         written.Refused.Should().Equal(room.Member.Id);
-        (await PollUntil(() => FileKeysSetRecords(room.FileId), count => count > 1, TimeSpan.FromSeconds(5))).Should().Be(1);
+        // the record goes over the event bus: the one of a later write shows that an earlier one would be there
+        (await WriteAs(room.Creator, room.FileId, (room.Creator.Id, Guid.Empty, "own"))).Status.Should().Be(200);
+        (await PollUntil(() => AuditRecordsOf(FileKeysSet), count => count > 1)).Should().Be(2);
     }
 
     [Fact]

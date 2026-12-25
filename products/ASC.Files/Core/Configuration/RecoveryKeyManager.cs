@@ -370,7 +370,7 @@ public class RecoveryKeyManager(
 
     private async Task<bool> ReadsRoomAsync(Folder<int> room, Guid userId)
     {
-        return await fileSecurity.CanReadByOwnAccessAsync(new[] { room }.ToAsyncEnumerable(), userId).AnyAsync(r => r.Item2);
+        return await fileSecurity.CanReadByOwnAccessAsync([room], userId).AnyAsync(r => r.Item2);
     }
 
     /// <summary>
@@ -465,15 +465,15 @@ public class RecoveryKeyManager(
         var (_, key, _) = await DemandRecoveryAsync(userId);
 
         var fileDao = daoFactory.GetFileDao<int>();
-        // shortcut: every private room is read with its counts and paged here, as the coverage summary does; move the
-        // paging into the query when a portal has far more private rooms than the stand had.
+        // shortcut: every private room is read with its counts and paged here; move the paging into the query when a
+        // portal has far more private rooms than the stand had.
         var rooms = (await fileDao.GetRecoveryRoomsAsync(userId, await CurrentKeyIdsAsync(userId), FormerSendersOf(key), key.Id)).Where(r => r.FilesToRecover > 0).ToList();
         if (rooms.Count == 0)
         {
             return new RecoveryRoomsPage([]);
         }
 
-        var folders = daoFactory.GetFolderDao<int>().GetFoldersAsync(rooms.Select(r => r.RoomId));
+        var folders = await daoFactory.GetFolderDao<int>().GetFoldersAsync(rooms.Select(r => r.RoomId)).ToListAsync();
         var readable = await fileSecurity.CanReadByOwnAccessAsync(folders, userId).Where(r => r.Item2).Select(r => r.Item1.Id).ToHashSetAsync();
 
         return new RecoveryRoomsPage([.. rooms.Where(r => readable.Contains(r.RoomId)).Skip(startIndex).Take(count)]);
@@ -589,7 +589,8 @@ public class RecoveryKeyManager(
     /// <summary>
     /// A time <paramref name="change"/> puts into the record of the key <paramref name="keyId"/>. No id is 400. Under the
     /// lock of the key, an id that is not the id of the active key as stored is 409 and stores nothing. A stored time is
-    /// recorded once, with the id of the key, and announced as a change of the key, so open summaries read it again.
+    /// recorded once, with the id of the key, and announced as a change of the key, so open summaries read it again. A
+    /// <paramref name="change"/> that returns the record it was given stores, records and announces nothing.
     /// </summary>
     private async Task<RecoveryKeySettings> SetTimeAsync(Guid? keyId, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action)
     {
@@ -608,6 +609,11 @@ public class RecoveryKeyManager(
             }
 
             var changed = change(current);
+            if (ReferenceEquals(changed, current))
+            {
+                return (current, false);
+            }
+
             if (!await settingsManager.SaveAsync(changed))
             {
                 throw new Exception("The time could not be saved in the recovery key.");
@@ -795,7 +801,7 @@ public class RecoveryKeyManager(
     /// read again: from its date on it deletes the key with its wraps, whatever the state of the <c>e2e-rooms</c> app, and
     /// within <see cref="RecoveryKeySettings.DeletionNotice"/> before the date it tells the portal owner. A letter that
     /// cannot be queued fails the call and leaves the notice due, so the next pass tries again; so does a time of the
-    /// notice that cannot be saved, and then the letter is queued once more.
+    /// notice that cannot be saved, and then each pass queues the letter once more until the time is saved.
     /// </summary>
     public Task RunDeletionPassAsync()
     {
@@ -1469,8 +1475,8 @@ public class RecoveryKeyManager(
             {
                 try
                 {
-                    // Decided in the store: a key the user got for a current pair since the read is kept, not replaced, unless
-                    // a former recovery key issued it.
+                    // Decided in the store: a key the user got since the read, for a pair held when the call started, is kept,
+                    // not replaced, unless a former recovery key issued it.
                     if (!await fileDao.ReplaceFileKeyUnlessCurrentAsync(fileId, new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }, keyIds, formerSenders))
                     {
                         error = new() { StatusCode = (int)HttpStatusCode.Conflict, Message = NeedsNoRecovery };
@@ -1830,7 +1836,10 @@ public class RecoveryKeyManager(
         return key;
     }
 
-    /// <summary>A change under the lock of the key, in the order of <see cref="RecoveryKeyChangeOrder"/>.</summary>
+    /// <summary>
+    /// A change under the lock of the key, in the order of <see cref="RecoveryKeyChangeOrder"/>. A process that stops after
+    /// the change was stored leaves it without its record, letters and events.
+    /// </summary>
     private async Task<T> RunLockedAsync<T>(Func<Task<(T Result, bool Changed)>> change, Func<T, Task> afterChange)
     {
         var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());

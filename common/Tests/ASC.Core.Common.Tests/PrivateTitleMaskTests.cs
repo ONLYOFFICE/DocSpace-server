@@ -113,6 +113,7 @@ public class PrivateTitleMaskTests
     [InlineData(MessageAction.RoomChangeOwner, 4)]
     [InlineData(MessageAction.UserFileUpdated, 1)]
     [InlineData(MessageAction.RoomInviteResend, 2)]
+    [InlineData(MessageAction.RoomUserAddedByOrganization, 1)]
     [InlineData(MessageAction.RoomGroupAdded, 1)]
     [InlineData(MessageAction.RoomGroupAdded, 3)]
     [InlineData(MessageAction.RoomUpdateAccessForGroup, 1)]

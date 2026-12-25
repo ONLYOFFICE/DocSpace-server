@@ -360,7 +360,7 @@ $AdministratorName, skrbnik za obnovitev v vaši organizaciji, je izbrisal(-a) p
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Vaša soba ima novega lastnika
 
-$AdministratorName, skrbnik za obnovitev v vaši organizaciji, je določil(-a) novega lastnika vaše sobe "Šifrirana soba":"$RoomURL". Novi lastnik: $NewOwnerName. V sobi ostanete kot upravljalec sobe.</value>
+$AdministratorName, skrbnik za obnovitev v vaši organizaciji, je določil(-a) novega lastnika vaše sobe "Šifrirana soba":"$RoomURL". Novi lastnik: $NewOwnerName. V sobi ostanete.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. V vašo sobo je bil dodan član

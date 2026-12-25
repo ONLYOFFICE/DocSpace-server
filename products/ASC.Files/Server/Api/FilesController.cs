@@ -1342,8 +1342,8 @@ public abstract class FilesController<T>(
     /// names the account, the public key, and the key encrypted with it. So the portal never gets the plain key. Before
     /// the call, encrypt the key for each recipient with the public key from `GET
     /// api/2.0/files/file/{fileId}/publickeys`. The call stores the keys of the named accounts and keeps all other
-    /// keys. Your own stored key is always replaced. A caller who may change the room's access replaces any stored key.
-    /// The room owner and room managers have this right. Anyone else replaces it
+    /// keys. Your own stored key is always replaced. A caller who may change the room's access replaces the stored key of any
+    /// account or link. The room owner and room managers have this right. Anyone else replaces it
     /// only when it was made for a key pair the recipient no longer holds. Otherwise the call keeps the stored key. It
     /// returns the recipient in `refusedUserIds`. A stored key is also kept if the recipient's key pairs cannot be read.
     /// A first key that another call stored meanwhile is kept too, with its recipient in `refusedUserIds`. For a link,

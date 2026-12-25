@@ -1447,7 +1447,7 @@
     <value>已启用恢复密钥 {0}</value>
   </data>
   <data name="RecoveryKeyDeleted" xml:space="preserve">
-    <value>已删除恢复密钥 {0} 及其存储密钥。存储密钥数量：{1}</value>
+    <value>已删除恢复密钥 {0} 及其已保存的密钥。已保存密钥数量：{1}</value>
   </data>
   <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
     <value>已确认恢复密钥的恢复短语</value>
@@ -1456,6 +1456,6 @@
     <value>已在房间 {0} 中为当前恢复密钥存储文件密钥，文件：{1}</value>
   </data>
   <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
-    <value>已删除旧恢复密钥 {0} 的存储密钥。存储密钥数量：{1}</value>
+    <value>已删除旧恢复密钥 {0} 的已保存密钥。已保存密钥数量：{1}</value>
   </data>
 </root>

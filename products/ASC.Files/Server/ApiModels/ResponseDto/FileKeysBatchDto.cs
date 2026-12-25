@@ -40,8 +40,8 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class FileKeysBatchErrorDto
 {
     /// <summary>
-    /// The HTTP status code of the refusal of this file: the one a call for this file alone answers, or 400 for an item
-    /// over a limit of the route. 500 when the data store failed for this file.
+    /// The HTTP status code that says why this item was refused. 500 when the key of this file could not be stored, so
+    /// the item can be sent again.
     /// </summary>
     /// <example>403</example>
     public required int StatusCode { get; set; }

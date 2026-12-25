@@ -360,7 +360,7 @@ $AdministratorName, administrateur de récupération de votre organisation, a su
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Votre salle a un nouveau propriétaire
 
-$AdministratorName, administrateur de récupération de votre organisation, a désigné $NewOwnerName comme propriétaire de votre salle "Salle chiffrée":"$RoomURL". Vous restez dans la salle en tant que responsable de salle.</value>
+$AdministratorName, administrateur de récupération de votre organisation, a désigné $NewOwnerName comme propriétaire de votre salle "Salle chiffrée":"$RoomURL". Vous restez dans la salle.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Un membre a été ajouté à votre salle

@@ -123,6 +123,16 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         return ((int)response.StatusCode, answer);
     }
 
+    /// <summary>The owner of the room gives the successor the key of the file, so that the successor can become its owner.</summary>
+    private async Task<Written> WriteFileKeysAsOwnerOf(OwnerScene s)
+    {
+        await _filesClient.Authenticate(s.Former);
+        var written = await WriteFileKeys(s.FileId, (s.Successor.Id, s.SuccessorKeyId, "successor-key"));
+        await _filesClient.Authenticate(Owner);
+
+        return written;
+    }
+
     /// <summary>The owner of the room as stored.</summary>
     private Task<string> StoredOwner(int roomId) => Scalar($"SELECT create_by FROM files_folder WHERE id = {roomId};");
 
@@ -275,6 +285,33 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         await TerminateUser(s.Former);
     }
 
+    /// <summary>
+    /// The owner of a private room keeps it when they are made a user, who cannot be a room manager: the former owner gets
+    /// the highest role a user may have.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnActingOwner_WhoWasMadeAUser_IsReplaced_AndStaysAsAContentCreator(bool archived)
+    {
+        var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true, archived: archived);
+        await _peopleClient.Authenticate(Owner);
+        await _userTypeApi.StartUserTypeUpdateAsync(new StartUpdateUserTypeDto(EmployeeType.User, s.Former.Id, Owner.Id), TestContext.Current.CancellationToken);
+        (await PollUntil(
+            async () => (await _userTypeApi.GetUserTypeUpdateProgressAsync(s.Former.Id, TestContext.Current.CancellationToken)).Response,
+            progress => progress?.IsCompleted == true,
+            TimeSpan.FromSeconds(60)))!.Error.Should().BeNullOrEmpty();
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString(), "the change of the type leaves the room to its owner");
+        await _filesClient.Authenticate(Owner);
+
+        var (status, answer) = await Assign(s.Room.RoomId, s.Successor.Id);
+
+        status.Should().Be(200, answer.ToString());
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
+        (await RoleOf(s.Room.RoomId, s.Former.Id)).Should().Be(((int)FileShare.ContentCreator).ToString(CultureInfo.InvariantCulture));
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(1);
+    }
+
     [Fact]
     public async Task ThePresentOwner_IsTakenAgain_AndNothingIsRecorded()
     {
@@ -286,7 +323,10 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         answer.GetProperty("ownerId").GetGuid().Should().Be(s.Former.Id);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
         (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
-        (await AuditRecordsOf(ChangeOwner)).Should().Be(0);
+        // the record of a change goes over the event bus: the one of a later change shows that an earlier one would be there
+        (await WriteFileKeysAsOwnerOf(s)).Status.Should().Be(200);
+        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
+        (await PollUntil(() => AuditRecordsOf(ChangeOwner), count => count > 0)).Should().Be(1);
     }
 
     [Fact]
@@ -350,7 +390,6 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(409);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
         (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
-        (await AuditRecordsOf(ChangeOwner)).Should().Be(0);
 
         var (writeStatus, items) = await RecoveryWrite(s.Successor.Id, s.Room.RoomId, (s.FileId, s.SuccessorKeyId, "restored"));
         writeStatus.Should().Be(200);
@@ -358,6 +397,8 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
+        // over the event bus, so the record of the change is awaited, and the refused call left none before it
+        (await PollUntil(() => AuditRecordsOf(ChangeOwner), count => count > 0)).Should().Be(1);
     }
 
     [Fact]

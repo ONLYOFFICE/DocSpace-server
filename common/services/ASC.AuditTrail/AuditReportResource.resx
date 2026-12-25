@@ -337,7 +337,7 @@
     <value>Added user by the organization: {0}. Role: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Owner of the room {0} assigned with the recovery key: {2}, former owner {1}</value>
+    <value>Owner of the room {0} assigned with the recovery key. New owner: {2}, former owner: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>File headers read with the recovery key {2} in the room {0}, files: {1}</value>

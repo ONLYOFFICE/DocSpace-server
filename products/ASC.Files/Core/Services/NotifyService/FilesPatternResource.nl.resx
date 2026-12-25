@@ -360,7 +360,7 @@ $AdministratorName, herstelbeheerder van uw organisatie, heeft herstelgegevens v
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Uw kamer heeft een nieuwe eigenaar
 
-$AdministratorName, herstelbeheerder van uw organisatie, heeft $NewOwnerName eigenaar gemaakt van uw kamer "Versleutelde kamer":"$RoomURL". U blijft in de kamer als kamerbeheerder.</value>
+$AdministratorName, herstelbeheerder van uw organisatie, heeft $NewOwnerName eigenaar gemaakt van uw kamer "Versleutelde kamer":"$RoomURL". U blijft in de kamer.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Er is een lid aan uw kamer toegevoegd

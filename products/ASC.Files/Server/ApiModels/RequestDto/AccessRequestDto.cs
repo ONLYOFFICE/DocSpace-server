@@ -46,8 +46,7 @@ public class AccessRequestDto<T>
     public required T FileId { get; set; }
 
     /// <summary>
-    /// One key per account that is to open the file. The keys of the accounts named here are replaced and the keys of
-    /// everybody else are left as they are, so sending no entry for a person does not revoke that person's key.
+    /// One key per recipient that is to open the file. Sending no entry for a person does not revoke that person's key.
     /// </summary>
     /// <example type="array">
     /// [
@@ -68,7 +67,8 @@ public class AccessRequestDto<T>
 public class AccessRequestKeyDto
 {
     /// <summary>
-    /// The account that is to open the file with this key; it has to have read access to the file.
+    /// The account that is to open the file with this key; it has to have read access to the file. For the recovery key
+    /// of the portal, the id of the key.
     /// </summary>
     /// <example>00000000-0000-0000-0000-000000000000</example>
     public Guid UserId { get; set; }
@@ -82,7 +82,7 @@ public class AccessRequestKeyDto
 
     /// <summary>
     /// The key of the file itself, encrypted by the client with that public key, so that the plain key never reaches
-    /// the portal.
+    /// the portal. It holds 1 to 4096 characters.
     /// </summary>
     /// <example>encrypted_key_string</example>
     public string PrivateKeyEnc { get; set; }

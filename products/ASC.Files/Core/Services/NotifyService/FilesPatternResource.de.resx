@@ -360,7 +360,7 @@ $AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat Wie
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Ihr Raum hat einen neuen Besitzer
 
-$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat $NewOwnerName als Besitzer Ihres Raums "Verschlüsselter Raum":"$RoomURL" festgelegt. Sie bleiben als Raum-Manager im Raum.</value>
+$AdministratorName (Wiederherstellungsadministration Ihrer Organisation) hat $NewOwnerName als Besitzer Ihres Raums "Verschlüsselter Raum":"$RoomURL" festgelegt. Sie bleiben im Raum.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Ihrem Raum wurde ein Mitglied hinzugefügt

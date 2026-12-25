@@ -1423,7 +1423,7 @@
     <value>Utilizator adăugat de organizație: {0}. Rol: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Proprietarul sălii {0} a fost desemnat cu cheia de recuperare: {2}, proprietarul anterior {1}</value>
+    <value>Proprietarul sălii {0} a fost desemnat cu cheia de recuperare. Noul proprietar: {2}, proprietarul anterior: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Anteturile fișierelor au fost citite cu cheia de recuperare {2} în sala {0}, fișiere: {1}</value>

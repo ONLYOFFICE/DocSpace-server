@@ -588,7 +588,7 @@ public interface IFileDao<T>
     /// Stores <paramref name="key"/> in place of the key the file holds for its recipient, unless that key was made for
     /// one of <paramref name="currentKeyIds"/> and names none of <paramref name="formerSenders"/> as its sender (see
     /// <see cref="RecoveryKeyManager.SenderTextOf"/>); false when such a key is there, which is kept. Decided in the store,
-    /// so a current key written since the caller looked is never replaced.
+    /// so a key written for one of them since the caller looked is kept too.
     /// </summary>
     Task<bool> ReplaceFileKeyUnlessCurrentAsync(T fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders);
 

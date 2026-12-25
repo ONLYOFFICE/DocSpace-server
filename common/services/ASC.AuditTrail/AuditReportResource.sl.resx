@@ -1423,7 +1423,7 @@
     <value>Uporabnik, ki ga je dodala organizacija: {0}. Vloga: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Lastnik sobe {0} je bil določen z obnovitvenim ključem: {2}, prejšnji lastnik {1}</value>
+    <value>Lastnik sobe {0} je bil določen z obnovitvenim ključem. Novi lastnik: {2}, prejšnji lastnik: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Glave datotek so bile prebrane z obnovitvenim ključem {2} v sobi {0}, datoteke: {1}</value>

@@ -360,7 +360,7 @@ $AdministratorName անջատել է ձեր պորտալի վերականգնմ�
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Ձեր սենյակն ունի նոր սեփականատեր
 
-Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName նշանակել է ձեր "Կոդավորված սենյակ":"$RoomURL" սենյակի նոր սեփականատեր՝ $NewOwnerName։ Դուք մնում եք սենյակում որպես սենյակի մենեջեր։</value>
+Ձեր կազմակերպության վերականգնման ադմինիստրատոր $AdministratorName նշանակել է ձեր "Կոդավորված սենյակ":"$RoomURL" սենյակի նոր սեփականատեր՝ $NewOwnerName։ Դուք մնում եք սենյակում։</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Ձեր սենյակում ավելացվել է անդամ

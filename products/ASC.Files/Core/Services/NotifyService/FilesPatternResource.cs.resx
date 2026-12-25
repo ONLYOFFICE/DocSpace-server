@@ -360,7 +360,7 @@ $AdministratorName, správce obnovení vaší organizace, odstranil(a) data pro 
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Vaše místnost má nového vlastníka
 
-$AdministratorName, správce obnovení vaší organizace, určil(a) nového vlastníka vaší místnosti "Šifrovaná místnost":"$RoomURL". Novým vlastníkem je $NewOwnerName. V místnosti zůstáváte jako správce místnosti.</value>
+$AdministratorName, správce obnovení vaší organizace, určil(a) nového vlastníka vaší místnosti "Šifrovaná místnost":"$RoomURL". Novým vlastníkem je $NewOwnerName. V místnosti zůstáváte.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Do vaší místnosti byl přidán člen

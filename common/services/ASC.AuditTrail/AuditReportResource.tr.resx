@@ -1423,7 +1423,7 @@
     <value>Kuruluş tarafından eklenen kullanıcı: {0}. Rol: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>{0} odasının sahibi kurtarma anahtarıyla atandı: {2}, önceki sahip: {1}</value>
+    <value>{0} odasının sahibi kurtarma anahtarıyla atandı. Yeni sahip: {2}, önceki sahip: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>{0} odasında dosya başlıkları kurtarma anahtarı {2} ile okundu, dosyalar: {1}</value>

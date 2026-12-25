@@ -1423,7 +1423,7 @@
     <value>Používateľ pridaný organizáciou: {0}. Rola: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Vlastník miestnosti {0} bol určený pomocou obnovovacieho kľúča: {2}, predchádzajúci vlastník {1}</value>
+    <value>Vlastník miestnosti {0} bol určený pomocou obnovovacieho kľúča. Nový vlastník: {2}, predchádzajúci vlastník: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Hlavičky súborov boli prečítané pomocou obnovovacieho kľúča {2} v miestnosti {0}, súbory: {1}</value>

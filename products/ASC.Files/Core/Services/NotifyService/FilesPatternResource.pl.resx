@@ -360,7 +360,7 @@ $AdministratorName, administrator odzyskiwania w Twojej organizacji, usunął(-�
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Twój pokój ma nowego właściciela
 
-$AdministratorName, administrator odzyskiwania w Twojej organizacji, wyznaczył(a) nowego właściciela Twojego pokoju "Zaszyfrowany pokój":"$RoomURL". Nowy właściciel: $NewOwnerName. Pozostajesz w pokoju jako menedżer pokoju.</value>
+$AdministratorName, administrator odzyskiwania w Twojej organizacji, wyznaczył(a) nowego właściciela Twojego pokoju "Zaszyfrowany pokój":"$RoomURL". Nowy właściciel: $NewOwnerName. Pozostajesz w pokoju.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Do Twojego pokoju dodano członka

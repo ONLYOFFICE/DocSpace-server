@@ -43,7 +43,7 @@ public class SetRecoveryKeyAdminsRequestDto
 
     /// <summary>
     /// The DocSpace admins who may give users access to their files back with the recovery key, besides the portal
-    /// owner. Take each from the `id` of a DocSpace admin returned by `GET api/2.0/people`.
+    /// owner, at most 4. Take each from the `id` of a DocSpace admin returned by `GET api/2.0/people`.
     /// </summary>
     /// <example>["9924256B-447C-4F19-9dbd-8ad8c39e8ff5"]</example>
     public List<Guid> UserIds { get; set; }
@@ -134,7 +134,7 @@ public class GetRecoveryFilesRequestDto
 public class GetRecoveryWrapsRequest
 {
     /// <summary>
-    /// The files to hand the wraps of out, by their numeric ids. Take them from `fileIds` of
+    /// The files to hand the wraps of out, by their numeric ids, at most 200. Take them from `fileIds` of
     /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
     /// </summary>
     /// <example>[12345, 12346]</example>
@@ -206,7 +206,7 @@ public class SetRecoveryAccessItemRequest
 
     /// <summary>
     /// The key of the file, encrypted by the client for that key pair of the user, so that the plain key never
-    /// reaches the portal.
+    /// reaches the portal. It holds 1 to 4096 characters.
     /// </summary>
     /// <example>SFBLRQIB...</example>
     public string PrivateKeyEnc { get; set; }
@@ -236,7 +236,7 @@ public class SetRecoveryAccessRequestDto
     public required int RoomId { get; set; }
 
     /// <summary>
-    /// One file key per file.
+    /// One file key per file, at most 200.
     /// </summary>
     /// <example type="array">
     /// [

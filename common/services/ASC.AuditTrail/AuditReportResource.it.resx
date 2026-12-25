@@ -1423,7 +1423,7 @@
     <value>Utente aggiunto dall'organizzazione: {0}. Ruolo: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Proprietario della stanza {0} assegnato con la chiave di recupero: {2}, proprietario precedente {1}</value>
+    <value>Proprietario della stanza {0} assegnato con la chiave di recupero. Nuovo proprietario: {2}, proprietario precedente: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Intestazioni dei file lette con la chiave di recupero {2} nella stanza {0}, file: {1}</value>

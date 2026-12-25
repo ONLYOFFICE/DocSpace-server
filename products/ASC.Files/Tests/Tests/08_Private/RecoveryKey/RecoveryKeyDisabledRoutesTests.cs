@@ -100,22 +100,26 @@ public class RecoveryKeyDisabledRoutesTests(AspireAppFixture fixture) : Recovery
             (HttpMethod.Put, $"{key}/verified", new { id = scene.RecoveryKeyId }),
             (HttpMethod.Put, $"{key}/phraseConfirmed", new { id = scene.RecoveryKeyId })
         ];
+        // With an active key each address is a route: an empty body or none is answered by the route, never as unknown.
+        (await Answers(emptyBodies: true)).Should().NotContain(a => a.EndsWith(": 404", StringComparison.Ordinal));
         await Disable(scene.RecoveryKeyId);
 
-        var others = new List<string>();
-        foreach (var (method, path, body) in routes)
-        {
-            using var response = await SendRawPrivacyRoomRequest(method, path, body == null ? null : JsonSerializer.Serialize(body));
-            if ((int)response.StatusCode != 404)
-            {
-                others.Add($"{method} {path}: {(int)response.StatusCode}");
-            }
-        }
-
-        string.Join(", ", others).Should().BeEmpty();
+        (await Answers(emptyBodies: false)).Should().OnlyContain(a => a.EndsWith(": 404", StringComparison.Ordinal));
 
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle("the wrap stays stored");
         (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();
+
+        async Task<List<string>> Answers(bool emptyBodies)
+        {
+            var answers = new List<string>();
+            foreach (var (method, path, body) in routes)
+            {
+                using var response = await SendRawPrivacyRoomRequest(method, path, body == null ? null : emptyBodies ? "{}" : JsonSerializer.Serialize(body));
+                answers.Add($"{method} {path}: {(int)response.StatusCode}");
+            }
+
+            return answers;
+        }
     }
 
     [Fact]

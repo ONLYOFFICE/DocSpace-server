@@ -1423,7 +1423,7 @@
     <value>Organisaation lisäämä käyttäjä: {0}. Rooli: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Huoneen {0} omistaja määritetty palautusavaimella: {2}, aiempi omistaja {1}</value>
+    <value>Huoneen {0} omistaja määritetty palautusavaimella. Uusi omistaja: {2}, aiempi omistaja: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Tiedostojen otsaketiedot luettu palautusavaimella {2} huoneessa {0}, tiedostot: {1}</value>

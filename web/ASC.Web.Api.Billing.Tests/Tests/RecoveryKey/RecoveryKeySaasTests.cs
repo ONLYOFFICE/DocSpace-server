@@ -251,7 +251,7 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// is still there, unchanged, after the removal completed.
     /// </summary>
     [Fact]
-    public async Task ADeletedUser_ReadsAndWritesNoPinRecord()
+    public async Task ADeletedUser_LeavesThePinRecord()
     {
         var user = await InviteMember(EmployeeType.User);
         var data = JsonSerializer.Serialize(new { Value = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)) });

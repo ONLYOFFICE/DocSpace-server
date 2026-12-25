@@ -119,7 +119,8 @@ public class OwnerController(
     /// no longer belongs to the portal owner. A deleted or disabled `uid` account has the same effect. To check that
     /// the link still works, use `POST api/2.0/authentication/confirm`. The call changes data, and a repeated call with
     /// the same link returns 401. If the new owner is not a DocSpace admin yet, the call makes them one first. The
-    /// previous owner keeps their account and role but loses the owner's rights. The call returns no body. To read the
+    /// previous owner keeps their account and role but loses the owner's rights. If the portal has a recovery key of
+    /// private rooms, the new owner gets an email about it. The call returns no body. To read the
     /// new `ownerId`, use `GET api/2.0/settings` as a signed-in user. After this call, a new transfer needs the new
     /// owner. If no user has the ID in `ownerId`, the call returns 404. If the new owner is a guest or not active, the
     /// call returns 403. It also returns 403 if the `encemail` of the link does not name the portal owner. If

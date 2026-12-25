@@ -243,7 +243,7 @@ public class PrivateRoomAccountHelper(
         finally
         {
             // A failure of the keys does not keep the user on the list, nor one of the list the keys: a disabled account
-            // stops being a recovery administrator for good, also when it is enabled again.
+            // leaves the list, unless it is enabled again before this ran or this failed.
             try
             {
                 await recoveryKeyManager.DropAdminAsync(userId);

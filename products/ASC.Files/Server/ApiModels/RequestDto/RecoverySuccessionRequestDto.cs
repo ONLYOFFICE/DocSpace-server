@@ -187,7 +187,7 @@ public class SetRecoveryKeyWrapRequest
     /// The key of the file, encrypted by the client for the current recovery key, 102 bytes in base64, with the caller
     /// named as its maker. The plain key never reaches the portal.
     /// </summary>
-    /// <example>SFBLRQIB...</example>
+    /// <example>SFBLRQMB...</example>
     public string PrivateKeyEnc { get; set; }
 }
 
@@ -203,9 +203,9 @@ public class SetRecoveryKeyRoomWrapsRequest
     public Guid? Id { get; set; }
 
     /// <summary>
-    /// The wraps, one per file.
+    /// The wraps, one per file, at most 200.
     /// </summary>
-    /// <example>[{"fileId": 12345, "privateKeyEnc": "SFBLRQIB..."}]</example>
+    /// <example>[{"fileId": 12345, "privateKeyEnc": "SFBLRQMB..."}]</example>
     public List<SetRecoveryKeyWrapRequest> Wraps { get; set; }
 }
 
@@ -224,7 +224,7 @@ public class SetRecoveryKeyRoomWrapsRequestDto
     /// <summary>
     /// The recovery key and the wraps.
     /// </summary>
-    /// <example>{"id": "3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b", "wraps": [{"fileId": 12345, "privateKeyEnc": "SFBLRQIB..."}]}</example>
+    /// <example>{"id": "3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b", "wraps": [{"fileId": 12345, "privateKeyEnc": "SFBLRQMB..."}]}</example>
     [FromBody]
     public SetRecoveryKeyRoomWrapsRequest Wraps { get; set; }
 }
@@ -259,7 +259,7 @@ public class GetFormerRecoveryKeyUsersRequestDto
 public class GetRecoveryKeyFileHeadersRequest
 {
     /// <summary>
-    /// The files, by their numeric ids. Take them from `fileId` of the wraps of
+    /// The files, by their numeric ids, at most 50. Take them from `fileId` of the wraps of
     /// `GET api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`.
     /// </summary>
     /// <example>[12345, 12346]</example>
@@ -308,7 +308,7 @@ public class DeleteRecoveryKeyWrapsRequest
     public Guid? Id { get; set; }
 
     /// <summary>
-    /// The files, by their numeric ids. Take them from `fileId` of the wraps of
+    /// The files, by their numeric ids, at most 200. Take them from `fileId` of the wraps of
     /// `GET api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`.
     /// </summary>
     /// <example>[12345, 12346]</example>

@@ -360,7 +360,7 @@ $AdministratorName, organisaatiosi palautuksen järjestelmänvalvoja, poisti tie
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Huoneellasi on uusi omistaja
 
-$AdministratorName, organisaatiosi palautuksen järjestelmänvalvoja, määritti huoneellesi "Salattu huone":"$RoomURL" uuden omistajan. Uusi omistaja: $NewOwnerName. Pysyt huoneessa huoneen hallinnoijana.</value>
+$AdministratorName, organisaatiosi palautuksen järjestelmänvalvoja, määritti huoneellesi "Salattu huone":"$RoomURL" uuden omistajan. Uusi omistaja: $NewOwnerName. Pysyt huoneessa.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Huoneeseesi lisättiin jäsen

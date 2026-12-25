@@ -360,7 +360,7 @@ $AdministratorName, administrator rikuperimi i organizatës suaj, fshiu të dhë
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. Dhoma juaj ka një pronar të ri
 
-$AdministratorName, administrator rikuperimi i organizatës suaj, caktoi $NewOwnerName si pronar të dhomës suaj "Dhomë e enkriptuar":"$RoomURL". Ju mbeteni në dhomë si menaxher i dhomës.</value>
+$AdministratorName, administrator rikuperimi i organizatës suaj, caktoi $NewOwnerName si pronar të dhomës suaj "Dhomë e enkriptuar":"$RoomURL". Ju mbeteni në dhomë.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. U shtua një anëtar në dhomën tuaj

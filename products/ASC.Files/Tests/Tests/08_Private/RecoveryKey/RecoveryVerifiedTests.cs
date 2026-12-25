@@ -41,6 +41,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 [Trait("Feature", "PrivacyRoom")]
 public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
+    private const int KeyVerified = 5185;
+
     /// <summary><c>verifiedOn</c> of the coverage summary and of the room list, read as the portal owner.</summary>
     private async Task<(string? Summary, string? Rooms)> ReportedTimes()
     {
@@ -95,6 +97,7 @@ public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         (first.Status, VerifiedOn(first.Answer)).Should().Be((200, later));
         (second.Status, VerifiedOn(second.Answer)).Should().Be((200, later));
         (await ReportedTimes()).Should().Be((later, later));
+        (await AuditRecordsOf(KeyVerified)).Should().Be(1, "the second call stored nothing");
     }
 
     [Fact]

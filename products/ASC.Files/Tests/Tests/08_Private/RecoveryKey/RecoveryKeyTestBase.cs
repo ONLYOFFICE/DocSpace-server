@@ -484,10 +484,9 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         }, TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
 
         await _filesClient.Authenticate(Owner);
-        using var opened = await SendRawPrivacyRoomRequest(HttpMethod.Post, $"api/2.0/files/share/{Uri.EscapeDataString(token)}/password", JsonSerializer.Serialize(new { proof = Convert.ToBase64String(proof) }));
-        ((int)opened.StatusCode).Should().Be(200);
+        var opened = await _sharingApi.ApplyExternalSharePasswordWithHttpInfoAsync(token, new ExternalShareRequestParam { Proof = Convert.ToBase64String(proof) }, TestContext.Current.CancellationToken);
 
-        return new LinkSession(token, string.Join("; ", opened.Headers.GetValues("Set-Cookie").Select(v => v.Split(';')[0])));
+        return new LinkSession(token, string.Join("; ", opened.Headers["Set-Cookie"].Select(v => v.Split(';')[0])));
     }
 
     /// <summary>Runs the call with the link and its session on every request, the way a browser on the link sends them.</summary>

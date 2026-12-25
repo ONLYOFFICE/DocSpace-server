@@ -358,7 +358,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         /// <summary>
         ///   Looks up a localized string similar to h1. Your room has a new owner
         ///
-        ///$AdministratorName, a recovery administrator of your organization, made $NewOwnerName the owner of your room &quot;Encrypted room&quot;:&quot;$RoomURL&quot;. You stay in the room as a room manager..
+        ///$AdministratorName, a recovery administrator of your organization, made $NewOwnerName the owner of your room &quot;Encrypted room&quot;:&quot;$RoomURL&quot;. You stay in the room..
         /// </summary>
         public static string pattern_RoomOwnerReplacedByOrganization {
             get {

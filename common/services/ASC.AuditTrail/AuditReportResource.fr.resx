@@ -1423,7 +1423,7 @@
     <value>Utilisateur ajouté par l'organisation : {0}. Rôle : {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Propriétaire de la salle {0} désigné avec la clé de récupération : {2}, ancien propriétaire {1}</value>
+    <value>Propriétaire de la salle {0} désigné avec la clé de récupération. Nouveau propriétaire : {2}, ancien propriétaire : {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>En-têtes de fichiers lus avec la clé de récupération {2} dans la salle {0}, fichiers : {1}</value>

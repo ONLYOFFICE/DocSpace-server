@@ -1423,7 +1423,7 @@
     <value>Gebruiker toegevoegd door de organisatie: {0}. Rol: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Eigenaar van de kamer {0} toegewezen met de herstelsleutel: {2}, vorige eigenaar {1}</value>
+    <value>Eigenaar van de kamer {0} toegewezen met de herstelsleutel. Nieuwe eigenaar: {2}, vorige eigenaar: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Bestandsheaders gelezen met de herstelsleutel {2} in de kamer {0}, bestanden: {1}</value>

@@ -359,7 +359,7 @@ $Message</value>
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
     <value>h1. أصبح لغرفتك مالك جديد
 
-قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، بتعيين $NewOwnerName مالكًا لغرفتك "غرفة مشفرة":"$RoomURL". ستبقى في الغرفة بصفة مدير غرفة.</value>
+قام $AdministratorName، وهو مسؤول استرداد في مؤسستك، بتعيين $NewOwnerName مالكًا لغرفتك "غرفة مشفرة":"$RoomURL". ستبقى في الغرفة.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. تمت إضافة عضو إلى غرفتك

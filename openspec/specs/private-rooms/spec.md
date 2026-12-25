@@ -766,7 +766,8 @@ the browser downloads it.
 ### Requirement: An archived private room keeps its protection
 
 Archiving MUST NOT widen access. A DocSpace admin or the Owner who is not a member MUST get 403 on the content, on deleting and on
-unarchiving the room; an archived ordinary room keeps the administrator's rights.
+unarchiving the room, except that a recovery administrator is served the first bytes of its encrypted files; an archived
+ordinary room keeps the administrator's rights.
 
 #### Scenario: Non-member administrator
 
@@ -2514,9 +2515,9 @@ reports no `recoveryKey`.
 ### Requirement: A stored change of the recovery key is recorded whatever follows
 
 Once a call that creates, replaces, disables, enables or deletes the recovery key, deletes the wraps of a former one or stores the time of a check with
-it, `setEncryptionInfo` or `PUT files/access` has stored its change, the call SHALL answer as stored, record its audit event and send its socket event, also
-when the lock of the key cannot be released afterwards. A failure before the change is stored records and sends
-nothing.
+it, `setEncryptionInfo` or `PUT files/access` has stored its change, the call SHALL record its audit event and send its
+socket event, and a failed release of the lock of the key afterwards SHALL NOT change its answer. A failure before the
+change is stored records and sends nothing.
 
 #### Scenario: Lock not released after the save
 
@@ -2841,7 +2842,8 @@ the ids the accounts have in the restored portal. An id without an account there
 
 The routes under `privacyroom/recoveryKey/users/{userId}` SHALL serve a recovery administrator, a member of the room
 or not, and MUST answer 403 to anybody else, anonymous 401. They answer 404 while the `e2e-rooms` app is off, without
-a recovery key in `state` `active`, and when `userId` names no active account. A route with `roomId` answers 404 for an unknown room, 400 for one that is not private, and 403 for one the user cannot read, archived or not.
+a recovery key in `state` `active`, and when `userId` names no active account. A route with `roomId` answers 404 for an
+unknown room, 400 for one that is not private, and 403 for one the user cannot read by an access of their own.
 
 #### Scenario: Listed administrator and owner outside the room
 
@@ -2869,6 +2871,11 @@ a recovery key in `state` `active`, and when `userId` names no active account. A
 
 - **WHEN** `roomId` names no room, a room that is not private, and a private room the user is not a member of
 - **THEN** the answers are 404, 400 and 403
+
+#### Scenario: Link the user opened earlier
+
+- **WHEN** the user opened an external link of the room earlier, and it is in the user's Recent section
+- **THEN** the link counts as an access of the user's own
 
 #### Scenario: Request on a link of the room
 
@@ -3401,7 +3408,8 @@ recovery key in `state` `active`. A route with `roomId` answers 404 for an unkno
 
 - **WHEN** a recovery administrator reads the wraps and the header bytes of an archived private room and deletes its
   wraps with the right password
-- **THEN** each call is served, and a key whose only wraps were in that room can be replaced
+- **THEN** each call is served, and a replacement of a key whose only wraps were in that room leaves no wrap of the
+  former key, so the key can be replaced again
 
 ### Requirement: The private rooms of the portal are listed to a recovery administrator
 
@@ -3535,7 +3543,7 @@ the letter is delivered.
 ### Requirement: A recovery administrator assigns an owner to a private room
 
 `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` SHALL make `userId` the owner and answer 200 with `roomId` and
-`ownerId`, also when the current owner is disabled or removed; an active one stays as a room manager. `userId` MUST name
+`ownerId`, also when the current owner is disabled or removed; an active one stays a member of the room. `userId` MUST name
 an active member of the room, else 400; a room admin or DocSpace admin with a personal key, else 403; who holds a key for
 a current key pair of every file of the room with a wrap for the current or the former recovery key, else 409.
 
@@ -3550,6 +3558,12 @@ a current key pair of every file of the room with a wrap for the current or the 
 
 - **WHEN** the owner of the room is an active account and a recovery administrator names a member who holds the keys of every file that has a wrap
 - **THEN** the answer is 200, the room names the member as its owner, and the former owner is a room manager who still reads the files
+
+#### Scenario: Owner made a user
+
+- **WHEN** the owner of an active or an archived room was made a user, and a recovery administrator names a member who
+  holds the keys of every file that has a wrap
+- **THEN** the answer is 200, the room names the member as its owner, and the former owner is a Content creator
 
 #### Scenario: Archived room
 
@@ -3908,7 +3922,7 @@ record nothing.
 ### Requirement: The routes of the succession stage answer 403 where the recovery key does not exist
 
 On an installation that is not self-hosted, `DELETE files/{fileId}/access/own`, `GET privacyroom/recoveryKey/rooms`,
-`PUT privacyroom/recoveryKey/verified` and the five routes under `privacyroom/recoveryKey/rooms/{roomId}` MUST
+`PUT privacyroom/recoveryKey/verified` and the routes under `privacyroom/recoveryKey/rooms/{roomId}` MUST
 answer 403 to every signed-in caller, the portal owner included; a query value out of range is refused with 400
 first. A recovery key record or a list already in the portal's settings changes nothing there, and
 `getFilesSettings` reports no `isRecoveryAdmin`.
@@ -4346,7 +4360,7 @@ the same file, next to the caller's keys. An item with `error` MUST NOT carry it
 
 On an installation that is not self-hosted, `PUT privacyroom/recoveryKey/disable`, `PUT privacyroom/recoveryKey/enable`,
 `DELETE privacyroom/recoveryKey` and `PUT privacyroom/recoveryKey/phraseConfirmed` MUST answer 403 to every signed-in
-caller, whatever the body, and the background pass SHALL do nothing.
+caller, for a valid body and for an empty object, and the background pass SHALL do nothing.
 
 #### Scenario: SaaS portal
 
@@ -4657,7 +4671,7 @@ answers as without it. A refused call and one that deleted nothing MUST send non
 
 On an installation that is not self-hosted, `PUT privacyroom/recoveryKey/rooms/{roomId}/wraps`,
 `DELETE privacyroom/recoveryKey/former` and `GET privacyroom/recoveryKey/former/users` MUST answer 403 to every signed-in
-caller, whatever the body.
+caller, for a valid body and for an empty object.
 
 #### Scenario: SaaS portal
 
@@ -4737,7 +4751,7 @@ counted in `uncheckedFiles` after the verification is recorded.
 
 ### Requirement: The listed recovery administrators get letters about the key and the list
 
-After the recovery key was created or replaced, or the list of recovery administrators was changed, the server SHALL queue
+After a call created or replaced the recovery key or changed the list of recovery administrators, the server SHALL queue
 the letter of the portal owner also to every recovery administrator who is on the list after the change, except the
 caller; also when the portal owner made the call. A call that changed nothing MUST queue none, and a deletion of wraps
 queues none to them. The answer does not depend on the letters.
