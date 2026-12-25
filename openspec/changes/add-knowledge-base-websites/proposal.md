@@ -40,6 +40,10 @@ Knowledge room, a public website, listed above the files, whose page an AI chat 
   from the room, the embeddings of its files and websites, and the reading of a website's page.
 - A duplicate of a Knowledge room gets the websites of the original, each read and indexed again; while web search is
   off they are `Failed` in the copy.
+- A Knowledge room carries `websitesCount`, the number of its websites. Adding a website moves the date and the author of
+  the room's last change, as adding a file does; deleting one does not.
+- When the data of a user is removed (`startRemove`), the websites they added go to the owner of each room; when it is
+  reassigned (`startReassign`), to the recipient.
 - Adding and deleting a website are recorded in the audit trail (by the website id) and in the room history
   and its report (with the address); the table is part of the portal backup.
 
@@ -56,25 +60,44 @@ None. Knowledge rooms, their listing and the knowledge a chat round gets are gov
   and settings of the AI rooms" and "Rights on a Knowledge room's files" of "Vectorization of knowledge"),
   and for the pages of websites the knowledge search of a chat round finds, and for the indexing of a website's
   page. Two existing requirements are MODIFIED: "Indexing state of a Knowledge room" counts the room's websites,
-  and the query of "Searching knowledge in a chat" reads the pages of the rooms' websites.
+  and the query of "Searching knowledge in a chat" reads the pages of the rooms' websites. What `startRemove` and
+  `startReassign` do with websites is a new requirement here; the requirements of `people-and-groups` on the two
+  operations stay as they are.
 - `history-and-audit`: "Actions that produce a history entry" is MODIFIED, its complete tracked set gains
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`; how those entries and their report rows read is an ADDED
   requirement of `ai-agents`.
 
-"Source of the charges of a Knowledge room" (`getCustomerOperations`) is already in `openspec/specs/ai-agents`; this
-delta does not repeat it.
+"Source of the charges of a Knowledge room" (`getCustomerOperations`) and the source of a chat without a context folder
+("Billing of AI usage on a hosted portal") are already in `openspec/specs/ai-agents`; this delta does not repeat them.
 
 ## Breaks current behaviour
 
-Two effects reach portals without any website: the source of the AI charges and the indexing of a file the search index
-refuses a part of. The others need a room that holds websites, or add a field or an event.
+These effects reach portals without any website, each with its bullet below: the context folders of a chat, the key of
+the web search, the source of the AI charges, the end of a file's indexing, the new fields and keys (`websites`,
+`websitesCount`, `CreateWebsite`), `s:change-ai-config`, the fields of a knowledge search hit and the addresses that
+webhooks and photos resolve. The others need a room that holds websites.
 
+- Context folders of a chat: the AI chat service no longer reads `actionArgs.folderContexts` and `folderContext`. They and
+  the schema `AiFolderContextRef` are gone from `aichat_2.0.json`; a client that still sends them gets no error, and the
+  model is not told of those folders. The file tools of a chat in an AI project work in the caller's My documents,
+  where the first picked folder was their place before. A chat outside a project and outside any entry has no source of
+  its charges, where it named the first context folder.
+- Key of the web search (`testConnection`, `configure` and `setActiveConfig` of the AI chat service): a key with a
+  character that cannot be sent in an HTTP header, anything but a tab and printable ASCII, is refused with 400. Line
+  breaks at the end of the key are still accepted. Before, the service did not check the key, and `setActiveConfig`
+  stored it.
 - Charges on a hosted portal (`getCustomerOperations`, the wallet history): a chat opened from a Knowledge room had the
   `sourceType` `Folder` and the embeddings of the room `Agent`; both are `KnowledgeBase` now, with the room's id and
   title. Charges recorded before the change keep their type. A client that groups or filters by `sourceType` meets a
   new value.
 - `vectorizationStatus` of a file: when the search index refuses a part of the file's chunks, the file ends `Failed`; it
-  ended `Completed` without them.
+  ended `Completed` without them. When deleting the chunks of a deleted file or publishing the end of the task fails, the
+  task still releases the file's heartbeat, which it did not before.
+- A Knowledge room gains `websitesCount` in every answer that carries the room, 0 while it holds none; the field is null
+  for every other folder and room.
+- The date and the author of the last change of a Knowledge room, and of the folders above it, change when a website is
+  added, as when a file is.
+- `startRemove` and `startReassign` also change the `createdBy` of the websites of that user.
 - `getFolderByFolderId` of a Knowledge room: the response gains `websites`. While the room holds no website it
   is an empty list, and `files`, `folders`, `total`, `count` and paging are what they are today. Once it holds
   websites, they take the first positions of the paged list, `total` and `count` include them, and the files
@@ -108,16 +131,21 @@ refuses a part of. The others need a room that holds websites, or add a field or
 - Room history (`getFolderHistory`, `createReportFolderHistory`) of a Knowledge room: two new action keys,
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`, with `data` `{ id, url }`. A client that does not know
   them yet has to skip or show them generically; the web client adds their wording.
-- Webhooks and People (photo from a URL): what is accepted, refused or retried does not change; a host that does
-  not exist is logged as a warning instead of an error.
+- Webhooks and People (photo from a URL): a host with a non-ASCII name is resolved in its ASCII form. On Linux such a name
+  did not resolve, so an address refused or retried there before is accepted once it resolves to a public address
+  (design.md §3). For other hosts what is accepted, refused or retried does not change. A host that does not exist is
+  logged as a warning instead of an error.
 
 No row of `openspec/deviations.md` is touched.
 
 ## Impact
 
-- Core: `UrlValidator` (ASC.Core.Common) tells a host that does not exist from a DNS failure.
+- Core: `UrlValidator` (ASC.Core.Common) tells a host that does not exist from a DNS failure and resolves a host by its
+  ASCII name.
+- People: `RemoveProgressItem` and `ReassignProgressItem` (ASC.Data.Reassigns) move the websites of the user after the
+  files.
 - Files: a new EF entity and table (one MySQL SaaS migration, design.md "Migration Plan") without a foreign
-  key to the room, its rows deleted by `FolderDao.DeleteFolderAsync` with the room's subtree, and a
+  key to the room, its rows marked deleted by `FolderDao.DeleteFolderAsync` with the room's subtree, and a
   `vectorization_status` column; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
   branch only); `FolderContentDto` (`websites`); four actions in `AiHubController`; `FileSecurity` reused for
   the rights; `SocketManager` plus the hub entries in `common/ASC.Socket.Server/DocSpaceEvents.cs`; audit actions;
@@ -132,5 +160,6 @@ No row of `openspec/deviations.md` is touched.
   several index names with `ignore_unavailable`); its hit gains `url` and loses `relativeUrl`; the knowledge search's description and prompt
   name websites.
 - Web search: the rule whether it is on moves from `WebSearchStorageService` (ASC.AI) to `WebSearchReader`
-  (ASC.AI.Integration), which `AiAccessibility` asks for `FileSecurity`.
+  (ASC.AI.Integration), which `AiAccessibility` asks for `FileSecurity`. In the AI chat service every request of the page
+  read and of the plugins' search goes through `searchProviderFetch`.
 - SDKs and OpenAPI documents: regenerated for the new field, the new `security` key and the operations.
