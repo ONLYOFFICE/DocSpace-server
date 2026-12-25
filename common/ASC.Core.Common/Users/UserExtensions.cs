@@ -142,6 +142,14 @@ public static class UserExtensions
 
             return !string.IsNullOrEmpty(ui.SsoNameId);
         }
+
+        /// <summary>
+        /// Whether somebody else who may edit the account may set its names: only while its activation status is <see cref="EmployeeActivationStatus.Pending"/>, and never for an LDAP or SSO account, whose names come from the directory.
+        /// </summary>
+        public bool NamesMayBeSetByAnother()
+        {
+            return ui is { ActivationStatus: EmployeeActivationStatus.Pending } && !ui.IsLDAP() && !ui.IsSSO();
+        }
     }
 
     // ReSharper disable once InconsistentNaming

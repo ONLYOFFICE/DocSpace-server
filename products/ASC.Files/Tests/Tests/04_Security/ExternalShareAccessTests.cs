@@ -211,6 +211,110 @@ public class ExternalShareAccessTests(AspireAppFixture fixture) : BaseTest(fixtu
         result.Status.Should().Be(ExternalShareStatus.Ok);
     }
 
+    /// <remarks>
+    /// Archiving a room does not take its links out of the portal restriction: both checks of a link apply it, the resolution of the link and the read of the content on its token.
+    /// </remarks>
+    [Fact]
+    public async Task AccessExistingLinksOfArchivedRoom_WhenBlockEnabled_AsAnonymous_AreDenied()
+    {
+        // Arrange — the links open while sharing is allowed, also with the room archived
+        var (room, file, roomToken, fileToken) = await CreateArchivedRoomWithLinksAsync();
+        await _filesClient.Authenticate(null);
+        (await StatusOfAsync(roomToken)).Should().Be(ExternalShareStatus.Ok);
+        (await StatusOfAsync(fileToken)).Should().Be(ExternalShareStatus.Ok);
+        (await ReadRoomAsync(roomToken, room.Id)).Should().Be(HttpStatusCode.OK);
+        (await ReadFileAsync(fileToken, file.Id)).Should().Be(HttpStatusCode.OK);
+
+        // Act
+        await SetExternalSharingAsync(externalShare: false, applyToDocuments: false, applyToRooms: true, blockExisting: true);
+        await _filesClient.Authenticate(null);
+
+        // Assert
+        (await StatusOfAsync(roomToken)).Should().Be(ExternalShareStatus.ExternalAccessDenied);
+        (await StatusOfAsync(fileToken)).Should().Be(ExternalShareStatus.ExternalAccessDenied);
+        (await ReadRoomAsync(roomToken, room.Id)).Should().Be(HttpStatusCode.Forbidden);
+        (await ReadFileAsync(fileToken, file.Id)).Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task AccessExistingLinksOfArchivedRoom_WhenBlockEnabled_AsSignedInNonMember_ReturnsOk()
+    {
+        // Arrange
+        var (room, _, roomToken, fileToken) = await CreateArchivedRoomWithLinksAsync();
+        await SetExternalSharingAsync(externalShare: false, applyToDocuments: false, applyToRooms: true, blockExisting: true);
+        var member = await InviteContact(EmployeeType.User);
+
+        // Act
+        await _filesClient.Authenticate(member);
+
+        // Assert — a signed-in account is not external, as for a link of an active room
+        (await StatusOfAsync(roomToken)).Should().Be(ExternalShareStatus.Ok);
+        (await StatusOfAsync(fileToken)).Should().Be(ExternalShareStatus.Ok);
+        (await ReadRoomAsync(roomToken, room.Id)).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    public async Task AccessExistingLinkOfArchivedRoom_WhenRestrictionDoesNotReachIt_AsAnonymous_ReturnsOk(bool applyToDocuments, bool applyToRooms, bool blockExisting)
+    {
+        // Arrange
+        var (_, _, roomToken, _) = await CreateArchivedRoomWithLinksAsync();
+
+        // Act — the restriction covers My Documents only, or leaves the existing links alone
+        await SetExternalSharingAsync(externalShare: false, applyToDocuments: applyToDocuments, applyToRooms: applyToRooms, blockExisting: blockExisting);
+        await _filesClient.Authenticate(null);
+
+        // Assert
+        (await StatusOfAsync(roomToken)).Should().Be(ExternalShareStatus.Ok);
+    }
+
+    private async Task<(FolderDto Room, FileDto File, string RoomToken, string FileToken)> CreateArchivedRoomWithLinksAsync()
+    {
+        await _filesClient.Authenticate(Owner);
+        var room = await CreatePublicRoom("Autotest Archived Restricted Room");
+        var file = await CreateFile("Autotest Archived Restricted File.docx", room.Id);
+        var roomToken = (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        var fileToken = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id, new FileLinkRequest(Guid.NewGuid(), FileShare.Read), TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        await ArchiveRoom(room.Id);
+
+        return (room, file, roomToken, fileToken);
+    }
+
+    private async Task<ExternalShareStatus> StatusOfAsync(string token)
+    {
+        return (await _sharingApi.GetExternalShareDataAsync(token, cancellationToken: TestContext.Current.CancellationToken)).Response.Status;
+    }
+
+    private Task<HttpStatusCode> ReadRoomAsync(string token, int roomId)
+    {
+        return StatusCodeWithTokenAsync(token, async () => (await _foldersApi.GetFolderByFolderIdWithHttpInfoAsync(roomId, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private Task<HttpStatusCode> ReadFileAsync(string token, int fileId)
+    {
+        return StatusCodeWithTokenAsync(token, async () => (await _filesApi.GetFileInfoWithHttpInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private async Task<HttpStatusCode> StatusCodeWithTokenAsync(string token, Func<Task<HttpStatusCode>> call)
+    {
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, token);
+
+        try
+        {
+            return await call();
+        }
+        catch (ApiException exception)
+        {
+            return (HttpStatusCode)exception.ErrorCode;
+        }
+        finally
+        {
+            _filesClient.DefaultRequestHeaders.Remove(HttpRequestExtensions.RequestTokenHeader);
+        }
+    }
+
     [Fact]
     [Trait("Category", "Bug")]
     [Trait("Bug", "82051")]
