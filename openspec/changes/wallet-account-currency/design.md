@@ -64,7 +64,9 @@ account, the prices and the rate in separate requests, each of which can fail.
    service that answers with an error is asked by every renewal, and the error starts the count of silent portals anew.
 11. **The amount is read once more after a top-up** (`ITariffService.EnsureWalletBalanceAsync`, `readAmountAgain`). The top-up covers the
    shortfall to the cent, and the accounting service converts at the rate it has when it is charged. When the amount has
-   risen, the wallet is topped up to the new one, once. When nothing was topped up it is not read again. An amount that cannot be
+   risen, the wallet is topped up to the new one, once. When nothing was topped up it is not read again:
+   the caller has just read it. `moveSubscriptionToWallet` therefore reads it again after the move, which takes time as well, and
+   keeps the amount from before the move when that read fails and the currency is the same. An amount that cannot be
    read again is taken as unchanged. The second top-up goes on from the balance and the bonus the first one knew, so a failed read
    between them charges nothing on top, and an unknown outcome of it leaves the decision to the payment. The
    `validUntil` of a rate is not used: the rate is read anew each time.
@@ -74,9 +76,9 @@ is given), "Automatic top-up and low-balance watch" (settings without a currency
 
 ## Risks / Trade-offs
 
-- `moveSubscriptionToWallet` learns the final currency only after the move: it reads the account again, and the amount when
-  the currency is another one; a failure there comes after the subscription has ended, nothing is bought, and the money
-  stays in the wallet.
+- `moveSubscriptionToWallet` learns the final currency only after the move: it reads the account and the amount
+  again; a failure to read the account, or the amount in another currency, comes after the subscription has ended, nothing
+  is bought, and the money stays in the wallet.
 - A rate that rises again between the second read of the amount and the payment can still leave the wallet short.
 - A price list asks for the balance whenever a listed service has a price in another currency than its base one;
   the wait for each read of `WalletCurrencyHelper` is limited (`WalletCurrencyHelper._shownReadTimeout`), so a page waits

@@ -216,7 +216,8 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 
 - **WHEN** the account is in EUR, the plan has no EUR price and the accounting service converts USD to EUR
 - **THEN** the amount to pay is the base price at that rate, rounded up to cents, and a missing part is topped up in EUR
-- **AND** when that amount has risen once the top-up is in the wallet, the wallet is topped up once more to the new one, in five deposits at most
+- **AND** when that amount has risen once the balance is moved, the new one is paid; when it cannot be read then, the one from before the move is
+- **AND** when it has risen once the top-up is in the wallet, the wallet is topped up once more to the new one, in five deposits at most
 
 #### Scenario: Move changes the currency of the account
 

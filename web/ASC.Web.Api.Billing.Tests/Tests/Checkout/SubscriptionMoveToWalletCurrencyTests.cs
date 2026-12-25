@@ -77,6 +77,39 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         PaymentCalls.Where(c => c.Route is DepositRoute or ChangeRoute).Select(c => c.Route).Should().Equal(DepositRoute, DepositRoute, ChangeRoute);
     }
 
+    // After the move the wallet holds what the plan cost before it, and the rate has risen meanwhile.
+    [Fact]
+    public async Task MoveSubscriptionToWallet_RateRisesDuringTheMove_TopsUpTheDifference()
+    {
+        await ArrangeSubscriptionAsync(Plans.AdminYearProductId);
+        Payments.Balance(0m, PaymentServiceStub.CurrencyWithARisingRate)
+            .On(PaymentService.Billing, "POST", MoveRoute, _ =>
+            {
+                Payments.Balance(Plans.AdminWalletYearPrice * Admins * PaymentServiceStub.LastRisingRate, PaymentServiceStub.CurrencyWithARisingRate);
+
+                return MovedNothing();
+            });
+
+        await MoveAsync(Plans.AdminWalletYearPlanName);
+
+        var paid = PaymentCalls.Where(c => c.Route is MoveRoute or DepositRoute or ChangeRoute).Select(c => c.Route).ToList();
+        paid.First().Should().Be(MoveRoute);
+        paid.Last().Should().Be(ChangeRoute);
+        paid.Should().Contain(DepositRoute, "the wallet is short of the amount to pay now");
+    }
+
+    // The subscription has ended by then, so the plan is bought at the amount known before the move.
+    [Fact]
+    public async Task MoveSubscriptionToWallet_RateCannotBeReadAfterTheMove_BuysAtTheKnownAmount()
+    {
+        await ArrangeSubscriptionAsync(Plans.AdminYearProductId);
+        Payments.Balance(0m, PaymentServiceStub.CurrencyWithOneRateAnswer);
+
+        await MoveAsync(Plans.AdminWalletYearPlanName);
+
+        PaymentCalls.Where(c => c.Route is DepositRoute or ChangeRoute).Select(c => c.Route).Should().Equal(DepositRoute, ChangeRoute);
+    }
+
     [Fact]
     public async Task MoveSubscriptionToWallet_AccountCannotBeRead_ThrowsAndMovesNothing()
     {

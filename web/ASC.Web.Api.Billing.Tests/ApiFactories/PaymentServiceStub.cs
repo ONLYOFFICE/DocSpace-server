@@ -122,7 +122,19 @@ public sealed class PaymentServiceStub : IDisposable
     /// <summary>A currency whose rate is higher at every request, whoever sends it.</summary>
     public const string CurrencyWithARisingRate = "NOK";
 
+    /// <summary>A currency whose rate the service gives once per run of the stub, for one test only.</summary>
+    public const string CurrencyWithOneRateAnswer = "DKK";
+
     private static int _risingRateRequests;
+    private static int _oneRateRequests;
+
+    /// <summary>The last rate given to <see cref="CurrencyWithARisingRate"/>: the next one is higher.</summary>
+    public static decimal LastRisingRate => RisingRate(Volatile.Read(ref _risingRateRequests));
+
+    private static decimal RisingRate(int requests)
+    {
+        return 10 + requests * 0.01m;
+    }
 
     /// <summary>The reason such an answer gives.</summary>
     public const string RateRefusalDetail = "secret detail";
@@ -335,6 +347,8 @@ public sealed class PaymentServiceStub : IDisposable
         {
             case CurrencyWithoutARateNow:
                 return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "exchange_rate_unavailable"));
+            case CurrencyWithOneRateAnswer when Interlocked.Increment(ref _oneRateRequests) > 1:
+                return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "exchange_rate_unavailable"));
             case CurrencyWithoutTheRoute:
                 return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "validation_error"));
             case CurrencyForbidden:
@@ -345,7 +359,8 @@ public sealed class PaymentServiceStub : IDisposable
         {
             ("USD", "EUR") => EuroRate,
             ("EUR", "USD") => 1 / EuroRate,
-            ("USD", CurrencyWithARisingRate) => 10 + Interlocked.Increment(ref _risingRateRequests) * 0.01m,
+            ("USD", CurrencyWithARisingRate) => RisingRate(Interlocked.Increment(ref _risingRateRequests)),
+            ("USD", CurrencyWithOneRateAnswer) => 7,
             ("USD", "USD") or ("EUR", "EUR") => 1,
             _ => null
         };

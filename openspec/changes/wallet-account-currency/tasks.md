@@ -51,6 +51,8 @@ Branch `feature/multi-currency-v4.1`.
   `Unit/WalletCurrencyRulesTests.cs::UnsupportedCurrencyMessage_NamesWhatIsAccepted`
 - [x] 2.7 "Moving the subscription balance to the wallet": `BT/Checkout/SubscriptionMoveToWalletCurrencyTests.cs`, with an
   account in EUR, one the move opens or changes, and one that cannot be read before or after the move; an amount that rises
+  during the move is `::MoveSubscriptionToWallet_RateRisesDuringTheMove_TopsUpTheDifference` there, one that cannot be read after it
+  `::MoveSubscriptionToWallet_RateCannotBeReadAfterTheMove_BuysAtTheKnownAmount`; one that rises
   during the top-up is `::MoveSubscriptionToWallet_RateRisesDuringTheTopUp_TopsUpTheDifference` there and
   `Unit/TariffServiceWalletCoverageTests.cs::EnsureWalletBalance_AmountRoseAndTheBonusIsUnreadable_ChargesOnlyTheRise`,
   `::EnsureWalletBalance_TopUpForTheRiseIsUnconfirmed_LeavesItToThePayment`,

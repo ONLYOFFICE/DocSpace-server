@@ -42,6 +42,9 @@ internal static partial class PaymentControllerLogger
     [LoggerMessage(LogLevel.Error, "The top-up {depositId} of tenant {tenantId} could not be read from the accounting service")]
     public static partial void ErrorTopUpNotRead(this ILogger<PaymentController> logger, int tenantId, long depositId, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "The amount to pay in {currency} could not be read again after the subscription of tenant {tenantId} was moved to the wallet, it is taken as unchanged")]
+    public static partial void WarningAmountNotReadAfterTheMove(this ILogger<PaymentController> logger, int tenantId, string currency, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "The invoice link of the top-up {depositId} of tenant {tenantId} could not be read from the billing service")]
     public static partial void ErrorInvoiceLinkNotRead(this ILogger<PaymentController> logger, int tenantId, long depositId, Exception exception);
 }

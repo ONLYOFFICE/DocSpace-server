@@ -525,9 +525,9 @@ public class PaymentController(
     /// cannot be read, it returns 500. The subscription may have ended all the same. Some errors come after the subscription has ended.
     /// The moved money is then in the wallet. If the wallet and the bonus still fall short after the top-up, the call
     /// returns 402. If the wallet balance cannot be read for the top-up, the call returns 404. The move can
-    /// open the wallet account or change its currency. So the call reads the wallet account again after the move. If
-    /// the currency is another one, the call also reads the price and the rate again. These reads can fail after the
-    /// move. The call returns the same codes for them and buys nothing.
+    /// open the wallet account or change its currency. So after it the call reads the account, the price, and the rate again.
+    /// If the account cannot be read then, the call returns the same codes. It buys nothing.
+    /// The same holds for the price and the rate if the currency has changed. Otherwise the call keeps the first amount.
     /// </remarks>
     /// <summary>
     /// Move the subscription to the wallet
@@ -539,8 +539,8 @@ public class PaymentController(
     [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, the billing service failed or gave no answer to the move, the accounting service does not know the currency of the price or of the wallet account, or the wallet and the bonus are still short of the price after the top-up")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer, its paid plan has no subscription, or after the move the wallet balance cannot be read")]
-    [SwaggerResponse(500, "The accounting service refused the request for the wallet account, the price or the exchange rate, or its answer could not be read: nothing was moved if it failed before the move, and nothing was bought if it failed after it; or the answer of the billing service to the move could not be read: the subscription may have ended")]
-    [SwaggerResponse(502, "The accounting service did not answer, answered with a server error or had no price or exchange rate now when it was asked for the wallet account, the price or the exchange rate; nothing was moved if this happened before the move, and nothing was bought if it happened after it")]
+    [SwaggerResponse(500, "The accounting service refused the request for the wallet account, the price or the exchange rate, or its answer could not be read: nothing was moved if it failed before the move, and nothing was bought if the account, or the amount in a changed currency, could not be read after it; or the answer of the billing service to the move could not be read: the subscription may have ended")]
+    [SwaggerResponse(502, "The accounting service did not answer, answered with a server error or had no price or exchange rate now when it was asked for the wallet account, the price or the exchange rate; nothing was moved if this happened before the move, and nothing was bought if the account, or the amount in a changed currency, could not be read after it")]
     [HttpPost("subscription/movetowallet")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<bool> MoveSubscriptionToWallet(QuantityRequestDto inDto)
@@ -608,10 +608,22 @@ public class PaymentController(
         // money stays in the wallet, and nothing is charged in a guessed currency.
         openedCurrency = (await tariffService.ReadCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
 
-        if (!string.IsNullOrEmpty(openedCurrency) && openedCurrency != currency)
+        var currencyChanged = !string.IsNullOrEmpty(openedCurrency) && openedCurrency != currency;
+
+        if (currencyChanged)
         {
             currency = openedCurrency;
+        }
+
+        // The move takes time, and the price or the rate may have changed meanwhile, so the amount is read again too.
+        try
+        {
             requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(quota, productQty, currency);
+        }
+        catch (Exception exception) when (!currencyChanged)
+        {
+            // the amount known before the move stands: the subscription has ended, and the purchase itself decides
+            logger.WarningAmountNotReadAfterTheMove(tenant.Id, currency, exception);
         }
 
         // Make sure the wallet and the bonus cover the cost, topping the wallet up for the missing amount if necessary.
