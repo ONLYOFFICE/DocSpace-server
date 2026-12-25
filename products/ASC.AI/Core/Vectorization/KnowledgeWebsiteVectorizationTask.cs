@@ -102,6 +102,8 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 
             try
             {
+                await PublishChanges();
+
                 var heartBeatFactory = services.GetRequiredService<IHeartBeatFactory>();
                 heartBeat = await heartBeatFactory.CreateAsync(KnowledgeWebsiteVectors.GetHeartBeatKey(_websiteId), Timeout, PulseInterval, CancellationToken);
                 held = true;
@@ -200,7 +202,10 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
     {
         var settings = services.GetRequiredService<VectorizationGlobalSettings>();
 
-        var read = KnowledgeWebsitePage.From(await crawl(), website.Url, settings.MaxContentLength);
+        var crawled = await crawl();
+        await PublishChanges();
+
+        var read = KnowledgeWebsitePage.From(crawled, website.Url, settings.MaxContentLength);
         if (read is not KnowledgeWebsitePage.Readable page)
         {
             LogNotReadable(read, settings.MaxContentLength, logger);
