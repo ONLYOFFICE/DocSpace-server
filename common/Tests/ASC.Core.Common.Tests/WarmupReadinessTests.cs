@@ -158,6 +158,34 @@ public class WarmupReadinessTests
         registration.Factory(provider).Should().BeOfType<TimeLimitedHealthCheck>();
     }
 
+    /// <summary>
+    /// Characterization of the real check and client, with the keys of buildtools/config/redis.json: the reason for <see cref="TimeLimitedHealthCheck"/>.
+    /// </summary>
+    [Fact]
+    public async Task RedisHealthCheck_RedisIsNotThere_IgnoresTheCancellationWithoutTheTimeLimit()
+    {
+        var configuration = new RedisConfiguration
+        {
+            Hosts = [new RedisHost { Host = "127.0.0.1", Port = 1 }],
+            ConnectTimeout = 1000,
+            SyncTimeout = 10_000,
+            ConnectRetry = 2,
+            Database = 0,
+            PoolSize = 1
+        };
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(configuration.ConfigurationOptions);
+        var check = new RedisHealthCheck(connection);
+        var context = new HealthCheckContext { Registration = new HealthCheckRegistration("redis", check, null, null) };
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        var unlimited = check.CheckHealthAsync(context, cancellation.Token);
+        var limited = () => new TimeLimitedHealthCheck(check).CheckHealthAsync(context, cancellation.Token);
+
+        await limited.Should().ThrowAsync<OperationCanceledException>();
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        unlimited.IsCompleted.Should().BeFalse("the client waits for its SyncTimeout");
+    }
+
     [Fact]
     public async Task WarmupFileCreation_NothingItNeedsIsThere_StillSendsItsRequestWithoutCredentials()
     {
