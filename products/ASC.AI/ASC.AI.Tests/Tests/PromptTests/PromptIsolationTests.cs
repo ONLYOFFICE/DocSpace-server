@@ -104,6 +104,7 @@ public class PromptIsolationTests(AspireAppFixture fixture) : PromptsTestBase(fi
     /// "not found". The call must not report success.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "82809")]
     public async Task Delete_AnotherUsersPrompt_DoesNotReportSuccess()
     {

@@ -30,6 +30,7 @@
 // Public License v3.
 //
 // SPDX-License-Identifier: AGPL-3.0-only
+
 namespace ASC.Web.Api.Billing.Tests.Tests.Wallet;
 
 /// <summary>
@@ -38,6 +39,18 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Wallet;
 /// </summary>
 public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
+    /// <summary>The answer of billing with no top-up open.</summary>
+    private const string NoOpenDeposit = """{"Status":"none","Deposits":[]}""";
+
+    /// <summary>The answer of billing once the first deposit is accepted: that top-up, still processing.</summary>
+    private const string OpenDepositProcessing = """
+        {
+          "Status": "processing",
+          "Deposits": [
+            {"Id": "in_autotest", "Status": "processing", "Amount": 45.0, "Currency": "USD", "ChargedAmount": 45.0, "ChargedCurrency": "USD", "Created": "2026-12-24T00:00:00Z", "Url": "https://invoice.stripe.com/i/autotest"}
+          ]
+        }
+        """;
 
     /// <summary>
     /// W18, bug 86410: the automatic top-up takes an accepted but unconfirmed deposit for done and stays on, so its next pass
@@ -48,23 +61,47 @@ public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixtur
     [Trait("Bug", "86410")]
     public async Task AutoTopUp_DepositNotYetOnTheBalance_IsNotChargedAgain()
     {
-        // Arrange: a balance below the minimum, a billing that accepts every deposit and an accounting that lags
+        // Arrange: a balance below the minimum, a billing that accepts every deposit and keeps it open, and an
+        // accounting that lags
+        var deposited = 0;
+
         Payments.Customer(Owner.Email).Balance(5m)
-            .On(PaymentService.Billing, "POST", "/billing/Deposit", "\"ok\"");
+            .On(PaymentService.Billing, "POST", "/billing/Deposit", _ =>
+            {
+                Interlocked.Exchange(ref deposited, 1);
+
+                return PaymentServiceAnswer.Json("\"ok\"");
+            })
+            .On(PaymentService.Billing, "POST", "/billing/GetOpenDeposit", _ => PaymentServiceAnswer.Json(
+                Volatile.Read(ref deposited) == 0 ? NoOpenDeposit : OpenDepositProcessing));
 
         await _webApiClient.Authenticate(Owner);
+        await SetAutoTopUpAsync(enabled: true);
+
+        try
+        {
+            // Act: the first deposit, then its balance poll (15 retries a second apart, within 30 s) and two passes of
+            // the poller after it
+            var first = await WaitForDepositsAsync(1, TimeSpan.FromSeconds(60));
+            first.Should().BeGreaterThanOrEqualTo(1, "the balance is below the minimum, so the poller tops it up");
+
+            var deposits = await WaitForDepositsAsync(2, TimeSpan.FromSeconds(30) + Constants.PaymentStubTopUpPeriod * 2);
+
+            // Assert
+            deposits.Should().Be(1, "the first deposit was accepted and may still reach the balance, so charging again risks a double charge");
+        }
+        finally
+        {
+            // the poller skips this portal again, so the other tests of the run do not wait behind it
+            await SetAutoTopUpAsync(enabled: false);
+        }
+    }
+
+    private async Task SetAutoTopUpAsync(bool enabled)
+    {
         await _paymentApi.SetTenantWalletSettingsAsync(
-            new TenantWalletSettingsRequestDto(new SetWalletTopUpSettingsRequest(enabled: true, minBalance: 10, upToBalance: 50, currency: "USD")),
+            new TenantWalletSettingsRequestDto(new SetWalletTopUpSettingsRequest(enabled: enabled, minBalance: 10, upToBalance: 50, currency: "USD")),
             TestContext.Current.CancellationToken);
-
-        // Act: the first deposit, then the time of its balance poll (30 s) and several passes of the poller after it
-        var first = await WaitForDepositsAsync(1, TimeSpan.FromSeconds(60));
-        first.Should().BeGreaterThanOrEqualTo(1, "the balance is below the minimum, so the poller tops it up");
-
-        var deposits = await WaitForDepositsAsync(2, TimeSpan.FromSeconds(30) + Constants.PaymentStubTopUpPeriod * 8);
-
-        // Assert
-        deposits.Should().Be(1, "the first deposit was accepted and may still reach the balance, so charging again risks a double charge");
     }
 
     private async Task<int> WaitForDepositsAsync(int atLeast, TimeSpan within)

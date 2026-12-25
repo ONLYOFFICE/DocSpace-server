@@ -36,10 +36,10 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 
 /// <summary>
 /// backupFileUpload.ashx, the chunked upload of an archive to restore from, which the backup service
-/// serves outside the REST API and therefore outside the SDK. The handler answers every request with 200
-/// and a JSON object whose <c>success</c> says whether it was taken; a refusal carries the reason in
-/// <c>message</c>. Uploading only writes the portal's own file in the temporary backup store; no restore
-/// is started by it.
+/// serves outside the REST API and therefore outside the SDK. Today the handler answers every request with
+/// 200 and a JSON object whose <c>success</c> says whether it was taken, a refusal with the reason in
+/// <c>message</c>; the tests of bug 86368 expect a refusal to answer 400 or 403. Uploading only writes the
+/// portal's own file in the temporary backup store; no restore is started by it.
 /// </summary>
 public class BackupFileUploadTests(
     AspireAppFixture fixture)

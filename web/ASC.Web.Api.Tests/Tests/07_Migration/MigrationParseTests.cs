@@ -391,7 +391,6 @@ public class MigrationParseTests(
     /// refuses a finished job without that list before the loop.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task FinishMigration_WelcomeEmailAfterAParse_AnswersNoMigrationInProgress()
     {
         // Arrange

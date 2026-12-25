@@ -126,7 +126,6 @@ public class ChatProjectModelTests(AspireAppFixture fixture) : ChatProjectTestBa
     /// member role of a project in place of Read.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task GetModel_ProjectMember_ReadsTheFixedModelAndChatsOnIt()
     {
         // Arrange: where a composer with a hidden picker gets the name of the fixed model from, for a member as well.

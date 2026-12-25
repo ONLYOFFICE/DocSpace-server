@@ -255,6 +255,29 @@ public class OperationStatusListingTests(
         right.Should().ContainSingle().Which.Id.Should().Be(del.Id);
     }
 
+    /// <summary>
+    /// Bug 86394: <c>GET fileops/move</c> is answered by the check endpoint, which refuses it for the missing
+    /// <c>destFolderId</c> (400), so a started move cannot be read by its type as the other kinds can.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86394")]
+    public async Task GetOperationStatusesByType_ActiveMove_ListsIt()
+    {
+        // Arrange
+        var myDocs = await GetUserFolderIdAsync(Owner);
+        var (folderId, _) = await Seed(myDocs, "Autotest ByType Move Listed", LongFiles);
+        var room = await CreateCustomRoom("Autotest ByType Move Listed Room");
+        var move = Started(await StartMoveOfFolderContent(folderId, room.Id), FileOperationType.Move);
+
+        // Act
+        var asMove = await GetStatusesByType(FileOperationType.Move);
+
+        // Assert
+        asMove.Should().ContainSingle(o => o.Id == move.Id).Which.Operation.Should().Be(FileOperationType.Move);
+        await ExpectNothingRunning();
+    }
+
     [Fact]
     public async Task GetOperationStatusesByType_ActiveMove_IsNotMixedIntoCopyKindAndGeneralListReportsItAsMove()
     {

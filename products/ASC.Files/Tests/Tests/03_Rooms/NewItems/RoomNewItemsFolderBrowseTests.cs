@@ -48,6 +48,7 @@ public class RoomNewItemsFolderBrowseTests(
     /// never calls <c>getRoomInfo</c> after the file is created, to isolate the folder-listing mechanism alone.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84797")]
     public async Task GetFolder_ByMemberWithoutOpeningTheFile_KeepsTheFilesNewMark()
     {

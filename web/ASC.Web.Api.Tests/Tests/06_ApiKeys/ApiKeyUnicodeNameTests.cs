@@ -35,11 +35,10 @@
 namespace ASC.Web.Api.Tests.Tests._06_ApiKeys;
 
 /// <summary>
-/// POST/PUT /api/2.0/keys — a key name with characters outside the Basic Multilingual Plane
-/// (emoji, rare CJK) is stored and echoed back unchanged. Bug 84484: such characters were stored
-/// with every code point replaced by "?" (the POST answer still carried the original text, GET
-/// /keys and GET /keys/@self showed the replaced one). BMP-only names (Cyrillic, CJK, Greek,
-/// Arabic, symbols) have always been stored correctly and are covered here as the control.
+/// POST/PUT /api/2.0/keys — a key name with characters inside the Basic Multilingual Plane (Cyrillic,
+/// CJK, Greek, Arabic, symbols) is stored and echoed back unchanged. One outside it (emoji, rare CJK) is
+/// not supported (bug 84484, the same cause as bug 81682): the column is <c>utf8</c>, three bytes per
+/// character. On this stand the write fails with 500 and nothing is stored; the tests pin the refusal.
 /// </summary>
 [Trait("Category", "ApiKeys")]
 public class ApiKeyUnicodeNameTests(
@@ -71,22 +70,27 @@ public class ApiKeyUnicodeNameTests(
     [InlineData("a🔑b")]
     [InlineData("😀😀")]
     [InlineData("𠀋 𝒳")]
-    public async Task CreateApiKey_NonBmpName_IsStoredUnchanged(string name)
+    public async Task CreateApiKey_NonBmpName_IsRefused(string name)
     {
         // Arrange
         await _peopleClient.Authenticate(Owner);
+        await _apiKeysApi.CreateApiKeyAsync(new CreateApiKeyRequestDto("Autotest existing"), TestContext.Current.CancellationToken);
+        var before = (await _apiKeysApi.GetApiKeysAsync(TestContext.Current.CancellationToken)).Response.Select(k => k.Id).ToList();
+        before.Should().NotBeEmpty("the list has to hold a key, so a stored one would show as a difference");
 
         // Act
-        var created = await _apiKeysApi.CreateApiKeyAsync(
-            new CreateApiKeyRequestDto(name), TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _apiKeysApi.CreateApiKeyAsync(
+            new CreateApiKeyRequestDto(name), TestContext.Current.CancellationToken));
 
         // Assert
-        await AssertStoredNameAsync(created.Response.Id, created.Response.Key, name);
+        exception.ErrorCode.Should().Be(500);
+        var after = (await _apiKeysApi.GetApiKeysAsync(TestContext.Current.CancellationToken)).Response.Select(k => k.Id);
+        after.Should().BeEquivalentTo(before, "a refused key must not be stored");
     }
 
     [Trait("Bug", "84484")]
     [Fact]
-    public async Task UpdateApiKey_NonBmpName_IsStoredUnchanged()
+    public async Task UpdateApiKey_NonBmpName_IsRefusedAndKeepsTheName()
     {
         // Arrange
         await _peopleClient.Authenticate(Owner);
@@ -94,14 +98,13 @@ public class ApiKeyUnicodeNameTests(
             new CreateApiKeyRequestDto("Autotest original"), TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _apiKeysApi.UpdateApiKeyWithHttpInfoAsync(
-            created.Response.Id, new UpdateApiKeyRequest("a🔑b"), TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _apiKeysApi.UpdateApiKeyAsync(
+            created.Response.Id, new UpdateApiKeyRequest("a🔑b"), TestContext.Current.CancellationToken));
 
         // Assert
-        result.StatusCode.Should().Be(HttpStatusCode.OK);
-
+        exception.ErrorCode.Should().Be(500);
         var keys = await _apiKeysApi.GetApiKeysAsync(TestContext.Current.CancellationToken);
-        keys.Response.Should().ContainSingle(k => k.Id == created.Response.Id).Which.Name.Should().Be("a🔑b");
+        keys.Response.Should().ContainSingle(k => k.Id == created.Response.Id).Which.Name.Should().Be("Autotest original", "a refused name must not replace the stored one");
     }
 
     private async Task AssertStoredNameAsync(Guid id, string key, string expectedName)

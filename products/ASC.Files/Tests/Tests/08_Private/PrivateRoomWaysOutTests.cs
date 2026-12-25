@@ -78,6 +78,7 @@ public class PrivateRoomWaysOutTests(AspireAppFixture fixture) : PrivateRoomCont
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85725")]
     public async Task AFolderDeletedFromAPrivateRoom_DoesNotGoToTheTrash()
     {

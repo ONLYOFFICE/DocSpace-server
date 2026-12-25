@@ -62,6 +62,27 @@ public abstract class BackupLifecycleTestBase(AspireAppFixture fixture) : Backup
         return (counts?.Free ?? 0) + (counts?.Paid ?? 0);
     }
 
+    /// <summary>
+    /// A backup that every check of the request accepts and the job fails to write: an S3 storage at a name that never
+    /// resolves (the reserved <c>.invalid</c> domain). Without S3 keys on the server the job fails earlier, on opening
+    /// the store; either way it ends with an error.
+    /// </summary>
+    protected static StartBackupRequestDto FailingInTheJob()
+    {
+        return new StartBackupRequestDto
+        {
+            StorageType = BackupStorageType.ThirdPartyConsumer,
+            StorageParams =
+            [
+                new ItemKeyValuePairObjectObject("module", "s3"),
+                new ItemKeyValuePairObjectObject("bucket", "autotest"),
+                new ItemKeyValuePairObjectObject("region", "us-east-1"),
+                new ItemKeyValuePairObjectObject("serviceurl", "http://autotest.invalid"),
+                new ItemKeyValuePairObjectObject("forcepathstyle", "true")
+            ]
+        };
+    }
+
     /// <summary>Starts a DataStore backup, asserts the answer is a 200 that names a job, and returns the task id without waiting.</summary>
     protected async Task<string> StartDataStoreBackupAsync()
     {

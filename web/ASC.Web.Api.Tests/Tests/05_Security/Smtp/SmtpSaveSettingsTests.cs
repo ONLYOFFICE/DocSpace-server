@@ -124,6 +124,7 @@ public class SmtpSaveSettingsTests(
     /// malformed sender address or server name was stored and refused nowhere.
     /// </summary>
     [Theory]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86198")]
     [InlineData("SenderAddress", "not-an-email")]
     [InlineData("Host", "not a host !!")]

@@ -46,7 +46,6 @@ public class QuotaSettingsValidationTests(AspireAppFixture fixture) : BaseTest(f
     private const int OneGigabyte = 1_073_741_824;
 
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task SaveRoomQuotaSettings_AbovePortalQuota_Returns400()
     {
         // Arrange
@@ -58,13 +57,12 @@ public class QuotaSettingsValidationTests(AspireAppFixture fixture) : BaseTest(f
                 new QuotaSettingsRequestDto(true, new QuotaSettingsRequestDtoDefaultQuota(AbovePortalQuota)),
                 TestContext.Current.CancellationToken));
 
-        // Assert: a plain Exception is thrown, which answers 500 instead of the 400 of the user default (Q1)
+        // Assert: 400, as for the user default; a plain Exception answered 500 before the fix (Q1)
         exception.ErrorCode.Should().Be(400);
         exception.ErrorContent!.ToString().Should().Contain("Failed to set quota per room. The entered value is greater than the total storage.");
     }
 
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task SaveAiAgentQuotaSettings_AbovePortalQuota_Returns400()
     {
         // Arrange
@@ -81,7 +79,6 @@ public class QuotaSettingsValidationTests(AspireAppFixture fixture) : BaseTest(f
     }
 
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task SaveRoomQuotaSettings_NotWholeNumber_Returns400()
     {
         // Arrange

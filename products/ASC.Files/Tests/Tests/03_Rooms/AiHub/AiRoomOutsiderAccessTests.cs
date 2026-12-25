@@ -158,9 +158,10 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
     /// <summary>
     /// Without <c>searchArea=AiHub</c> the flag filters the Rooms section, where no Instructions room lives, so the room
     /// is not listed; it is listed with <c>searchArea=AiHub</c> (the test above). The description of getRoomAiFolder
-    /// that sent callers to <c>withAiFolder=true</c> alone is bug 86104.
+    /// still sends callers to <c>withAiFolder=true</c> alone (bug 86104).
     /// </summary>
     [Fact]
+    [Trait("Bug", "86104")]
     public async Task GetRoomsFolder_WithAiFolderAlone_DoesNotListTheInstructionsRoom()
     {
         // Arrange

@@ -56,6 +56,7 @@ public class GroupPermissionUpdateGroupTests(
 
     // POST rejects a spaces-only groupName with 400 (bug 81421); PUT had no such check and saved "   " as the name.
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85640")]
     public async Task UpdateGroup_SpacesOnlyGroupName_BadRequestAndNameUnchanged()
     {

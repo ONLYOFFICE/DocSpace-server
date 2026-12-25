@@ -50,20 +50,20 @@ public class RecentRetentionTests(
 
     /// <remarks>
     /// Bug 85872: a mark older than one month is deleted when the next mark of the portal is saved
-    /// (<c>TagDao.DeleteTagsBeforeSave</c>), so a file opened 60 days ago is gone from Recent although
+    /// (<c>TagDao.DeleteTagsBeforeSave</c>), so a file opened 89 days ago is gone from Recent although
     /// the product promises 90 days.
     /// </remarks>
     [Trait("Category", "Bug")]
     [Trait("Bug", "85872")]
     [Fact]
-    public async Task Recent_FileOpened60DaysAgo_StaysInRecent()
+    public async Task Recent_FileOpened89DaysAgo_StaysInRecent()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
-        var oldFile = await CreateFileInMy("Autotest Recent 60 Days.docx", Owner);
+        var oldFile = await CreateFileInMy("Autotest Recent 89 Days.docx", Owner);
         await AddToRecentAndWaitAsync(oldFile);
-        await AgeRecentMarkAsync(oldFile.Id, days: 60);
-        var newFile = await CreateFileInMy("Autotest Recent Fresh After 60.docx", Owner);
+        await AgeRecentMarkAsync(oldFile.Id, days: 89);
+        var newFile = await CreateFileInMy("Autotest Recent Fresh After 89.docx", Owner);
 
         // Act
         await AddToRecentAndWaitAsync(newFile);
@@ -74,14 +74,14 @@ public class RecentRetentionTests(
     }
 
     [Fact]
-    public async Task Recent_FileOpened100DaysAgo_LeavesRecent()
+    public async Task Recent_FileOpened91DaysAgo_LeavesRecent()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
-        var oldFile = await CreateFileInMy("Autotest Recent 100 Days.docx", Owner);
+        var oldFile = await CreateFileInMy("Autotest Recent 91 Days.docx", Owner);
         await AddToRecentAndWaitAsync(oldFile);
-        await AgeRecentMarkAsync(oldFile.Id, days: 100);
-        var newFile = await CreateFileInMy("Autotest Recent Fresh After 100.docx", Owner);
+        await AgeRecentMarkAsync(oldFile.Id, days: 91);
+        var newFile = await CreateFileInMy("Autotest Recent Fresh After 91.docx", Owner);
 
         // Act
         await AddToRecentAndWaitAsync(newFile);

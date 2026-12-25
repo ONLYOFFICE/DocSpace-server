@@ -46,6 +46,7 @@ public class EditingStartRefusedClaimBugTests(AspireAppFixture fixture) : Editin
     /// with 403. The refused claim must not drop the owner's session, and a repeat is refused again.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86071")]
     public async Task StartEditFile_RefusedEditingAloneClaimOfAnotherUser_KeepsTheOwnersSession()
     {

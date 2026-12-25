@@ -48,6 +48,7 @@ public class TextToDocxQuotaTests(AspireAppFixture fixture) : TextToDocxPortTest
     /// hears about it. The export has to answer the way the Files API answers for the same room.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "83071")]
     public async Task Export_IntoRoomOutOfQuota_AnswersLikeTheFilesApi()
     {

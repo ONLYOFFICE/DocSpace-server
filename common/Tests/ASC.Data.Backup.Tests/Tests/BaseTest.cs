@@ -40,7 +40,7 @@ public class BaseTest(
 {
     private PortalClients _clients = null!;
 
-    /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
+    /// <summary>The assembly's Aspire host, for a test that needs another portal or a client of its own.</summary>
     protected AspireAppFixture Fixture => fixture;
 
     // The portal and its owner created for this test, never shared with another one.

@@ -44,6 +44,7 @@ public class FormFillingRoomLinkAccessTests(
     : BaseTest(fixture)
 {
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85843")]
     public async Task SetRoomLink_FormFillingRoomLinkWithReadAccess_IsRefusedAndTheLinkKeepsFillForms()
     {

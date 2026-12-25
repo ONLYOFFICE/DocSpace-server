@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 public class MetadataPrivateRoomTests(AspireAppFixture fixture) : _08_Privacy.PrivateRoomContentTestBase(fixture)
 {
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85235")]
     public async Task PrivateRoom_RefusesTemplatesAndValues_AndStaysWithoutMetadata()
     {
@@ -66,6 +67,7 @@ public class MetadataPrivateRoomTests(AspireAppFixture fixture) : _08_Privacy.Pr
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85235")]
     public async Task FileOfAPrivateRoom_RefusesValuesAndCustomFields()
     {

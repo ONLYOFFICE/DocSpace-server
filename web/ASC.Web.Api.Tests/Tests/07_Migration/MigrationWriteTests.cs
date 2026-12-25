@@ -160,6 +160,7 @@ public class MigrationWriteTests(
     /// ClearMigration answers 200 but the finished/failed job keeps being reported by the status
     /// endpoint: the job is never actually cleared.
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84792")]
     [Fact]
     public async Task ClearMigration_FinishedFailedJob_RemovesTheJob()
@@ -181,6 +182,7 @@ public class MigrationWriteTests(
     /// A job that failed before it wrote any log should answer 404 like the no-job case, but
     /// answers 403 with a broken Kestrel response ("Content-Length mismatch").
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84791")]
     [Fact]
     public async Task GetMigrationLogs_JobFailedBeforeWritingLog_ThrowsNotFound()

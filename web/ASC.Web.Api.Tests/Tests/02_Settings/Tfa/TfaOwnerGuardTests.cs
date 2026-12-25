@@ -35,10 +35,11 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Tfa;
 
 /// <summary>
 /// The owner guard of <c>PUT settings/tfaapp</c> (403 when the owner is named in <c>id</c> or <c>mandatoryUsers</c>
-/// while <c>id</c> is not the caller's own; the check reads <c>id</c>, not the caller's role), the empty string
-/// <c>PUT settings/tfaappwithlink</c> returns when the method is off or the caller is exempt, and the empty body of
-/// <c>GET settings/tfaapp/confirm</c> when no method applies to the caller. <c>type</c> None is used where the
-/// method itself does not matter, because switching a method on resets every session of the portal.
+/// while <c>id</c> is not the caller's own; the check reads <c>id</c>, not the caller's role, so the owner naming
+/// themselves without their own <c>id</c> is refused too, which is bug 79262 and its test expects accepted), the
+/// empty string <c>PUT settings/tfaappwithlink</c> returns when the method is off or the caller is exempt, and the
+/// empty body of <c>GET settings/tfaapp/confirm</c> when no method applies to the caller. <c>type</c> None is used
+/// where the method itself does not matter, because switching a method on resets every session of the portal.
 /// </summary>
 [Trait("Category", "Settings")]
 public class TfaOwnerGuardTests(

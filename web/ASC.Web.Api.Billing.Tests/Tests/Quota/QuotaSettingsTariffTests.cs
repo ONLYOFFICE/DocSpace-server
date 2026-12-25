@@ -81,7 +81,6 @@ public class QuotaSettingsTariffTests(AspireAppFixture fixture) : BaseTest(fixtu
     }
 
     [Theory]
-    [Trait("Category", "Bug")]
     [InlineData("roomquotasettings")]
     [InlineData("aiagentquotasettings")]
     public async Task SaveEntityDefaultQuota_AboveTariffTotalStorage_Returns400(string setting)
@@ -92,8 +91,7 @@ public class QuotaSettingsTariffTests(AspireAppFixture fixture) : BaseTest(fixtu
         // Act
         var status = await SendQuotaSettingAsync(setting, AboveTotalStorage);
 
-        // Assert: the sibling user default answers 400 for the same condition; these two throw a plain
-        // Exception, which the middleware reports as 500 (Q1).
+        // Assert: 400, as the sibling user default answers; a plain Exception answered 500 before the fix (Q1).
         status.Should().Be(HttpStatusCode.BadRequest);
     }
 

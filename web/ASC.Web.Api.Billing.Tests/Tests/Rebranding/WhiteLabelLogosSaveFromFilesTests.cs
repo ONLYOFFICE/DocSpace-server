@@ -73,6 +73,7 @@ public class WhiteLabelLogosSaveFromFilesTests(AspireAppFixture fixture) : White
     /// <c>Convert.ToInt32</c> on the name throw, which surfaced as an unhandled 500 instead of a validation error.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84674")]
     public async Task SaveWhiteLabelSettingsFromFiles_FileNameWithoutLeadingSlot_ReturnsBadRequest()
     {

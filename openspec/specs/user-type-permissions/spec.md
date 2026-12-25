@@ -211,9 +211,8 @@ removals and link management are refused to every non-member.
 
 Archived rooms SHALL be read-only: no user type can create rooms in the Archive, pin archived rooms, edit
 them, invite users, assign or change member roles, or remove users from them. Viewing members, history and
-info stays open to every type; restoring and deleting an archived room need the Room admin type for own
-rooms and the DocSpace admin type or the Owner for any room. An archived room cannot be copied; it is restored
-first (see `room-types`).
+info stays open to every type; copying, restoring and deleting an archived room need the Room admin type
+for own rooms and the DocSpace admin type or the Owner for any room.
 
 #### Scenario: Archive action matrix by user type
 
@@ -225,6 +224,8 @@ first (see `room-types`).
 | View the member list                           | ✔ | ✔ | ✔ | ✔ | ✔ |
 | View room history                              | ✔ | ✔ | ✔ | ✔ | ✔ |
 | View room info                                 | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Create a copy of own archived room in Rooms    | ✔ | ✔ | ✔ |   |   |
+| Create a copy of someone else's room in Rooms  | ✔ | ✔ |   |   |   |
 | Restore own room                               | ✔ | ✔ | ✔ |   |   |
 | Restore any room                               | ✔ | ✔ |   |   |   |
 | Delete own room                                | ✔ | ✔ | ✔ |   |   |

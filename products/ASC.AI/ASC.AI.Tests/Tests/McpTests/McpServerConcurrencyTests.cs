@@ -53,8 +53,8 @@ public class McpServerConcurrencyTests(AspireAppFixture fixture) : McpTestBase(f
     }
 
     /// <summary>
-    /// A24: one registration wins and is stored whole. The status of a loser is not asserted: it gets the soft "already
-    /// registered" answer or, when its insert races the winner's, 403; taken as not a defect, the stored data is right.
+    /// A24: one registration wins and is stored whole. A loser gets the soft "already registered" answer or, when its
+    /// insert races the winner's, 403 (taken as not a defect); any other answer fails the test.
     /// </summary>
     [Fact]
     public async Task Add_EightConcurrentRegistrationsOfOneName_StoreItOnce()
@@ -77,6 +77,10 @@ public class McpServerConcurrencyTests(AspireAppFixture fixture) : McpTestBase(f
         var results = await Task.WhenAll(configs.Select(TryAddAsync));
 
         results.Count(r => r.Success == true).Should().Be(1, "exactly one registration wins");
+        results.Where(r => r.Success != true).Should().AllSatisfy(r =>
+            (r.Status == HttpStatusCode.OK && r.SoftMessage?.Contains("already registered") == true
+                || r.Status == HttpStatusCode.Forbidden)
+            .Should().BeTrue($"a loser is refused as a duplicate, softly or with 403: {r}"));
 
         var stored = await ListServersAsync();
         stored.Keys.Should().BeEquivalentTo(["contested"]);

@@ -303,7 +303,7 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     }
 
     /// <summary>
-    /// The only caller of the SDK restore call in the suite. The body goes through <see cref="RestoreGuard"/>
+    /// The SDK restore call for any body but the all-zero one. The body goes through <see cref="RestoreGuard"/>
     /// first, which throws before anything is sent unless the body provably cannot reach the restore
     /// queue: a restore that really queues replaces the data of the portal, or with <c>dump</c> of the whole
     /// server database of the run. A non-2xx answer raises <see cref="ApiException"/>.
@@ -324,13 +324,13 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     }
 
     /// <summary>
-    /// The raw request with the all-zero <c>backupId</c> of bug 86372, the one body the server is known to
-    /// queue. <see cref="RestoreGuard.SendAllZeroBackupIdAsync{T}"/> fixes the body, so nothing else can be
-    /// sent here. The caller disposes the response.
+    /// The restore with the all-zero <c>backupId</c> of bug 86372, the one body the server is known to
+    /// queue. <see cref="RestoreGuard.SendAllZeroBackupIdAsync{T}"/> fixes the DTO, so nothing else can be
+    /// sent here. A non-2xx answer raises <see cref="ApiException"/>.
     /// </summary>
-    protected Task<HttpResponseMessage> StartAllZeroBackupIdRestoreAsync()
+    protected Task<BackupProgressWrapper> StartAllZeroBackupIdRestoreAsync()
     {
-        return RestoreGuard.SendAllZeroBackupIdAsync(body => _backup.PostRawAsync("api/2.0/backup/startrestore", body, TestContext.Current.CancellationToken));
+        return RestoreGuard.SendAllZeroBackupIdAsync(dto => _backupApi.StartBackupRestoreAsync(dto, TestContext.Current.CancellationToken));
     }
 
     // The queue holds no job of this task that is still going. A queue without any job counts as quiet.

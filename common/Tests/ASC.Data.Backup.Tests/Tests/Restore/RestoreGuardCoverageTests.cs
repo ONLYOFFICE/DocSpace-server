@@ -36,8 +36,8 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 
 /// <summary>
 /// Nothing goes around the restore guard: the SDK restore call and the raw restore route appear in the
-/// suite's sources only in <c>BackupTestBase</c> - the SDK call once, the raw route twice (the guarded
-/// call and the fixed all-zero body of bug 86372) - and each inside the delegate handed to
+/// suite's sources only in <c>BackupTestBase</c> - the SDK call twice (the guarded call and the fixed
+/// all-zero DTO of bug 86372), the raw route once - and each inside the delegate handed to
 /// <see cref="RestoreGuard"/>. The sources are scanned as text with their comments blanked out, so a
 /// comment that names the endpoint is not taken for a call. It needs no portal and sends nothing.
 /// </summary>
@@ -86,7 +86,7 @@ public class RestoreGuardCoverageTests
     }
 
     [Fact]
-    public void GuardedHelper_MakesOneSdkCallAndTwoRawCalls_EachInsideTheGuard()
+    public void GuardedHelper_MakesTwoSdkCallsAndOneRawCall_EachInsideTheGuard()
     {
         // Arrange
         var helper = ReadSuiteSources().Single(source => source.Name == HelperFile).Code;
@@ -96,20 +96,23 @@ public class RestoreGuardCoverageTests
         var routes = _rawRoute.Matches(helper);
 
         // Assert
-        sdkCalls.Should().HaveCount(1);
-        routes.Should().HaveCount(2, "one guarded raw call, and the fixed all-zero body of bug 86372");
+        sdkCalls.Should().HaveCount(2, "one guarded typed call, and the fixed all-zero DTO of bug 86372");
+        routes.Should().HaveCount(1);
 
-        foreach (var index in sdkCalls.Select(match => match.Index).Concat(routes.Select(match => match.Index)))
+        const string allZeroCall = "RestoreGuard.SendAllZeroBackupIdAsync(dto => _backupApi.StartBackupRestoreAsync(dto,";
+        var allZero = helper.IndexOf(allZeroCall, StringComparison.Ordinal);
+        allZero.Should().BeGreaterThanOrEqualTo(0, "the all-zero call has to send exactly the DTO the guard hands it");
+        var allZeroSdkCall = _sdkCall.Match(helper, allZero).Index;
+
+        var guarded = sdkCalls.Select(match => match.Index).Concat(routes.Select(match => match.Index)).Where(index => index != allZeroSdkCall);
+
+        foreach (var index in guarded)
         {
-            var guard = helper.LastIndexOf("RestoreGuard.Send", index, StringComparison.Ordinal);
+            var guard = helper.LastIndexOf("RestoreGuard.SendAsync(", index, StringComparison.Ordinal);
 
             guard.Should().BeGreaterThanOrEqualTo(0);
             (index - guard).Should().BeLessThan(400, "the call has to sit inside the delegate passed to the guard");
         }
-
-        helper.Should().Contain(
-            "RestoreGuard.SendAllZeroBackupIdAsync(body => _backup.PostRawAsync(\"api/2.0/backup/startrestore\", body,",
-            "the all-zero call has to post exactly the body the guard hands it");
     }
 
     // Every .cs file of the suite outside bin and obj, with its comments blanked out.

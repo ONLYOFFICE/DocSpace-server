@@ -127,14 +127,12 @@ public static class RestoreGuard
     /// GUID, with no <c>storageParams</c> and no <c>dump</c>. It is the subject of bug 86372: the server
     /// answers 200 and queues a restore with no source, which fails when the worker tries to download the
     /// archive, before the portal is put into the restoring state. After the fix it is refused with 404 and
-    /// queues nothing. No other body may be sent this way: <paramref name="send"/> gets only this text.
+    /// queues nothing. No other body may be sent this way: <paramref name="send"/> gets only this DTO.
     /// </summary>
-    public static async Task<T> SendAllZeroBackupIdAsync<T>(Func<string, Task<T>> send)
+    public static async Task<T> SendAllZeroBackupIdAsync<T>(Func<StartBackupRestoreRequestDto, Task<T>> send)
     {
-        return await send(AllZeroBackupIdBody);
+        return await send(new StartBackupRestoreRequestDto(backupId: "00000000-0000-0000-0000-000000000000"));
     }
-
-    private const string AllZeroBackupIdBody = """{"backupId":"00000000-0000-0000-0000-000000000000"}""";
 
     /// <summary>Runs the check over a typed DTO and only then <paramref name="send"/>.</summary>
     public static async Task<T> SendAsync<T>(StartBackupRestoreRequestDto? dto, Func<Task<T>> send)

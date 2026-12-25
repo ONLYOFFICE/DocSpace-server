@@ -128,6 +128,7 @@ public class MoveBatchBugTests(
     /// to do with it - and the file that blocks it is not in the selection at all.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84725")]
     public async Task MoveBatch_FolderHoldingFileOpenInEditor_DoesNotCancelTheMoveOfTheWholeSelection()
     {

@@ -272,8 +272,8 @@ public class RoomLetterRecipientsTests
 
     /// <summary>
     /// N2, bug 86143: the form filling letters skip the rooms-activity and mute checks. The bug names the letters about a
-    /// filling started and stopped; "your turn" goes out through the same <c>SendFormFillingEvent</c> and is asked about
-    /// in the bug: if it has to reach the recipient always, its case is rewritten to expect the letter.
+    /// filling started and stopped; "your turn" goes out through the same <c>SendFormFillingEvent</c>, whether it is
+    /// covered too is asked in the bug.
     /// </summary>
     [Theory]
     [Trait("Category", "Bug")]

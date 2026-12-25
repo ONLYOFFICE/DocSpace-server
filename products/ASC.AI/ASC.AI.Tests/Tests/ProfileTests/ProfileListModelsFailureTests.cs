@@ -83,21 +83,24 @@ public class ProfileListModelsFailureTests(AspireAppFixture fixture) : ProfileTe
 
         await cancellation.CancelAsync();
         listener.Stop();
-        await dropping;
+        var accepted = await dropping;
 
+        accepted.Should().BePositive("the service reached the provider's port and the connection was accepted");
         outcome.Status.Should().Be(502, $"listed {JsonSerializer.Serialize(listed)} {outcome.Body}");
     }
 
-    // Accepts every connection, reads what the caller sent and closes the socket without writing anything.
-    private static async Task DropConnectionsAsync(System.Net.Sockets.TcpListener listener, CancellationToken cancellationToken)
+    // Accepts every connection, reads what the caller sent and closes the socket without writing anything; returns how many it accepted.
+    private static async Task<int> DropConnectionsAsync(System.Net.Sockets.TcpListener listener, CancellationToken cancellationToken)
     {
         var buffer = new byte[4096];
+        var accepted = 0;
 
         try
         {
             while (true)
             {
                 using var client = await listener.AcceptTcpClientAsync(cancellationToken);
+                accepted++;
                 _ = await client.GetStream().ReadAsync(buffer, cancellationToken);
             }
         }
@@ -105,5 +108,7 @@ public class ProfileListModelsFailureTests(AspireAppFixture fixture) : ProfileTe
         {
             // The listener was stopped: the test is over.
         }
+
+        return accepted;
     }
 }

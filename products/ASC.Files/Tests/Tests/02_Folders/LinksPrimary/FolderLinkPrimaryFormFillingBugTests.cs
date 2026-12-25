@@ -76,6 +76,7 @@ public class FolderLinkPrimaryFormFillingBugTests(
 
     /// <summary>An update without the stored expirationDate is skipped whole: 200, and the link still works.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85568")]
     public async Task SetFolderPrimaryExternalLink_RevokeOfALinkWithAnExpirationDate_RevokesIt()
     {
@@ -96,6 +97,7 @@ public class FolderLinkPrimaryFormFillingBugTests(
 
     /// <summary>A revoke that carries a new expirationDate is skipped whole: 200, and the link still works.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85568")]
     public async Task SetFolderPrimaryExternalLink_RevokeSendingANewExpirationDate_RevokesIt()
     {
@@ -124,6 +126,7 @@ public class FolderLinkPrimaryFormFillingBugTests(
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86068")]
     public async Task GetPrimaryLink_FolderInsideAFormFillingRoom_GetsAPrimaryLinkToFillOut()
     {

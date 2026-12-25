@@ -54,13 +54,18 @@ public class CancelBackupWaitingJobTests(
     /// <summary>The threads of the backup queue: <c>RegisterQueue&lt;BackupProgressItem&gt;(5, ...)</c> in <c>BackupWorkerServiceExtensions</c>; the test stack sets no override.</summary>
     private const int BackupQueueThreads = 5;
 
+    private static readonly TimeSpan _queueTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long a marker may take: a released thread first ends the blocker it held, then takes the marker.</summary>
+    private static readonly TimeSpan _markerTimeout = TimeSpan.FromMinutes(3);
+
     [Fact]
     [Trait("Category", "Bug")]
     [Trait("Bug", "86333")]
     public async Task CancelBackup_JobWaitingForAFreeThread_DoesNotRunAfterTheCancel()
     {
         Assert.SkipWhen(
-            string.Equals(Environment.GetEnvironmentVariable("Docker"), "true", StringComparison.OrdinalIgnoreCase),
+            AspireAppFixture.IsDocker("integration-test"),
             "The blockers write to a socket of the test process on 127.0.0.1, which the services in containers do not reach.");
 
         var ct = TestContext.Current.CancellationToken;
@@ -81,6 +86,10 @@ public class CancelBackupWaitingJobTests(
 
             var taskId = await StartDataStoreBackupAsync();
 
+            // the job is in the queue (Running is set when it is enqueued), not only published, so the cancel meets a waiting job
+            (await WaitForJobAsync(_backupApi, job => job?.TaskId == taskId && job.Status == DistributedTaskStatus.Running && !job.IsCompleted)).Should().BeTrue(
+                "the backup under test has to wait in the queue before the cancel");
+
             // Act
             var canceled = await _backupApi.CancelBackupAsync(ct);
 
@@ -96,23 +105,26 @@ public class CancelBackupWaitingJobTests(
 
             await ReleaseAsync(blockers, sink);
 
-            // Assert: give the freed threads time to take the cancelled job; it must not have been archived
-            var deadline = DateTime.UtcNow.AddSeconds(90);
-            bool archived;
+            // markers: one backup per thread, started in a row, so each thread gets one behind its share of the queue
+            // (the queue hands jobs to its threads in turn, and the class runs alone); once all are archived, a cancelled
+            // job still in the queue has run before them
+            var markers = new List<(PortalClients Portal, string TaskId)>();
 
-            while (true)
+            foreach (var blocker in blockers)
             {
-                archived = (await ListHistoryIdsAsync()).Contains(Canonical(taskId));
-
-                if (archived || DateTime.UtcNow >= deadline)
-                {
-                    break;
-                }
-
-                await Task.Delay(1000, ct);
+                var marker = await blocker.BackupApi.StartBackupAsync(new StartBackupRequestDto { StorageType = BackupStorageType.DataStore }, ct);
+                markers.Add((blocker, marker.Response.TaskId));
             }
 
-            archived.Should().BeFalse("cancelbackup answered true for this backup before any thread took it");
+            foreach (var (portal, markerId) in markers)
+            {
+                (await WaitForArchiveAsync(portal.BackupApi, markerId)).Should().BeTrue(
+                    "every marker has to be archived before the history is read");
+            }
+
+            // Assert
+            (await ListHistoryIdsAsync()).Should().NotContain(
+                Canonical(taskId), "cancelbackup answered true for this backup before any thread took it");
         }
         finally
         {
@@ -141,7 +153,11 @@ public class CancelBackupWaitingJobTests(
             ct);
 
         await portal.BackupHttpClient.Authenticate(portal.Owner);
-        var started = await portal.BackupApi.StartBackupAsync(
+        BackupProgressWrapper started;
+
+        try
+        {
+            started = await portal.BackupApi.StartBackupAsync(
             new StartBackupRequestDto
             {
                 StorageType = BackupStorageType.ThirdPartyConsumer,
@@ -156,10 +172,65 @@ public class CancelBackupWaitingJobTests(
                 ]
             },
             ct);
+        }
+        catch (ApiException exception) when (exception.ErrorCode == 400)
+        {
+            throw new InvalidOperationException(
+                $"The service refused the blocker's S3 address {sink.Url}; the blockers need another way to hold the queue.", exception);
+        }
 
         started.StatusCode.Should().Be(200);
 
         return portal;
+    }
+
+    /// <summary>Polls the backup progress of a portal until <paramref name="until"/> holds or the deadline passes; returns whether it held.</summary>
+    private static async Task<bool> WaitForJobAsync(BackupApi api, Func<BackupProgressDto?, bool> until)
+    {
+        var deadline = DateTime.UtcNow + _queueTimeout;
+
+        while (true)
+        {
+            var job = (await api.GetBackupProgressAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+            if (until(job))
+            {
+                return true;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                return false;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Polls the backup history of a portal until it holds the archive of <paramref name="taskId"/>. The progress of a
+    /// blocker portal cannot be used: it answers the first job of the portal, and the cancelled blocker may be that one.
+    /// </summary>
+    private static async Task<bool> WaitForArchiveAsync(BackupApi api, string taskId)
+    {
+        var deadline = DateTime.UtcNow + _markerTimeout;
+
+        while (true)
+        {
+            var history = (await api.GetBackupHistoryAsync(cancellationToken: TestContext.Current.CancellationToken)).Response ?? [];
+
+            if (history.Any(record => record.Id.ToString() == Canonical(taskId)))
+            {
+                return true;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                return false;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>Cancels the blockers and closes the sink, so the queue is free for the next class; safe to call twice.</summary>

@@ -50,7 +50,6 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
     private static List<object> Attach(params object[] attachments) => [.. attachments];
 
     [Fact]
-    [Trait("Bug", "82773")]
     public async Task SendWithStream_DraftPassedAsContentFilePart_ReachesTheModel()
     {
         // The draft holds a code word and rides in the message's content as a reference part, the way the composer
@@ -74,7 +73,24 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
     }
 
     [Fact]
-    [Trait("Bug", "82773")]
+    public async Task SendWithStream_WholeRecordInAttachments_IsStoredAndTheRoundEnds()
+    {
+        // A guard: a message carrying a whole attachment record in its attachments property once made the stream hang.
+        // The property is stored as sent and given to no model (bug 82773 was closed as invalid); the round still has to end.
+        var (provider, profile, threadId) = await ArrangeChatAsync();
+        var content = "Autotest text of an inlined attachment.";
+        var id = await SaveDraftAsync(Owner, "inlined.txt", content);
+        var inlined = new { id, kind = "file", title = "inlined.txt", content, type = 7 };
+
+        var round = await SendWithPartsAsync(threadId, profile.Id, "Autotest attachment carrier", [], attachments: Attach(inlined));
+
+        round.StatusCode.Should().Be(HttpStatusCode.OK, round.ToString());
+        round.StreamError.Should().BeNull($"{round}\n{provider.Describe()}");
+        ExpectSameJson(await StoredUserAttachmentsAsync(threadId), new[] { inlined }, "the record is stored whole");
+        AssertHealthyReply(AssistantMessages(await WaitForAssistantRepliesAsync(threadId))[^1], "the round finished with the model's text");
+    }
+
+    [Fact]
     public async Task SendWithStream_ImageAttachment_ReachesAVisionCapableModel()
     {
         // An image travels a different route into the store than a file (it is stored as a reference to a picture and
@@ -96,7 +112,7 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
 
         round.StatusCode.Should().Be(HttpStatusCode.OK, round.ToString());
         round.StreamError.Should().BeNull($"{round}\n{provider.Describe()}");
-        (await StoredUserAttachmentPartsAsync(threadId)).Should().ContainSingle("the image travelled with the message as a content part");
+        ExpectPartsOf(await StoredUserAttachmentPartsAsync(threadId), [id], "the image travelled with the message as a content part");
         AssertHealthyReply(AssistantMessages(await WaitForAssistantRepliesAsync(threadId))[^1], "the turn finished normally");
 
         StreamedRequestsCarrying(provider, "solid colour")
@@ -127,7 +143,7 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
         round.StatusCode.Should().Be(HttpStatusCode.OK, round.ToString());
         round.StreamError.Should().BeNull($"{round}\n{provider.Describe()}");
         round.Raw.Should().NotMatchRegex("(?i)vision|not supported|capab", "no capability error came back on the stream");
-        (await StoredUserAttachmentPartsAsync(threadId)).Should().ContainSingle("the picture was stored on the message for a model that cannot read it");
+        ExpectPartsOf(await StoredUserAttachmentPartsAsync(threadId), [id], "the picture was stored on the message for a model that cannot read it");
         AssertHealthyReply(AssistantMessages(await WaitForAssistantRepliesAsync(threadId))[^1], "the turn looks like one on a vision model");
     }
 
@@ -150,7 +166,6 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
     }
 
     [Fact]
-    [Trait("Bug", "82773")]
     public async Task SendWithStream_DeviceFileUploadedAttachedByIdAndCarriedOnTheMessage_ReachesTheModel()
     {
         // The whole path in one test: the file is a real DocSpace file in the AI room's Chat outputs, the attachment is
@@ -182,7 +197,7 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
 
         round.StatusCode.Should().Be(HttpStatusCode.OK, round.ToString());
         round.StreamError.Should().BeNull($"{round}\n{provider.Describe()}");
-        (await StoredUserAttachmentPartsAsync(thread.ThreadId)).Should().ContainSingle("the message carries the attachment");
+        ExpectPartsOf(await StoredUserAttachmentPartsAsync(thread.ThreadId), [attached.Data.Id], "the message carries the attachment");
         StreamedRequestsCarrying(provider, marker).Should().NotBeEmpty($"the uploaded file's text reached the model\n{provider.Describe()}");
     }
 }

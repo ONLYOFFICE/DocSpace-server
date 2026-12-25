@@ -491,14 +491,21 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
 
     /// <summary>
     /// Runs one round through <c>ai/send-with-stream</c> whose user message carries <paramref name="parts"/> in its
-    /// <c>content</c>, before the text, as whoever the chat client is signed in as. Raw for the same reason as
-    /// <see cref="BaseTest.SendWithStreamAsync"/>.
+    /// <c>content</c>, before the text, and <paramref name="attachments"/> in its <c>attachments</c> property when given,
+    /// as whoever the chat client is signed in as. Raw for the same reason as <see cref="BaseTest.SendWithStreamAsync"/>.
     /// </summary>
-    protected async Task<ChatRound> SendWithPartsAsync(string threadId, string profileId, string text, List<AiMessageContentBlock> parts, string? entityId = null)
+    protected async Task<ChatRound> SendWithPartsAsync(
+        string threadId,
+        string profileId,
+        string text,
+        List<AiMessageContentBlock> parts,
+        string? entityId = null,
+        List<object>? attachments = null)
     {
         var message = new AiThreadMessageLike(
             role: AiThreadMessageLike.RoleEnum.User,
-            content: new AiMessageContent([.. parts, new AiMessageContentBlock(type: "text", text: text)]));
+            content: new AiMessageContent([.. parts, new AiMessageContentBlock(type: "text", text: text)]),
+            attachments: attachments!);
         var body = new AiSendStreamBody(threadId: threadId, userMessage: message, entityId: entityId!, profileId: profileId);
 
         using var response = await new RawApiClient(_aiChatClient).PostRawAsync(
@@ -507,6 +514,31 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
             TestContext.Current.CancellationToken);
 
         return ChatRound.Parse(response.StatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>The stored parts are one per draft id, each carrying its own id.</summary>
+    protected static void ExpectPartsOf(List<JsonElement> parts, IReadOnlyCollection<string> ids, string because)
+    {
+        var stored = parts.Select(part => part.GetRawText()).ToList();
+
+        stored.Should().HaveCount(ids.Count, because);
+
+        foreach (var id in ids)
+        {
+            stored.Should().ContainSingle(part => part.Contains(id), $"{because}: draft {id}");
+        }
+    }
+
+    /// <summary>As the overload by id, and each part keeps the kind of its draft (a file or an image).</summary>
+    protected static void ExpectPartsOf(List<JsonElement> parts, IReadOnlyCollection<(string Id, string Kind, string Title)> drafts, string because)
+    {
+        ExpectPartsOf(parts, [.. drafts.Select(draft => draft.Id)], because);
+
+        foreach (var draft in drafts)
+        {
+            parts.Single(part => part.GetRawText().Contains(draft.Id)).GetProperty("type").GetString()
+                .Should().Be(draft.Kind, $"{because}: draft {draft.Id}");
+        }
     }
 
     /// <summary>The stored JSON equals what was sent, property order aside.</summary>

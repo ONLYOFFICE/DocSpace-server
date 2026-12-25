@@ -110,6 +110,7 @@ public class ChangeVersionHistoryHeldFileTests(
     /// answered 200 although nothing changed.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84772")]
     public async Task ChangeVersionHistory_EditedByOwner_RefusedNotReportedAsSuccess()
     {

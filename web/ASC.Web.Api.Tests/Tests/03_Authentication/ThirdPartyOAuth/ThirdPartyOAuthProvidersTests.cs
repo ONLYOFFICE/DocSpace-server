@@ -56,15 +56,14 @@ public class ThirdPartyOAuthProvidersTests(AspireAppFixture fixture) : ThirdPart
     }
 
     /// <summary>
-    /// SI11: a supported service without an OAuth application on the installation fails while the consent URL is
-    /// built (a null dereference for WordPress and GitHub, an unparsable address for DocuSign), so the caller gets 500
-    /// instead of an answer without a URL or a refusal.
+    /// SI11: a supported service without an OAuth application on the installation failed while the consent URL was
+    /// built (a null dereference for WordPress and GitHub, an unparsable address for DocuSign), and the caller got 500.
+    /// Fixed: no more 500; an answer without a URL or a refusal both pass.
     /// </summary>
     [Theory]
     [InlineData(LoginProvider.Docusign)]
     [InlineData(LoginProvider.Wordpress)]
     [InlineData(LoginProvider.Github)]
-    [Trait("Category", "Bug")]
     public async Task GetThirdPartyCode_SupportedProviderWithoutOAuthApplication_DoesNotFailWithServerError(LoginProvider provider)
     {
         // Act

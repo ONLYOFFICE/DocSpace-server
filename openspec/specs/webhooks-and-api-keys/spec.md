@@ -588,6 +588,11 @@ access rule); creation is recorded in the audit trail and rate limited.
 - **WHEN** a member creates a key named `<script>alert('xss')</script>`
 - **THEN** the call answers 200 and `name` is echoed unchanged
 
+#### Scenario: Name outside the Basic Multilingual Plane
+
+- **WHEN** a key is created with an emoji in its name
+- **THEN** the write fails with a 500 and no key is added
+
 #### Scenario: Blank, missing or long name
 
 - **WHEN** `name` is empty or whitespace, the body has no `name` property, or `name` is 31 characters long
@@ -676,6 +681,11 @@ deleted `keyId` answers 404. The change is audited.
 
 - **WHEN** the owner of a key whose `expiresAt` has passed updates it
 - **THEN** the call answers `false` and nothing is changed; a changed key answers `true`; another member who may not update the key gets 403 whether the key has expired or not
+
+#### Scenario: Rename outside the Basic Multilingual Plane
+
+- **WHEN** a key is renamed to a name with an emoji
+- **THEN** the write fails with a 500 and the key keeps its name
 
 #### Scenario: Every type updates own key
 

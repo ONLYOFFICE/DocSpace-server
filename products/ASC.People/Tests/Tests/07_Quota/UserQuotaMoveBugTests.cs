@@ -44,6 +44,7 @@ namespace ASC.People.Tests.Tests._07_Quota;
 public class UserQuotaMoveBugTests(AspireAppFixture fixture) : QuotaTestBase(fixture)
 {
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85917")]
     public async Task MoveBatchItems_FileIntoAnotherUsersSharedFolder_DoesNotRaiseThatUsersQuota()
     {

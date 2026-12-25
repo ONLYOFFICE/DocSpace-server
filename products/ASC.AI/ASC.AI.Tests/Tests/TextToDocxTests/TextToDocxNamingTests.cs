@@ -115,6 +115,7 @@ public class TextToDocxNamingTests(AspireAppFixture fixture) : TextToDocxPortTes
     /// export inside <c>folderId</c>.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "82711")]
     public async Task Export_TitleWithSlash_KeepsTheWholeNameLikeTheFilesApi()
     {

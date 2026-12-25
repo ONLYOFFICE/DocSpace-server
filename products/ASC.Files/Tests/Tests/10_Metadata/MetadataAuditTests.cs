@@ -127,15 +127,9 @@ public class MetadataAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
 
         await _metadataApi.AssignFileTemplatesAsync(file.Id, new AssignMetadataTemplates([]), TestContext.Current.CancellationToken);
 
-        // a later audited action marks the point by which the event of the empty assignment would have been written
-        var markerName = "Marker " + suffix;
-        await _metadataApi.CreateTemplateAsync(
-            new CreateMetadataTemplateRequestDto(markerName, true, [new MetadataFieldRequest(ClientField, MetadataFieldType.String)]), TestContext.Current.CancellationToken);
+        await WriteTemplateMarkersAsync(suffix);
+        var actions = (await ReadAuditAsync()).Select(e => e.Action).ToList();
 
-        var events = await PollLastAuditEventsAsync(e => e.Any(x => x.Action == "Metadata template created: " + markerName));
-        var actions = events.Select(e => e.Action).ToList();
-
-        actions.Should().Contain("Metadata template created: " + markerName);
         actions.Should().NotContain("Metadata template assigned: " + file.Title);
     }
 
@@ -162,15 +156,24 @@ public class MetadataAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
         var fields = (await _metadataApi.SetFileCustomFieldsAsync(
             file.Id, new SetCustomFields([new CustomFieldRequest("Missing " + suffix, null!)]), TestContext.Current.CancellationToken)).Response;
 
-        // a later audited action marks the point by which an event of the no-op request would have been written
-        var markerName = "Marker " + suffix;
-        await _metadataApi.CreateTemplateAsync(
-            new CreateMetadataTemplateRequestDto(markerName, true, [new MetadataFieldRequest(ClientField, MetadataFieldType.String)]), TestContext.Current.CancellationToken);
-
-        var events = await PollLastAuditEventsAsync(e => e.Any(x => x.Action == "Metadata template created: " + markerName));
+        await WriteTemplateMarkersAsync(suffix);
+        var events = await ReadAuditAsync();
 
         fields.Select(f => f.Name).Should().Equal("Field " + suffix);
         events.Count(e => e.Action == updatedText).Should().Be(1, "the second request changed nothing");
+    }
+
+    /// <summary>The audit markers of <see cref="BaseTest.WriteAuditMarkersAsync"/>: templates created in a row.</summary>
+    private Task WriteTemplateMarkersAsync(string suffix)
+    {
+        var prefix = $"Metadata template created: Marker {suffix} ";
+        var i = 0;
+
+        return WriteAuditMarkersAsync(
+            () => _metadataApi.CreateTemplateAsync(
+                new CreateMetadataTemplateRequestDto($"Marker {suffix} {i++}", true, [new MetadataFieldRequest(ClientField, MetadataFieldType.String)]),
+                TestContext.Current.CancellationToken),
+            e => e.Action?.StartsWith(prefix, StringComparison.Ordinal) == true);
     }
 
     private async Task<List<AuditEventDto>> PollLastAuditEventsAsync(Func<List<AuditEventDto>, bool> until)

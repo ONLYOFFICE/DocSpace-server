@@ -193,11 +193,8 @@ public class TerminateRunningOperationsTests(
     /// operation with an empty error, as if it had finished; it now reports the cancellation the way a half-way cancel
     /// does. Still open: a cancel that arrives while the copy waits for a free worker thread is dropped
     /// (<c>DistributedTaskQueueService</c> cancels only a task one of its threads has taken), so the test goes red when
-    /// the copy queue is busy; remembering such a cancel by id is not safe, since report tasks reuse their id (bug
-    /// 86174).
-    /// The operation record is not asserted: a cancel usually drops it at once, and the test used to go red on a
-    /// record that was already gone, which is not the defect. What the cancel has to leave behind is asserted
-    /// instead: the copy stopped short, the source is whole and nothing keeps running.
+    /// the cancel comes before a thread takes the copy, on an idle queue too; remembering such a cancel by id is not
+    /// safe, since report tasks reuse their id (bug 86174).
     /// </remarks>
     [Fact]
     [Trait("Category", "Bug")]
@@ -213,10 +210,13 @@ public class TerminateRunningOperationsTests(
         // Act
         await Terminate(op.Id);
 
-        // Assert
+        // Assert - the record is read first, as a status read hands a finished one out; the files are counted once
+        // nothing runs, so a copy that ignored the cancel has had its time to finish
+        var record = await FinishedRecord(op.Id);
+        await ExpectNothingRunning();
         (await Settled(() => CountFiles(room.Id))).Should().BeLessThan(40);
         (await CountFiles(folderId)).Should().Be(40);
-        await ExpectNothingRunning();
+        record.Error.Should().NotBeNullOrEmpty("a cancelled operation reports the cancellation");
     }
 
     [Fact]

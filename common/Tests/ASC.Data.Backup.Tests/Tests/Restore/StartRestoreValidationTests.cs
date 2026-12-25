@@ -115,10 +115,10 @@ public class StartRestoreValidationTests(
         await _filesClient.Authenticate(Owner);
 
         // Act
-        using var response = await StartAllZeroBackupIdRestoreAsync();
+        var exception = await Assert.ThrowsAsync<ApiException>(StartAllZeroBackupIdRestoreAsync);
 
         // Assert
-        ((int)response.StatusCode).Should().Be(404, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        exception.ErrorCode.Should().Be(404, exception.ErrorContent!.ToString());
         await ExpectRestoreNotStartedAsync();
     }
 }

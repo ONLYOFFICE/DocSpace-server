@@ -804,4 +804,40 @@ public class BaseTest(
 
         return entries;
     }
+
+    /// <summary>
+    /// The writers of the audit: the readers <c>MessageSenderService</c> hands events to in turn, 7 for a paid portal and
+    /// 3 for the others at the default <c>messaging:maxDegreeOfParallelism</c> of 10. Each writes its share in order.
+    /// </summary>
+    protected const int AuditWriters = 7;
+
+    /// <summary>
+    /// Sends <see cref="AuditWriters"/> marked actions in a row and waits for all of them in the audit. Markers in a row
+    /// reach every writer unless events of other portals come between them; once all are written, so is every event
+    /// handed to the writers before them. The event of the call under test is sent without waiting
+    /// (<c>MessageService</c>), so one that reaches the bus after the first marker is not covered.
+    /// </summary>
+    protected async Task WriteAuditMarkersAsync(Func<Task> send, Func<AuditEventDto, bool> isMarker)
+    {
+        var before = (await ReadAuditAsync()).Count(isMarker);
+
+        for (var i = 0; i < AuditWriters; i++)
+        {
+            await send();
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        int written;
+
+        while ((written = (await ReadAuditAsync()).Count(isMarker) - before) < AuditWriters && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        written.Should().BeGreaterThanOrEqualTo(AuditWriters, "every marker has to be written before the audit is read");
+    }
+
+    /// <summary>The latest 100 audit events of the portal.</summary>
+    protected async Task<List<AuditEventDto>> ReadAuditAsync() =>
+        (await _auditTrailDataApi.GetAuditEventsByFilterAsync(count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [];
 }
