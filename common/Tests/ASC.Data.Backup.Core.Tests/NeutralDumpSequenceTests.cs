@@ -72,7 +72,15 @@ public class NeutralDumpSequenceTests
         (await NextIdAfterRestoreAsync("serial", given: 0, kept: 0, givenOnTarget: 0)).Should().Be(1);
     }
 
-    private static async Task<int> NextIdAfterRestoreAsync(string kind, int given, int kept, int givenOnTarget)
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(7, 8)]
+    public async Task AfterTableRestored_DumpWithoutTheSequences_GoesOnFromTheLargestRestoredIdAndNeverBack(int givenOnTarget, int next)
+    {
+        (await NextIdAfterRestoreAsync("serial", given: 5, kept: 2, givenOnTarget, withSequences: false)).Should().Be(next);
+    }
+
+    private static async Task<int> NextIdAfterRestoreAsync(string kind, int given, int kept, int givenOnTarget, bool withSequences = true)
     {
         Assert.SkipWhen(string.IsNullOrEmpty(_connectionString), "BACKUP_TESTS_POSTGRESQL is not set");
 
@@ -106,7 +114,7 @@ public class NeutralDumpSequenceTests
                 var table = Read();
                 await ExecuteAsync($"insert into items(id, title) select n, 'a' from generate_series(1, {kept}) n;");
                 await dialect.AfterTableRestoredAsync(connection, table);
-                await dialect.RestoreSequencesAsync(connection, transaction, table, sequences);
+                await dialect.RestoreSequencesAsync(connection, transaction, table, withSequences ? sequences : []);
                 await transaction.CommitAsync(ct);
             }
 

@@ -489,10 +489,8 @@ internal sealed class PostgreSqlBackupSqlDialect : BackupSqlDialect
     // another portal was given in between.
     internal string MoveSequenceForward(string table, string column)
     {
-        return "select setval(s.seq, m.top) " +
-            "from (select pg_get_serial_sequence(quote_ident(@table), @column) as seq) s " +
+        return $"select setval(s.seq, m.top) {SequenceOfColumn}" +
             $"cross join (select max({Quote(column)}) as top from {Quote(table)}) m " +
-            "left join pg_sequences q on quote_ident(q.schemaname) || '.' || quote_ident(q.sequencename) = s.seq " +
             "where s.seq is not null and m.top > coalesce(q.last_value, 0);";
     }
 
