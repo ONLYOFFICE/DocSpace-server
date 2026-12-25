@@ -240,9 +240,14 @@ describe("images of a Google profile", () => {
     ["is a JSON string", () => HttpResponse.json("No", { status: 413 }), "No"],
     ["has a plain detail", () => HttpResponse.json({ detail: "No" }, { status: 413 }), "No"],
     [
-      "has a number for a message",
-      () => HttpResponse.json({ error: { message: "404" } }, { status: 413 }),
-      "404",
+      "has digits for a message",
+      () => HttpResponse.json({ error: { message: "1e3" } }, { status: 413 }),
+      "1e3",
+    ],
+    [
+      "is encoded twice",
+      () => HttpResponse.json('{"error":{"message":"No"}}', { status: 413 }),
+      "No",
     ],
   ])("tells the reason of a refusal of Google whose body %s", async (_what, refusal, message) => {
     google(refusal);

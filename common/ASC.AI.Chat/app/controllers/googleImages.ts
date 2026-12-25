@@ -104,7 +104,8 @@ function generationArgs(
 /**
  * The words of a refusal. The SDK of Google puts the whole error body, as JSON, into the message of
  * its error, and wraps a body whose type is not JSON into an error object first. Read are a text, a
- * number, and the `error`, `message` or `detail` of an object; undefined for any other body.
+ * number, the text in `error`, `error.message`, `message` or `detail` of an object, and the first
+ * entry of a list if it is a text or such an object; undefined for any other body.
  */
 function refusalWords(message: string): string | undefined {
   let parsed: unknown;
@@ -113,9 +114,12 @@ function refusalWords(message: string): string | undefined {
   } catch {
     return message;
   }
+  if (typeof parsed === "number") {
+    return message;
+  }
   const body: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
-  if (typeof body === "string" || typeof body === "number") {
-    return String(body);
+  if (typeof body === "string") {
+    return refusalWords(body);
   }
   if (!isObject(body)) {
     return undefined;
