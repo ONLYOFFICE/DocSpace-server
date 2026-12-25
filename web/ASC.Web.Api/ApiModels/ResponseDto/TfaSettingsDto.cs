@@ -44,7 +44,8 @@ namespace ASC.Web.Api.ApiModels.ResponseDto;
 ///   "available": true,
 ///   "trustedIps": ["192.0.2.0/24"],
 ///   "mandatoryUsers": ["00000000-0000-0000-0000-000000000000"],
-///   "mandatoryGroups": ["00000000-0000-0000-0000-000000000000"]
+///   "mandatoryGroups": ["00000000-0000-0000-0000-000000000000"],
+///   "mandatoryRoles": ["DocSpaceAdmin", "RoomAdmin"]
 /// }
 /// </example>
 public class TfaSettingsDto
@@ -67,7 +68,7 @@ public class TfaSettingsDto
     /// <summary>
     /// Whether this method is the portal's current policy. At most one entry can have it set, and none has it
     /// while the portal challenges nobody. It says nothing about the caller's own account, which may be exempt
-    /// through `trustedIps` or forced through `mandatoryUsers`.
+    /// through `trustedIps` or forced through `mandatoryUsers`, `mandatoryGroups` or `mandatoryRoles`.
     /// </summary>
     /// <example>true</example>
     public required bool Enabled { get; set; }
@@ -88,18 +89,25 @@ public class TfaSettingsDto
     public List<string> TrustedIps { get; set; }
 
     /// <summary>
-    /// The accounts that are challenged even from a trusted address, by user ID. Empty means the exemption in
-    /// `trustedIps` holds for everyone.
+    /// The accounts that are challenged even from a trusted address, by user ID. An empty list names no account;
+    /// `mandatoryGroups` and `mandatoryRoles` can still take one in.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryUsers { get; set; }
 
     /// <summary>
-    /// The groups whose members are challenged even from a trusted address, by group ID, with the same reading of
-    /// an empty list as `mandatoryUsers`.
+    /// The groups whose members are challenged even from a trusted address, by group ID. An empty list names no
+    /// group.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryGroups { get; set; }
+
+    /// <summary>
+    /// The user types whose accounts are challenged even from a trusted address. An empty list names no type. The
+    /// portal owner counts as a DocSpace admin.
+    /// </summary>
+    /// <example>["DocSpaceAdmin", "RoomAdmin"]</example>
+    public List<EmployeeType> MandatoryRoles { get; set; }
 }
 
 /// <summary>
