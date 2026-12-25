@@ -305,7 +305,7 @@ public class EmployeeFullDtoHelper(
         {
             FirstName = userInfo.FirstName,
             LastName = userInfo.LastName,
-            DisplayName = _displayUserSettingsHelper.GetFullUserName(userInfo)
+            DisplayName = _displayUserSettingsHelper.GetFullUserName(userInfo, withHtmlEncode: false)
         };
 
         if (withGroups)
@@ -490,7 +490,7 @@ public class EmployeeFullDtoHelper(
         if (groups.Count > 0)
         {
             result.Groups = groups;
-            result.Department = string.Join(", ", result.Groups.Select(d => d.Name.HtmlEncode()));
+            result.Department = string.Join(", ", result.Groups.Select(d => d.Name));
         }
         else
         {

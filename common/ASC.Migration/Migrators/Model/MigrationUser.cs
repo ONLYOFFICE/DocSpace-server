@@ -47,7 +47,7 @@ public class MigrationUser(DisplayUserSettingsHelper displayUserSettingsHelper)
         {
             Key = key,
             Email = Info.Email,
-            DisplayName = Info.DisplayUserName(displayUserSettingsHelper),
+            DisplayName = Info.DisplayUserName(false, displayUserSettingsHelper),
             FirstName = Info.FirstName,
             LastName = Info.LastName,
             UserType = UserType,

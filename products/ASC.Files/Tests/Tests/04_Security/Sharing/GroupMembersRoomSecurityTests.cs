@@ -105,7 +105,7 @@ public class GroupMembersRoomSecurityTests(
         var zoe = await InviteContact(EmployeeType.User);
         var aaron = await InviteContact(EmployeeType.User);
 
-        // Only the account itself may change its name (UserController.UpdateMember applies the name for self only).
+        // Each account sets its own name.
         await _peopleClient.Authenticate(zoe);
         await _profilesApi.UpdateMemberAsync(zoe.Id.ToString(), new UpdateMemberRequestDto { FirstName = "Zoe", LastName = "Member" }, TestContext.Current.CancellationToken);
         await _peopleClient.Authenticate(aaron);

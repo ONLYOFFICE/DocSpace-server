@@ -299,7 +299,8 @@ public class FileStorageService //: IFileStorageService
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool aiHubRootProjects = false)
+        bool aiHubRootProjects = false,
+        bool matchAllTags = false)
     {
         var subjectId = subject ?? Guid.Empty;
         var subjectOwnerIdGuid = subjectOwnerId ?? Guid.Empty;
@@ -485,7 +486,7 @@ public class FileStorageService //: IFileStorageService
                 groupId,
                 privacyFilter,
                 folderType,
-                withAiFolder, metadataFilter, aiHubRootProjects);
+                withAiFolder, metadataFilter, aiHubRootProjects, matchAllTags);
         }
         catch (Exception e)
         {
@@ -5588,7 +5589,7 @@ public class FileStorageService //: IFileStorageService
             // does not exist, so the room format would answer null for exactly the case the caller
             // most needs to see.
             result.Add(new AceShortDto(
-                ace?.SubjectName ?? recipient.DisplayUserName(displayUserSettingsHelper),
+                ace?.SubjectName ?? recipient.DisplayUserName(false, displayUserSettingsHelper),
                 FileShareExtensions.GetAccessString(ace?.Access ?? FileShare.Restrict, false),
                 false));
         }

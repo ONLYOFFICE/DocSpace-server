@@ -31,10 +31,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorBodyText, failureForLog } from "../errorBody.js";
 
 describe("errorBodyText", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("reads a refused answer's body as text", async () => {
     expect(await errorBodyText(new Response("upstream detail", { status: 500 }))).toBe(
       "upstream detail",
@@ -61,6 +65,37 @@ describe("errorBodyText", () => {
     const text = await errorBodyText(new Response(endless, { status: 500 }));
 
     expect(text).toHaveLength(64 * 1024);
+    expect(cancelled).toBe(true);
+  });
+
+  it("leaves no timer behind once the body has come", async () => {
+    vi.useFakeTimers();
+
+    expect(await errorBodyText(new Response("detail", { status: 500 }))).toBe("detail");
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("waits 5 s for a body that stalls, then answers the part that came", async () => {
+    vi.useFakeTimers();
+    let cancelled = false;
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("part"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    let text: string | undefined;
+    const reading = errorBodyText(new Response(stalled, { status: 500 })).then((t) => (text = t));
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(text).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await reading;
+
+    expect(text).toBe("part");
     expect(cancelled).toBe(true);
   });
 

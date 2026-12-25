@@ -231,6 +231,13 @@
             ]
           },
           "description": "Who may call the tool: the model itself (`\"direct\"`), code it wrote and the provider runs (`\"programmatic\"`), or both. Set by the engine when the host switched programmatic tool calling on, for the tools that run without an approval dialog; cleared on a profile whose provider runs no programs. Absent means direct calls only."
+        },
+        "imageArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of top-level arguments that take an image of the conversation. The model fills each with an image ref — the id from the `[image ref: …]` label it sees next to every attached or tool-made image, or an array of them — and the library swaps it for the image as a `data:image/*;base64,…` URL (an array of them) before the tool runs. Only images of the current thread resolve; a ref that does not fails the call with an error to the model, without calling the tool.\n\nDeclare such an argument as a string (or an array of strings) and say in its description that it takes the ref from that label. Never sent to the model. Wire-serializable.\n\nThe host's to declare: the field is dropped from what an MCP server lists, so a server cannot ask for the user's images itself."
         }
       },
       "required": [
@@ -1087,7 +1094,7 @@
         },
         "basedOn": {
           "$ref": "#/components/schemas/AiBuiltinProviderType",
-          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time.",
           "examples": [
             "openai"
           ]
@@ -1171,10 +1178,6 @@
           "examples": [
             true
           ]
-        },
-        "fromConnectedCloud": {
-          "type": "boolean",
-          "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
         },
         "useProxy": {
           "type": "boolean",
@@ -1443,7 +1446,7 @@
         },
         "basedOn": {
           "$ref": "#/components/schemas/AiBuiltinProviderType",
-          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time.",
           "examples": [
             "openai"
           ]
@@ -1527,10 +1530,6 @@
           "examples": [
             true
           ]
-        },
-        "fromConnectedCloud": {
-          "type": "boolean",
-          "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
         },
         "useProxy": {
           "type": "boolean",
@@ -1827,7 +1826,7 @@
         },
         "basedOn": {
           "$ref": "#/components/schemas/AiBuiltinProviderType",
-          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time.",
           "examples": [
             "openai"
           ]
@@ -1911,10 +1910,6 @@
           "examples": [
             true
           ]
-        },
-        "fromConnectedCloud": {
-          "type": "boolean",
-          "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
         },
         "useProxy": {
           "type": "boolean",
@@ -3851,7 +3846,7 @@
           },
           "basedOn": {
             "$ref": "#/components/schemas/AiBuiltinProviderType",
-            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time."
+            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time."
           },
           "baseUrl": {
             "type": "string",
@@ -3892,10 +3887,6 @@
           "isCloudProvider": {
             "type": "boolean",
             "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace)."
-          },
-          "fromConnectedCloud": {
-            "type": "boolean",
-            "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
           },
           "useProxy": {
             "type": "boolean",

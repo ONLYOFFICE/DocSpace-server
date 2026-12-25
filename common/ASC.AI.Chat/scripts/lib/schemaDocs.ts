@@ -764,7 +764,17 @@ function isObject(node: unknown): node is Record<string, unknown> {
   return typeof node === "object" && node !== null && !Array.isArray(node);
 }
 
-// Unwrap TSDoc markup in every `description` of the tree, wherever it sits -
+// Properties of the library's types that this service neither reads nor answers.
+// `profilesController.ts` drops the mark of a connected portal from a write.
+const UNSERVED_PROPERTIES: ReadonlySet<string> = new Set(["fromConnectedCloud"]);
+
+function servedProperties(properties: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(properties).filter(([name]) => !UNSERVED_PROPERTIES.has(name)),
+  );
+}
+
+// Leave out the unserved properties and unwrap TSDoc markup in every `description` of the tree, wherever it sits -
 // a component, a property, an inlined operation schema or a union member.
 function cleanDescriptions(node: unknown): unknown {
   if (Array.isArray(node)) {
@@ -778,7 +788,9 @@ function cleanDescriptions(node: unknown): unknown {
     out[key] =
       key === "description" && typeof value === "string"
         ? unwrapTsdocLinks(value)
-        : cleanDescriptions(value);
+        : cleanDescriptions(
+            key === "properties" && isObject(value) ? servedProperties(value) : value,
+          );
   }
   return out;
 }

@@ -128,6 +128,19 @@ describe.each([
   ["update", "aiProfilesUpdate"],
 ] as const)("profilesController.%s", (method, operationId) => {
   const body = method === "create" ? input : { ...stored, key: "sk-test" };
+
+  // The engine skips the name check and the credential check for a profile with this mark.
+  it("does not pass on the mark of a profile from a connected portal", async () => {
+    portalConfig(false);
+    engine[method].mockResolvedValue({ success: true, profile: stored });
+
+    const reply = await invoke(profilesController[method], {
+      body: { ...body, fromConnectedCloud: true },
+    });
+
+    expect(reply.status).toBe(200);
+    expect(engine[method]).toHaveBeenCalledWith(body);
+  });
   const engineCall = () => (method === "create" ? engine.create : engine.update);
 
   // ts-ai-failure-paths.md §3 and "Managing profiles" (AI off 403 before the body is read): the

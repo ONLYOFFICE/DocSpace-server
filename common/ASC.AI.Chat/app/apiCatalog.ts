@@ -346,6 +346,15 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
     hasBody: true,
   },
   {
+    method: "POST",
+    path: "/openai/{profileId}/v1/images/edits",
+    tag: "OpenAI passthrough",
+    operationId: "aiOpenaiImagesEdits",
+    summary: "OpenAI image editing passthrough",
+    pathParams: ["profileId"],
+    hasBody: true,
+  },
+  {
     method: "GET",
     path: "/editor-tools/list",
     tag: "Editor tools",
