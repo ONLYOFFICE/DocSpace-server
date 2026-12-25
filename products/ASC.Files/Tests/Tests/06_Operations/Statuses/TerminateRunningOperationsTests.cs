@@ -196,7 +196,6 @@ public class TerminateRunningOperationsTests(
     /// No bug number was filed.
     /// </remarks>
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task TerminateTasks_RightAfterStart_StopsTheCopyBeforeItCompletes()
     {
         // Arrange
