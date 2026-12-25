@@ -128,7 +128,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     /// address. The unique key decides, so of two requests that add one address at the same time only one stores it. The
     /// date and the author of the last change of the room move with the website, and stay when none is stored.
     /// </summary>
-    public async Task<KnowledgeWebsite> AddKnowledgeWebsiteAsync(int tenantId, int roomId, string url, Guid createBy)
+    public virtual async Task<KnowledgeWebsite> AddKnowledgeWebsiteAsync(int tenantId, int roomId, string url, Guid createBy)
     {
         try
         {
