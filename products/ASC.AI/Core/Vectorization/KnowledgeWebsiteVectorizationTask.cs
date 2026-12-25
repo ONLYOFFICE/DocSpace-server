@@ -47,8 +47,6 @@ namespace ASC.AI.Core.Vectorization;
 [Transient]
 public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 {
-    private const string PagesSeparator = "\n\n";
-
     private readonly IServiceScopeFactory _serviceScopeFactory = null!;
     private int _tenantId;
     private Guid _userId;
@@ -72,6 +70,19 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         _userId = userId;
         _roomId = roomId;
         _websiteId = websiteId;
+    }
+
+    public static void DemandAiEnabled(TenantAiAccessSettings settings)
+    {
+        if (!settings.Enabled)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_AiServicesDisabled);
+        }
+    }
+
+    public static WebCrawlSource GetSource(Folder<int> room)
+    {
+        return new WebCrawlSource(room.Id.ToString(CultureInfo.InvariantCulture), BillingClient.KnowledgeBaseSourceType, room.Title);
     }
 
     protected override async Task DoJob()
@@ -164,45 +175,39 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         await securityContext.AuthenticateMeWithoutCookieAsync(_userId);
 
         var settingsManager = services.GetRequiredService<SettingsManager>();
-        if (!(await settingsManager.LoadAsync<TenantAiAccessSettings>()).Enabled)
-        {
-            throw new SecurityException(FilesCommonResource.ErrorMessage_AiServicesDisabled);
-        }
+        DemandAiEnabled(await settingsManager.LoadAsync<TenantAiAccessSettings>());
 
         var room = await services.GetRequiredService<IDaoFactory>().GetFolderDao<int>().GetFolderAsync(_roomId)
             ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
 
         var embeddingGenerator = await services.GetRequiredService<EmbeddingGeneratorFactory>().CreateAsync(room);
 
-        var crawl = await services.GetRequiredService<WebCrawlClient>().CrawlAsync(
-            website.Url,
-            new WebCrawlSource(room.Id.ToString(CultureInfo.InvariantCulture), BillingClient.KnowledgeBaseSourceType, room.Title),
-            CancellationToken);
+        var crawlClient = services.GetRequiredService<WebCrawlClient>();
 
-        if (crawl is not WebCrawlResult.Ok ok)
-        {
-            logger.WarningKnowledgeWebsitePageNotRead(_websiteId, Describe(crawl), (crawl as WebCrawlResult.Unavailable)?.Exception);
-            return Outcome.Failed;
-        }
+        return await IndexPageAsync(
+            website,
+            () => crawlClient.CrawlAsync(website.Url, GetSource(room), CancellationToken),
+            embeddingGenerator,
+            services,
+            websiteDao,
+            vectors,
+            logger);
+    }
 
-        var text = string.Join(PagesSeparator, ok.Pages.Select(p => p.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
-        if (text.Length == 0)
-        {
-            logger.WarningKnowledgeWebsitePageWithoutText(_websiteId);
-            return Outcome.Failed;
-        }
-
+    protected async Task<Outcome> IndexPageAsync(KnowledgeWebsite website, Func<Task<WebCrawlResult>> crawl,
+        IEmbeddingGenerator<string, Embedding<float>> embeddingGenerator, IServiceProvider services, AiProjectRoomDao websiteDao,
+        KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
         var settings = services.GetRequiredService<VectorizationGlobalSettings>();
 
-        var length = Encoding.UTF8.GetByteCount(text);
-        if (length > settings.MaxContentLength)
+        var read = KnowledgeWebsitePage.From(await crawl(), website.Url, settings.MaxContentLength);
+        if (read is not KnowledgeWebsitePage.Readable page)
         {
-            logger.WarningKnowledgeWebsitePageTooLong(_websiteId, length, settings.MaxContentLength);
+            LogNotReadable(read, settings.MaxContentLength, logger);
             return Outcome.Failed;
         }
 
-        _pageTitle = KnowledgeWebsite.NormalizeTitle(ok.Pages.Select(p => p.Title).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)));
-        var title = _pageTitle ?? website.Url;
+        _pageTitle = page.Title;
 
         var chunkerSettings = new ChunkerSettings
         {
@@ -220,17 +225,17 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         await collection.EnsureCollectionExistsAsync(CancellationToken);
         await vectors.DeleteByWebsiteAsync(_tenantId, _websiteId, CancellationToken);
 
-        foreach (var batch in TextChunkingHelper.Split(text, chunkerSettings).Chunk(settings.ChunksBatchSize))
+        foreach (var batch in TextChunkingHelper.Split(page.Text, chunkerSettings).Chunk(settings.ChunksBatchSize))
         {
             var embeddings = await embeddingGenerator.GenerateAsync(batch, cancellationToken: CancellationToken);
             var chunks = batch.Select((chunk, index) => new WebsiteChunk
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = _tenantId,
-                RoomId = room.Id,
+                RoomId = _roomId,
                 WebsiteId = website.Id,
                 Url = website.Url,
-                Title = title,
+                Title = page.ChunkTitle,
                 TextEmbedding = chunk,
                 Embedding = embeddings[index].Vector.ToArray()
             }).ToList();
@@ -394,14 +399,20 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         }
     }
 
-    private static string Describe(WebCrawlResult result)
+    private void LogNotReadable(KnowledgeWebsitePage page, long maxContentLength, ILogger<KnowledgeWebsiteVectorizationTask> logger)
     {
-        return result switch
+        switch (page)
         {
-            WebCrawlResult.ProviderFailed failed => $"{nameof(WebCrawlResult.ProviderFailed)} {failed.Error} {failed.Message}",
-            WebCrawlResult.Unavailable unavailable => $"{nameof(WebCrawlResult.Unavailable)} {unavailable.Reason}",
-            _ => result.GetType().Name
-        };
+            case KnowledgeWebsitePage.NotRead notRead:
+                logger.WarningKnowledgeWebsitePageNotRead(_websiteId, notRead.Outcome, notRead.Exception);
+                break;
+            case KnowledgeWebsitePage.WithoutText:
+                logger.WarningKnowledgeWebsitePageWithoutText(_websiteId);
+                break;
+            case KnowledgeWebsitePage.TooLong tooLong:
+                logger.WarningKnowledgeWebsitePageTooLong(_websiteId, tooLong.Length, maxContentLength);
+                break;
+        }
     }
 
     protected enum Outcome
