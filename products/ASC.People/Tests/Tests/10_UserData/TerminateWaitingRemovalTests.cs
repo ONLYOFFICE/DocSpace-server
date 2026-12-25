@@ -61,12 +61,7 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
     public async Task TerminateRemove_AccountIsDeletedAndItsRemovalWaits_TheRoomStillPassesToTheOwner()
     {
         var ct = TestContext.Current.CancellationToken;
-        var blocking = new List<(User Actor, FolderDto Room)>();
-
-        for (var i = 0; i < RemovalThreads; i++)
-        {
-            blocking.Add(await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, $"Autotest Blocking Room {i}", "Autotest Blocking File"));
-        }
+        var blocking = await CreateBlockingActorsAsync();
 
         var (target, targetRoom) = await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, "Autotest Waiting Room", "Autotest Waiting File");
 
@@ -82,24 +77,7 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
         await using (var connection = await Fixture.OpenDatabaseAsync(ct))
         await using (var transaction = await connection.BeginTransactionAsync(ct))
         {
-            await using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = $"SELECT id FROM files_folder WHERE id IN ({string.Join(',', blocking.Select(b => b.Room.Id))}) FOR UPDATE";
-                await command.ExecuteNonQueryAsync(ct);
-            }
-
-            foreach (var (actor, _) in blocking)
-            {
-                await _userDataApi.StartRemoveAsync(new TerminateRequestDto(actor.Id), ct);
-            }
-
-            foreach (var (actor, _) in blocking)
-            {
-                var held = await PollUntilAsync(() => ProgressAsync(actor), p => p is { Percentage: > 0 });
-                held.IsCompleted.Should().BeFalse("premise: the removal holds its thread");
-                held.Percentage.Should().BeGreaterThan(0, "premise: the removal has its thread");
-            }
+            await HoldEveryRemovalThreadAsync(connection, transaction, blocking);
 
             await _profilesApi.DeleteMemberAsync(target.Id.ToString(), ct);
 
@@ -115,6 +93,87 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
 
         var ownerId = await RoomCreatorAsync(targetRoom.Id);
         ownerId.Should().Be(Owner.Id, "the account is deleted, so its rooms have to pass to whoever deleted it");
+    }
+
+    /// <remarks>
+    /// The other side of the rule: the account still exists, so its removal can be cancelled and queued again.
+    /// </remarks>
+    [Fact]
+    public async Task TerminateRemove_AccountExistsAndItsRemovalWaits_TheRoomStaysWithTheAccount()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var blocking = await CreateBlockingActorsAsync();
+
+        var (target, targetRoom) = await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, "Autotest Waiting Room", "Autotest Waiting File");
+
+        foreach (var actor in blocking.Select(b => b.Actor).Append(target))
+        {
+            await TerminateUser(actor);
+        }
+
+        await _peopleClient.Authenticate(Owner);
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            await HoldEveryRemovalThreadAsync(connection, transaction, blocking);
+
+            await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), ct);
+
+            var waiting = await ProgressAsync(target);
+            waiting.Should().NotBeNull("premise: the removal of the disabled account is queued");
+            waiting.Percentage.Should().Be(0, "premise: the removal of the disabled account waits");
+            waiting.IsCompleted.Should().BeFalse();
+
+            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), ct);
+
+            (await ProgressAsync(target)).Should().BeNull("the removal is cancelled");
+
+            await transaction.RollbackAsync(ct);
+        }
+
+        var ownerId = await RoomCreatorAsync(targetRoom.Id);
+        ownerId.Should().Be(target.Id, "the removal was cancelled before it started, so the room stays with its owner");
+    }
+
+    private async Task<List<(User Actor, FolderDto Room)>> CreateBlockingActorsAsync()
+    {
+        var blocking = new List<(User Actor, FolderDto Room)>();
+
+        for (var i = 0; i < RemovalThreads; i++)
+        {
+            blocking.Add(await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, $"Autotest Blocking Room {i}", "Autotest Blocking File"));
+        }
+
+        return blocking;
+    }
+
+    /// <summary>
+    /// Starts the removals of the blocking accounts and returns once each has a thread. They hold it until
+    /// <paramref name="transaction"/>, which keeps the rows of their rooms, ends.
+    /// </summary>
+    private async Task HoldEveryRemovalThreadAsync(MySqlConnection connection, MySqlTransaction transaction, List<(User Actor, FolderDto Room)> blocking)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = $"SELECT id FROM files_folder WHERE id IN ({string.Join(',', blocking.Select(b => b.Room.Id))}) FOR UPDATE";
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        foreach (var (actor, _) in blocking)
+        {
+            await _userDataApi.StartRemoveAsync(new TerminateRequestDto(actor.Id), ct);
+        }
+
+        foreach (var (actor, _) in blocking)
+        {
+            var held = await PollUntilAsync(() => ProgressAsync(actor), p => p is { Percentage: > 0 });
+            held.IsCompleted.Should().BeFalse("premise: the removal holds its thread");
+            held.Percentage.Should().BeGreaterThan(0, "premise: the removal has its thread");
+        }
     }
 
     private async Task<TaskProgressResponseDto> ProgressAsync(User user)

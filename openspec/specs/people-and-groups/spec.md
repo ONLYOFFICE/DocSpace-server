@@ -656,7 +656,7 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 
 - **WHEN** the Owner, or a DocSpace admin on the job of an account that is neither a DocSpace admin nor a People administrator, calls `terminateRemove`
 - **THEN** the call succeeds
-- **AND** a removal that still waits for another removal to end does not run
+- **AND** a removal started with `startRemove` that still waits for another removal to end does not run
 
 #### Scenario: Non-administrator
 

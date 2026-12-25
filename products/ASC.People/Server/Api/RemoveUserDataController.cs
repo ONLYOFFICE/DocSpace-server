@@ -58,7 +58,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// If no job exists for the user, the response has no progress object. If the job fails, `error` holds the reason.
     /// A private room that nobody with an encryption key could take stays with the user and is in `keptPrivateRoomIds`.
     /// A DocSpace admin who is a member of such a room can give it a new owner with `POST api/2.0/files/owner`.
-    /// To cancel a running job, use `PUT api/2.0/people/remove/terminate`.
+    /// To cancel the job of an account that still exists, use `PUT api/2.0/people/remove/terminate`.
     /// </remarks>
     /// <summary>Get the deletion progress</summary>
     /// <path>api/2.0/people/remove/progress/{userId}</path>
@@ -178,7 +178,8 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     }
 
     /// <remarks>
-    /// Cancels the job that deletes the data of a user.
+    /// Cancels the job that deletes the data of a user whose account still exists.
+    /// If the account is already deleted, the call returns 200 and the job continues.
     /// Requires a DocSpace admin or a People administrator. Other callers get 403.
     /// Only the portal owner can cancel the job of a DocSpace admin or People administrator.
     /// Other callers get 403 for it, also after the job deleted the profile.
@@ -192,7 +193,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// <summary>Terminate the data deletion</summary>
     /// <path>api/2.0/people/remove/terminate</path>
     [Tags("People / User data")]
-    [SwaggerResponse(200, "The queued deletion is cancelled, or there was nothing to cancel. No content is returned")]
+    [SwaggerResponse(200, "The queued deletion is cancelled, or there was nothing to cancel, or the account is already deleted and its deletion job continues. No content is returned")]
     [SwaggerResponse(400, "The request body cannot be read or has no `userId`")]
     [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
     [HttpPut("remove/terminate")]
@@ -203,7 +204,10 @@ public class RemoveUserDataController(PermissionContext permissionContext,
         var tenant = tenantManager.GetCurrentTenant();
         await UserJobAccess.DemandOwnerForAdministratorAsync(userManager, webItemSecurity, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
 
-        await queueWorkerRemove.Terminate(tenant.Id, inDto.UserId);
+        if (await userManager.UserExistsAsync(inDto.UserId))
+        {
+            await queueWorkerRemove.Terminate(tenant.Id, inDto.UserId);
+        }
     }
 
     /// <remarks>
