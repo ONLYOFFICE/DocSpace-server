@@ -30,6 +30,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { randomUUID } from "node:crypto";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { isObject } from "../narrow.js";
@@ -152,16 +153,17 @@ export async function readImageEditEnvelope(
   if (!base64 || body.length - (base64.end - base64.start) > MAX_FIELDS_BYTES) {
     return undefined;
   }
+  // Stands where the base64 was, so that the field it was cut from can be told from another one.
+  const mark = randomUUID();
   let envelope: unknown;
   try {
     envelope = JSON.parse(
-      body.toString("utf8", 0, base64.start) + body.toString("utf8", base64.end),
+      body.toString("utf8", 0, base64.start) + mark + body.toString("utf8", base64.end),
     );
   } catch {
     return undefined;
   }
-  // The cut-out string is the envelope's own only if the field is empty now.
-  if (!isObject(envelope) || envelope["multipartBase64"] !== "") {
+  if (!isObject(envelope) || envelope["multipartBase64"] !== mark) {
     return undefined;
   }
   const { contentType, stream } = envelope;

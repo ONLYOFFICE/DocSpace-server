@@ -123,11 +123,28 @@ describe("readImageEditEnvelope", () => {
     expect(await read(text)).toMatchObject({ form: Buffer.alloc(3) });
   });
 
+  it("takes 64 KiB next to the base64 and refuses a byte more", async () => {
+    const envelope = (model: string) =>
+      JSON.stringify({ contentType, multipartBase64: "AAAA", model });
+    const room = 64 * 1024 - (envelope("").length - "AAAA".length);
+
+    expect(await read(envelope("m".repeat(room)))).toMatchObject({ contentType });
+    expect(await read(envelope("m".repeat(room + 1)))).toBeUndefined();
+  });
+
   it.each([
     ["a nested key", `{"contentType":"${contentType}","a":{"multipartBase64":"AAAA"}}`],
     [
       "the key twice",
       `{"contentType":"${contentType}","multipartBase64":"AAAA","multipartBase64":"BBBB"}`,
+    ],
+    [
+      "a nested key next to an empty one of its own",
+      `{"a":{"multipartBase64":"AAAA"},"contentType":"${contentType}","multipartBase64":""}`,
+    ],
+    [
+      "the key twice, the last one empty",
+      `{"multipartBase64":"AAAA","contentType":"${contentType}","multipartBase64":""}`,
     ],
     ["an unfinished string", `{"contentType":"${contentType}","multipartBase64":"AAAA`],
     ["an escaped quote", `{"contentType":"${contentType}","multipartBase64":"AAA\\"A"}`],
@@ -135,10 +152,6 @@ describe("readImageEditEnvelope", () => {
     [
       "padding in the middle of a long text",
       JSON.stringify({ contentType, multipartBase64: `${"A".repeat(MB - 6)}==${"A".repeat(MB)}` }),
-    ],
-    [
-      "over 64 KB of other fields",
-      JSON.stringify({ contentType, multipartBase64: "AAAA", model: "m".repeat(64 * 1024) }),
     ],
   ])("refuses %s", async (_what, text) => {
     expect(await read(text)).toBeUndefined();

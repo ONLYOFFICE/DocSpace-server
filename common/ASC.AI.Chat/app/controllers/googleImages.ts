@@ -48,7 +48,8 @@ import { providerFetch } from "../storage/httpClient.js";
 //
 // Read are `model`, `prompt`, `n` and the pictures and the `mask` of an edit. A mask and an `n` above
 // 1 are refused: Google would draw one whole new picture, which would pass for the one that was
-// asked for. The other fields are not used, `size` included: a Gemini model takes none.
+// asked for. The other fields are not used, `size` included: the chat library passes none on to a
+// Gemini model.
 
 type GoogleImageProfile = {
   baseUrl?: string;
@@ -60,6 +61,8 @@ type GoogleImageProfile = {
 // The dedicated Imagen models draw through a method Google serves to its enterprise platform only,
 // not to the API key of a profile: the SDK refuses the call before it is made.
 const IMAGEN_MODEL = /imagen/i;
+
+const REFUSED = "The image request failed";
 
 const errorResponse = (status: number, message: string) =>
   Response.json(
@@ -98,6 +101,27 @@ function generationArgs(
   return IMAGEN_MODEL.test(model) ? { unsupported: "an Imagen model" } : { model, prompt };
 }
 
+/**
+ * The words of a refusal. The SDK of Google puts the whole error body, as JSON, into the message of
+ * its error, and wraps a body whose type is not JSON into an error object first. Undefined when the
+ * body has none.
+ */
+function refusalWords(message: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(message);
+  } catch {
+    return message;
+  }
+  const body: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  if (!isObject(body)) {
+    return undefined;
+  }
+  const { error, message: own } = body;
+  const inner = text(isObject(error) ? error["message"] : error) ?? text(own);
+  return inner === undefined ? undefined : refusalWords(inner);
+}
+
 async function editArgs(
   body: Buffer,
   contentType: string | undefined,
@@ -110,10 +134,15 @@ async function editArgs(
   const images: string[] = [];
   for (const file of [...form.getAll("image"), ...form.getAll("image[]")]) {
     if (typeof file !== "string") {
+      if (file.size === 0) {
+        return undefined;
+      }
       const bytes = Buffer.from(await file.arrayBuffer());
       // A part without a Content-Type is `text/plain` to `formData()`.
-      const type = file.type.startsWith("image/") ? file.type : "image/png";
-      images.push(`data:${type};base64,${bytes.toString("base64")}`);
+      // The library reads a data URL whose type has no parameters.
+      const type = file.type.split(";", 1)[0]?.trim() ?? "";
+      const imageType = type.startsWith("image/") ? type : "image/png";
+      images.push(`data:${imageType};base64,${bytes.toString("base64")}`);
     }
   }
   if (!prompt || images.length === 0) {
@@ -131,7 +160,7 @@ async function editArgs(
 /**
  * Answer an OpenAI `images/generations` or `images/edits` request with a Google model. Resolves
  * with what an OpenAI-compatible provider would have answered, a refusal of Google included, and
- * rejects only when no answer arrived (a refused connection, an abort).
+ * rejects when there is no answer to tell of (a refused connection, an abort, an answer it cannot read).
  */
 export async function googleImageResponse(
   profile: GoogleImageProfile,
@@ -148,7 +177,9 @@ export async function googleImageResponse(
   if (!args) {
     return errorResponse(
       400,
-      edit ? "prompt and at least one image are required" : "prompt is required",
+      edit
+        ? "prompt and at least one image are required, and no image may be empty"
+        : "prompt is required",
     );
   }
   if ("unsupported" in args) {
@@ -186,7 +217,7 @@ export async function googleImageResponse(
     if (status === undefined) {
       throw err;
     }
-    return errorResponse(status, extractErrorMessage(err) ?? "The image request failed");
+    return errorResponse(status, refusalWords(extractErrorMessage(err) ?? "") || REFUSED);
   }
   // The provider answers an abort with an empty picture.
   signal.throwIfAborted();

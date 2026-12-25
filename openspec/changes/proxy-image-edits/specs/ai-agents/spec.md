@@ -80,7 +80,7 @@ answer 400 without calling the provider.
 
 `aiOpenaiImagesEdits` SHALL answer 413 to a form over 100 MiB, or over 28 MiB for a profile of the ONLYOFFICE provider,
 without calling the provider. For the envelope the limit holds for the decoded form; the envelope itself may be as long
-as the base64 of the limit plus 4096 bytes.
+as the base64 of the limit plus 4096 bytes. An envelope with over 64 KiB besides the base64 SHALL answer 400.
 
 #### Scenario: Form at the limit and over it
 
@@ -91,6 +91,11 @@ as the base64 of the limit plus 4096 bytes.
 
 - **WHEN** a request declares an envelope as long as the base64 of the limit plus 4096 bytes, and one a byte longer
 - **THEN** the first is read and the second answers 413
+
+#### Scenario: Envelope with much besides the base64
+
+- **WHEN** an envelope holds 64 KiB besides the text of `multipartBase64`, and one a byte more
+- **THEN** the first is read and the second answers 400
 
 #### Scenario: Decoded form over the limit
 
@@ -161,7 +166,7 @@ and answer one picture as `b64_json`. Read are `model` (else the profile's), `pr
 
 #### Scenario: Edit without a picture or a prompt
 
-- **WHEN** the form of an edit has no `image`, or no `prompt`
+- **WHEN** the form of an edit has no `image`, an empty one, or no `prompt`
 - **THEN** the system answers 400 and Google is not called
 
 #### Scenario: No picture in the answer
@@ -176,8 +181,9 @@ and answer one picture as `b64_json`. Read are `model` (else the profile's), `pr
 
 #### Scenario: Source picture without an image type
 
-- **WHEN** the part of the source picture has no `Content-Type`, or one that is no image type
-- **THEN** Google gets the picture as `image/png`
+- **WHEN** the part of the source picture has no `Content-Type`, or one that is no image type, and one has
+  `image/jpeg` with a parameter
+- **THEN** Google gets the first two as `image/png` and the last as `image/jpeg`
 
 #### Scenario: Streamed edit
 

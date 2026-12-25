@@ -49,7 +49,7 @@ import {
 } from "../../__tests__/fixtures/providers.js";
 
 // The image operations of a Google profile, through the whole application: Google has no
-// OpenAI-style image routes, so the service calls `generateContent` / `predict` itself.
+// OpenAI-style image routes, so the service calls `generateContent` itself.
 
 const upstream = useUpstream();
 const { default: logger } = await import("../../log.js");
@@ -215,10 +215,35 @@ describe("images of a Google profile", () => {
     const reply = await post(IMAGES, generation);
 
     expect(reply.status).toBe(403);
-    expect(JSON.parse(reply.body).error.message).toContain("Permission denied");
+    expect(JSON.parse(reply.body).error.message).toBe("Permission denied");
     expect(responseViolations("aiOpenaiImagesGenerations", 403, JSON.parse(reply.body))).toEqual(
       [],
     );
+  });
+
+  // The SDK of Google wraps a body that is not JSON into an error object of its own.
+  it.each([
+    ["is a list", () => HttpResponse.json([{ error: { message: "No" } }], { status: 413 }), "No"],
+    ["has a plain error", () => HttpResponse.json({ error: "No" }, { status: 413 }), "No"],
+    ["has a plain message", () => HttpResponse.json({ message: "No" }, { status: 413 }), "No"],
+    [
+      "is JSON under another type",
+      () => new HttpResponse('{"error":{"message":"No"}}', { status: 413 }),
+      "No",
+    ],
+    ["is not JSON", () => new HttpResponse("Too large", { status: 413 }), "Too large"],
+    [
+      "has no message",
+      () => HttpResponse.json({ error: { code: 413 } }, { status: 413 }),
+      "The image request failed",
+    ],
+  ])("tells the reason of a refusal of Google whose body %s", async (_what, refusal, message) => {
+    google(refusal);
+
+    const reply = await post(IMAGES, generation);
+
+    expect(reply.status).toBe(413);
+    expect(JSON.parse(reply.body).error.message).toBe(message);
   });
 
   it.each([
@@ -263,6 +288,7 @@ describe("images of a Google profile", () => {
     [undefined, "image/png"],
     ["application/octet-stream", "image/png"],
     ["image/webp", "image/webp"],
+    ["image/jpeg; charset=utf-8", "image/jpeg"],
   ])("sends a source picture of the type %s as %s", async (type, sent) => {
     const calls = google(picture);
 
@@ -271,6 +297,20 @@ describe("images of a Google profile", () => {
     expect(calls[0]?.body).toMatchObject({
       contents: [{ parts: [{ inlineData: { mimeType: sent } }, { text: "Make it blue" }] }],
     });
+  });
+
+  it("refuses an edit one of whose pictures is empty before calling Google", async () => {
+    const calls = google(picture);
+    const empty = filePart("image", "image/png").replace("JPEG", "");
+
+    const reply = await post(
+      EDITS,
+      bridge(formOf(field("prompt", "Make it blue"), filePart("image", "image/png"), empty)),
+    );
+
+    expect(reply.status).toBe(400);
+    expect(responseViolations("aiOpenaiImagesEdits", 400, JSON.parse(reply.body))).toEqual([]);
+    expect(calls).toEqual([]);
   });
 
   // A picture drawn without them would pass for the one that was asked for.
@@ -315,6 +355,34 @@ describe("images of a Google profile", () => {
     expect(responseViolations("aiOpenaiImagesGenerations", 400, JSON.parse(reply.body))).toEqual(
       [],
     );
+  });
+
+  // Why the service reads no `size` (dependency-behaviour.md §1): once the library passes one on,
+  // this fails and the size has a use.
+  it("the library passes no size on to a Gemini model", async () => {
+    const sent: unknown[] = [];
+    const provider = await createProvider("genai", {
+      baseUrl: GOOGLE,
+      apiKey: "google-key",
+      fetch: (_url, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return Promise.resolve(Response.json({ candidates: [] }));
+      },
+    });
+
+    await provider?.imageGeneration?.({
+      model: MODEL,
+      prompt: "A ball",
+      width: 1792,
+      height: 1024,
+    });
+
+    expect(sent).toEqual([
+      {
+        contents: [{ role: "user", parts: [{ text: "A ball" }] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+      },
+    ]);
   });
 
   // Why the service refuses it (dependency-behaviour.md §1): once the library can draw with an

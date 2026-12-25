@@ -906,7 +906,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   },
   aiOpenaiImagesEdits: {
     "400":
-      "The request is neither JSON nor multipart, the bridge envelope is invalid, the form is empty, has no boundary of 1 to 70 characters or has more than 100 parts, the provider refused the multipart request, or the AI service refused the profile identifier. For a Google profile also: the form has no `prompt` or no `image`, has a `mask` or an `n` above 1, or names an Imagen model.",
+      "The request is neither JSON nor multipart, the bridge envelope is invalid or holds over 64 KiB besides the base64, the form is empty, has no boundary of 1 to 70 characters or has more than 100 parts, the provider refused the multipart request, or the AI service refused the profile identifier. For a Google profile also: the form has no `prompt` or no `image`, has an empty `image`, a `mask` or an `n` above 1, or names an Imagen model.",
     "403": "The caller lacks permission to make a model call or read the profile.",
     "404": "No provider profile with this identifier is available to the caller.",
     "413":

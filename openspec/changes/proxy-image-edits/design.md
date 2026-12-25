@@ -53,8 +53,8 @@ Existing behaviour the design relies on:
    picture is asked for through the chat library, as the chat asks for it, and answered in the OpenAI shape. What Google
    cannot do is refused, not dropped: with a `mask` or an `n` above 1 left out, a whole new picture would pass for the one
    that was asked for. An Imagen model is refused too: its method is served to Google's enterprise platform
-   only, not to an API key. Fields that change only the look or the form of the answer (`size`, `quality`, `style`,
-   `response_format`) are not used. Alternative - translate in the plugin: rejected, the plugin holds no Google key.
+   only, not to an API key. The other fields (`size`, `quality`, `style`, `response_format`) are not used: the chat
+   library passes no size on to a Gemini model. Alternative - translate in the plugin: rejected, the plugin holds no Google key.
 9. **The gateway proxy makes up no content type.** The chat service reads an answer without one by its text; the
    `application/octet-stream` the proxy put in its place turned a paid streamed picture into an error.
 
@@ -63,8 +63,8 @@ Existing behaviour the design relies on:
 - [The gateway does not read `metadata` from a form, or refuses it] -> not shown by this repository; open in the tasks.
 - [An envelope may be over a hundred megabytes, and parsing it blocked the process] -> the base64 is cut out of the bytes,
   only the other fields are parsed, and the form is decoded a megabyte at a time into the buffer the envelope came in,
-  with a turn of the event loop in between. The upload itself is still held in memory, and copied once more when its
-  chunks are joined and once when the form is sent.
+  with a turn of the event loop in between. The upload itself is still held in memory, and copied when its chunks
+  are joined, when `metadata` is added and when the form is sent.
 - [An edit for Google is read and encoded in one go, and the form, its pictures and their base64 are held together] ->
   accepted: it grows with the form, which has its limit.
 - [The scan of a form whose boundary is a few characters long is slow on a body made for it, whatever the number of
