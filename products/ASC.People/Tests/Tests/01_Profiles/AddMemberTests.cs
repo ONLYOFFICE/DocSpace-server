@@ -347,4 +347,48 @@ public class AddMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         exception.ErrorCode.Should().Be(403);
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
     }
+
+    /// <summary>
+    /// An account added directly with a password is Active at once, and its email activation stays Pending: the
+    /// request does not confirm the address.
+    /// </summary>
+    [Fact]
+    public async Task AddMember_WithAPassword_IsActiveWithItsEmailActivationPending()
+    {
+        var fakeMember = Initializer.FakerMember.Generate();
+
+        var created = await _profilesApi.AddMemberAsync(new MemberRequestDto
+        {
+            CultureName = "en-US",
+            Spam = false,
+            Type = EmployeeType.User,
+            Email = fakeMember.Email,
+            PasswordHash = Initializer.GetClientPassword(fakeMember.Password),
+            FirstName = fakeMember.FirstName,
+            LastName = fakeMember.LastName
+        }, TestContext.Current.CancellationToken);
+        var stored = (await _profilesApi.GetProfileByUserIdAsync(created.Response.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        created.Response.Status.Should().Be(EmployeeStatus.Active);
+        created.Response.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+        stored.Status.Should().Be(EmployeeStatus.Active);
+        stored.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+    }
+
+    /// <summary>
+    /// The hidden <c>POST /api/2.0/people/active</c> (<see cref="BaseTest.InviteGuest"/>) leaves the account in the
+    /// same state: Active, with its email activation Pending. Its name notwithstanding, it does not confirm the address.
+    /// </summary>
+    [Fact]
+    public async Task AddMemberAsActivated_Guest_IsActiveWithItsEmailActivationPending()
+    {
+        var guest = await InviteGuest();
+        await _peopleClient.Authenticate(Owner);
+
+        var stored = (await _profilesApi.GetProfileByUserIdAsync(guest.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        stored.IsVisitor.Should().BeTrue();
+        stored.Status.Should().Be(EmployeeStatus.Active);
+        stored.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+    }
 }

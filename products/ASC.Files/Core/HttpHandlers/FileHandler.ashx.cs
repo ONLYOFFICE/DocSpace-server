@@ -1590,6 +1590,9 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
             }
         }
 
+        // the callback passed its checks (the key, and the token when a secret is set): take the editor's address and user agent from its URL
+        MessageSettings.UseCallbackClient(context);
+
         TrackResponse result;
         try
         {

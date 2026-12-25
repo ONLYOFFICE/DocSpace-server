@@ -258,6 +258,32 @@ public class PrivateRoomGuestDemotionTests(AspireAppFixture fixture) : PrivacyRo
         (await _profilesApi.GetProfileByUserIdAsync(roomOwner.Id.ToString(), TestContext.Current.CancellationToken)).Response.IsRoomAdmin.Should().BeTrue();
     }
 
+    /// <remarks>
+    /// The invited account is still <c>Pending</c>, so an administrator may change its names; a call refused for another field leaves them as they are, also in what the next read answers.
+    /// </remarks>
+    [Fact]
+    public async Task OwnerOfAPrivateRoomRenamedAndMadeGuestInOneCall_IsRefused_AndKeepsTheNames()
+    {
+        var roomOwner = await InviteWithKeys(EmployeeType.RoomAdmin);
+        await CreatePrivateRoom("Autotest Privacy Room", RoomType.CustomRoom);
+
+        await _peopleClient.Authenticate(Owner);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(roomOwner.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        before.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => _profilesApi.UpdateMemberAsync(
+            roomOwner.Id.ToString(),
+            new UpdateMemberRequestDto(isUser: true, firstName: "Refusedfirst", lastName: "Refusedlast"),
+            TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        ErrorType(exception).Should().Be(OwnershipRefusalType);
+
+        var after = (await _profilesApi.GetProfileByUserIdAsync(roomOwner.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        after.FirstName.Should().Be(before.FirstName);
+        after.LastName.Should().Be(before.LastName);
+    }
+
     [Fact]
     public async Task OwnerOfAnArchivedPrivateRoom_IsRefusedBeforeAnythingChanges()
     {

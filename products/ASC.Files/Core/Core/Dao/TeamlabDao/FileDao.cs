@@ -1809,8 +1809,7 @@ internal class FileDao(
                 if (deleteLinks)
                 {
                     await filesDbContext.Security.Where(x => x.TenantId == tenantId && x.InternalEntryId == fileId && x.EntryType == FileEntryType.File).ExecuteDeleteAsync();
-                    await filesDbContext.DeleteTagLinksByTypeAsync(tenantId, fileId.ToString(), FileEntryType.File, TagType.RecentByLink);
-                    await filesDbContext.DeleteTagsAsync(tenantId);
+                    await filesDbContext.DeleteTagsOfEntryAsync(tenantId, fileId.ToString(), FileEntryType.File, TagType.RecentByLink);
                     await filesDbContext.DeleteLinksAsync(tenantId, fileId, FileEntryType.File);
                 }
 
@@ -3356,7 +3355,7 @@ internal class FileDao(
                 UserShared = filesDbContext.Security.Where(x =>
                     x.TenantId == tenantId &&
                     x.InternalEntryId == r.Id && x.EntryType == FileEntryType.File)
-                    .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                    .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                 ParentShared = filesDbContext.Security.Any(x =>
                     x.TenantId == tenantId &&
                     (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
@@ -3620,7 +3619,7 @@ internal class FileDao(
 
         if (roomId != 0)
         {
-            q = q.Join(filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
+            q = q.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
             {
                 t.TenantId,
                 t.Type,
@@ -3628,7 +3627,7 @@ internal class FileDao(
                 l.EntryId,
                 l.EntryType
             }), f => f.Id.ToString(), t => t.EntryId, (file, tag) => new { file, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
                             filesDbContext.Folders
                                 .Any(f => f.TenantId == tenantId && f.Id ==
                                     filesDbContext.Tree
@@ -3641,11 +3640,11 @@ internal class FileDao(
 
         if (folderType is { Count: > 0 })
         {
-            q = q.Join(filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
+            q = q.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
                 {
                     t.TenantId, t.Type, t.Name, l.EntryId, l.EntryType
                 }), f => f.Id.ToString(), t => t.EntryId, (file, tag) => new { file, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
                             filesDbContext.Tree.Any(t => t.FolderId == Convert.ToInt32(r.tag.Name) &&
                                                          filesDbContext.Folders.Any(f =>
                                                              f.Id == t.ParentId && f.TenantId == tenantId && folderType.Contains(f.FolderType))))

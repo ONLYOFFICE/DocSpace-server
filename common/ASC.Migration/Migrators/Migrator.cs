@@ -383,7 +383,7 @@ public abstract class Migrator(
         {
             try
             {
-                await ReportProgressAsync(_lastProgressUpdate + progressStep, string.Format(MigrationResource.MigratingUserFiles, kv.Value.Info.DisplayUserName(DisplayUserSettingsHelper), i++, _usersForImport.Count));
+                await ReportProgressAsync(_lastProgressUpdate + progressStep, string.Format(MigrationResource.MigratingUserFiles, kv.Value.Info.DisplayUserName(false, DisplayUserSettingsHelper), i++, _usersForImport.Count));
                 await MigrateStorageAsync(kv.Value.Storage, kv.Value);
             }
             catch (Exception e)
@@ -441,7 +441,7 @@ public abstract class Migrator(
             {
                 if (user.ShouldImport)
                 {
-                    await ReportProgressAsync(_lastProgressUpdate + progressStep, string.Format(MigrationResource.UserMigration, user.Info.DisplayUserName(DisplayUserSettingsHelper), i++, MigrationInfo.Users.Count));
+                    await ReportProgressAsync(_lastProgressUpdate + progressStep, string.Format(MigrationResource.UserMigration, user.Info.DisplayUserName(false, DisplayUserSettingsHelper), i++, MigrationInfo.Users.Count));
                 }
                 var saved = await UserManager.GetUserByEmailAsync(user.Info.Email);
 
@@ -480,7 +480,7 @@ public abstract class Migrator(
                         var photoInfo = new MagickImageInfo(photoPath);
                         if ((ulong)photoInfo.Width * photoInfo.Height > MaxPhotoPixels)
                         {
-                            Log(string.Format(MigrationResource.PhotoTooLarge, user.Info.DisplayUserName(DisplayUserSettingsHelper), photoInfo.Width, photoInfo.Height));
+                            Log(string.Format(MigrationResource.PhotoTooLarge, user.Info.DisplayUserName(false, DisplayUserSettingsHelper), photoInfo.Width, photoInfo.Height));
                         }
                         else
                         {

@@ -678,9 +678,9 @@ refused with 402 and nothing charged.
 ### Requirement: Automatic renewal of a wallet subscription
 
 A wallet subscription SHALL be renewed shortly before its due date; for the main plan the wallet
-is topped up first for what it and the bonus lack, unless its payment method is delayed. A renewal a stopped
+is topped up first for what it and the bonus lack, if its payment method is set and not delayed. A renewal a stopped
 service left unfinished SHALL be resumed by asking billing first and SHALL NOT be paid again once its payment
-was requested or billing reports it extended. A renewal that fails SHALL send the failure letter to the payer and the
+was requested or billing reports it extended. A failed renewal SHALL send the failure letter to the payer and the
 owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Wallet covers the next period
@@ -695,7 +695,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Wallet short of the price
 
-- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is not a delayed one
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is set and not a delayed one
 - **THEN** the wallet is topped up for the shortfall and the next period is then paid from it; while other spending keeps them short, it is topped up again, five deposits at most
 
 #### Scenario: Top-up cut short
@@ -707,6 +707,31 @@ owner, unless it is no longer wanted or its due date moved.
 
 - **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is a delayed one
 - **THEN** the wallet is not topped up, nothing is paid and the failure letter is sent
+
+#### Scenario: Wallet short of the price without a payment method
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and billing, asked for the customer again then, reports no such customer, no payment method or an expired one, or does not answer while the customer read earlier in the renewal has no valid one
+- **THEN** no deposit is requested, nothing is paid and the failure letter is sent
+
+#### Scenario: Payment method set since the customer was cached
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, the cached customer has no payment method, and billing, asked for the customer again then, reports one that is set and not delayed
+- **THEN** the wallet is topped up from it and the next period is paid
+
+#### Scenario: Billing silent about the customer before the top-up
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, the customer read at the start of the renewal has a payment method that is set and not delayed, and billing, asked for the customer again then, does not give it: the request fails, its answer holds no customer and does not say there is none, or another read of the customer keeps the request from being sent
+- **THEN** the wallet is topped up from the method known before and the next period is paid
+
+#### Scenario: Payer changed since the customer was cached
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, and billing, asked for the customer again then, names another payer than the cached customer, an active user of the portal
+- **THEN** the audit entry of the renewal names the new payer, and a failure letter goes to the new payer and the owner
+
+#### Scenario: Wallet covers the price without a payment method
+
+- **WHEN** the due date of the main plan comes near, the customer has no payment method and the wallet and the bonus hold the price
+- **THEN** the next period is paid from them, and billing is not asked for the customer again
 
 #### Scenario: Additional wallet service
 
@@ -889,6 +914,11 @@ name not sold), `startDate`/`endDate` in the portal time zone, `participantName`
 
 - **WHEN** `participantName` names nobody
 - **THEN** the system answers 200 with an empty `collection`
+
+#### Scenario: Participant whose name has an apostrophe
+
+- **WHEN** a movement was caused by a member whose surname is `O'Hara`
+- **THEN** its `participantDisplayName` is plain text, with `O'Hara` and not `O&#39;Hara`
 
 #### Scenario: Movement of a kind this build does not know
 
@@ -1099,10 +1129,10 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 ### Requirement: Paying from the wallet with the bonus counted
 
 When `moveSubscriptionToWallet` or the administrators renewal pays from the wallet, the server SHALL top it up
-only for what the wallet money and the bonus do not cover, both read again after each top-up. The bonus SHALL
+only for what the wallet and the bonus lack, both read again after each top-up. The bonus SHALL
 be the rest of the credits in the wallet currency not ended at the read, capped by the sub-account (the
 sub-account without `lots`); one unreadable before the first top-up counts as none, a later failed read keeps
-the last. A delayed method or an add-on renewal gets no top-up.
+the last. Add-on renewals and delayed, missing or expired methods get none.
 
 #### Scenario: Bonus covers the price
 
@@ -1111,27 +1141,27 @@ the last. A delayed method or an add-on renewal gets no top-up.
 
 #### Scenario: Bonus covers part of the price
 
-- **WHEN** a renewal costs 40 USD, the wallet holds 0 and the bonus 15 USD
+- **WHEN** a renewal costs 40 USD, the wallet holds 0, the bonus 15 USD and the payment method is a card that is set
 - **THEN** the wallet is topped up by 25 USD
 
 #### Scenario: Bonus spent during the top-up
 
-- **WHEN** a payment costs 40 USD, the wallet holds 0, the bonus 15 USD, and a charge spends 10 USD of it while the wallet is topped up by 25 USD
+- **WHEN** a payment costs 40 USD, the wallet holds 0, the bonus 15 USD, and a charge spends 10 USD of it while the wallet is topped up by 25 USD from a card that is set
 - **THEN** the wallet is topped up again by 10 USD
 
 #### Scenario: Bonus in another currency
 
-- **WHEN** the administrators cost 40 USD, the wallet holds 0 and the bonus 40 EUR
+- **WHEN** the administrators cost 40 USD, the wallet holds 0, the bonus 40 EUR and the payment method is a card that is set
 - **THEN** the bonus is not counted and the wallet is topped up by 40 USD
 
 #### Scenario: Bonus credit that has ended
 
-- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the only bonus credit, 15 USD, ended an hour ago but is still on the sub-account
+- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the only bonus credit, 15 USD, ended an hour ago but is still on the sub-account, and the payment method is a card that is set
 - **THEN** the wallet is topped up by 40 USD
 
 #### Scenario: Bonus that cannot be read
 
-- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the accounting service answers the bonus read with 400 or with a page that is not JSON
+- **WHEN** a payment costs 50 USD, the wallet holds 10 USD, and the accounting service answers the bonus read with 400 or with a page that is not JSON, and the payment method is a card that is set
 - **THEN** the wallet is topped up by 40 USD, as if there were no bonus
 
 #### Scenario: Bonus unreadable after a top-up
@@ -1141,7 +1171,7 @@ the last. A delayed method or an add-on renewal gets no top-up.
 
 #### Scenario: Wallet never topped up
 
-- **WHEN** a payment costs 30 USD and the wallet has no sub-account, as for a customer who has never topped it up
+- **WHEN** a payment costs 30 USD, the payment method is a card that is set and the wallet has no sub-account, as for a customer who has never topped it up
 - **THEN** with a bonus of 50 USD the wallet is not topped up, and without a bonus it is topped up by 30 USD
 
 #### Scenario: Delayed payment method

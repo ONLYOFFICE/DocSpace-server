@@ -103,7 +103,7 @@ describe("the open routes", () => {
 
     expect(reply.status).toBe(200);
     expect(reply.body.openapi).toBe("3.1.1");
-    expect(Object.keys(reply.body.paths)).toHaveLength(113);
+    expect(Object.keys(reply.body.paths)).toHaveLength(114);
     expect(reply.headers["cache-control"]).toBeUndefined();
   });
 
@@ -187,7 +187,7 @@ describe("the authentication gate", () => {
   );
 
   it("covers every published operation", () => {
-    expect(publishedOperations()).toHaveLength(118);
+    expect(publishedOperations()).toHaveLength(119);
   });
 
   it("logs the method and the full URL of a rejected request", async () => {
@@ -265,9 +265,16 @@ describe("an unknown path", () => {
   });
 
   // The engine's save-image routes are deliberately not served (Bug 83289).
-  it.each(["save-image", "save-images-many"])("answers 404 to attachments/%s", async (route) => {
+  // Nor are the account of another portal and a search outside a round (`apiCatalog.ts`).
+  it.each([
+    "attachments/save-image",
+    "attachments/save-images-many",
+    "profiles/portal-account",
+    "web-search/search",
+    "web-search/crawl",
+  ])("answers 404 to %s", async (route) => {
     const reply = await request(app)
-      .post(`${API_PREFIX}/attachments/${route}`)
+      .post(`${API_PREFIX}/${route}`)
       .set(AUTH)
       .set(JSON_TYPE)
       .send("{}");

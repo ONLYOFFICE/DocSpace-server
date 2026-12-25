@@ -550,10 +550,12 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// it without signing in. The call changes data, and you can repeat it. For a signed-in caller, the first valid
     /// call adds the entry to their lists. For a visitor, it opens an anonymous session that later requests with
     /// the same token reuse. The call reports a refused link in `status`, not with an HTTP error code. So read
-    /// `status` first. The status is invalid for an unknown token. It is also invalid for a link to an archived or
-    /// trashed entry. It is expired for a link past its expiration date. For a protected link, the status asks for a
-    /// password. To send it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room
-    /// gets no password request. If the portal forbids sharing outside it, a public link is denied to an anonymous
+    /// `status` first. The status is invalid for an unknown token and for a link to a trashed entry. It is also invalid
+    /// for a link of an archived private room. A link to another archived room, its files or folders opens for reading
+    /// only. Its role applies again once the room is restored. Such a link puts nothing into the caller's Rooms or
+    /// Shared lists. The status is expired for a link past its expiration date. For a protected link, the status asks
+    /// for a password. To send it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the
+    /// room gets no password request. If the portal forbids sharing outside it, a public link is denied to an anonymous
     /// visitor. A link of an item in a private room has `isPrivate` true. It asks for a proof until the visitor sends
     /// one, with or without a password. Until then, only room members get the ids and titles of the linked entry and of
     /// the item inside it.

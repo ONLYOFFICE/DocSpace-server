@@ -63,6 +63,7 @@ public class UserController(
     DisplayUserSettingsHelper displayUserSettingsHelper,
     UserInvitationLimitHelper userInvitationLimitHelper,
     SecurityContext securityContext,
+    AuthManager authManager,
     StudioNotifyService studioNotifyService,
     MessageService messageService,
     AuthContext authContext,
@@ -543,7 +544,7 @@ public class UserController(
                 var shortenLink = await urlShortener.GetShortenLinkAsync(link);
 
                 await studioNotifyService.SendDocSpaceInviteAsync(user.Email, shortenLink, invite.Type, inDto.Culture, true, acceptance);
-                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(displayUserSettingsHelper), user.Email);
+                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(false, displayUserSettingsHelper), user.Email);
             }
 
             await socketManager.AddUserAsync(user);
@@ -1743,7 +1744,7 @@ public class UserController(
                 var culture = user.GetCulture()?.Name;
                 var link = commonLinkUtility.GetInvitationLink(user.Email, type, authContext.CurrentAccount.ID, culture);
                 var shortenLink = await urlShortener.GetShortenLinkAsync(link);
-                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(displayUserSettingsHelper), user.Email);
+                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(false, displayUserSettingsHelper), user.Email);
                 await studioNotifyService.SendDocSpaceInviteAsync(user.Email, shortenLink, type, culture);
                 acceptance.Complete();
                 sent.Add(user);
@@ -2218,23 +2219,24 @@ public class UserController(
     /// <remarks>
     /// Updates an account. The fields it applies depend on whose account it is. On their own account, a caller can
     /// change the names, location, comment, `spam`, contacts, groups, and avatar. The call then ignores `disable` and
-    /// `isUser`. On another account, the call applies only `disable` and `isUser` and ignores all other fields. Any
-    /// signed-in user can call it for their own account. For another account, it requires a DocSpace admin, and other
-    /// callers get 403. Only the portal owner can edit another DocSpace admin, and nobody else can edit the portal
-    /// owner. The call changes groups only if the caller can edit groups. For an LDAP or SSO account, it keeps the
-    /// names and location. If the names are not valid, the call returns 400. With `disable` set to true, the account
-    /// gets the `Terminated` status, and its sessions end. The portal also deletes its file keys of private rooms. If
-    /// the account owns a private room, the call returns 403 and saves nothing. Deletion with
-    /// `DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true, the account becomes a guest,
-    /// and false makes it a user again. A new guest leaves every private room and loses its file keys and key pair. If
-    /// the account owns a private room, `isUser` returns 403. To make such an owner a guest, use
-    /// `POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the call returns
-    /// 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The
-    /// call ignores a request to make the portal owner, a DocSpace admin, or a module admin a guest. If the portal
-    /// refuses the `files` URL or its server returns an error, the call returns 403. If no account has the ID, the call
-    /// returns 404. The call changes data. You can repeat it with the same body. It returns the profile after the
-    /// update. To change the language, use `PUT api/2.0/people/{userId}/culture`. To change the type, use
-    /// `PUT api/2.0/people/type/{type}`.
+    /// `isUser`. On another account, the call applies `disable` and `isUser`. If the `activationStatus` of that account
+    /// is `Pending`, the call also applies new `firstName` and `lastName`. A `Pending` account may already sign in. The
+    /// call ignores all other fields of another account. Any signed-in user can call it for their own account. For
+    /// another account, it requires a DocSpace admin, and other callers get 403. Only the portal owner can edit another
+    /// DocSpace admin, and nobody else can edit the portal owner. The call changes groups only if the caller can edit
+    /// groups. For an LDAP or SSO account, it keeps the names and location. If the names are not valid, the call
+    /// returns 400. With `disable` set to true, the account gets the `Terminated` status, and its sessions end. The
+    /// portal also deletes its file keys of private rooms. If the account owns a private room, the call returns 403 and
+    /// saves nothing. Deletion with `DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true,
+    /// the account becomes a guest, and false makes it a user again. A new guest leaves every private room and loses
+    /// its file keys and key pair. If the account owns a private room, `isUser` returns 403. To make such an owner a
+    /// guest, use `POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the
+    /// call returns 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET
+    /// api/2.0/portal/tariff` shows. The call ignores a request to make the portal owner, a DocSpace admin, or a module
+    /// admin a guest. If the portal refuses the `files` URL or its server returns an error, the call returns 403. If no
+    /// account has the ID, the call returns 404. The call changes data. You can repeat it with the same body. It
+    /// returns the profile after the update. To change the language, use `PUT api/2.0/people/{userId}/culture`. To
+    /// change the type, use `PUT api/2.0/people/type/{type}`.
     /// </remarks>
     /// <summary>
     /// Update a user
@@ -2242,6 +2244,7 @@ public class UserController(
     /// <path>api/2.0/people/{userId}</path>
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "on every call for the caller's own account, even one that changes nothing")]
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent or `isUser` changes the type")]
+    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account with the `Pending` activation status when its names change")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it is after the update", typeof(EmployeeFullDto))]
     [SwaggerResponse(400, "The first and last name pair is not a valid user name, or the image at `files` is empty, too large or not an image")]
@@ -2252,7 +2255,8 @@ public class UserController(
     [HttpPut("{userId}", Order = 1)]
     public async Task<EmployeeFullDto> UpdateMember(UpdateMemberByIdRequestDto inDto)
     {
-        var user = await GetUserInfoAsync(inDto.UserId);
+        // A copy: the instance GetUserInfoAsync answers is the one the user cache holds, so a value written to it before a refused call would be answered to later reads though it was never saved.
+        var user = (UserInfo)(await GetUserInfoAsync(inDto.UserId)).Clone();
 
         if (_userManager.IsSystemUser(user.Id))
         {
@@ -2283,6 +2287,26 @@ public class UserController(
         }
 
         var changed = false;
+
+        // Another account keeps its names unless its activation status is Pending (an invitation, or a profile created through the API): then an admin may still correct them. A name equal to the stored one is no change, so a client that sends the whole profile with `disable` or `isUser` is not refused for the empty names of an invitation.
+        if (!self && user.NamesMayBeSetByAnother())
+        {
+            var firstName = inDto.UpdateMember.FirstName ?? user.FirstName ?? "";
+            var lastName = inDto.UpdateMember.LastName ?? user.LastName ?? "";
+
+            if (!string.Equals(firstName, user.FirstName ?? "", StringComparison.Ordinal) || !string.Equals(lastName, user.LastName ?? "", StringComparison.Ordinal))
+            {
+                if (!userFormatter.IsValidUserName(firstName, lastName))
+                {
+                    throw new ArgumentException(Resource.ErrorIncorrectUserName);
+                }
+
+                user.FirstName = firstName;
+                user.LastName = lastName;
+                changed = true;
+            }
+        }
+
         var statusChanged = false;
 
         if (self)
@@ -2450,8 +2474,8 @@ public class UserController(
     /// 403 and changes nothing. Enabling takes a seat again. If the tariff or quota has no free seat, the call returns
     /// 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The
     /// call enables the accounts one by one, so a 402 leaves the earlier ones enabled. Enabling changes only disabled
-    /// accounts. An account with no name and an unused invitation becomes `Pending`, not `Active`. So check `status` in
-    /// the response. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.
+    /// accounts. An invited account that has no password yet becomes `Pending`, not `Active`. So check `status` in the
+    /// response. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.
     /// </remarks>
     /// <summary>
     /// Change a user status
@@ -2529,7 +2553,9 @@ public class UserController(
                             }
 
 
-                            if (user.Status == EmployeeStatus.Terminated && string.IsNullOrEmpty(user.FirstName) && string.IsNullOrEmpty(user.LastName))
+                            // An invitation nobody accepted has no names, or the ones an administrator gave it (UpdateMember), and no password. A profile created through the API is Pending too, but always has a password.
+                            var withoutNames = string.IsNullOrEmpty(user.FirstName) && string.IsNullOrEmpty(user.LastName);
+                            if (withoutNames || user.ActivationStatus == EmployeeActivationStatus.Pending && await authManager.GetUserPasswordStampAsync(user.Id) == DateTime.MinValue)
                             {
                                 var emailChangeEvent = (await auditEventsRepository.GetByFilterWithActionsAsync(actions: [MessageAction.SendJoinInvite, MessageAction.RoomInviteLinkUsed, MessageAction.RoomCreateUser], entry: EntryType.User, target: MessageTarget.Create(user.Id).ToString(), limit: 1)).FirstOrDefault() ??
                                                        (await auditEventsRepository.GetByFilterWithActionsAsync(actions: [MessageAction.RoomCreateUser], limit: 1, description: user.Email)).FirstOrDefault();
@@ -3061,7 +3087,7 @@ public class UserController(
                 continue;
             }
 
-            var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(displayUserSettingsHelper);
+            var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(false, displayUserSettingsHelper);
 
             // A reassignment still running is a state the caller waits out, not a server fault: 409, as for a
             // webhook retry or a migration in progress. A plain Exception, which nothing maps, came back as 500.

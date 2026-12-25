@@ -7740,7 +7740,7 @@
           "Files / Files"
         ],
         "summary": "Add a file to Recent",
-        "description": "Adds a file to the top of the Recent section of the calling account and returns the file. Other users do not\r\nsee the change, and the file itself stays unchanged. Requires read access to the file, including access\r\nthrough an external link. Other callers get 403. The call changes data. You can repeat it, and the file keeps\r\none entry. The section keeps the 1000 newest entries of the account and deletes older ones. The call returns\r\nan encrypted file of a private room but does not add it. To read the section, use `GET api/2.0/files/recent`.\r\nTo delete entries, use `DELETE api/2.0/files/recent`. To hide the section, use\r\n`PUT api/2.0/files/displayrecent`. The call returns 404 for an unknown file or for a string id with an unknown\r\nstorage type. If a string id points to a storage account that is not connected, the call returns 400.",
+        "description": "Adds a file to the top of the Recent section of the calling account and returns the file. Other users do not\r\nsee the change, and the file itself stays unchanged. Requires read access to the file, including access\r\nthrough an external link. Other callers get 403. The call changes data. You can repeat it, and the file keeps\r\none entry. The section keeps the 1000 newest entries of the account and deletes older ones. The call returns\r\nan encrypted file of a private room but does not add it. The same holds for a file of an archived room that the\r\ncaller reads only through a link. To read the section, use `GET api/2.0/files/recent`. To delete entries, use `DELETE api/2.0/files/recent`. To hide the section, use\r\n`PUT api/2.0/files/displayrecent`. The call returns 404 for an unknown file or for a string id with an unknown\r\nstorage type. If a string id points to a storage account that is not connected, the call returns 400.",
         "operationId": "addFileToRecent",
         "parameters": [
           {
@@ -7759,7 +7759,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The file as it stands after the entry was recorded",
+            "description": "The file as it stands after the call",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -7870,7 +7870,7 @@
           ],
           "responses": {
             "200": {
-              "description": "The file as it stands after the entry was recorded",
+              "description": "The file as it stands after the call",
               "headers": {
                 "X-RateLimit-Limit": {
                   "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -8393,7 +8393,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Recent\" section",
-        "description": "Returns one page of the files that the caller opened recently. Each account has its own history, and the\r\nsection holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but\r\na valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The call always\r\nsorts the list by the last opening time, newest first. So `sortBy` and `sortOrder` do not change the order here.\r\nWithout `searchArea`, or with `Active`, the call lists files from personal sections and rooms, except\r\nform-filling rooms. With `searchArea` set to `Forms`, it lists only files from form-filling rooms. If\r\n`searchArea` is `PrivateRooms`, the call returns 400. Any other `searchArea` value lists all recent files. The\r\ncall ignores `applyFilterOption`. The `total` field counts all matching files. The call also returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. The\r\nportal adds a file to the section when the caller opens it. To add a file without opening it, use `POST\r\napi/2.0/files/file/{fileId}/recent`. To clear the history, use `DELETE api/2.0/files/recent`. This call works\r\nwhether `PUT api/2.0/files/displayrecent` shows or hides the section.",
+        "description": "Returns one page of the files that the caller opened recently. Each account has its own history, and the\r\nsection holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but\r\na valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The call always\r\nsorts the list by the last opening time, newest first. So `sortBy` and `sortOrder` do not change the order here.\r\nWithout `searchArea`, or with `Active`, the call lists files from personal sections and rooms, except\r\nform-filling rooms. With `searchArea` set to `Forms`, it lists only files from form-filling rooms. If\r\n`searchArea` is `PrivateRooms`, the call returns 400. Any other `searchArea` value lists all recent files. The\r\ncall ignores `applyFilterOption`. The `total` field counts all matching files. The call also returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. The\r\nportal adds a file to the section when the caller opens it. It does not add an encrypted file. It does not add a file of an\r\narchived room that the caller can read only through a link. To add a file without opening it, use `POST\r\napi/2.0/files/file/{fileId}/recent`. To clear the history, use `DELETE api/2.0/files/recent`. This call works\r\nwhether `PUT api/2.0/files/displayrecent` shows or hides the section.",
         "operationId": "getRecentFolder",
         "parameters": [
           {
@@ -27235,7 +27235,7 @@
           "Files / Sharing"
         ],
         "summary": "Resolve an external share link",
-        "description": "Returns the room or file that an external share link points at. It also returns the link status. Anyone can call\r\nit without signing in. The call changes data, and you can repeat it. For a signed-in caller, the first valid\r\ncall adds the entry to their lists. For a visitor, it opens an anonymous session that later requests with\r\nthe same token reuse. The call reports a refused link in `status`, not with an HTTP error code. So read\r\n`status` first. The status is invalid for an unknown token. It is also invalid for a link to an archived or\r\ntrashed entry. It is expired for a link past its expiration date. For a protected link, the status asks for a\r\npassword. To send it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room\r\ngets no password request. If the portal forbids sharing outside it, a public link is denied to an anonymous\r\nvisitor. A link of an item in a private room has `isPrivate` true. It asks for a proof until the visitor sends\r\none, with or without a password. Until then, only room members get the ids and titles of the linked entry and of\r\nthe item inside it.",
+        "description": "Returns the room or file that an external share link points at. It also returns the link status. Anyone can call\r\nit without signing in. The call changes data, and you can repeat it. For a signed-in caller, the first valid\r\ncall adds the entry to their lists. For a visitor, it opens an anonymous session that later requests with\r\nthe same token reuse. The call reports a refused link in `status`, not with an HTTP error code. So read\r\n`status` first. The status is invalid for an unknown token and for a link to a trashed entry. It is also invalid\r\nfor a link of an archived private room. A link to another archived room, its files or folders opens for reading\r\nonly. Its role applies again once the room is restored. Such a link puts nothing into the caller's Rooms or\r\nShared lists. The status is expired for a link past its expiration date. For a protected link, the status asks\r\nfor a password. To send it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the\r\nroom gets no password request. If the portal forbids sharing outside it, a public link is denied to an anonymous\r\nvisitor. A link of an item in a private room has `isPrivate` true. It asks for a proof until the visitor sends\r\none, with or without a password. Until then, only room members get the ids and titles of the linked entry and of\r\nthe item inside it.",
         "operationId": "getExternalShareData",
         "parameters": [
           {
@@ -28744,7 +28744,7 @@
           "Rooms"
         ],
         "summary": "Get rooms",
-        "description": "Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the\r\nactive rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,\r\nprivacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read\r\nthe section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace\r\nadmin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has\r\nno private room. So an empty list means that the caller sees no matching room. The call is read-only, except\r\nthat it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.\r\nWithout `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The\r\n`current` field describes the section, and `total` counts all matching rooms before paging. To read one room,\r\nuse `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or\r\nthe metadata filter is invalid.",
+        "description": "Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the\r\nactive rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,\r\nprivacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read\r\nthe section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace\r\nadmin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has\r\nno private room. So an empty list means that the caller sees no matching room. The call is read-only, except\r\nthat it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.\r\nWithout `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The\r\n`current` field describes the section, and `total` counts all matching rooms before paging. A room matches\r\n`tags` when it carries any of the names. With `matchAllTags` set to true, it must carry each name. A repeated\r\nname counts once. Without `tags`, `matchAllTags` filters nothing. With `withoutTags` set to true, the call does\r\nnot filter by `tags` and `matchAllTags`. To read one room, use `GET api/2.0/files/rooms/{id}`. The call returns\r\n400 if `tags` is not a JSON array or holds more than 100 names. This limit counts repeated names and applies\r\nwith `withoutTags` too. The call also returns 400 for an unknown `sortBy` or an invalid metadata filter.",
         "operationId": "getRoomsFolder",
         "parameters": [
           {
@@ -28809,12 +28809,23 @@
           {
             "name": "tags",
             "in": "query",
-            "description": "A JSON array of tag names serialized into a single query value, for example [\"Important\",\"Legal\"]. A room\r\nmatches when it carries any one of them. Take the names from `GET api/2.0/files/tags`; a name that is not in\r\nthe catalog simply matches nothing.",
+            "description": "A JSON array of up to 100 tag names serialized into a single query value, for example [\"Important\",\"Legal\"]. A room\r\nmatches when it carries any one of them, or every one of them when `matchAllTags` is true. Take the names from\r\n`GET api/2.0/files/tags`; a name that is not in the catalog simply matches nothing.",
             "schema": {
               "examples": [
                 "[\"Important\"]"
               ],
               "type": "string"
+            }
+          },
+          {
+            "name": "matchAllTags",
+            "in": "query",
+            "description": "When true, a room must carry every tag named in `tags`. When false or omitted, any one of them is enough.",
+            "schema": {
+              "examples": [
+                true
+              ],
+              "type": "boolean"
             }
           },
           {
@@ -29002,7 +29013,7 @@
             }
           },
           "400": {
-            "description": "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings"
+            "description": "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings or holds more than 100 names"
           },
           "403": {
             "description": "The caller cannot read the selected section"
@@ -43482,7 +43493,7 @@
               "null",
               "string"
             ],
-            "description": "The HTML-encoded user's display name formatted according to the default format for the current culture."
+            "description": "The user's display name as plain text, formatted according to the default format for the current culture."
           },
           "avatar": {
             "examples": [

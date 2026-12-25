@@ -1015,7 +1015,8 @@ public class FoldersControllerCommon(
     /// `searchArea` is `PrivateRooms`, the call returns 400. Any other `searchArea` value lists all recent files. The
     /// call ignores `applyFilterOption`. The `total` field counts all matching files. The call also returns 400 if
     /// `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. The
-    /// portal adds a file to the section when the caller opens it. To add a file without opening it, use `POST
+    /// portal adds a file to the section when the caller opens it. It does not add an encrypted file. It does not add a file of an
+    /// archived room that the caller can read only through a link. To add a file without opening it, use `POST
     /// api/2.0/files/file/{fileId}/recent`. To clear the history, use `DELETE api/2.0/files/recent`. This call works
     /// whether `PUT api/2.0/files/displayrecent` shows or hides the section.
     /// </remarks>

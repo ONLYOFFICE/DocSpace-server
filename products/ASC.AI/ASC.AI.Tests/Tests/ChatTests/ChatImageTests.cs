@@ -81,6 +81,45 @@ public class ChatImageTests(AspireAppFixture fixture) : ChatPart3TestBase(fixtur
     }
 
     [Fact]
+    public async Task SendWithStream_ModelCallsEditImage_TheEarlierPictureGoesToTheImageModel()
+    {
+        // dall-e-2: a model with an edit endpoint that answers in one piece, as the stub does.
+        var (chat, chatProfile, image, _) = await ArrangeDrawingAsync("dall-e-2");
+        var thread = await CreateThreadAsync(profileId: chatProfile.Id);
+        chat.Enqueue(StubModelProvider.ToolCall(GenerateImageTool, DrawingArguments), StubModelProvider.Text("Here is your picture."));
+        await SendWithStreamAsync(thread.ThreadId, PictureRequest, chatProfile.Id);
+        var source = await PictureOfAsync(thread.ThreadId, GenerateImageTool, replies: 1);
+
+        const string instruction = "make the circle blue";
+        chat.Enqueue(
+            StubModelProvider.ToolCall(EditImageTool, JsonSerializer.Serialize(new { image = source, prompt = instruction })),
+            StubModelProvider.Text("Here is the blue one."));
+        var round = await SendWithStreamAsync(thread.ThreadId, instruction, chatProfile.Id);
+        var context = $"{round}\n{chat.Describe()}\n{image.Describe()}";
+
+        round.StreamError.Should().BeNull(context);
+        OfferedTools(StreamedRequestsCarrying(chat, instruction).First()).Should().Contain(EditImageTool, context);
+        var edit = image.Server.LogEntries.Should().ContainSingle(e => e.RequestMessage!.Path == ImageEditsPath, context).Which.RequestMessage!;
+        edit.Headers!["Content-Type"].Single().Should().StartWith("multipart/form-data;");
+        var form = Encoding.Latin1.GetString(edit.BodyAsBytes!);
+        form.Should().Contain(instruction).And.Contain("\u0089PNG", "the bytes of the earlier picture are the source");
+        (await PictureOfAsync(thread.ThreadId, EditImageTool, replies: 2)).Should().NotBe(source, "the edit is a picture of its own");
+    }
+
+    /// <summary>The reference of the one picture the tool made in the thread, once it holds that many replies.</summary>
+    private async Task<string> PictureOfAsync(string threadId, string tool, int replies)
+    {
+        var messages = await WaitForAssistantRepliesAsync(threadId, replies);
+        var call = AssistantMessages(messages).SelectMany(ToolCallsOf).Should()
+            .ContainSingle(c => c.Name == tool, string.Join("\n", messages)).Subject;
+        call.Result.Should().NotBeNull("the call resolved");
+        var reference = ReferenceOf(call.Result!.Value);
+        reference.Should().NotBeNullOrEmpty($"a real ref came back: {call.Result}");
+
+        return reference!;
+    }
+
+    [Fact]
     public async Task SendWithStream_ImageOnlyProfileAsChatModel_FailsTheReplyAndKeepsTheQuestion()
     {
         // Driving the image profile directly. The send is accepted and the refusal arrives as a stored

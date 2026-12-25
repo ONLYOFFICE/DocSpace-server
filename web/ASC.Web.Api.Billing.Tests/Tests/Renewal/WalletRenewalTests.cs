@@ -47,6 +47,8 @@ public class WalletRenewalTests(AspireAppFixture fixture) : BaseTest(fixture)
     // the due date, the run that picks it up, the renewal itself, and room for a busy machine
     private static readonly TimeSpan _renewalDeadline = _dueIn + Constants.PaymentStubRenewPeriod * 8;
 
+    private readonly AspireAppFixture _fixture = fixture;
+
     [Fact]
     public async Task Renewal_WalletCoversTheCost_PaysTheNextPeriod()
     {
@@ -120,6 +122,221 @@ public class WalletRenewalTests(AspireAppFixture fixture) : BaseTest(fixture)
         var deposit = calls.Should().ContainSingle(call => call.Route == "/billing/Deposit", "the shortfall is topped up once").Subject;
         decimal.Parse(BillingValue(deposit, "Amount")!, CultureInfo.InvariantCulture).Should().Be(Plans.AdminWalletYearPrice * 2 - 5m);
         calls.IndexOf(deposit).Should().BeLessThan(calls.IndexOf(change!), "the wallet is topped up before the period is paid from it");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task Renewal_WalletShortWithoutAPaymentMethod_ChargesNothing(int paymentMethodStatus)
+    {
+        // Arrange: no payment method (0), or an expired one (2)
+        Payments.Customer(Owner.Email, paymentMethodStatus)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the customer is in the cache from here on, so the next request for it is the one the renewal makes
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+
+        // Act and assert
+        await ShouldRenewWithoutAChargeAsync(AskedAboutCustomer());
+    }
+
+    [Fact]
+    public async Task Renewal_PaymentMethodRemovedSinceTheCustomerWasCached_ChargesNothing()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the stack keeps the customer with the payment method, and the payer removes it meanwhile
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
+        Payments.Customer(Owner.Email, paymentMethodStatus: 0);
+
+        // Act and assert
+        await ShouldRenewWithoutAChargeAsync(askedBefore);
+    }
+
+    [Fact]
+    public async Task Renewal_PortalIsNoLongerACustomerSinceItWasCached_ChargesNothing()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the stack keeps the customer with its card, and billing answers from now on that it has no such customer
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
+        Payments.On(PaymentService.Billing, "POST", "/billing/GetCustomerInfo", """{"Message":"error: cannot find portal"}""");
+
+        // Act and assert
+        await ShouldRenewWithoutAChargeAsync(askedBefore);
+    }
+
+    [Fact]
+    public async Task Renewal_BillingDoesNotGiveTheCustomerAgain_TopsUpFromTheCachedCard()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
+        Payments.CustomerUnavailable();
+
+        // Act
+        var calls = await WaitForRenewalAsync();
+
+        // Assert
+        calls.TakeWhile(call => call.Route != "/billing/Deposit").Count(call => call.Route == "/billing/GetCustomerInfo")
+            .Should().BeGreaterThan(askedBefore, "the renewal asked for the customer again before the top-up, and got no answer");
+        calls.Should().ContainSingle(call => call.Route == "/billing/Deposit", "a failed request says nothing about the card known before it");
+        calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the subscription is renewed before its due date");
+    }
+
+    [Fact]
+    public async Task Renewal_BillingDoesNotGiveTheCustomerAgain_DecidesByTheCachedOneAndKeepsIt()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email, paymentMethodStatus: 0)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
+        Payments.CustomerUnavailable();
+
+        // Act and assert
+        await ShouldRenewWithoutAChargeAsync(askedBefore);
+
+        var customer = (await _paymentApi.GetCustomerInfoAsync(false, TestContext.Current.CancellationToken)).Response;
+        customer.Should().NotBeNull("the failed request leaves the customer known before it to the next renewal");
+        customer.Email.Should().Be(Owner.Email);
+    }
+
+    [Fact]
+    public async Task Renewal_PaymentMethodSetSinceTheCustomerWasCached_TopsUpAndPays()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email, paymentMethodStatus: 0)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the stack keeps the customer without a payment method for ten minutes, and the payer sets one meanwhile
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        Payments.Customer(Owner.Email);
+
+        // Act
+        var calls = await WaitForRenewalAsync();
+
+        // Assert
+        calls.Should().ContainSingle(call => call.Route == "/billing/Deposit", "the method set since is charged for the shortfall");
+        calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the subscription is renewed before its due date");
+    }
+
+    [Fact]
+    public async Task Renewal_PayerChangedSinceTheCustomerWasCached_IsMadeInTheNameOfTheNewPayer()
+    {
+        // Arrange
+        var newPayer = await InviteMember(EmployeeType.User);
+        await _webApiClient.Authenticate(Owner);
+
+        Payments.Customer(Owner.Email)
+            .Balance(5m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        // the stack keeps the owner as the customer, and billing gets another payer meanwhile
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        Payments.Customer(newPayer.Email);
+
+        // Act
+        var calls = await WaitForRenewalAsync();
+
+        // Assert
+        calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the subscription is renewed before its due date");
+
+        // the subscription is extended, so the audit trail can still be read
+        Payments.Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow.Date.AddMonths(1), newPayer.Email);
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        var renewed = (await PollAuditAsync(MessageAction.CustomerSubscriptionUpdated)).Should().ContainSingle().Subject;
+        renewed.UserId.Should().Be(newPayer.Id, "the payer billing named before the top-up pays");
+    }
+
+    [Fact]
+    public async Task Renewal_WalletCoversTheCostWithoutAPaymentMethod_PaysTheNextPeriod()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email, paymentMethodStatus: 0)
+            .Balance(100m)
+            .Paid(Plans.AdminWalletProductId, quantity: 1, DateTime.UtcNow + _dueIn, Owner.Email)
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+
+        await _paymentApi.GetCustomerInfoAsync(true, TestContext.Current.CancellationToken);
+        var askedBefore = AskedAboutCustomer();
+
+        // Act
+        var calls = await WaitForRenewalAsync();
+
+        // Assert
+        calls.Should().Contain(call => call.Route == "/billing/ChangeSubscription", "the wallet holds the price, so no payment method is needed");
+        calls.Should().NotContain(call => call.Route == "/billing/Deposit", "the wallet already holds the price");
+        calls.TakeWhile(call => call.Route != "/billing/ChangeSubscription").Count(call => call.Route == "/billing/GetCustomerInfo")
+            .Should().Be(askedBefore, "nothing is to be charged, so the payment method is not asked about");
+    }
+
+    /// <summary>
+    /// Waits until the renewal has asked billing about the customer, past the <paramref name="askedBefore"/> requests
+    /// made so far, and has left the journal, or has charged something, and asserts that it charged nothing.
+    /// </summary>
+    private async Task ShouldRenewWithoutAChargeAsync(int askedBefore)
+    {
+        await using var journal = await _fixture.OpenRenewalJournalAsync(TestContext.Current.CancellationToken);
+
+        var deadline = DateTime.UtcNow + _renewalDeadline;
+
+        while (DateTime.UtcNow < deadline &&
+               !PaymentCalls.Any(call => call.Route is "/billing/Deposit" or "/billing/ChangeSubscription") &&
+               (AskedAboutCustomer() == askedBefore || await journal.FindEntryAsync(TenantId, TestContext.Current.CancellationToken) != null))
+        {
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        PaymentCalls.Should().NotContain(call => call.Route == "/billing/Deposit", "there is no payment method to charge");
+        PaymentCalls.Should().NotContain(call => call.Route == "/billing/ChangeSubscription", "the wallet does not hold the price");
+        AskedAboutCustomer().Should().BeGreaterThan(askedBefore, "the renewal was made, and asked billing before it gave the top-up up");
+        (await journal.FindEntryAsync(TenantId, TestContext.Current.CancellationToken)).Should().BeNull("the renewal is over");
+    }
+
+    private int AskedAboutCustomer()
+    {
+        return PaymentCalls.Count(call => call.Route == "/billing/GetCustomerInfo");
     }
 
     private async Task<List<PaymentServiceCall>> WaitForRenewalAsync()

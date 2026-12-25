@@ -495,6 +495,11 @@ an existing file (404).
 - **WHEN** one listed address belongs to nobody and the caller may share the file
 - **THEN** no letter goes to it and the answer carries the file's access list as a cue to invite
 
+#### Scenario: Mentioned member without access whose name has an apostrophe
+
+- **WHEN** an editor mentions a member who cannot open the file and whose surname is `O'Hara`
+- **THEN** the answer names the member in `user` as plain text, with `O'Hara` and not `O&#39;Hara`, and `permissions` reads "Deny Access"
+
 #### Scenario: Caller without comment rights
 
 - **WHEN** a Guest or a member without access calls `sendEditorNotify`

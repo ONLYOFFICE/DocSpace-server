@@ -577,33 +577,53 @@ public class RenewSubscriptionService(
                 var coreSettings = scope.ServiceProvider.GetRequiredService<CoreSettings>();
                 var siteName = tenant.GetTenantDomain(coreSettings);
 
-                // A delayed payment method is topped up manually, so the renewal is paid from whatever the
-                // wallet and the bonus already hold; if that is not enough the customer is notified instead.
-                var allowTopUp = !customerInfo.IsDelayedPaymentMethod;
+                var covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, defaultCurrency, null, siteName, true, metadata, allowTopUp: false);
 
-                // The top-up is held to the limit of the claim and stops with the service: a deposit already sent is let
-                // finish, no further one is begun, and the poll of the balance after it is cut short.
-                using var topUpLimit = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                topUpLimit.CancelAfter(WalletRenewalRules.TimeLeftUnderClaim(claimedAt, DateTime.UtcNow));
-
-                bool covered;
-
-                try
+                if (!covered)
                 {
-                    covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, defaultCurrency, null, siteName, true, metadata, allowTopUp, topUpLimit.Token);
+                    // The cached customer may be older than the payment method: one removed since must not be charged, and
+                    // one set since must be, as a renewal that is not covered is not tried again. When billing does not
+                    // answer, the customer read at the start of the renewal decides, also when its cache entry has expired.
+                    var (current, answered) = await tariffService.RefreshCustomerInfoAsync(data.TenantId);
+                    customerInfo = WalletRenewalRules.CustomerAfterRefresh(customerInfo, current, answered);
+
+                    // The renewal goes on in the name of the payer billing names now, who gets the failure letter with the
+                    // owner; one who is no active user of the portal leaves both to the owner alone. Without a customer
+                    // read now, the payer known before stays.
+                    if (current != null)
+                    {
+                        payer = await userManager.GetActivePayerAsync(current);
+
+                        await securityContext.AuthenticateMeWithoutCookieAsync(data.TenantId, (payer ?? owner).Id);
+                    }
                 }
-                catch (OperationCanceledException) when (topUpLimit.IsCancellationRequested)
-                {
-                    // A deposit may have been made. Whoever takes the entry up asks billing first, and tops up only
-                    // what the wallet and the bonus still lack.
-                    logger.ErrorRenewSubscriptionServiceTopUpStopped(data.TenantId, description);
 
-                    return WalletRenewalOutcome.ClaimKept;
+                // Without a payment method to charge, or with a delayed one, which is topped up manually, the renewal is
+                // paid only from what the wallet and the bonus already hold, and the customer is notified otherwise.
+                if (!covered && WalletRenewalRules.AllowsTopUp(customerInfo))
+                {
+                    // The top-up is held to the limit of the claim and stops with the service: a deposit already sent is let
+                    // finish, no further one is begun, and the poll of the balance after it is cut short.
+                    using var topUpLimit = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                    topUpLimit.CancelAfter(WalletRenewalRules.TimeLeftUnderClaim(claimedAt, DateTime.UtcNow));
+
+                    try
+                    {
+                        covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, defaultCurrency, null, siteName, true, metadata, allowTopUp: true, topUpLimit.Token);
+                    }
+                    catch (OperationCanceledException) when (topUpLimit.IsCancellationRequested)
+                    {
+                        // A deposit may have been made. Whoever takes the entry up asks billing first, and tops up only
+                        // what the wallet and the bonus still lack.
+                        logger.ErrorRenewSubscriptionServiceTopUpStopped(data.TenantId, description);
+
+                        return WalletRenewalOutcome.ClaimKept;
+                    }
                 }
 
                 if (!covered)
                 {
-                    throw new BillingException("Insufficient balance");
+                    throw new BillingException(WalletRenewalRules.NotCoveredMessage(customerInfo));
                 }
             }
 

@@ -27965,7 +27965,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Update the TFA settings",
-        "description": "Sets the portal-wide two-factor authentication policy. With `type` `1`, it switches on the SMS method, and with\r\n`2`, the authenticator app. With `0`, it turns TFA off. Switching one method on switches the\r\nother off. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other\r\ncallers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. The call changes data and replaces the trusted and mandatory lists. Switching a method on signs out\r\nevery session on the portal, including the caller's. With `type` `1` or `2`, a repeated call saves the same\r\npolicy and signs everyone out again. You can repeat a call that turns TFA off. It returns `true` if it switched\r\na method on. It returns `false` if it turned TFA off. To also get the caller's own confirmation link, use\r\n`PUT api/2.0/settings/tfaappwithlink`. If the method is unavailable on the portal or SMS has no provider, the\r\ncall returns 405. The call returns 400 for a missing, unreadable or unknown `type`, or a malformed ID. It also\r\nreturns 400 if a `trustedIps` entry is not an address, range, or CIDR block. Then the policy stays as it was. It\r\nworks even when the portal payment is overdue.",
+        "description": "Sets the portal-wide two-factor authentication policy. With `type` `1`, it switches on the SMS method, and with\r\n`2`, the authenticator app. With `0`, it turns TFA off. Switching one method on switches the\r\nother off. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other\r\ncallers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. The call changes data and replaces the trusted and mandatory lists. A list left out of the body\r\nis cleared. Accounts of the user types in `mandatoryRoles` pass the challenge from a trusted address too. It\r\ntakes `DocSpaceAdmin`, `RoomAdmin`, `User` and `Guest`. The type is the account's own. A DocSpace admin is not\r\na room admin, and the portal owner counts as a DocSpace admin. Switching a method on signs out\r\nevery session on the portal, including the caller's. With `type` `1` or `2`, a repeated call saves the same\r\npolicy and signs everyone out again. You can repeat a call that turns TFA off. It returns `true` if it switched\r\na method on. It returns `false` if it turned TFA off. To also get the caller's own confirmation link, use\r\n`PUT api/2.0/settings/tfaappwithlink`. If the method is unavailable on the portal or SMS has no provider, the\r\ncall returns 405. The call returns 400 for a missing, unreadable or unknown `type`, or a malformed ID. It also\r\nreturns 400 if a `trustedIps` entry is not an address, range, or CIDR block. A `mandatoryRoles` element that is\r\nnot one of these four types returns 400 too, `All` included. Then the policy stays as it was. It works even when\r\nthe portal payment is overdue.",
         "operationId": "updateTfaSettings",
         "requestBody": {
           "content": {
@@ -28000,7 +28000,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
+            "description": "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, or a `mandatoryRoles` element is not one user type (`All`, an unknown name or number, or several names joined in one string)"
           },
           "403": {
             "description": "The caller has no portal-settings right, or names the owner's account in `id` or `mandatoryUsers` while `id` is not the caller's own"
@@ -28291,7 +28291,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Update TFA settings with a link",
-        "description": "Sets the portal-wide two-factor policy as `PUT api/2.0/settings/tfaapp` does. It also returns the caller's own\r\nconfirmation link. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. With `type` `0`, the call turns TFA off. The call changes data. Switching a method on signs\r\nout every session on the portal. With `type` `1` or `2`, a repeated call signs everyone out again and returns a\r\nnew link. You can repeat a call that turns TFA off. The call returns an empty string if it turned TFA off or the\r\ncaller is exempt. Usually, the caller is exempt through their own address in `trustedIps`. For the authenticator\r\nmethod, the call sets the link's cookie but does not return its value. To get the value, use\r\n`GET api/2.0/settings/tfaapp/confirm`, which issues a new link. If the method is unavailable on the portal or\r\nSMS has no provider, the call returns 405. A missing, unreadable or unknown `type` returns 400. A malformed\r\nID returns 400 too. A `trustedIps` entry that is not an address, range, or CIDR block returns 400 as well.",
+        "description": "Sets the portal-wide two-factor policy as `PUT api/2.0/settings/tfaapp` does. It also returns the caller's own\r\nconfirmation link. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. With `type` `0`, the call turns TFA off. The call changes data. Switching a method on signs\r\nout every session on the portal. With `type` `1` or `2`, a repeated call signs everyone out again and returns a\r\nnew link. You can repeat a call that turns TFA off. The call returns an empty string if it turned TFA off or the\r\ncaller is exempt. Usually, the caller is exempt through their own address in `trustedIps`. For the authenticator\r\nmethod, the call sets the link's cookie but does not return its value. To get the value, use\r\n`GET api/2.0/settings/tfaapp/confirm`, which issues a new link. If the method is unavailable on the portal or\r\nSMS has no provider, the call returns 405. A missing, unreadable or unknown `type` returns 400. A malformed\r\nID returns 400 too. A `trustedIps` entry that is not an address, range, or CIDR block returns 400 as well.\r\nA `mandatoryRoles` element other than `DocSpaceAdmin`, `RoomAdmin`, `User` and `Guest` also returns 400.",
         "operationId": "updateTfaSettingsLink",
         "requestBody": {
           "content": {
@@ -28326,7 +28326,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
+            "description": "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, or a `mandatoryRoles` element is not one user type (`All`, an unknown name or number, or several names joined in one string)"
           },
           "403": {
             "description": "The caller has no portal-settings right, or names the owner's account in `id` or `mandatoryUsers` while `id` is not the caller's own"
@@ -28745,7 +28745,7 @@
             }
           },
           "400": {
-            "description": "Although this call reads only `id`, the whole body is checked: it cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
+            "description": "Although this call reads only `id`, the whole body is checked: it cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, or a `mandatoryRoles` element is a string that is not a user type name"
           },
           "403": {
             "description": "The caller is not the portal owner, the account cannot be resolved from `id`, or the account is terminated"
@@ -37952,7 +37952,7 @@
               "null",
               "string"
             ],
-            "description": "The HTML-encoded user's display name formatted according to the default format for the current culture."
+            "description": "The user's display name as plain text, formatted according to the default format for the current culture."
           },
           "avatar": {
             "examples": [
@@ -51261,7 +51261,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "The accounts that must pass the challenge whatever their address, by portal user ID. This is the whole list\r\nthat is to hold afterwards - leaving it out clears it rather than keeping it - and naming the portal owner is\r\nrefused unless the caller is the owner."
+            "description": "The accounts that must pass the challenge even from an address in `trustedIps`, by portal user ID. This is\r\nthe whole list that is to hold afterwards - leaving it out clears it rather than keeping it - and naming the\r\nportal owner is refused unless the caller is the owner."
           },
           "mandatoryGroups": {
             "examples": [
@@ -51277,7 +51277,59 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "The groups whose members must pass the challenge whatever their address, by group ID. This is the whole list\r\nthat is to hold afterwards - leaving it out clears it rather than keeping it."
+            "description": "The groups whose members must pass the challenge even from an address in `trustedIps`, by group ID. This is\r\nthe whole list that is to hold afterwards - leaving it out clears it rather than keeping it."
+          },
+          "mandatoryRoles": {
+            "examples": [
+              [
+                "DocSpaceAdmin",
+                "RoomAdmin"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "examples": [
+                    "All"
+                  ],
+                  "enum": [
+                    "All",
+                    "RoomAdmin",
+                    "Guest",
+                    "DocSpaceAdmin",
+                    "User"
+                  ],
+                  "type": "string",
+                  "description": "[All - All, RoomAdmin - Room admin, Guest - Guest, DocSpaceAdmin - DocSpace admin, User - User]"
+                },
+                {
+                  "examples": [
+                    0
+                  ],
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "type": "integer",
+                  "description": "[0 - All, 1 - Room admin, 2 - Guest, 3 - DocSpace admin, 4 - User]",
+                  "x-enum-varnames": [
+                    "All",
+                    "RoomAdmin",
+                    "Guest",
+                    "DocSpaceAdmin",
+                    "User"
+                  ]
+                }
+              ]
+            },
+            "description": "The user types whose accounts must pass the challenge even from an address in `trustedIps`. Each element\r\nis one of `DocSpaceAdmin`, `RoomAdmin`, `User` and `Guest`; `All` is not the type of an account and is not\r\na valid element. A type is the exact type of the account: a room admin is not a DocSpace admin, and the\r\nportal owner counts as a DocSpace admin. This is the whole list that is to hold afterwards - leaving it out\r\nclears it rather than keeping it."
           }
         },
         "description": "The portal two-factor policy: which method is in force, who must pass it, and from where it is waived."
@@ -51366,7 +51418,7 @@
               true
             ],
             "type": "boolean",
-            "description": "Whether this method is the portal's current policy. At most one entry can have it set, and none has it\r\nwhile the portal challenges nobody. It says nothing about the caller's own account, which may be exempt\r\nthrough `trustedIps` or forced through `mandatoryUsers`."
+            "description": "Whether this method is the portal's current policy. At most one entry can have it set, and none has it\r\nwhile the portal challenges nobody. It says nothing about the caller's own account, which may be exempt\r\nthrough `trustedIps` or forced through `mandatoryUsers`, `mandatoryGroups` or `mandatoryRoles`."
           },
           "available": {
             "examples": [
@@ -51404,7 +51456,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "The accounts that are challenged even from a trusted address, by user ID. Empty means the exemption in\r\n`trustedIps` holds for everyone."
+            "description": "The accounts that are challenged even from a trusted address, by user ID. An empty list names no account;\r\n`mandatoryGroups` and `mandatoryRoles` can still take one in."
           },
           "mandatoryGroups": {
             "examples": [
@@ -51420,7 +51472,59 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "The groups whose members are challenged even from a trusted address, by group ID, with the same reading of\r\nan empty list as `mandatoryUsers`."
+            "description": "The groups whose members are challenged even from a trusted address, by group ID. An empty list names no\r\ngroup."
+          },
+          "mandatoryRoles": {
+            "examples": [
+              [
+                "DocSpaceAdmin",
+                "RoomAdmin"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "examples": [
+                    "All"
+                  ],
+                  "enum": [
+                    "All",
+                    "RoomAdmin",
+                    "Guest",
+                    "DocSpaceAdmin",
+                    "User"
+                  ],
+                  "type": "string",
+                  "description": "[All - All, RoomAdmin - Room admin, Guest - Guest, DocSpaceAdmin - DocSpace admin, User - User]"
+                },
+                {
+                  "examples": [
+                    0
+                  ],
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "type": "integer",
+                  "description": "[0 - All, 1 - Room admin, 2 - Guest, 3 - DocSpace admin, 4 - User]",
+                  "x-enum-varnames": [
+                    "All",
+                    "RoomAdmin",
+                    "Guest",
+                    "DocSpaceAdmin",
+                    "User"
+                  ]
+                }
+              ]
+            },
+            "description": "The user types whose accounts are challenged even from a trusted address. An empty list names no type. The\r\nportal owner counts as a DocSpace admin."
           }
         },
         "description": "One two-factor authentication method the portal offers, with the portal-wide state of that method."
