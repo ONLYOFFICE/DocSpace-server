@@ -177,7 +177,7 @@ public partial class IdentityDbContextModelTests
     /// <summary>
     /// Runs every compiled query the way the warmup does. A query that cannot be translated fails with an
     /// InvalidOperationException before any connection is opened; one that translates gets as far as the
-    /// connection and fails there.
+    /// connection, where <see cref="NoConnection"/> ends it.
     /// </summary>
     [Theory]
     [MemberData(nameof(Queries))]
@@ -187,7 +187,7 @@ public partial class IdentityDbContextModelTests
         // the API tests run these queries on the service's own model in the same process.
         Assert.SkipUnless(string.IsNullOrEmpty(IdentityDatabase.ConnectionString), "IDENTITY_TESTS_MYSQL is set");
 
-        await using var context = Create(_queryProvider);
+        await using var context = Create(_queryProvider, new NoConnection());
 
         var method = QueryMethods().Single(m => m.Name == methodName);
         var arguments = method.GetParameters()
@@ -213,7 +213,7 @@ public partial class IdentityDbContextModelTests
 
         var exception = (await act.Should().ThrowAsync<Exception>()).Which;
 
-        Chain(exception).Should().Contain(e => e is DbException || e is System.Net.Sockets.SocketException, exception.ToString());
+        Chain(exception).Should().Contain(e => e is ConnectionReachedException, exception.ToString());
     }
 
     private static IEnumerable<MethodInfo> QueryMethods()
@@ -231,9 +231,9 @@ public partial class IdentityDbContextModelTests
         }
     }
 
-    private static IdentityDbContext Create(Provider provider)
+    private static IdentityDbContext Create(Provider provider, params IInterceptor[] interceptors)
     {
-        var builder = new DbContextOptionsBuilder<IdentityDbContext>();
+        var builder = new DbContextOptionsBuilder<IdentityDbContext>().AddInterceptors(interceptors);
 
         if (provider == Provider.MySql)
         {
@@ -246,6 +246,22 @@ public partial class IdentityDbContextModelTests
 
         return new IdentityDbContext(builder.Options);
     }
+
+    /// <summary>Ends a query where it would open its connection: a refused one takes Windows two seconds.</summary>
+    private sealed class NoConnection : DbConnectionInterceptor
+    {
+        public override InterceptionResult ConnectionOpening(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+        {
+            throw new ConnectionReachedException();
+        }
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            throw new ConnectionReachedException();
+        }
+    }
+
+    private sealed class ConnectionReachedException : Exception;
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
     private static partial Regex LowerCaseName();

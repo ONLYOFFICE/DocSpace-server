@@ -635,11 +635,6 @@ public class FileSecurity(
         return await CanShareAsync(entry, authContext.CurrentAccount.ID);
     }
 
-    public Task<bool> CanConvertAsync<T>(FileEntry<T> entry, Guid userId)
-    {
-        return CanAsync(entry, userId, FilesSecurityActions.Convert);
-    }
-
     public Task<bool> CanConvertAsync<T>(FileEntry<T> entry)
     {
         return CanAsync(entry, authContext.CurrentAccount.ID, FilesSecurityActions.Convert);
@@ -867,28 +862,6 @@ public class FileSecurity(
                 {
                     return ([entry.RootCreateBy], sharedAccess);
                 }
-                break;
-
-            case FolderType.BUNCH:
-                if (action == FilesSecurityActions.Read)
-                {
-                    var folderDao = daoFactory.GetFolderDao<T>();
-                    var root = await folderDao.GetFolderAsync(entry.RootId);
-                    if (root != null)
-                    {
-                        var path = await folderDao.GetBunchObjectIDAsync(root.Id);
-
-                        var adapter = FilesIntegration.GetFileSecurity(path);
-
-                        if (adapter != null)
-                        {
-                            return (await adapter.WhoCanReadAsync(entry), sharedAccess);
-                        }
-                    }
-                }
-
-                // TODO: For Projects and other
-                defaultRecords = null;
                 break;
 
             case FolderType.VirtualRooms:
@@ -3112,7 +3085,8 @@ public class FileSecurity(
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
         Folder<int> listedFolder = null,
-        bool marksOfThePageLater = false)
+        bool marksOfThePageLater = false,
+        bool matchAllTags = false)
     {
         var securityDao = daoFactory.GetSecurityDao<string>();
 
@@ -3193,9 +3167,9 @@ public class FileSecurity(
 
         var rooms = isAdmin && searchArea is not (SearchArea.Templates or SearchArea.FormTemplates)
             ? await GetAllVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater)
+                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater, matchAllTags)
             : await GetVirtualRoomsForMeAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-                subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater);
+                subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater, matchAllTags);
 
         // While the end-to-end encrypted rooms app is off, no area and no filter lists a private room, and nothing that
         // lies in one (a search with subfolders). The state of the app is asked only for a page that holds such an
@@ -3278,7 +3252,8 @@ public class FileSecurity(
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
         Folder<int> listedFolder = null,
-        bool marksOfThePageLater = false)
+        bool marksOfThePageLater = false,
+        bool matchAllTags = false)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
         var folderThirdPartyDao = daoFactory.GetFolderDao<string>();
@@ -3306,7 +3281,7 @@ public class FileSecurity(
 
         var roomsEntries = storageFilter == StorageFilter.ThirdParty ?
             [] :
-            await folderDao.GetRoomsAsync(rootFoldersIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, quotaFilter, groupId, privacyFilter, withAiFolder, metadataFilter, shareFlagsLater: marksOfThePageLater, roomTypeOnly: roomTypeOnly)
+            await folderDao.GetRoomsAsync(rootFoldersIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, quotaFilter, groupId, privacyFilter, withAiFolder, metadataFilter, shareFlagsLater: marksOfThePageLater, roomTypeOnly: roomTypeOnly, matchAllTags: matchAllTags)
                 .Where(r => withSubfolders || r.IsRoom)
                 .Where(r => MatchesFormsSplit(r, searchArea))
                 // This is the administrator's view, which otherwise lists every room in the portal.
@@ -3322,7 +3297,7 @@ public class FileSecurity(
         // match the filter: it is excluded instead of being returned unfiltered
         var thirdPartyRoomsEntries = storageFilter == StorageFilter.Internal || privacyFilter == RoomPrivacyFilter.Private || withAiFolder || metadataFilter is { IsEmpty: false } ?
             [] :
-            await folderThirdPartyDao.GetProviderBasedRoomsAsync(searchArea, filterTypes, tagNames, subjectId, search, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, groupId)
+            await folderThirdPartyDao.GetProviderBasedRoomsAsync(searchArea, filterTypes, tagNames, subjectId, search, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, groupId, matchAllTags)
                 .Where(r => withSubfolders || r.IsRoom)
                 .Distinct()
                 .ToListAsync();
@@ -3403,7 +3378,8 @@ public class FileSecurity(
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
         Folder<int> listedFolder = null,
-        bool marksOfThePageLater = false)
+        bool marksOfThePageLater = false,
+        bool matchAllTags = false)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
         var folderThirdPartyDao = daoFactory.GetFolderDao<string>();
@@ -3425,10 +3401,26 @@ public class FileSecurity(
 
         var excludeAiProjectContent = withSubfolders && searchArea is SearchArea.Any or SearchArea.AiHub;
 
+        // Read by its id, an archived room does not use a link remembered while it was active: listed by it, the room would show read rights its own page refuses. It is left out of the records the query starts from, so its subfolders and files are not listed either.
+        IEnumerable<int> roomIds = internalRecords.Keys;
+        var idsByLink = searchArea == SearchArea.Any && storageFilter != StorageFilter.ThirdParty
+            ? internalRecords.Where(r => r.Value.IsLink).Select(r => r.Key).ToList()
+            : [];
+
+        if (idsByLink.Count > 0)
+        {
+            var archivedByLink = await folderDao.GetFoldersAsync(idsByLink, checkShare: false)
+                .Where(IsArchivedOfAnother)
+                .Select(f => f.Id)
+                .ToHashSetAsync();
+
+            roomIds = internalRecords.Keys.Where(id => !archivedByLink.Contains(id)).ToList();
+        }
+
         var rooms = storageFilter == StorageFilter.ThirdParty
             ? []
-            : await folderDao.GetRoomsAsync(internalRecords.Keys, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, rootFoldersIds, groupId, privacyFilter, withAiFolder, metadataFilter,
-                    excludeAiProjectContent, marksOfThePageLater)
+            : await folderDao.GetRoomsAsync(roomIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, rootFoldersIds, groupId, privacyFilter, withAiFolder, metadataFilter,
+                    excludeAiProjectContent, marksOfThePageLater, matchAllTags)
                 .Where(r => withSubfolders || r.IsRoom)
                 .Where(r => MatchesFormsSplit(r, searchArea))
                 .Where(r => Filter(r, internalRecords))
@@ -3438,8 +3430,9 @@ public class FileSecurity(
         // match the filter: it is excluded instead of being returned unfiltered
         var thirdPartyRooms = storageFilter == StorageFilter.Internal || privacyFilter == RoomPrivacyFilter.Private || withAiFolder || metadataFilter is { IsEmpty: false }
             ? []
-            : await folderThirdPartyDao.GetProviderBasedRoomsAsync(searchArea, thirdPartyRecords.Keys, filterTypes, tagNames, subjectId, search, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, groupId)
+            : await folderThirdPartyDao.GetProviderBasedRoomsAsync(searchArea, thirdPartyRecords.Keys, filterTypes, tagNames, subjectId, search, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, groupId, matchAllTags)
                 .Where(r => withSubfolders || r.IsRoom)
+                .Where(r => !IsArchivedOfAnother(r) || thirdPartyRecords.GetValueOrDefault(r.Id) is not { IsLink: true })
                 .Where(r => Filter(r, thirdPartyRecords))
                 .Distinct()
                 .ToListAsync();
@@ -3464,6 +3457,11 @@ public class FileSecurity(
         entries.AddRange(thirdPartyRooms);
 
         return entries;
+
+        bool IsArchivedOfAnother<T>(Folder<T> folder)
+        {
+            return folder.RootFolderType == FolderType.Archive && folder.CreateBy != authContext.CurrentAccount.ID;
+        }
 
         bool Filter<T>(FileEntry<T> entry, IReadOnlyDictionary<T, FileShareRecord<T>> records)
         {

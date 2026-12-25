@@ -39,6 +39,7 @@ namespace ASC.AI.Tests.Tests.ChatTests;
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/Chat")]
+[SlowClass]
 public class ChatHiddenFailureTests(AspireAppFixture fixture) : ChatPart3TestBase(fixture)
 {
     [Fact]

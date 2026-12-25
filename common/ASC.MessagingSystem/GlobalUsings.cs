@@ -31,6 +31,7 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Net;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Threading.Channels;
@@ -52,7 +53,6 @@ global using ASC.MessagingSystem.Data;
 global using ASC.MessagingSystem.EF.Context;
 global using ASC.MessagingSystem.EF.Model;
 global using ASC.MessagingSystem.Log;
-global using ASC.Security.Cryptography;
 
 global using Microsoft.AspNetCore.Http;
 global using Microsoft.EntityFrameworkCore;

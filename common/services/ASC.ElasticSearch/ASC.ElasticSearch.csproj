@@ -16,9 +16,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Properties\**" />
-    <EmbeddedResource Remove="Properties\**" />
-    <None Remove="Properties\**" />
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="OpenSearch.Client" />

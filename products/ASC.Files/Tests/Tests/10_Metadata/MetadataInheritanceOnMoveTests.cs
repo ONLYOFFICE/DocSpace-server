@@ -41,8 +41,11 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// entry's own values. The file move has two paths (the batch inside a room and the per-file fallback), both are covered.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
+[SlowClass]
+public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
     private const string DepartmentField = "Department";
 
@@ -153,7 +156,8 @@ public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture) : BaseTest
         var folderMetadata = await PollMetadataAsync(moving.Id, m => data.ValueOf(m, ClientField) != null, isFolder: true);
         data.ValueOf(folderMetadata, ClientField).Should().Be(OwnClient, "the moved cascading folder keeps its own value, like a nested cascading folder does in the assign pass");
 
-        // the pass has nothing to do for this template; the deadline is the only way to be sure it did not touch the file
+        // the pass has nothing to do for this template, so no effect of it shows that it has run: the deadline is the only
+        // way to be sure it did not touch the file, and it has to outlast a slow pass
         var fileMetadata = await PollMetadataAsync(nested.Id, m => data.ValueOf(m, ClientField) == FolderClient, TimeSpan.FromSeconds(10));
         data.ValueOf(fileMetadata, ClientField).Should().Be(OwnClient, "the file below the moved cascading folder keeps the value of its nearest cascading ancestor");
         data.ValueOf(fileMetadata, DepartmentField).Should().BeNull("the template is excluded from the destination's pass as a whole, its empty fields included");

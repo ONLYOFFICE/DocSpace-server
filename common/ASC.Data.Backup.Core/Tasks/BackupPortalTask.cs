@@ -432,12 +432,6 @@ public partial class BackupPortalTask(
         return ExecuteList(command);
     }
 
-    private ConnectionStringSettings GetConnectionString(int id, string connectionString)
-    {
-        connectionString += ";convert zero datetime=True";
-        return new ConnectionStringSettings("mailservice-" + id, connectionString, "MySql.Data.MySqlClient");
-    }
-
     private void SaveToFile(string path, string t, IReadOnlyCollection<string> columns, List<object[]> data)
     {
         logger.DebugSaveTable(t);

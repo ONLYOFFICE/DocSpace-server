@@ -107,6 +107,26 @@ public class WebhookUserPayloadTests(
         payload.Model.CreatedBy.Should().BeNull();
     }
 
+    /// <remarks>
+    /// <c>InviteContact</c> adds the account through the API, so it is <c>Pending</c> and an administrator may correct its names.
+    /// </remarks>
+    [Fact]
+    public async Task UserUpdated_PendingAccountRenamedByTheOwner_IsPublished()
+    {
+        // Arrange
+        var subject = await InviteContact(EmployeeType.User);
+        var subscription = await CreateSubscriptionAsync(CreateReceiver(), WebhookTrigger.UserUpdated);
+        var firstName = $"Corrected{Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz")}";
+
+        // Act
+        await _peopleClient.Authenticate(Owner);
+        await _profilesApi.UpdateMemberAsync(
+            subject.Id.ToString(), new UpdateMemberRequestDto { FirstName = firstName }, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await WaitForUserPayloadAsync(subscription.Id, subject, firstName)).Should().NotBeNull();
+    }
+
     [Fact]
     public async Task UserUpdated_UserSubscription_AboutAnotherMember_IsNotPublished()
     {

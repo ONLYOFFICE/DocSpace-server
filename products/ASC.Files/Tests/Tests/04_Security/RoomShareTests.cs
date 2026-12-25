@@ -35,6 +35,7 @@ namespace ASC.Files.Tests.Tests._04_Security;
 
 [Trait("Category", "Security")]
 [Trait("Feature", "Rooms")]
+[SlowClass]
 public class RoomShareTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)

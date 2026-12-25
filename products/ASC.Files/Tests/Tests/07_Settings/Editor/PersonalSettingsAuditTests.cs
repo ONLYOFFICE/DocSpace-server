@@ -85,7 +85,7 @@ public class PersonalSettingsAuditTests(AspireAppFixture fixture) : BaseTest(fix
                 return events;
             }
 
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

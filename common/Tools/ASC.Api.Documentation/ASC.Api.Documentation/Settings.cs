@@ -61,6 +61,21 @@ public class JoinSettings : CommandSettings
     [CommandOption("--info-from <FILE>")]
     public string? InfoFrom { get; set; }
 
+    /// <summary>
+    /// The prefix to put before every path of an input document, by the document's full path. A service that the
+    /// proxy publishes under a prefix that it strips before the request reaches the service (API System,
+    /// `/apisystem`) writes its paths without it, so the joined document needs it added to call the right URL.
+    /// Configured in `pathPrefix` as the name of a `join` entry and the prefix.
+    /// </summary>
+    /// <remarks>
+    /// The prefix of API System is written in each of these places, and they change together: `pathPrefix` in
+    /// appsettings.json, <see cref="OpenapiSplitter.ApiSystemPathPrefix"/>, the endpoint pattern of
+    /// <see cref="WebhookMarkdown"/>, `RaisingOperations` in ASC.Webhooks.Contract, `UsePathBase` in the `Startup` of
+    /// ASC.ApiSystem and of ASC.Monolith, and the `/apisystem` location of the nginx router, whose configuration is
+    /// outside this repository.
+    /// </remarks>
+    public Dictionary<string, string> PathPrefixes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public override ValidationResult Validate()
     {
         var configuration = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build();
@@ -89,14 +104,7 @@ public class JoinSettings : CommandSettings
 
         if (Files == null || !Files.Any())
         {
-            var list = new List<string>();
-
-            var joinSection = configuration.GetSection("join");
-
-            foreach (var child in joinSection.GetChildren())
-            {
-                AddFromConfig(child, list);
-            }
+            var list = ReadInputs(configuration);
 
             if (list.Count == 0)
             {
@@ -125,7 +133,52 @@ public class JoinSettings : CommandSettings
             InfoFrom = Path.GetFullPath(Path.Combine(infoFromPath));
         }
 
+        if (ReadPathPrefixes(configuration, PathPrefixes) is { } pathPrefixError)
+        {
+            return ValidationResult.Error(pathPrefixError);
+        }
+
         return ValidationResult.Success();
+    }
+
+    /// <summary>
+    /// The full paths of the input documents `join` names.
+    /// </summary>
+    internal static List<string> ReadInputs(IConfiguration configuration)
+    {
+        var list = new List<string>();
+
+        foreach (var child in configuration.GetSection("join").GetChildren())
+        {
+            AddFromConfig(child, list);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Reads `pathPrefix` into <paramref name="pathPrefixes"/>. Returns what is wrong with it, or null.
+    /// </summary>
+    internal static string? ReadPathPrefixes(IConfiguration configuration, IDictionary<string, string> pathPrefixes)
+    {
+        foreach (var prefixEntry in configuration.GetSection("pathPrefix").GetChildren())
+        {
+            var prefix = prefixEntry.Value;
+            if (string.IsNullOrEmpty(prefix) || !prefix.StartsWith('/') || prefix.EndsWith('/'))
+            {
+                return $"'pathPrefix:{prefixEntry.Key}' must start with '/' and must not end with it, got '{prefix}'";
+            }
+
+            var entryPath = configuration.GetSection("join").GetSection(prefixEntry.Key).Get<string[]>();
+            if (entryPath is not { Length: > 0 })
+            {
+                return $"'pathPrefix' names '{prefixEntry.Key}', which is not an entry of 'join' in appsettings.json";
+            }
+
+            pathPrefixes[Path.GetFullPath(Path.Combine(entryPath))] = prefix;
+        }
+
+        return null;
     }
 
     private static void AddFromConfig(IConfigurationSection section, List<string> list)

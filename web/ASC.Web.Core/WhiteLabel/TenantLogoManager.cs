@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Web.Core.Files;
-
 namespace ASC.Web.Core.WhiteLabel;
 
 [Scope]
@@ -41,7 +39,6 @@ public class TenantLogoManager(
     SettingsManager settingsManager,
     TenantInfoSettingsHelper tenantInfoSettingsHelper,
     TenantManager tenantManager,
-    AuthContext authContext,
     IConfiguration configuration,
     IFusionCache hybridCache,
     CommonLinkUtility commonLinkUtility,
@@ -74,27 +71,6 @@ public class TenantLogoManager(
 
             return enabled;
         }
-    }
-
-    public async Task<string> GetFaviconAsync(bool timeParam, bool dark)
-    {
-        string faviconPath;
-        var tenantWhiteLabelSettings = await settingsManager.LoadAsync<TenantWhiteLabelSettings>();
-        if (WhiteLabelEnabled)
-        {
-            faviconPath = await tenantWhiteLabelSettingsHelper.GetAbsoluteLogoPathAsync(tenantWhiteLabelSettings, WhiteLabelLogoType.Favicon, dark);
-            if (timeParam)
-            {
-                var now = DateTime.Now;
-                faviconPath = $"{faviconPath}?t={now.Ticks}";
-            }
-        }
-        else
-        {
-            faviconPath = await tenantWhiteLabelSettingsHelper.GetAbsoluteDefaultLogoPathAsync(WhiteLabelLogoType.Favicon, dark);
-        }
-
-        return faviconPath;
     }
 
     public async Task<string> GetTopLogoAsync(bool dark)//LogoLightSmall
@@ -244,45 +220,6 @@ public class TenantLogoManager(
         return $"data:{mime};base64,{Convert.ToBase64String(data)}";
     }
 
-    public async Task<string> GetLogoDarkAsync(bool dark)
-    {
-        if (WhiteLabelEnabled)
-        {
-            var tenantWhiteLabelSettings = await settingsManager.LoadAsync<TenantWhiteLabelSettings>();
-            return await tenantWhiteLabelSettingsHelper.GetAbsoluteLogoPathAsync(tenantWhiteLabelSettings, WhiteLabelLogoType.Notification, dark);
-        }
-
-        /*** simple scheme ***/
-        return await tenantInfoSettingsHelper.GetAbsoluteCompanyLogoPathAsync(await settingsManager.LoadAsync<TenantInfoSettings>());
-        /***/
-    }
-
-    public async Task<string> GetLogoDocsEditorAsync(FileType fileType, bool dark)
-    {
-        var tenantWhiteLabelSettings = await settingsManager.LoadAsync<TenantWhiteLabelSettings>();
-
-        var logoType = WhiteLabelLogoTypeHelper.GetEditorLogoType(fileType, false);
-
-        if (WhiteLabelEnabled)
-        {
-            return await tenantWhiteLabelSettingsHelper.GetAbsoluteLogoPathAsync(tenantWhiteLabelSettings, logoType, dark);
-        }
-        return await tenantWhiteLabelSettingsHelper.GetAbsoluteDefaultLogoPathAsync(logoType, dark);
-    }
-
-    public async Task<string> GetLogoDocsEditorEmbedAsync(FileType fileType, bool dark)
-    {
-        var tenantWhiteLabelSettings = await settingsManager.LoadAsync<TenantWhiteLabelSettings>();
-
-        var logoType = WhiteLabelLogoTypeHelper.GetEditorLogoType(fileType, true);
-
-        if (WhiteLabelEnabled)
-        {
-            return await tenantWhiteLabelSettingsHelper.GetAbsoluteLogoPathAsync(tenantWhiteLabelSettings, logoType, dark);
-        }
-        return await tenantWhiteLabelSettingsHelper.GetAbsoluteDefaultLogoPathAsync(logoType, dark);
-    }
-
 
     public async Task<string> GetLogoTextAsync()
     {
@@ -304,16 +241,6 @@ public class TenantLogoManager(
             return await tenantWhiteLabelSettings.GetIsDefault(settingsManager);
         }
         return true;
-    }
-
-    public bool IsRetina(HttpRequest request)
-    {
-        var cookie = request?.Cookies["is_retina"];
-        if (cookie != null && !string.IsNullOrEmpty(cookie) && bool.TryParse(cookie, out var result))
-        {
-            return result;
-        }
-        return !authContext.IsAuthenticated;
     }
 
     private async Task<bool> GetWhiteLabelPaidAsync()

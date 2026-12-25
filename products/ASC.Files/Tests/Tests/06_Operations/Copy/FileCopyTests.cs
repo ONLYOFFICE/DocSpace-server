@@ -35,6 +35,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Copy;
 
 [Trait("Category", "Operations")]
 [Trait("Feature", "Files")]
+[SlowClass]
 public class FileCopyTests(
     AspireAppFixture fixture)
     : CopyTestBase(fixture)

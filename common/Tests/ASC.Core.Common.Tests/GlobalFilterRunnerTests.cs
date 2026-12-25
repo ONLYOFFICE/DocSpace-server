@@ -89,7 +89,7 @@ public class GlobalFilterRunnerTests
         var license = new LicenseReaderConfig(configuration);
         var tenantExtra = new ASC.Web.Studio.Utility.TenantExtra(tenantManager, Stub<ITariffService>.Create(new Tariff { State = state, DueDate = DateTime.MaxValue, Quotas = [] }), coreBaseSettings,
             new LicenseReader(tenantManager, null!, null!, license, null!, NullLogger<LicenseReader>.Instance), new ASC.Web.Studio.Core.SetupInfo(configuration), settings,
-            new TenantExtraConfig(coreBaseSettings, license), null!, null!);
+            new TenantExtraConfig(coreBaseSettings, license));
 
         var refusal = await RunAsync(
             [new PaymentFilter(NullLogger<PaymentFilter>.Instance, tenantExtra)],

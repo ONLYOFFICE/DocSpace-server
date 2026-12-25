@@ -88,7 +88,7 @@ internal class SharePointFolderDao(
     }
 
     public async IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false)
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false, bool matchAllTags = false)
     {
         if (CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != SharePointProviderInfo.ProviderFilter))
         {
@@ -108,7 +108,7 @@ internal class SharePointFolderDao(
         }
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext);
+        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext, _tenantManager1.GetCurrentTenantId(), matchAllTags);
 
         await foreach (var room in rooms)
         {
@@ -507,16 +507,6 @@ internal class SharePointFolderDao(
     }
 
     public Task<string> SetWatermarkSettings(WatermarkSettings watermarkSettings, Folder<string> folder)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<WatermarkSettings> GetWatermarkSettings(Folder<string> room)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<Folder<string>> DeleteWatermarkSettings(Folder<string> room)
     {
         throw new NotImplementedException();
     }

@@ -52,7 +52,4 @@ internal static partial class RegisterInstanceWorkerServiceLogger
 
     [LoggerMessage(LogLevel.Warning, "Unable to Register Instance {instanceName} running at: {time}.")]
     public static partial void WarningUnableToRegister(this ILogger logger, string instanceName, DateTimeOffset time, Exception ex);
-
-    [LoggerMessage(LogLevel.Error, "Critical error forced worker to shutdown")]
-    public static partial void CriticalError(this ILogger logger, Exception exception);
 }

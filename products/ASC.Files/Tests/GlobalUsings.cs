@@ -58,6 +58,7 @@ global using ASC.Files.Tests.Tests._03_Rooms;
 global using ASC.Files.Tests.Tests._06_Operations.Statuses;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 
 global using DocSpace.API.SDK.Api.Authentication;
 global using DocSpace.API.SDK.Api.Files;
@@ -69,10 +70,12 @@ global using DocSpace.API.SDK.Client;
 global using DocSpace.API.SDK.Model;
 
 global using FluentAssertions;
+global using FluentAssertions.Execution;
 
 global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging.Abstractions;
 
 global using SocketIOClient.Exceptions;
 
@@ -124,6 +127,7 @@ global using PrefixedStream = ASC.Web.Files.Core.PrefixedStream;
 global using RoomType = DocSpace.API.SDK.Model.RoomType;
 global using SkillFrontmatter = ASC.Files.Core.Core.AI.SkillFrontmatter;
 global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterError;
+global using TagType = ASC.Files.Core.TagType;
 global using Task = System.Threading.Tasks.Task;
 global using User = ASC.Tests.Common.Data.User;
 global using UserDisabledIntegrationEvent = ASC.Core.Users.UserDisabledIntegrationEvent;

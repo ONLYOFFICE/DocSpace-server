@@ -40,6 +40,7 @@ namespace ASC.Web.Api.Tests.Tests._07_Migration;
 /// GET /api/2.0/migration/status, which is written by a background worker, so it is polled.
 /// </summary>
 [Trait("Category", "Migration")]
+[SlowClass]
 public class MigrationWriteTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)

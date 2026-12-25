@@ -53,7 +53,6 @@ public class RackspaceCloudStorage(TempPath tempPath,
         CustomQuota customQuota)
     : BaseStorage(tempStream, tenantManager, pathUtils, emailValidationKeyProvider, httpContextAccessor, loggerFactory, logger, httpClient, tenantQuotaFeatureStatHelper, quotaSocketManager, settingsManager, quotaService, userManager, customQuota)
 {
-    public override bool IsSupportChunking => true;
     public TempPath TempPath { get; } = tempPath;
 
     private string _region;
@@ -212,11 +211,6 @@ public class RackspaceCloudStorage(TempPath tempPath,
     public override Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentType, string contentDisposition, CancellationToken token = default)
     {
         return SaveAsync(domain, path, stream, contentType, contentDisposition, ACL.Auto, token: token);
-    }
-
-    public override Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentEncoding, int cacheDays, CancellationToken token = default)
-    {
-        return SaveAsync(domain, path, stream, string.Empty, string.Empty, ACL.Auto, contentEncoding, cacheDays, token: token);
     }
 
     private bool EnableQuotaCheck(string domain)
@@ -421,46 +415,6 @@ public class RackspaceCloudStorage(TempPath tempPath,
         }
     }
 
-    public override async Task DeleteFilesAsync(string domain, string folderPath, DateTime fromDate, DateTime toDate)
-    {
-        var client = GetClient();
-
-        var files = client.ListObjects(_private_container, null, null, null, MakePath(domain, folderPath), _region)
-                           .Where(x => x.LastModified >= fromDate && x.LastModified <= toDate);
-
-        if (!files.Any())
-        {
-            return;
-        }
-
-        foreach (var file in files)
-        {
-            client.DeleteObject(_private_container, file.Name);
-        }
-
-        if (QuotaController != null)
-        {
-            await QuotaUsedDeleteAsync(domain, files.Select(x => x.Bytes).Sum());
-        }
-    }
-
-    public override Task MoveDirectoryAsync(string srcDomain, string srcDir, string newDomain, string newDir)
-    {
-        var client = GetClient();
-        var srckey = MakePath(srcDomain, srcDir);
-        var dstkey = MakePath(newDomain, newDir);
-
-        var paths = client.ListObjects(_private_container, null, null, srckey, _region).Select(x => x.Name);
-
-        foreach (var path in paths)
-        {
-            client.CopyObject(_private_container, path, _private_container, path.Replace(srckey, dstkey));
-            client.DeleteObject(_private_container, path);
-        }
-
-        return Task.CompletedTask;
-    }
-
     public override async Task<Uri> MoveAsync(string srcDomain, string srcPath, string newDomain, string newPath, bool quotaCheckFileSize = true)
     {
         return await MoveAsync(srcDomain, srcPath, newDomain, newPath, Guid.Empty, quotaCheckFileSize);
@@ -481,13 +435,6 @@ public class RackspaceCloudStorage(TempPath tempPath,
         await QuotaUsedAddAsync(newDomain, size, ownerId, quotaCheckFileSize);
 
         return await GetUriAsync(newDomain, newPath);
-    }
-
-    public override async Task<(Uri, string)> SaveTempAsync(string domain, Stream stream, CancellationToken token = default)
-    {
-        var assignedPath = Guid.NewGuid().ToString();
-
-        return (await SaveAsync(domain, assignedPath, stream, token), assignedPath);
     }
 
     public override IAsyncEnumerable<string> ListDirectoriesRelativeAsync(string domain, string path, bool recursive)
@@ -563,49 +510,6 @@ public class RackspaceCloudStorage(TempPath tempPath,
         return Task.FromResult<long>(0);
     }
 
-    public override Task<long> GetDirectorySizeAsync(string domain, string path)
-    {
-        var client = GetClient();
-
-        var objToDel = client
-                      .ListObjects(_private_container, null, null, null, MakePath(domain, path));
-
-        var result = objToDel.Sum(obj => obj.Bytes);
-
-        return Task.FromResult(result);
-    }
-
-    public override async Task<long> ResetQuotaAsync(string domain)
-    {
-        var client = GetClient();
-
-        var objects = client
-                      .ListObjects(_private_container, null, null, null, MakePath(domain, string.Empty), _region);
-
-        if (QuotaController != null)
-        {
-            var size = objects.Sum(obj => obj.Bytes);
-
-            await QuotaController.QuotaUsedSetAsync(Modulename, domain, DataList.GetData(domain), size);
-
-            return size;
-        }
-
-        return 0;
-    }
-
-    public override Task<long> GetUsedQuotaAsync(string domain)
-    {
-        var client = GetClient();
-
-        var objects = client
-                      .ListObjects(_private_container, null, null, null, MakePath(domain, string.Empty), _region);
-
-        var result = objects.Sum(obj => obj.Bytes);
-
-        return Task.FromResult(result);
-    }
-
     public override async Task<Uri> CopyAsync(string srcDomain, string path, string newDomain, string newPath)
     {
         var srcKey = MakePath(srcDomain, path);
@@ -620,48 +524,10 @@ public class RackspaceCloudStorage(TempPath tempPath,
         return await GetUriAsync(newDomain, newPath);
     }
 
-    public override async Task CopyDirectoryAsync(string srcDomain, string dir, string newDomain, string newDir)
-    {
-        var srckey = MakePath(srcDomain, dir);
-        var dstkey = MakePath(newDomain, newDir);
-        var client = GetClient();
-
-        var files = client.ListObjects(_private_container, null, null, null, srckey, _region);
-
-        foreach (var file in files)
-        {
-            client.CopyObject(_private_container, file.Name, _private_container, file.Name.Replace(srckey, dstkey));
-
-            await QuotaUsedAddAsync(newDomain, file.Bytes);
-        }
-    }
-
-    public override async Task<string> SavePrivateAsync(string domain, string path, Stream stream, DateTime expires, CancellationToken token = default)
-    {
-        var uri = await SaveAsync(domain, path, stream, "application/octet-stream", "attachment", ACL.Auto, null, 5, expires, token: token);
-
-        return uri.ToString();
-    }
-
     public override Task DeleteExpiredAsync(string domain, string path, TimeSpan oldThreshold)
     {
         return Task.CompletedTask;
         // When the file is saved is specified life time
-    }
-
-    public override string GetUploadForm(string domain, string directoryPath, string redirectTo, long maxUploadSize, string contentType, string contentDisposition, string submitLabel)
-    {
-        throw new NotImplementedException();
-    }
-
-    public override string GetUploadUrl()
-    {
-        throw new NotImplementedException();
-    }
-
-    public override string GetPostParams(string domain, string directoryPath, long maxUploadSize, string contentType, string contentDisposition)
-    {
-        throw new NotImplementedException();
     }
 
     #region chunking
@@ -721,11 +587,6 @@ public class RackspaceCloudStorage(TempPath tempPath,
     }
 
     #endregion
-
-    protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Stream stream, string attachmentFileName, CancellationToken token = default)
-    {
-        return SaveWithAutoAttachmentAsync(domain, path, Guid.Empty, stream, attachmentFileName, false, token);
-    }
     protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Guid ownerId, Stream stream, string attachmentFileName, bool allowQuotaGrace, CancellationToken token = default)
     {
         var contentDisposition = $"attachment; filename={HttpUtility.UrlPathEncode(attachmentFileName)};";

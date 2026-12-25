@@ -48,35 +48,4 @@ public static class ByteConverter
 
         return bytes < MB ? bytes * MB : bytes;
     }
-
-    public static long ConvertSizeToBytes(string size)
-    {
-        long bytes = 0;
-        try
-        {
-            var regex = new Regex(@"\d+|\w+");
-            var matches = regex.Matches(size);
-            if (matches.Count > 0)
-            {
-                var num = int.Parse(matches[0].Value);
-                var unit = matches[1].Value.ToLower();
-                bytes = unit switch
-                {
-                    "bytes" => num,
-                    "kb" => num * 1024,
-                    "mb" => Convert.ToInt64(num * Math.Pow(1024, 2)),
-                    "gb" => Convert.ToInt64(num * Math.Pow(1024, 3)),
-                    "tb" => Convert.ToInt64(num * Math.Pow(1024, 4)),
-                    "pb" => Convert.ToInt64(num * Math.Pow(1024, 5)),
-                    _ => bytes
-                };
-                return bytes;
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        return -1;
-    }
 }

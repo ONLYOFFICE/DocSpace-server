@@ -151,17 +151,18 @@ public class FileConversionStartTests(
     [Fact]
     public async Task StartFileConversion_OutputTypePdf_YieldsAPdfResult()
     {
-        // Arrange - a first conversion makes sure the converter is up before the one that is asserted
+        // Arrange - a control conversion shows that the converter is up: when the asserted one fails, its result tells
+        // a broken stand from a wrong output type. The two run side by side, the queue takes them in one pass
         var myDocsFolderId = await GetUserFolderIdAsync(Owner);
         var control = await Put(myDocsFolderId, "Autotest Convert PdfControl.rtf", Rtf("Control"));
-        await Start(control, new CheckConversionRequestDto(startConvert: true, outputType: "docx"));
-        (await WaitForFinishedEntry(control))!.Error.Should().BeNullOrEmpty();
-
         var id = await Put(myDocsFolderId, "Autotest Convert Pdf.rtf", Rtf("To pdf"));
+        await Start(control, new CheckConversionRequestDto(startConvert: true, outputType: "docx"));
 
         // Act
         await Start(id, new CheckConversionRequestDto(startConvert: true, outputType: "pdf"));
+        var controlDone = WaitForFinishedEntry(control);
         var done = await WaitForFinishedEntry(id);
+        (await controlDone)!.Error.Should().BeNullOrEmpty();
 
         // Assert - outputType used to be ignored and a pdf request produced a .docx
         done!.Progress.Should().Be(100);

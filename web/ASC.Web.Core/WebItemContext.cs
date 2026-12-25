@@ -55,8 +55,6 @@ public class WebItemContext
 
     public Func<string> GetCreateContentPageAbsoluteUrl { get; set; } = () => string.Empty;
 
-    public ISubscriptionManager SubscriptionManager { get; set; }
-
     public Func<List<string>> UserOpportunities { get; set; }
 
     public Func<List<string>> AdminOpportunities { get; set; }

@@ -46,8 +46,9 @@ namespace ASC.Files.Tests.Tests._01_Files.CopySave;
 [Trait("Category", "CRUD")]
 [Trait("Feature", "Files")]
 public class SaveFileAsPdfTests(
-    AspireAppFixture fixture)
-    : SaveFileAsPdfTestBase(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : SaveFileAsPdfTestBase(fixture, shared)
 {
     [Fact]
     public async Task SaveFileAsPdf_NonExistentSource_Returns404AndCreatesNothing()
@@ -115,6 +116,7 @@ public class SaveFileAsPdfTests(
     public async Task SaveFileAsPdf_IntoAnotherFolder_StoresThePdfThereUnderTheGivenTitle()
     {
         // Arrange
+        await Fixture.WaitForDocumentServerAsync().WaitAsync(TestContext.Current.CancellationToken);
         await _filesClient.Authenticate(Owner);
         var source = await CreateFileInMy("Autotest Source File For PDF.docx", Owner);
         var room = await CreateCustomRoom("Autotest Room For PDF");

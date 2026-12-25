@@ -39,8 +39,6 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     private const string OkAnswer = "ok";
     private const int StripePaymentSystemId = 9;
     private const int AccountingPaymentSystemId = 11;
-
-    public const string GetCurrentPaymentsUri = "GetActiveResources";
     public const string MetadataDetails = "details";
     public const string MetadataType = "type";
     public const string MetadataModel = "model";

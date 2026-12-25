@@ -268,23 +268,6 @@ public sealed class UserInfo : IDirectRecipient, ICloneable
         return MemberwiseClone();
     }
 
-
-    internal string ContactsToString()
-    {
-        if (ContactsList == null || ContactsList.Count == 0)
-        {
-            return null;
-        }
-
-        var sBuilder = new StringBuilder();
-        foreach (var contact in ContactsList)
-        {
-            sBuilder.Append($"{contact}|");
-        }
-
-        return sBuilder.ToString();
-    }
-
     internal UserInfo ContactsFromString(string contacts)
     {
         if (string.IsNullOrEmpty(contacts))
@@ -292,16 +275,8 @@ public sealed class UserInfo : IDirectRecipient, ICloneable
             return this;
         }
 
-        if (ContactsList == null)
-        {
-            ContactsList = [];
-        }
-        else
-        {
-            ContactsList.Clear();
-        }
-
-        ContactsList.AddRange(contacts.Split(['|'], StringSplitOptions.RemoveEmptyEntries));
+        // A new list, not the old one refilled: a clone shares it with the account it was made from.
+        ContactsList = [.. contacts.Split(['|'], StringSplitOptions.RemoveEmptyEntries)];
 
         return this;
     }

@@ -52,8 +52,6 @@ public class GoogleCloudStorage(TempStream tempStream,
         CustomQuota customQuota)
     : BaseStorage(tempStream, tenantManager, pathUtils, emailValidationKeyProvider, httpContextAccessor, loggerFactory, options, clientFactory, tenantQuotaFeatureStatHelper, quotaSocketManager, settingsManager, quotaService, userManager, customQuota)
 {
-    public override bool IsSupportChunking => true;
-
     private string _subDir = string.Empty;
     private Dictionary<string, PredefinedObjectAcl> _domainsAcl;
     private PredefinedObjectAcl _moduleAcl;
@@ -116,13 +114,6 @@ public class GoogleCloudStorage(TempStream tempStream,
         DataStoreValidator = dataStoreValidator;
 
         return Task.FromResult<IDataStore>(this);
-    }
-
-    public static long DateToUnixTimestamp(DateTime date)
-    {
-        var ts = date - new DateTime(1970, 1, 1, 0, 0, 0);
-
-        return (long)ts.TotalSeconds;
     }
 
     public override Task<Uri> GetInternalUriAsync(string domain, string path, TimeSpan expire, IEnumerable<string> headers)
@@ -213,11 +204,6 @@ public class GoogleCloudStorage(TempStream tempStream,
     public override Task<Uri> SaveAsync(string domain, string path, Guid ownerId, Stream stream, string contentType, string contentDisposition, CancellationToken token = default)
     {
         return SaveAsync(domain, path, ownerId, stream, contentType, contentDisposition, ACL.Auto, token: token);
-    }
-
-    public override Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentEncoding, int cacheDays, CancellationToken token = default)
-    {
-        return SaveAsync(domain, path, stream, string.Empty, string.Empty, ACL.Auto, contentEncoding, cacheDays, token);
     }
 
     private bool EnableQuotaCheck(string domain)
@@ -385,40 +371,6 @@ public class GoogleCloudStorage(TempStream tempStream,
         }
     }
 
-    public override async Task DeleteFilesAsync(string domain, string folderPath, DateTime fromDate, DateTime toDate)
-    {
-        using var storage = await GetStorageAsync();
-
-        var objToDel = GetObjectsAsync(domain, folderPath, true)
-                      .Where(x => x.UpdatedDateTimeOffset >= fromDate && x.UpdatedDateTimeOffset <= toDate);
-
-        await foreach (var obj in objToDel)
-        {
-            await storage.DeleteObjectAsync(_bucket, obj.Name);
-            await QuotaUsedDeleteAsync(domain, Convert.ToInt64(obj.Size));
-        }
-    }
-
-    public override async Task MoveDirectoryAsync(string srcDomain, string srcDir, string newDomain, string newDir)
-    {
-        using var storage = await GetStorageAsync();
-        var srckey = MakePath(srcDomain, srcDir);
-        var dstkey = MakePath(newDomain, newDir);
-
-        var objects = storage.ListObjects(_bucket, srckey);
-
-        foreach (var obj in objects)
-        {
-            await storage.CopyObjectAsync(_bucket, srckey, _bucket, dstkey, new CopyObjectOptions
-            {
-                DestinationPredefinedAcl = GetDomainACL(newDomain)
-            });
-
-            await storage.DeleteObjectAsync(_bucket, srckey);
-
-        }
-    }
-
     public override async Task<Uri> MoveAsync(string srcDomain, string srcPath, string newDomain, string newPath, bool quotaCheckFileSize = true)
     {
         return await MoveAsync(srcDomain, srcPath, newDomain, newPath, Guid.Empty, quotaCheckFileSize);
@@ -443,13 +395,6 @@ public class GoogleCloudStorage(TempStream tempStream,
         await QuotaUsedAddAsync(newDomain, size, ownerId, quotaCheckFileSize);
 
         return await GetUriAsync(newDomain, newPath);
-    }
-
-    public override async Task<(Uri, string)> SaveTempAsync(string domain, Stream stream, CancellationToken token = default)
-    {
-        var assignedPath = Guid.NewGuid().ToString();
-
-        return (await SaveAsync(domain, assignedPath, stream, token), assignedPath);
     }
 
     public override IAsyncEnumerable<string> ListDirectoriesRelativeAsync(string domain, string path, bool recursive)
@@ -527,46 +472,6 @@ public class GoogleCloudStorage(TempStream tempStream,
         return obj.Size.HasValue ? Convert.ToInt64(obj.Size.Value) : 0;
     }
 
-    public override async Task<long> GetDirectorySizeAsync(string domain, string path)
-    {
-        using var storage = await GetStorageAsync();
-
-        var objToDel = storage
-                          .ListObjectsAsync(_bucket, MakePath(domain, path));
-
-        return await objToDel.Where(obj => obj.Size.HasValue).Select((obj, _) => Convert.ToInt64(obj.Size)).SumAsync();
-    }
-
-    public override async Task<long> ResetQuotaAsync(string domain)
-    {
-        using var storage = await GetStorageAsync();
-
-        var objects = storage
-                          .ListObjectsAsync(_bucket, MakePath(domain, string.Empty));
-
-        if (QuotaController != null)
-        {
-            var size = await objects.Where(obj => obj.Size.HasValue).Select((obj, _) => Convert.ToInt64(obj.Size)).SumAsync();
-
-            await QuotaController.QuotaUsedSetAsync(Modulename, domain, DataList.GetData(domain), size);
-
-            return size;
-        }
-
-        return 0;
-    }
-
-
-    public override async Task<long> GetUsedQuotaAsync(string domain)
-    {
-        using var storage = await GetStorageAsync();
-
-        var objects = storage
-                          .ListObjectsAsync(_bucket, MakePath(domain, string.Empty));
-
-        return await objects.Where(obj => obj.Size.HasValue).Select((obj, _) => Convert.ToInt64(obj.Size)).SumAsync();
-    }
-
     public override async Task<Uri> CopyAsync(string srcDomain, string srcpath, string newDomain, string newPath)
     {
         using var storage = await GetStorageAsync();
@@ -583,73 +488,6 @@ public class GoogleCloudStorage(TempStream tempStream,
         await QuotaUsedAddAsync(newDomain, size);
 
         return await GetUriAsync(newDomain, newPath);
-    }
-
-    public override async Task CopyDirectoryAsync(string srcDomain, string srcdir, string newDomain, string newDir)
-    {
-        var srckey = MakePath(srcDomain, srcdir);
-        var dstkey = MakePath(newDomain, newDir);
-        //List files from src
-
-        using var storage = await GetStorageAsync();
-
-        var objects = storage.ListObjectsAsync(_bucket, srckey);
-
-        await foreach (var obj in objects)
-        {
-            await storage.CopyObjectAsync(_bucket, srckey, _bucket, dstkey, new CopyObjectOptions
-            {
-                DestinationPredefinedAcl = GetDomainACL(newDomain)
-            });
-
-            await QuotaUsedAddAsync(newDomain, Convert.ToInt64(obj.Size));
-        }
-    }
-
-    public override async Task<string> SavePrivateAsync(string domain, string path, Stream stream, DateTime expires, CancellationToken token = default)
-    {
-        using var storage = await GetStorageAsync();
-
-        var (buffered, isNew) = await _tempStream.TryGetBufferedAsync(stream);
-
-        try
-        {
-            var uploadObjectOptions = new UploadObjectOptions
-            {
-                PredefinedAcl = PredefinedObjectAcl.BucketOwnerFullControl
-            };
-
-            buffered.Position = 0;
-
-            var uploaded = await storage.UploadObjectAsync(_bucket, MakePath(domain, path), "application/octet-stream", buffered, uploadObjectOptions, token);
-
-            token.ThrowIfCancellationRequested();
-
-            uploaded.CacheControl = $"public, maxage={(int)TimeSpan.FromDays(5).TotalSeconds}";
-            uploaded.ContentDisposition = "attachment";
-            uploaded.Metadata ??= new Dictionary<string, string>();
-            uploaded.Metadata["Expires"] = DateTime.UtcNow.Add(TimeSpan.FromDays(5)).ToString("R", CultureInfo.InvariantCulture);
-            uploaded.Metadata.Add("private-expire", expires.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture));
-
-            await storage.UpdateObjectAsync(uploaded, cancellationToken: token);
-
-            token.ThrowIfCancellationRequested();
-        }
-        finally
-        {
-            if (isNew)
-            {
-                await buffered.DisposeAsync();
-            }
-        }
-
-        using var mStream = new MemoryStream(Encoding.UTF8.GetBytes(_json ?? ""));
-        var signDuration = expires.Date == DateTime.MinValue ? expires.TimeOfDay : expires.Subtract(DateTime.UtcNow);
-        var preSignedUrl = await FromCredential(CredentialFactory.FromStream<GoogleCredential>(stream))
-            .SignAsync(RequestTemplate.FromBucket(_bucket).WithObjectName(MakePath(domain, path)), Options.FromDuration(signDuration), token);
-
-        //TODO: CNAME!
-        return preSignedUrl;
     }
 
     public override async Task DeleteExpiredAsync(string domain, string path, TimeSpan oldThreshold)
@@ -783,26 +621,6 @@ public class GoogleCloudStorage(TempStream tempStream,
     }
 
     #endregion
-
-    public override string GetUploadForm(string domain, string directoryPath, string redirectTo, long maxUploadSize, string contentType, string contentDisposition, string submitLabel)
-    {
-        throw new NotImplementedException();
-    }
-
-    public override string GetUploadUrl()
-    {
-        throw new NotImplementedException();
-    }
-
-    public override string GetPostParams(string domain, string directoryPath, long maxUploadSize, string contentType, string contentDisposition)
-    {
-        throw new NotImplementedException();
-    }
-
-    protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Stream stream, string attachmentFileName, CancellationToken token = default)
-    {
-        return SaveWithAutoAttachmentAsync(domain, path, Guid.Empty, stream, attachmentFileName, false, token);
-    }
     protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Guid ownerId, Stream stream, string attachmentFileName, bool allowQuotaGrace, CancellationToken token = default)
     {
         var contentDisposition = $"attachment; filename={HttpUtility.UrlPathEncode(attachmentFileName)};";

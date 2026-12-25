@@ -39,6 +39,7 @@ namespace ASC.Web.Api.Tests.Tests._07_Migration;
 /// log, cancel and finish do with the parsed job.
 /// </summary>
 [Trait("Category", "Migration")]
+[SlowClass]
 public class MigrationParseTests(
     AspireAppFixture fixture)
     : MigrationTestBase(fixture)

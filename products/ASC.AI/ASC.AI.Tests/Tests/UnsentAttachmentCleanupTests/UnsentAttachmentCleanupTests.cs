@@ -35,6 +35,7 @@ namespace ASC.AI.Tests.Tests.UnsentAttachmentCleanupTests;
 
 [Trait("Category", "Storage")]
 [Trait("Feature", "AI/Attachments")]
+[SlowClass]
 public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFilesTestBase(fixture)
 {
     private const decimal DocumentType = 7m;

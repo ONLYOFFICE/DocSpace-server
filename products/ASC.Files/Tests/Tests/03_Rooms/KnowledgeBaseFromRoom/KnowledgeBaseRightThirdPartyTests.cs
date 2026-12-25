@@ -40,7 +40,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.KnowledgeBaseFromRoom;
 [Trait("Category", "Rooms")]
 [Trait("Feature", "KnowledgeBaseFromRoom")]
 [Trait("Requires", "Nextcloud")]
-[Collection("Nextcloud")]
 public class KnowledgeBaseRightThirdPartyTests(AspireAppFixture fixture) : ThirdPartyTestBase(fixture)
 {
     protected override bool PlantsAiProfile => true;

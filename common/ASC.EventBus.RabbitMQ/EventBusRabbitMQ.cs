@@ -270,18 +270,6 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         _publisherChannelPool.Add(channel);
     }
 
-    public async Task SubscribeDynamicAsync<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        _logger.InformationSubscribingDynamic(eventName, typeof(TH).GetGenericTypeName());
-
-        await DoInternalSubscriptionAsync(eventName);
-
-        _subsManager.AddDynamicSubscription<TH>(eventName);
-
-        await StartBasicConsumeAsync();
-    }
-
     public async Task SubscribeAsync<T, TH>()
         where T : IntegrationEvent
         where TH : IIntegrationEventHandler<T>
@@ -331,12 +319,6 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         _logger.InformationUnsubscribing(eventName);
 
         _subsManager.RemoveSubscription<T, TH>();
-    }
-
-    public void UnsubscribeDynamic<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        _subsManager.RemoveDynamicSubscription<TH>(eventName);
     }
 
     /// <summary>
@@ -846,32 +828,17 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
         foreach (var subscription in subscriptions)
         {
-            if (subscription.IsDynamic)
+            var handler = scope.ServiceProvider.GetService(subscription.HandlerType);
+            if (handler == null)
             {
-                
-                if (scope.ServiceProvider.GetService(subscription.HandlerType) is not IDynamicIntegrationEventHandler handler)
-                {
-                    continue;
-                }
-
-                using dynamic eventData = @event;
-                await Task.Yield();
-                await handler.Handle(eventData);
+                continue;
             }
-            else
-            {
-                var handler = scope.ServiceProvider.GetService(subscription.HandlerType);
-                if (handler == null)
-                {
-                    continue;
-                }
 
-                var eventType = _subsManager.GetEventTypeByName(eventName);
-                var concreteType = typeof(IIntegrationEventHandler<>).MakeGenericType(eventType);
+            var eventType = _subsManager.GetEventTypeByName(eventName);
+            var concreteType = typeof(IIntegrationEventHandler<>).MakeGenericType(eventType);
 
-                await Task.Yield();
-                await (Task)concreteType.GetMethod("Handle").Invoke(handler, [@event]);
-            }
+            await Task.Yield();
+            await (Task)concreteType.GetMethod("Handle").Invoke(handler, [@event]);
         }
     }
 

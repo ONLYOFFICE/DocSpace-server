@@ -35,6 +35,7 @@ namespace ASC.AI.Tests.Tests.ProjectMemberRemovalTests;
 
 [Trait("Category", "Storage")]
 [Trait("Feature", "AI/ProjectMemberRemoval")]
+[SlowClass]
 public class ProjectMemberRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase(fixture)
 {
     private sealed record MemberThread(User Member, Guid ThreadId, ThreadFile Artifact, ThreadFile Attachment);

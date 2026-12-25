@@ -126,24 +126,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> ArrayAsync(int tenantId, int folderId)
-    {
-        return FolderQueries.ArrayAsync(this, tenantId, folderId);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<DbFilesBunchObjects> NodeAsync(int tenantId, string[] keys)
-    {
-        return FolderQueries.NodeAsync(this, tenantId, keys);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<DbFilesBunchObjects> NodeOnlyAsync(int tenantId, string key)
-    {
-        return FolderQueries.NodeOnlyAsync(this, tenantId, key);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<DbFolderTree> SubfolderAsync(int folderId)
     {
         return FolderQueries.SubfolderAsync(this, folderId);
@@ -192,12 +174,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFilesBunchObjects> NodeByFolderIdsAsync(int tenantId, IEnumerable<string> folderIds)
-    {
-        return FolderQueries.NodeByFolderIdsAsync(this, tenantId, folderIds);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<ParentIdTitlePair> ParentIdTitlePairAsync(int folderId)
     {
         return FolderQueries.ParentIdTitlePairAsync(this, folderId);
@@ -210,21 +186,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFolderQuery> DbFolderQueriesByIdsAsync(int tenantId, IEnumerable<int> ids)
-    {
-        return FolderQueries.DbFolderQueriesByIdsAsync(this, tenantId, ids);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<DbFolderQuery> AiHubRootProjectsAsync(int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count)
     {
         return FolderQueries.AiHubRootProjectsAsync(this, tenantId, pinnedIds, parentId, userId, count);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<DbFolderQuery> DbFolderQueriesByTextAsync(int tenantId, string text)
-    {
-        return FolderQueries.DbFolderQueriesByTextAsync(this, tenantId, text);
     }
 
     [PreCompileQuery]
@@ -561,7 +525,7 @@ static file class FolderQueries
                             UserShared = ctx.Security.Where(x =>
                                     x.TenantId == tenantId &&
                                     x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
-                                .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                                .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                             ParentShared = ctx.Security.Any(x =>
                                 x.TenantId == tenantId &&
                                 (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
@@ -912,14 +876,6 @@ static file class FolderQueries
                     .Select(r => r.Id)
                     .FirstOrDefault());
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> ArrayAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int folderId) =>
-                ctx.Folders
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.ParentId == folderId)
-                    .Select(r => r.Id));
-
     public static readonly Func<FilesDbContext, int, int, Task<DbFolder>> FolderAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
@@ -1080,66 +1036,6 @@ static file class FolderQueries
                             roomTypes.Contains(f1.FolderType)).CreateBy
                     }));
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<DbFolderQuery>>
-        DbFolderQueriesByIdsAsync = Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<int> ids) =>
-                ctx.Folders
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => ids.Contains(r.Id))
-                    .Select(r =>
-                        new DbFolderQuery
-                        {
-                            Folder = r,
-                            Root = (from f in ctx.Folders
-                                    where f.Id ==
-                                          (from t in ctx.Tree
-                                           where t.FolderId == r.ParentId
-                                           orderby t.Level descending
-                                           select t.ParentId
-                                          ).FirstOrDefault()
-                                    where f.TenantId == r.TenantId
-                                    select f
-                                ).FirstOrDefault()
-                        }
-                    ));
-
-    public static readonly Func<FilesDbContext, int, string, IAsyncEnumerable<DbFolderQuery>> DbFolderQueriesByTextAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, string text) =>
-                ctx.Folders
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.Title.ToLower().Contains(text))
-                    .Select(r =>
-                        new DbFolderQuery
-                        {
-                            Folder = r,
-                            Root = (from f in ctx.Folders
-                                    where f.Id ==
-                                          (from t in ctx.Tree
-                                           where t.FolderId == r.ParentId
-                                           orderby t.Level descending
-                                           select t.ParentId
-                                          ).FirstOrDefault()
-                                    where f.TenantId == r.TenantId
-                                    select f
-                                ).FirstOrDefault()
-                        }
-                    ));
-
-    public static readonly Func<FilesDbContext, int, string[], IAsyncEnumerable<DbFilesBunchObjects>> NodeAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, string[] keys) =>
-                ctx.BunchObjects
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => keys.Any(a => a == r.RightNode)));
-
-    public static readonly Func<FilesDbContext, int, string, IAsyncEnumerable<DbFilesBunchObjects>> NodeOnlyAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, string key) =>
-                ctx.BunchObjects
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.RightNode == key));
-
     public static readonly Func<FilesDbContext, int, string, Task<string>> LeftNodeAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, string key) =>
@@ -1182,13 +1078,6 @@ static file class FolderQueries
                         Entries = r.Select(e => new KeyValuePair<string, FileEntryType>(e.EntryId, e.EntryType))
                             .ToHashSet()
                     }));
-
-    public static readonly Func<FilesDbContext, int, IEnumerable<string>, IAsyncEnumerable<DbFilesBunchObjects>> NodeByFolderIdsAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<string> folderIds) =>
-                ctx.BunchObjects
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => folderIds.Any(a => a == r.LeftNode)));
 
     public static readonly Func<FilesDbContext, int, IAsyncEnumerable<ParentIdTitlePair>> ParentIdTitlePairAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

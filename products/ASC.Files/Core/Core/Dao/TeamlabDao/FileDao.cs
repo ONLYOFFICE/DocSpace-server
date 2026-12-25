@@ -482,6 +482,11 @@ internal class FileDao(
         return await SaveFileAsync(file, fileStream, true, true, null, allowQuotaGrace);
     }
 
+    public Task<File<int>> SaveFileAsync(File<int> file, Stream fileStream, Folder<int> parentFolder)
+    {
+        return SaveFileAsync(file, fileStream, true, true, null, false, null, parentFolder: parentFolder);
+    }
+
     public Task<File<int>> SaveThreadFileAsync(File<int> file, Stream fileStream, Guid threadId)
     {
         return SaveFileAsync(file, fileStream, true, true, null, false, threadId);
@@ -493,7 +498,15 @@ internal class FileDao(
     /// </summary>
     private async Task DemandEncryptedInPrivateRoomAsync(File<int> file, int roomId)
     {
-        if (!file.Encrypted && roomId != -1 && await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(roomId) is { SettingsPrivate: true })
+        if (!file.Encrypted && roomId != -1)
+        {
+            DemandEncryptedInPrivateRoom(file, await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(roomId));
+        }
+    }
+
+    private static void DemandEncryptedInPrivateRoom(File<int> file, Folder<int> room)
+    {
+        if (!file.Encrypted && room is { SettingsPrivate: true })
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -523,7 +536,8 @@ internal class FileDao(
         ChunkedUploadSession<int> uploadSession,
         bool allowQuotaGrace,
         Guid? threadId,
-        bool freeTitle = false)
+        bool freeTitle = false,
+        Folder<int> parentFolder = null)
     {
         ArgumentNullException.ThrowIfNull(file);
 
@@ -536,7 +550,7 @@ internal class FileDao(
 
         var folderDao = daoFactory.GetFolderDao<int>();
         var fileDao = daoFactory.GetFileDao<int>();
-        var currentFolder = await folderDao.GetFolderAsync(file.FolderIdDisplay)
+        var currentFolder = (parentFolder?.Id == file.FolderIdDisplay ? parentFolder : await folderDao.GetFolderAsync(file.FolderIdDisplay))
             ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
 
         if (currentFolder is { FolderType: FolderType.Knowledge } &&
@@ -546,7 +560,16 @@ internal class FileDao(
         }
 
         var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(currentFolder);
-        await DemandEncryptedInPrivateRoomAsync(file, roomId);
+
+        // A file saved straight into a room has that room as its folder; for a deeper one the room is read here once,
+        // for the check of a private room and the quota settings. With a room quota it is read again inside the lock.
+        Folder<int> currentRoom = null;
+        if (roomId != -1)
+        {
+            currentRoom = roomId == currentFolder.Id ? currentFolder : await folderDao.GetFolderAsync(roomId);
+        }
+
+        DemandEncryptedInPrivateRoom(file, currentRoom);
 
         var inKnowledgeRoom = roomType == FolderType.KnowledgeRoom;
         if (inKnowledgeRoom)
@@ -565,12 +588,9 @@ internal class FileDao(
         TenantEntityQuotaSettings roomQuotaSettings = null;
         TenantUserQuotaSettings userQuotaSettings = null;
 
-        Folder<int> currentRoom = null;
-
         if (roomId != -1)
         {
             quotaLockKey = $"room_{roomId}";
-            currentRoom = await folderDao.GetFolderAsync(roomId);
             // a room changes its type only when the agent migration turns an AI agent into a Knowledge room (ClaimAiAgentRoomAsync),
             // which takes no quota lock; an upload racing with that conversion may still be checked against the room quota settings
             roomQuotaSettings = currentRoom.FolderType.IsAiHubRoom()
@@ -1789,8 +1809,7 @@ internal class FileDao(
                 if (deleteLinks)
                 {
                     await filesDbContext.Security.Where(x => x.TenantId == tenantId && x.InternalEntryId == fileId && x.EntryType == FileEntryType.File).ExecuteDeleteAsync();
-                    await filesDbContext.DeleteTagLinksByTypeAsync(tenantId, fileId.ToString(), FileEntryType.File, TagType.RecentByLink);
-                    await filesDbContext.DeleteTagsAsync(tenantId);
+                    await filesDbContext.DeleteTagsOfEntryAsync(tenantId, fileId.ToString(), FileEntryType.File, TagType.RecentByLink);
                     await filesDbContext.DeleteLinksAsync(tenantId, fileId, FileEntryType.File);
                 }
 
@@ -2278,15 +2297,6 @@ internal class FileDao(
         return comment;
     }
 
-    public async Task CompleteVersionAsync(int fileId, int fileVersion)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        await filesDbContext.UpdateDbFilesVersionGroupAsync(tenantId, fileId, fileVersion);
-    }
-
     public async Task ContinueVersionAsync(int fileId, int fileVersion)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
@@ -2697,42 +2707,6 @@ internal class FileDao(
         await foreach (var e in FromQuery(filesDbContext, q).AsAsyncEnumerable())
         {
             yield return mapper.MapDbFileQueryToDbFileInternal(e);
-        }
-    }
-
-    public async IAsyncEnumerable<File<int>> SearchAsync(string searchText, bool bunch = false)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        var (success, ids) = await factoryIndexer.TrySelectIdsAsync(s => s.MatchAll(searchText));
-        if (success)
-        {
-            var files = filesDbContext.DbFileQueriesByFileIdsAsync(tenantId, ids)
-                .Select(mapper.MapDbFileQueryToDbFileInternal)
-                .Where(
-                    f =>
-                    bunch
-                        ? f.RootFolderType == FolderType.BUNCH
-                        : f.RootFolderType is FolderType.USER or FolderType.COMMON);
-            await foreach (var file in files)
-            {
-                yield return file;
-            }
-        }
-        else
-        {
-            var files = filesDbContext.DbFileQueriesByTextAsync(tenantId, GetSearchText(searchText))
-                .Select(mapper.MapDbFileQueryToDbFileInternal)
-                .Where(f =>
-                       bunch
-                            ? f.RootFolderType == FolderType.BUNCH
-                            : f.RootFolderType is FolderType.USER or FolderType.COMMON);
-            await foreach (var file in files)
-            {
-                yield return file;
-            }
         }
     }
 
@@ -3381,7 +3355,7 @@ internal class FileDao(
                 UserShared = filesDbContext.Security.Where(x =>
                     x.TenantId == tenantId &&
                     x.InternalEntryId == r.Id && x.EntryType == FileEntryType.File)
-                    .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                    .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                 ParentShared = filesDbContext.Security.Any(x =>
                     x.TenantId == tenantId &&
                     (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
@@ -3645,7 +3619,7 @@ internal class FileDao(
 
         if (roomId != 0)
         {
-            q = q.Join(filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
+            q = q.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
             {
                 t.TenantId,
                 t.Type,
@@ -3653,7 +3627,7 @@ internal class FileDao(
                 l.EntryId,
                 l.EntryType
             }), f => f.Id.ToString(), t => t.EntryId, (file, tag) => new { file, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
                             filesDbContext.Folders
                                 .Any(f => f.TenantId == tenantId && f.Id ==
                                     filesDbContext.Tree
@@ -3666,11 +3640,11 @@ internal class FileDao(
 
         if (folderType is { Count: > 0 })
         {
-            q = q.Join(filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
+            q = q.Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (l, t) => new
                 {
                     t.TenantId, t.Type, t.Name, l.EntryId, l.EntryType
                 }), f => f.Id.ToString(), t => t.EntryId, (file, tag) => new { file, tag })
-                .Where(r => r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
+                .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Origin && r.tag.EntryType == FileEntryType.File &&
                             filesDbContext.Tree.Any(t => t.FolderId == Convert.ToInt32(r.tag.Name) &&
                                                          filesDbContext.Folders.Any(f =>
                                                              f.Id == t.ParentId && f.TenantId == tenantId && folderType.Contains(f.FolderType))))
@@ -4038,12 +4012,6 @@ public class FileByTagQuery : IQueryResult<DbFile>
     public DbFolder OriginRoom { get; set; }
     public DateTime? LastOpened { get; set; }
     public DbFilesSecurity Security { get; set; }
-}
-
-public class DbFileQueryWithSecurity
-{
-    public DbFileQuery DbFileQuery { get; init; }
-    public DbFilesSecurity Security { get; init; }
 }
 
 public record FileReassignInfo

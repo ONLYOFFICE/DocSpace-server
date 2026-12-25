@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// one of its fields does to the files that carry it.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFileAssignmentTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataFileAssignmentTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task AssignFileTemplates_ShowsTheTemplateWithEmptyValues()
     {

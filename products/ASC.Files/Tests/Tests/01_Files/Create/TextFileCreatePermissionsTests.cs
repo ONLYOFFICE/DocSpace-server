@@ -41,9 +41,12 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "Permissions")]
 [Trait("Feature", "Files")]
 public class TextFileCreatePermissionsTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task CreateTextFileInMyDocuments_Owner_ReturnsOk()
     {
@@ -60,7 +63,7 @@ public class TextFileCreatePermissionsTests(
     [Fact]
     public async Task CreateTextFileInMyDocuments_DocSpaceAdmin_ReturnsOk()
     {
-        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var admin = await SharedMember(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);
 
         var result = (await _filesApi.CreateTextFileInMyDocumentsAsync(
@@ -74,7 +77,7 @@ public class TextFileCreatePermissionsTests(
     [Fact]
     public async Task CreateTextFileInMyDocuments_RoomAdmin_ReturnsOk()
     {
-        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        var roomAdmin = await SharedMember(EmployeeType.RoomAdmin);
         await _filesClient.Authenticate(roomAdmin);
 
         var result = (await _filesApi.CreateTextFileInMyDocumentsAsync(
@@ -88,7 +91,7 @@ public class TextFileCreatePermissionsTests(
     [Fact]
     public async Task CreateTextFileInMyDocuments_User_ReturnsOk()
     {
-        var user = await InviteContact(EmployeeType.User);
+        var user = await SharedMember(EmployeeType.User);
         await _filesClient.Authenticate(user);
 
         var result = (await _filesApi.CreateTextFileInMyDocumentsAsync(
@@ -102,7 +105,7 @@ public class TextFileCreatePermissionsTests(
     [Fact]
     public async Task CreateTextFileInMyDocuments_Guest_Returns404()
     {
-        var guest = await InviteGuest();
+        var guest = await SharedMember(EmployeeType.Guest);
         await _filesClient.Authenticate(guest);
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.CreateTextFileInMyDocumentsAsync(
@@ -146,7 +149,7 @@ public class TextFileCreatePermissionsTests(
         await _filesClient.Authenticate(Owner);
         var room = await CreateCustomRoom("Autotest Text File Perm Room " + Guid.NewGuid().ToString()[..8]);
 
-        var user = await InviteContact(EmployeeType.User);
+        var user = await SharedMember(EmployeeType.User);
 
         await _filesClient.Authenticate(Owner);
         await _roomsApi.SetRoomSecurityAsync(room.Id, new RoomInvitationRequest
@@ -171,7 +174,7 @@ public class TextFileCreatePermissionsTests(
         await _filesClient.Authenticate(Owner);
         var room = await CreateCustomRoom("Autotest Text File Perm Room " + Guid.NewGuid().ToString()[..8]);
 
-        var user = await InviteContact(EmployeeType.User);
+        var user = await SharedMember(EmployeeType.User);
 
         await _filesClient.Authenticate(Owner);
         await _roomsApi.SetRoomSecurityAsync(room.Id, new RoomInvitationRequest
@@ -195,7 +198,7 @@ public class TextFileCreatePermissionsTests(
         await _filesClient.Authenticate(Owner);
         var room = await CreateCustomRoom("Autotest Text File Perm Room " + Guid.NewGuid().ToString()[..8]);
 
-        var user = await InviteContact(EmployeeType.User);
+        var user = await SharedMember(EmployeeType.User);
         await _filesClient.Authenticate(user);
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.CreateTextFileAsync(
