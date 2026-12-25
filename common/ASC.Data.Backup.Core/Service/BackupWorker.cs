@@ -154,7 +154,7 @@ public class BackupWorker(
 
                     if (await _backupProgressQueue.IsCancelRequested(item.Id))
                     {
-                        await CancelBackupTaskAsync(item);
+                        await _backupProgressQueue.DequeueTask(item.Id);
                     }
                 }
                 else

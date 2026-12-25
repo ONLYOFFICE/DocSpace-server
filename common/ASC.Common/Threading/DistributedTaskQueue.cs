@@ -50,6 +50,7 @@ public class DistributedTaskQueue<T>(
     private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
 
     private static readonly WarningThrottle _refreshWarnings = new();
+    private static readonly WarningThrottle _cancelMarkWarnings = new();
 
     private string _name;
     public string LockKey => $"{Name}_lock";
@@ -105,6 +106,7 @@ public class DistributedTaskQueue<T>(
         {
             distributedTask.StopRefreshing = StartRefreshing(distributedTask);
             await WriteToChannel(distributedTask);
+            await DistributedTaskQueueService<T>.EndIfCancelRequested(distributedTask, this, _cancelMarkWarnings, logger);
         }
 
         logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
@@ -195,7 +197,7 @@ public class DistributedTaskQueue<T>(
     /// has its token cancelled; the job of a waiting task is run at once with a cancelled token.
     /// The cancel is meant for the run whose record is read here (<see cref="DistributedTask.Generation"/>), but it is also
     /// kept as a mark (<see cref="IsCancelRequested"/>), and the mark goes by id: a task enqueued under the id while the
-    /// mark is kept gets a cancelled token, so do not reuse the id of a cancelled task.
+    /// mark is kept is ended as a waiting one, so do not reuse the id of a cancelled task.
     /// </summary>
     public async Task CancelTask(string id)
     {
@@ -380,7 +382,7 @@ public class DistributedTaskQueueService<T>(
                 {
                     await distributedTask.StopRefreshing();
 
-                    if (await IsCancelRequested(distributedTask, queue))
+                    if (await IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger))
                     {
                         await distributedTask.Cancellation.CancelAsync();
                     }
@@ -448,36 +450,48 @@ public class DistributedTaskQueueService<T>(
             return;
         }
 
+        EndWaitingTask(distributedTask, queue, () => IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger), logger);
+    }
+
+    /// <summary>Ends a task cancelled before its enqueue. Called after <see cref="Track"/>: the message of a later cancel finds the task.</summary>
+    internal static async Task EndIfCancelRequested(T distributedTask, DistributedTaskQueue<T> queue, WarningThrottle cancelMarkWarnings, ILogger logger)
+    {
+        if (await IsCancelRequested(distributedTask, queue, cancelMarkWarnings, logger) && distributedTask.TryTake())
+        {
+            EndWaitingTask(distributedTask, queue, () => Task.FromResult(true), logger);
+        }
+    }
+
+    private static void EndWaitingTask(T distributedTask, DistributedTaskQueue<T> queue, Func<Task<bool>> isCancelRequested, ILogger logger)
+    {
         using (ExecutionContext.SuppressFlow())
         {
-            _ = Task.Run(() => EndWaitingTask(distributedTask, queue));
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await distributedTask.StopRefreshing();
+
+                    if (await isCancelRequested())
+                    {
+                        await distributedTask.Cancellation.CancelAsync();
+                        await Run(distributedTask, queue);
+                    }
+                    else
+                    {
+                        Untrack(distributedTask);
+                        logger.InformationWaitingTaskDequeued(distributedTask.Id);
+                    }
+                }
+                catch (Exception e)
+                {
+                    logger.ErrorWithException(e);
+                }
+            });
         }
     }
 
-    private async Task EndWaitingTask(T distributedTask, DistributedTaskQueue<T> queue)
-    {
-        try
-        {
-            await distributedTask.StopRefreshing();
-
-            if (await IsCancelRequested(distributedTask, queue))
-            {
-                await distributedTask.Cancellation.CancelAsync();
-                await Run(distributedTask, queue);
-            }
-            else
-            {
-                Untrack(distributedTask);
-                logger.InformationWaitingTaskDequeued(distributedTask.Id);
-            }
-        }
-        catch (Exception e)
-        {
-            logger.ErrorWithException(e);
-        }
-    }
-
-    private async Task<bool> IsCancelRequested(T distributedTask, DistributedTaskQueue<T> queue)
+    private static async Task<bool> IsCancelRequested(T distributedTask, DistributedTaskQueue<T> queue, WarningThrottle cancelMarkWarnings, ILogger logger)
     {
         if (!distributedTask.KeepsRecord)
         {
@@ -490,7 +504,7 @@ public class DistributedTaskQueueService<T>(
         }
         catch (Exception e)
         {
-            if (_cancelMarkWarnings.ShouldLog())
+            if (cancelMarkWarnings.ShouldLog())
             {
                 logger.WarningCancelMarkNotRead(distributedTask.Id, e);
             }

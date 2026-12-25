@@ -150,8 +150,10 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
 /// <summary>
 /// A task whose job is the delegate of the test.
 /// </summary>
-internal sealed class DelegateTask(Func<CancellationToken, Task> job) : ASC.Common.Threading.DistributedTask
+internal sealed class DelegateTask(Func<CancellationToken, Task> job, bool keepsRecord = true) : ASC.Common.Threading.DistributedTask
 {
+    protected override bool KeepsRecord => keepsRecord;
+
     protected override Task DoJob()
     {
         return job(CancellationToken);

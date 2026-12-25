@@ -129,8 +129,8 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
     /// <summary>
     /// Whether a cancel leaves the record of an operation in this state for its worker to end. An operation that has
     /// not ended keeps it: the worker that runs it writes the cancelled state over the record, and the read that hands
-    /// that state out removes it. An operation no worker thread has taken yet is run at once with a cancelled token and
-    /// writes that state the same way (<see cref="DistributedTaskQueue{T}.CancelTask"/>). An operation that has ended has nothing left to write, and its record is removed by the cancel.
+    /// that state out removes it. An operation no worker thread has taken yet is run with a cancelled token, at once
+    /// or when it is enqueued, and writes that state the same way (<see cref="DistributedTaskQueue{T}.CancelTask"/>). An operation that has ended has nothing left to write, and its record is removed by the cancel.
     /// </summary>
     internal static bool KeepsRecordWhenCancelled(DistributedTaskStatus status)
     {
