@@ -41,7 +41,7 @@ public record DistributedTaskCancelation
 
     /// <summary>
     /// The <see cref="DistributedTask.Generation"/> of the record the cancel was asked for. Null when there was no
-    /// record, the record has none, or the sender is a node of a version without this field.
+    /// record, the record has none, or the sender is a node of a version without this field: the cancel then goes by id.
     /// </summary>
     [ProtoMember(2)]
     public string Generation { get; set; }

@@ -41,6 +41,7 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
 {
     private const string TaskId = "1_user_report";
 
+    private readonly MemoryDistributedCache _distributed = new(Options.Create(new MemoryDistributedCacheOptions()));
     private readonly FusionCache _cacheOfEnqueue;
     private readonly FusionCache _cacheOfCancel;
     private readonly List<DistributedTaskCancelation> _sent = [];
@@ -49,9 +50,8 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
 
     public DistributedTaskQueueGenerationTests()
     {
-        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
-        _cacheOfEnqueue = ServiceHybridCache.Create(distributed);
-        _cacheOfCancel = ServiceHybridCache.Create(distributed);
+        _cacheOfEnqueue = ServiceHybridCache.Create(_distributed);
+        _cacheOfCancel = ServiceHybridCache.Create(_distributed);
 
         var notify = new MemoryCacheNotify<DistributedTaskCancelation>();
         notify.Subscribe(_sent.Add, CacheNotifyAction.Remove);
@@ -116,6 +116,19 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
     }
 
     [Fact]
+    public async Task EnqueueTask_TheSameTaskAgain_ItStillPublishesItsRecord()
+    {
+        var task = NewTask();
+        await _queueOfEnqueue.EnqueueTask(task);
+        await _queueOfEnqueue.EnqueueTask(task);
+
+        task.Percentage = 50;
+        await task.PublishChanges();
+
+        (await _queueOfCancel.PeekTask(TaskId)).Percentage.Should().Be(50);
+    }
+
+    [Fact]
     public async Task DequeueAndCancelTask_NoRecord_TheMessageHasNoGeneration()
     {
         await _queueOfCancel.DequeueTask(TaskId);
@@ -137,6 +150,24 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
     }
 
     [Fact]
+    public async Task PeekTask_RecordOfAnOlderNode_IsReadWithoutAGeneration()
+    {
+        var task = NewTask();
+        task.Percentage = 50;
+        await _queueOfEnqueue.EnqueueTask(task);
+        await RemoveGenerationFromTheStoredRecordAsync();
+
+        var record = await _queueOfCancel.PeekTask(TaskId);
+        await _queueOfCancel.CancelTask(TaskId);
+
+        record.Generation.Should().BeNull();
+        record.Id.Should().Be(TaskId);
+        record.Status.Should().Be(DistributedTaskStatus.Running);
+        record.Percentage.Should().Be(50);
+        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId });
+    }
+
+    [Fact]
     public void Cancelation_MessageOfAnOlderNode_IsReadWithoutAGeneration()
     {
         byte[] message = [0x0A, 4, .. "task"u8];
@@ -150,6 +181,18 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         byte[] expected = [0x0A, 4, .. "task"u8, 0x12, 3, .. "run"u8];
 
         BaseProtobufSerializer.Serialize(new DistributedTaskCancelation { Id = "task", Generation = "run" }).Should().Equal(expected);
+    }
+
+    /// <summary>
+    /// Leaves the record at the distributed level as a version without the field writes it: without the property, not with a null.
+    /// </summary>
+    private async Task RemoveGenerationFromTheStoredRecordAsync()
+    {
+        var key = _queueOfEnqueue.Name + TaskId;
+        var entry = JsonNode.Parse((await _distributed.GetAsync(key, TestContext.Current.CancellationToken))!)!;
+        var record = entry.AsObject().Select(property => property.Value).OfType<JsonObject>().Single(value => value.ContainsKey("Generation"));
+        record.Remove("Generation").Should().BeTrue();
+        await _distributed.SetAsync(key, Encoding.UTF8.GetBytes(entry.ToJsonString()), TestContext.Current.CancellationToken);
     }
 
     private static ASC.Common.Threading.DistributedTaskProgress NewTask()

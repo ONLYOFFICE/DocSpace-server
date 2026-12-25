@@ -193,8 +193,9 @@ public class DistributedTaskQueue<T>(
     /// <summary>
     /// Cancels a task that has not ended and keeps its record, so that the job writes its own outcome there. A running job
     /// has its token cancelled; the job of a waiting task is run at once with a cancelled token.
-    /// The cancel is also kept as a mark (<see cref="IsCancelRequested"/>). It goes by id, so do not reuse the id of a
-    /// cancelled task.
+    /// The cancel is meant for the run whose record is read here (<see cref="DistributedTask.Generation"/>), but it is also
+    /// kept as a mark (<see cref="IsCancelRequested"/>), and the mark goes by id: a task enqueued under the id while the
+    /// mark is kept gets a cancelled token, so do not reuse the id of a cancelled task.
     /// </summary>
     public async Task CancelTask(string id)
     {
@@ -221,6 +222,8 @@ public class DistributedTaskQueue<T>(
 
     /// <summary>
     /// Removes the record of a task and cancels the task: a running job has its token cancelled, a waiting one is not run.
+    /// The cancel is meant for the run whose record is read here (<see cref="DistributedTask.Generation"/>); without a
+    /// record, or with one that has no generation, it is for whatever task stands under the id when the message arrives.
     /// </summary>
     public async Task DequeueTask(string id)
     {
@@ -335,11 +338,22 @@ public class DistributedTaskQueueService<T>(
     private readonly WarningThrottle _cancelMarkWarnings = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
 
-    /// <summary>Lets a cancel find the task from its enqueue until it has ended: one set for the process, as its channel is.</summary>
+    /// <summary>
+    /// Lets a cancel find the task from its enqueue until it has ended: one set for the process, as its channel is. What
+    /// a task replaced here under the same id publishes from then on is dropped: the record is the one of the new task.
+    /// </summary>
     internal static void Track(T distributedTask)
     {
         distributedTask.StartWaiting();
-        _tasks[distributedTask.Id] = distributedTask;
+        _tasks.AddOrUpdate(distributedTask.Id, distributedTask, (_, replaced) =>
+        {
+            if (replaced != distributedTask)
+            {
+                replaced.Publication = _ => Task.CompletedTask;
+            }
+
+            return distributedTask;
+        });
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -349,7 +363,7 @@ public class DistributedTaskQueueService<T>(
         var queue = queueFactory.CreateQueue<T>();
 
         // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
-        await cancelTaskNotify.SubscribeWithRetryAsync(c => Cancel(c.Id, queue), CacheNotifyAction.Remove, logger, CacheNotifyExtensions.SubscribeRetryDelay, stoppingToken);
+        await cancelTaskNotify.SubscribeWithRetryAsync(c => Cancel(c, queue), CacheNotifyAction.Remove, logger, CacheNotifyExtensions.SubscribeRetryDelay, stoppingToken);
 
         var tasks = Enumerable.Range(0, queue.MaxThreadsCount).Select(_ => Task.Run(async () =>
         {
@@ -412,11 +426,17 @@ public class DistributedTaskQueueService<T>(
 
     /// <summary>
     /// Cancels the token of a task a thread has taken; a waiting one is taken here and ended outside the threads of the
-    /// queue and without the context of the caller, which can be the request that cancels.
+    /// queue and without the context of the caller, which can be the request that cancels. A message for another run under
+    /// the id is left out; one without a generation does not say which run it is for and goes by id.
     /// </summary>
-    private void Cancel(string id, DistributedTaskQueue<T> queue)
+    private void Cancel(DistributedTaskCancelation cancelation, DistributedTaskQueue<T> queue)
     {
-        if (!_tasks.TryGetValue(id, out var distributedTask))
+        if (!_tasks.TryGetValue(cancelation.Id, out var distributedTask))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(cancelation.Generation) && cancelation.Generation != distributedTask.Generation)
         {
             return;
         }

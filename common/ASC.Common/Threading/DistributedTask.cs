@@ -62,8 +62,9 @@ public class DistributedTask
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
     /// <summary>
-    /// Tells the runs of tasks that share an id apart: an opaque value, new each time the task is enqueued. Null for a
-    /// task that was published without being enqueued.
+    /// Tells the runs of tasks that share an id apart, so that a cancel meant for one does not end the next: an opaque
+    /// value, new each time the task is enqueued. Null for a task that was published without being enqueued and in a
+    /// record written by a version without this property.
     /// </summary>
     /// <type>System.String, System</type>
     [JsonInclude]

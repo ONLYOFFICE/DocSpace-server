@@ -206,6 +206,76 @@ public sealed class DistributedTaskQueueCancelTests
     }
 
     [Fact]
+    public async Task DeliverCancel_OfAnEarlierRunUnderTheId_TheRunningTaskIsNotCancelled()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        var earlier = new Job();
+        await running.Queue.EnqueueTask(earlier.Task);
+        await running.WaitForEndAsync(earlier.Task);
+        await using var next = await HoldThreadAsync(running, earlier.Task.Id);
+
+        await running.DeliverCancelAsync(new DistributedTaskCancelation { Id = earlier.Task.Id, Generation = earlier.Task.Generation });
+        await ReleaseAndPassTheChannelAsync(running, next);
+
+        next.Task.Status.Should().Be(DistributedTaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task DeliverCancel_OfAnEarlierRunUnderTheId_TheWaitingTaskRuns()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var earlier = await HoldThreadAsync(running);
+        var next = new Job();
+        next.Task.Id = earlier.Task.Id;
+        await running.Queue.EnqueueTask(next.Task);
+
+        await running.DeliverCancelAsync(new DistributedTaskCancelation { Id = earlier.Task.Id, Generation = earlier.Task.Generation });
+        await ReleaseAndPassTheChannelAsync(running, earlier);
+
+        next.TokensAtStart.Should().Equal(false);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task DeliverCancel_WithoutAGeneration_TheTaskUnderTheIdIsCancelled(string? generation)
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var task = await HoldThreadAsync(running);
+
+        await running.DeliverCancelAsync(new DistributedTaskCancelation { Id = task.Task.Id, Generation = generation });
+        await ReleaseAndPassTheChannelAsync(running, task);
+
+        task.Task.Status.Should().Be(DistributedTaskStatus.Canceled);
+    }
+
+    /// <summary>
+    /// The replaced job publishes its end itself, as the jobs of the product do, and the queue publishes it once more.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnqueueTask_UnderTheIdOfARunningTask_TheEndOfTheReplacedTaskIsNotWrittenOverTheNewRecord(bool newTaskHasEnded)
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 2);
+        await using var replaced = await HoldThreadAsync(running, publishesItsEnd: true);
+        await using var next = await HoldThreadAsync(running, replaced.Task.Id);
+        if (newTaskHasEnded)
+        {
+            next.Release();
+            (await running.WaitForEndAsync(next.Task)).Should().Equal(DistributedTaskStatus.Completed);
+        }
+
+        await using var other = newTaskHasEnded ? await HoldThreadAsync(running) : null;
+        await ReleaseAndPassTheChannelAsync(running, replaced);
+
+        replaced.Task.Status.Should().Be(DistributedTaskStatus.Completed);
+        var record = await running.Queue.PeekTask(next.Task.Id);
+        record.Generation.Should().Be(next.Task.Generation);
+        record.Status.Should().Be(newTaskHasEnded ? DistributedTaskStatus.Completed : DistributedTaskStatus.Running);
+    }
+
+    [Fact]
     public async Task CancelTask_WaitingTaskAndTheMarkCannotBeRead_TheTaskDoesNotRun()
     {
         var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
@@ -277,9 +347,10 @@ public sealed class DistributedTaskQueueCancelTests
     /// <summary>
     /// Gives a thread of the queue a job that keeps it until the job is released or disposed.
     /// </summary>
-    private static async Task<Holder> HoldThreadAsync(RunningTaskQueue<DelegateTask> running)
+    private static async Task<Holder> HoldThreadAsync(RunningTaskQueue<DelegateTask> running, string? id = null, bool publishesItsEnd = false)
     {
-        var holder = new Holder();
+        var holder = new Holder(publishesItsEnd);
+        holder.Task.Id = id ?? holder.Task.Id;
         await running.Queue.EnqueueTask(holder.Task);
         await holder.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
 
@@ -339,13 +410,17 @@ public sealed class DistributedTaskQueueCancelTests
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Holder()
+        public Holder(bool publishesItsEnd)
         {
-            Task = new DelegateTask(_ =>
+            Task = new DelegateTask(async _ =>
             {
                 _started.SetResult();
+                await _release.Task;
 
-                return _release.Task;
+                if (publishesItsEnd)
+                {
+                    await Task!.PublishChanges();
+                }
             });
         }
 
