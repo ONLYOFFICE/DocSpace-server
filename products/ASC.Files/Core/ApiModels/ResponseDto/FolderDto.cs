@@ -374,6 +374,23 @@ public class FolderDtoHelper(
         return info;
     }
 
+    public async IAsyncEnumerable<FileEntryBaseDto> GetListAsync(IReadOnlyCollection<FileEntry> folders)
+    {
+        var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(folders);
+        var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(folders);
+        var knowledgeRoomsInfo = await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync(folders);
+
+        foreach (var folder in folders)
+        {
+            yield return folder switch
+            {
+                Folder<int> internalFolder => await GetAsync(internalFolder, linkedProjectsCounts: linkedProjectsCounts, aiSummaries: aiSummaries, knowledgeRoomsInfo: knowledgeRoomsInfo),
+                Folder<string> thirdPartyFolder => await GetAsync(thirdPartyFolder),
+                _ => throw new ArgumentException(@"Only folders can be mapped", nameof(folders))
+            };
+        }
+    }
+
     public async Task<FolderDto<T>> GetAsync<T>(
         Folder<T> folder,
         List<FileShareRecord<string>> currentUserRecords = null,

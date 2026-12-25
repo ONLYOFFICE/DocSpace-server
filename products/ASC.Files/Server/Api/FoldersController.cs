@@ -620,9 +620,10 @@ public abstract class FoldersController<T>(
     public async IAsyncEnumerable<FileEntryBaseDto> GetFolders(FolderIdRequestDto<T> inDto)
     {
         var folders = await fileStorageService.GetFoldersAsync(inDto.FolderId);
-        foreach (var folder in folders)
+
+        await foreach (var folder in _folderDtoHelper.GetListAsync([.. folders]))
         {
-            yield return await GetFileEntryWrapperAsync(folder);
+            yield return folder;
         }
     }
 
