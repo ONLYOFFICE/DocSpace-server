@@ -45,7 +45,7 @@ public static class WebApiServiceExtensions
     {
         if (!configuration.GetValue<bool>("disableLdapNotifyService"))
         {
-            services.AddHostedService<LdapNotifyService>();
+            services.AddHostedService(provider => provider.GetRequiredService<LdapNotifyService>());
         }
 
         services.AddBaseDbContextPool<FilesDbContext>();
@@ -68,6 +68,8 @@ public static class WebApiServiceExtensions
 
     public static IApplicationBuilder UseWebApiMiddleware(this IApplicationBuilder app)
     {
+        TimeZoneConverter.InitializeEnglishDisplayNames();
+
         app.MapWhen(
             context => context.Request.Path.ToString().EndsWith("logoUploader.ashx"),
             appBranch => appBranch.UseLogoUploader());

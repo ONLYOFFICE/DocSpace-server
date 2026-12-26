@@ -33,8 +33,6 @@
 
 using ASC.Files.Worker.Extensions;
 
-using ImageMagick;
-
 namespace ASC.Files.Worker;
 
 public class Startup : BaseWorkerStartup
@@ -51,12 +49,6 @@ public class Startup : BaseWorkerStartup
     public override async Task ConfigureServices(WebApplicationBuilder builder)
     {
         await base.ConfigureServices(builder);
-
-        var memoryLimit = Configuration.GetValue<long>("thumbnail:ImageMagickMemoryLimit");
-        var threadLimit = Configuration.GetValue<int>("thumbnail:ImageMagickThreadLimit");
-        ResourceLimits.Memory = (ulong)(memoryLimit > 0 ? memoryLimit : 256L * 1024L * 1024L);
-        ResourceLimits.Thread = (uint)(threadLimit > 0 ? threadLimit : 2);
-        OpenCL.IsEnabled = false;
 
         builder.Services.AddFilesWorkerServices(Configuration);
     }

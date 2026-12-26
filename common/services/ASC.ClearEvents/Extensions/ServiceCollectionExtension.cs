@@ -36,7 +36,7 @@ public static class ServiceCollectionExtension
 {
     public static IServiceCollection AddClearEventsServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddHostedService<ClearEventsService>();
+        services.AddActivePassiveHostedService<ClearEventsService>(configuration);
 
         // Only when asked for: registered, the active/passive pair keeps an instance registration row up to date and
         // has every passive replica poll it each second. An unreadable enabled value is asked for too and pays that

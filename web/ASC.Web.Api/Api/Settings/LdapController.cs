@@ -40,7 +40,6 @@ public class LdapController(
     IFusionCache fusionCache,
     SettingsManager settingsManager,
     TenantManager tenantManager,
-    LdapNotifyService ldapNotifyHelper,
     LdapSaveSyncOperation ldapSaveSyncOperation,
     AuthContext authContext,
     PermissionContext permissionContext,
@@ -144,18 +143,9 @@ public class LdapController(
         var settings = await settingsManager.LoadAsync<LdapCronSettings>() ?? new LdapCronSettings();
 
         settings.Cron = cron;
-        await settingsManager.SaveAsync(settings);
 
-        var t = tenantManager.GetCurrentTenant();
-        if (!string.IsNullOrEmpty(cron))
-        {
-            ldapNotifyHelper.UnregisterAutoSync(t);
-            ldapNotifyHelper.RegisterAutoSync(t, cron);
-        }
-        else
-        {
-            ldapNotifyHelper.UnregisterAutoSync(t);
-        }
+        // LdapNotifyService of every replica picks the change up on its next pass: the scheduler may run in another process.
+        await settingsManager.SaveAsync(settings);
     }
 
     /// <remarks>

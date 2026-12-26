@@ -33,12 +33,17 @@
 
 using System.Text.Encodings.Web;
 
+using ASC.Common.Utils;
 using ASC.Data.Storage.Encryption;
 using ASC.Data.Storage.Encryption.IntegrationEvents.Events;
 using ASC.Files.Core.RoomTemplates.Operations;
 using ASC.Files.Core.Services.NotifyService;
 using ASC.Files.Worker.Services;
 using ASC.Web.Files.Configuration;
+
+using ImageMagick;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ASC.Files.Worker.Extensions;
 
@@ -48,6 +53,8 @@ public static class FilesWorkerServiceExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        ConfigureImageMagick(configuration);
+
         services.AddHttpClient();
 
         if (!Enum.TryParse<ElasticLaunchType>(configuration["elastic:mode"], true, out var elasticLaunchType))
@@ -191,5 +198,20 @@ public static class FilesWorkerServiceExtensions
                 CustomerOperationsReportIntegrationEventHandler>(),
             eventBus.SubscribeAsync<AuditReportIntegrationEvent,
                 AuditReportIntegrationEventHandler>());
+    }
+
+    // The limits are of the whole process: in ASC.Monolith they hold for every image the host processes.
+    // Memory is in bytes, up to 1 TB; threads up to 1024. A 0 or a negative value gives the default, it does not lift the limit.
+    private static void ConfigureImageMagick(IConfiguration configuration)
+    {
+        const long defaultMemoryLimit = 256L * 1024L * 1024L;
+        const int defaultThreadLimit = 2;
+
+        var memoryLimit = configuration.ReadLong("thumbnail:ImageMagickMemoryLimit", defaultMemoryLimit, 0, 1024L * 1024L * 1024L * 1024L, NullLogger.Instance);
+        var threadLimit = configuration.ReadInt("thumbnail:ImageMagickThreadLimit", defaultThreadLimit, 0, 1024, NullLogger.Instance);
+
+        ResourceLimits.Memory = (ulong)(memoryLimit > 0 ? memoryLimit : defaultMemoryLimit);
+        ResourceLimits.Thread = (uint)(threadLimit > 0 ? threadLimit : defaultThreadLimit);
+        OpenCL.IsEnabled = false;
     }
 }

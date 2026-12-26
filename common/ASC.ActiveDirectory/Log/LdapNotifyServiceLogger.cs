@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -31,25 +31,13 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.ActiveDirectory.Base;
+namespace ASC.ActiveDirectory.Log;
 
-[Scope]
-public class DbHelper(IDbContextFactory<WebstudioDbContext> activeDirectoryDbContextFactory, LdapSettings ldapSettings)
+internal static partial class LdapNotifyServiceLogger
 {
-    public async Task<List<int>> TenantsAsync()
-    {
-        var id = LdapSettings.ID;
-        var enableLdapAuthentication = ldapSettings.EnableLdapAuthentication;
+    [LoggerMessage(LogLevel.Error, "Can't read the LDAP synchronization schedules; the known ones are kept until the next pass.")]
+    public static partial void ErrorLoadSchedules(this ILogger<LdapNotifyService> logger, Exception exception);
 
-        await using var activeDirectoryDbContext = await activeDirectoryDbContextFactory.CreateDbContextAsync();
-        var data = await activeDirectoryDbContext.WebstudioSettings
-            .Where(r => r.Id == id)
-            .Join(activeDirectoryDbContext.Tenants, r => r.TenantId, r => r.Id, (settings, tenant) => new { settings, tenant })
-            .Select(r => DbFunctionsExtension.JsonExtract(nameof(r.settings.Data).ToLower(), enableLdapAuthentication.ToString()))
-            .Distinct()
-            .Select(r => r != null ? Convert.ToInt32(r) : 0)
-            .ToListAsync();
-
-        return data;
-    }
+    [LoggerMessage(LogLevel.Error, "Can't schedule the LDAP synchronization of tenant {tenantId} by the expression '{cron}'.")]
+    public static partial void ErrorRegisterSchedule(this ILogger<LdapNotifyService> logger, int tenantId, string cron, Exception exception);
 }

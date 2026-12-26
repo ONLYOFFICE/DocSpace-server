@@ -34,7 +34,7 @@
 namespace ASC.ActiveDirectory.Base;
 
 [Scope]
-public class LdapNotifySource(LdapNotifyService ldapNotifyHelper) : INotifySource
+public class LdapNotifySource : INotifySource
 {
     private Tenant _tenant;
 
@@ -44,12 +44,6 @@ public class LdapNotifySource(LdapNotifyService ldapNotifyHelper) : INotifySourc
     {
         _tenant = tenant;
     }
-
-    public async Task AutoSyncAsync(DateTime date)
-    {
-        await ldapNotifyHelper.AutoSyncAsync(_tenant);
-    }
-    
 
     public IRecipientProvider GetRecipientsProvider()
     {

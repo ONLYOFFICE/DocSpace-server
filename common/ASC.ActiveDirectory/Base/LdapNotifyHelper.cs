@@ -33,68 +33,129 @@
 
 namespace ASC.ActiveDirectory.Base;
 
+/// <summary>
+/// Keeps the scheduled LDAP synchronizations of this process equal to the stored ones.
+/// </summary>
+/// <remarks>
+/// Every replica reads the stored schedules when it starts and then once per <see cref="ReconcilePeriod"/>, because the
+/// request that changes a schedule and the scheduler that runs it (<c>NotifySchedulerService</c>, active in one replica)
+/// can be in different processes. Until its next pass a replica keeps the schedule it knew before.
+/// </remarks>
 [Singleton]
 public class LdapNotifyService(IServiceScopeFactory serviceScopeFactory,
         WorkContext workContext,
         NotifyConfiguration notifyConfiguration,
-        LdapSaveSyncOperation ldapSaveSyncOperation)
+        LdapSaveSyncOperation ldapSaveSyncOperation,
+        ILogger<LdapNotifyService> logger)
     : BackgroundService
 {
-    private readonly ConcurrentDictionary<int, Tuple<INotifyClient, LdapNotifySource>> _clients = new();
+    internal static readonly TimeSpan ReconcilePeriod = TimeSpan.FromMinutes(1);
+
+    private readonly ConcurrentDictionary<int, RegisteredSync> _registered = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         notifyConfiguration.Configure();
 
-        using var scope = serviceScopeFactory.CreateScope();
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                ApplySchedules(await LoadSchedulesAsync(stoppingToken));
+            }
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.ErrorLoadSchedules(e);
+            }
+
+            await Task.Delay(ReconcilePeriod, stoppingToken);
+        }
+    }
+
+    private async Task<List<LdapSyncSchedule>> LoadSchedulesAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = serviceScopeFactory.CreateAsyncScope();
         var tenantManager = scope.ServiceProvider.GetRequiredService<TenantManager>();
         var settingsManager = scope.ServiceProvider.GetRequiredService<SettingsManager>();
-        var dbHelper = scope.ServiceProvider.GetRequiredService<DbHelper>();
 
-        var tenants = await tenantManager.GetTenantsAsync(await dbHelper.TenantsAsync());
-        foreach (var t in tenants)
+        List<int> tenantIds;
+        await using (var dbContext = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<WebstudioDbContext>>().CreateDbContextAsync(cancellationToken))
         {
-            var tId = t.Id;
+            tenantIds = await dbContext.ActiveTenantsWithSettingsAsync(LdapCronSettings.ID).ToListAsync(cancellationToken);
+        }
 
-            var ldapSettings = await settingsManager.LoadAsync<LdapSettings>(tId);
-            if (!ldapSettings.EnableLdapAuthentication)
+        var schedules = new List<LdapSyncSchedule>();
+
+        if (tenantIds.Count == 0)
+        {
+            return schedules;
+        }
+
+        foreach (var tenant in await tenantManager.GetTenantsAsync(tenantIds))
+        {
+            var cron = (await settingsManager.LoadAsync<LdapCronSettings>(tenant.Id)).Cron;
+            if (string.IsNullOrEmpty(cron) || !(await settingsManager.LoadAsync<LdapSettings>(tenant.Id)).EnableLdapAuthentication)
             {
                 continue;
             }
 
-            var cronSettings = await settingsManager.LoadAsync<LdapCronSettings>(tId);
-            if (string.IsNullOrEmpty(cronSettings.Cron))
+            schedules.Add(new LdapSyncSchedule(tenant, cron));
+        }
+
+        return schedules;
+    }
+
+    /// <summary>
+    /// Registers the new schedules, replaces the changed ones and drops those that are not in <paramref name="schedules"/>.
+    /// An unchanged one is left alone: registering it again would move its next run.
+    /// </summary>
+    internal void ApplySchedules(IReadOnlyCollection<LdapSyncSchedule> schedules)
+    {
+        var stored = schedules.Select(s => s.Tenant.Id).ToHashSet();
+
+        foreach (var tenantId in _registered.Keys.Where(id => !stored.Contains(id)))
+        {
+            UnregisterAutoSync(tenantId);
+        }
+
+        foreach (var (tenant, cron) in schedules)
+        {
+            if (_registered.TryGetValue(tenant.Id, out var current) && current.Cron == cron)
             {
                 continue;
             }
 
-            RegisterAutoSync(t, cronSettings.Cron);
+            UnregisterAutoSync(tenant.Id);
+            RegisterAutoSync(tenant, cron);
         }
     }
 
-    public void RegisterAutoSync(Tenant tenant, string cron)
+    private void RegisterAutoSync(Tenant tenant, string cron)
     {
-        if (!_clients.ContainsKey(tenant.Id))
+        Func<DateTime, Task> method = _ => AutoSyncAsync(tenant);
+
+        try
         {
-            var scope = serviceScopeFactory.CreateScope();
-            var source = scope.ServiceProvider.GetRequiredService<LdapNotifySource>();
-            source.Init(tenant);
-            var client = workContext.RegisterClient(scope.ServiceProvider, source);
-            workContext.RegisterSendMethod(source.AutoSyncAsync, cron);
-            _clients.TryAdd(tenant.Id, new Tuple<INotifyClient, LdapNotifySource>(client, source));
+            workContext.RegisterSendMethod(method, cron);
         }
+        catch (Exception e)
+        {
+            // The expression is kept as known, so that it is reported once and not on every pass.
+            logger.ErrorRegisterSchedule(tenant.Id, cron, e);
+        }
+
+        _registered[tenant.Id] = new RegisteredSync(cron, method);
     }
 
-    public void UnregisterAutoSync(Tenant tenant)
+    private void UnregisterAutoSync(int tenantId)
     {
-        if (_clients.TryGetValue(tenant.Id, out var client))
+        if (_registered.TryRemove(tenantId, out var sync))
         {
-            workContext.UnregisterSendMethod(client.Item2.AutoSyncAsync);
-            _clients.TryRemove(tenant.Id, out _);
+            workContext.UnregisterSendMethod(sync.Method);
         }
     }
 
-    public async Task AutoSyncAsync(Tenant tenant)
+    private async Task AutoSyncAsync(Tenant tenant)
     {
         using var scope = serviceScopeFactory.CreateScope();
         var settingsManager = scope.ServiceProvider.GetRequiredService<SettingsManager>();
@@ -105,10 +166,14 @@ public class LdapNotifyService(IServiceScopeFactory serviceScopeFactory,
             var cronSettings = await settingsManager.LoadAsync<LdapCronSettings>(tenant.Id);
             cronSettings.Cron = "";
             await settingsManager.SaveAsync(cronSettings, tenant.Id);
-            UnregisterAutoSync(tenant);
+            UnregisterAutoSync(tenant.Id);
             return;
         }
 
         await ldapSaveSyncOperation.RunJobAsync(ldapSettings, tenant, LdapOperationType.Sync);
     }
+
+    private sealed record RegisteredSync(string Cron, Func<DateTime, Task> Method);
 }
+
+internal sealed record LdapSyncSchedule(Tenant Tenant, string Cron);

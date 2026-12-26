@@ -13,4 +13,8 @@
     <ProjectReference Include="..\..\web\ASC.Web.Core\ASC.Web.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+  </ItemGroup>
+
 </Project>

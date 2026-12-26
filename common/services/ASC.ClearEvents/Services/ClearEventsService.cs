@@ -33,30 +33,18 @@
 
 namespace ASC.ClearEvents.Services;
 
-[Scope]
-public class ClearEventsService(ILogger<ClearEventsService> logger, IServiceScopeFactory serviceScopeFactory) : BackgroundService
+[Singleton]
+public class ClearEventsService(ILogger<ClearEventsService> logger, IServiceScopeFactory serviceScopeFactory)
+    : ActivePassiveBackgroundService<ClearEventsService>(logger, serviceScopeFactory)
 {
-    private readonly PeriodicTimer _timer = new(TimeSpan.FromDays(1));
+    private readonly IServiceScopeFactory _serviceScopeFactory = serviceScopeFactory;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {        
-        logger.InformationTimerRunnig();
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await RemoveOldEventsAsync(r => r.LoginEvents, nameof(TenantAuditSettings.LoginHistoryLifeTime), stoppingToken);
-            }
-            catch (Exception ex)
-            {
-                logger.ErrorWithException(ex);
-            }
+    protected override TimeSpan ExecuteTaskPeriod { get; set; } = TimeSpan.FromDays(1);
 
-            await _timer.WaitForNextTickAsync(stoppingToken);
-        }
-        logger.InformationTimerStopping();
+    protected override Task ExecuteTaskAsync(CancellationToken stoppingToken)
+    {
+        return RemoveOldEventsAsync(r => r.LoginEvents, nameof(TenantAuditSettings.LoginHistoryLifeTime), stoppingToken);
     }
-    
 
     private async Task RemoveOldEventsAsync<T>(Expression<Func<MessagesContext, DbSet<T>>> func, string settings, CancellationToken stoppingToken) where T : MessageEvent
     {
@@ -64,7 +52,7 @@ public class ClearEventsService(ILogger<ClearEventsService> logger, IServiceScop
         var compile = func.Compile();
         do
         {
-            using var scope = serviceScopeFactory.CreateScope();
+            using var scope = _serviceScopeFactory.CreateScope();
             await using var ef = await scope.ServiceProvider.GetService<IDbContextFactory<MessagesContext>>().CreateDbContextAsync(stoppingToken);
             var table = compile.Invoke(ef);
 

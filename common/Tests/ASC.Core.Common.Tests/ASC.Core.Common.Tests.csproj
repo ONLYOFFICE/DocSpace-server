@@ -72,6 +72,10 @@
     <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
          abandoned upload folders, ProtoContractSubTypesTests checks its events and contracts. -->
     <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
+    <!-- ASC.Web.Api registers the LDAP schedules: HostServiceSetupTests calls its service extension. -->
+    <ProjectReference Include="..\..\..\web\ASC.Web.Api\ASC.Web.Api.csproj" Aliases="ASCWebApi" />
+    <!-- ASC.ClearEvents: the same test checks that its cleanup runs in one replica. -->
+    <ProjectReference Include="..\..\services\ASC.ClearEvents\ASC.ClearEvents.csproj" Aliases="ASCClearEvents" />
   </ItemGroup>
 
   <ItemGroup>
