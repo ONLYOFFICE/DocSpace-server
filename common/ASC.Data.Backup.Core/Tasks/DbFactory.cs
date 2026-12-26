@@ -74,17 +74,6 @@ public class DbFactory(IConfiguration configuration, ConfigurationExtension conf
         return connection;
     }
 
-    public IDbDataAdapter CreateDataAdapter()
-    {
-        var result = DbProviderFactory.CreateDataAdapter();
-        if (result == null && DbProviderFactory is MySqlClientFactory)
-        {
-            result = new MySqlDataAdapter();
-        }
-
-        return result;
-    }
-
     public DbCommand CreateLastInsertIdCommand()
     {
         var command = DbProviderFactory.CreateCommand();

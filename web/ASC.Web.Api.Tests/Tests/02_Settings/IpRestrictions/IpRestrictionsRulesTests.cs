@@ -136,10 +136,7 @@ public class IpRestrictionsRulesTests(
         second.StatusCode.Should().Be(HttpStatusCode.NotModified);
     }
 
-    // AC-11: HttpContextExtension.CalculateEtagAsync hashes its MemoryStream without rewinding it, so every list
-    // gets the ETag of zero bytes (W/D41D8CD98F00B204E9800998ECF8427E) and a client holding any ETag is told
-    // "not modified" after the list changed.
-    [Trait("Category", "Bug")]
+    // AC-11: every list used to get the ETag of zero bytes, so a client holding any ETag was told "not modified".
     [Fact]
     [Trait("Bug", "86009")]
     public async Task GetIpRestrictions_ListChangedAfterTheETag_ReturnsList()

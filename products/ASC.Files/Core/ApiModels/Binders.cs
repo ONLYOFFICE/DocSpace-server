@@ -311,13 +311,18 @@ public class InsertFileModelBinder : IModelBinder
             result.File = bindingContext.HttpContext.Request.Form.Files.FirstOrDefault();
         }
 
-        bindingContext.HttpContext.Request.EnableBuffering();
+        if (result.File == null)
+        {
+            // the raw body is the content: it goes to a temporary file past a small part of it, and its length is known
+            // once it has been read to the end
+            var request = bindingContext.HttpContext.Request;
+            request.EnableBuffering();
+            request.Body.Position = 0;
+            await request.Body.CopyToAsync(Stream.Null, bindingContext.HttpContext.RequestAborted);
+            request.Body.Position = 0;
 
-        bindingContext.HttpContext.Request.Body.Position = 0;
-
-        result.Stream = new MemoryStream();
-        await bindingContext.HttpContext.Request.Body.CopyToAsync(result.Stream);
-        result.Stream.Position = 0;
+            result.Stream = request.Body;
+        }
 
         bindingContext.Result = ModelBindingResult.Success(result);
     }

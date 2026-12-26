@@ -77,8 +77,7 @@ public class SupportedCulturesTests(
     }
 
     /// <summary>
-    /// Bug 86009: the ETag of an answer must not be the MD5 of empty data; <c>CalculateEtagAsync</c> is reported to hash its stream without rewinding it, so the ETag of every answer is the
-    /// MD5 of empty data (<c>D41D8CD98F00B204E9800998ECF8427E</c>).
+    /// Bug 86009: the ETag of every answer was the MD5 of empty data (<c>D41D8CD98F00B204E9800998ECF8427E</c>).
     /// </summary>
     [Fact]
     [Trait("Bug", "86009")]

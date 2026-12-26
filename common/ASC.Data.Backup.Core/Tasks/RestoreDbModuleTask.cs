@@ -39,6 +39,9 @@ public class RestoreDbModuleTask : PortalTaskBase
 {
     private const int TransactionLength = 10000;
 
+    // each of its rows is updated right after the INSERT, by its new id
+    private const string ThirdPartyAccountTable = "files_thirdparty_account";
+
     private readonly IDataReadOperator _reader;
     private readonly ILogger<RestoreDbModuleTask> _logger;
     private readonly IModuleSpecifics _module;
@@ -113,6 +116,10 @@ public class RestoreDbModuleTask : PortalTaskBase
             .Select(r => Tuple.Create(r, _module.Tables.Single(t => t.Name == r.ChildTable)))
             .ToList();
 
+        var batch = new InsertBatch(tableInfo.Name == ThirdPartyAccountTable ? 1 : InsertBatch.GetMaxRows(tableInfo, _module.TableRelations));
+        var autoincrement = tableInfo.HasIdColumn() && tableInfo.IdType == IdType.Autoincrement;
+        var idStep = autoincrement ? await GetAutoincrementStepAsync(connection) : 1;
+
         foreach (
             var rows in
                 GetRows(tableInfo, stream)
@@ -121,6 +128,9 @@ public class RestoreDbModuleTask : PortalTaskBase
         {
             await using var transaction = await connection.BeginTransactionAsync();
             var rowsSuccess = 0;
+            int? lastIntegerId = null;
+            batch.Clear();
+
             foreach (var row in rows)
             {
                 if (_replaceDate)
@@ -150,9 +160,16 @@ public class RestoreDbModuleTask : PortalTaskBase
                                 break;
                             case IdType.Integer:
                                 {
-                                    var command = connection.CreateCommand();
-                                    command.CommandText = $"select max({tableInfo.IdColumn}) from {tableInfo.Name};";
-                                    newIdValue = (int)await command.WithTimeout(120).ExecuteScalarAsync() + 1;
+                                    // asked once for the rows of a batch, which are not in the table yet
+                                    if (lastIntegerId == null)
+                                    {
+                                        var command = connection.CreateCommand();
+                                        command.CommandText = $"select max({tableInfo.IdColumn}) from {tableInfo.Name};";
+                                        lastIntegerId = (int)await command.WithTimeout(120).ExecuteScalarAsync();
+                                    }
+
+                                    lastIntegerId++;
+                                    newIdValue = lastIntegerId.Value;
                                     break;
                                 }
                         }
@@ -164,26 +181,31 @@ public class RestoreDbModuleTask : PortalTaskBase
                     }
                 }
 
-                var insertCommand = await _module.CreateInsertCommand(_dump, connection, _columnMapper, tableInfo, row);
-                if (insertCommand == null)
+                var preparedRow = await _module.PrepareRowAsync(_dump, connection, _columnMapper, tableInfo, row);
+                if (preparedRow == null)
                 {
                     _logger.WarningCantCreateCommand(tableInfo, row);
                     _columnMapper.Rollback();
 
                     continue;
                 }
-                await insertCommand.WithTimeout(120).ExecuteNonQueryAsync();
-                rowsSuccess++;
 
-                if (tableInfo.HasIdColumn() && tableInfo.IdType == IdType.Autoincrement)
+                if (!batch.Fits(preparedRow))
                 {
-                    var lastIdCommand = DbFactory.CreateLastInsertIdCommand();
-                    lastIdCommand.Connection = connection;
-                    newIdValue = Convert.ToInt32(await lastIdCommand.ExecuteScalarAsync());
-                    _columnMapper.SetMapping(tableInfo.Name, tableInfo.IdColumn, oldIdValue, newIdValue);
+                    await InsertBatchAsync();
                 }
 
-                if (tableInfo.Name == "files_thirdparty_account" && row[12] != null && row[12].ToString() != "")
+                // before the INSERT: a later row that is not restored drops the mappings that are not committed
+                _columnMapper.Commit();
+
+                batch.Add(preparedRow, oldIdValue);
+                if (batch.IsFull)
+                {
+                    await InsertBatchAsync();
+                    lastIntegerId = null;
+                }
+
+                if (tableInfo.Name == ThirdPartyAccountTable && row[12] != null && row[12].ToString() != "")
                 {
                     var ids = string.Join("-|", Selectors.All.Select(s => s.Id));
                     var sboxId = Regex.Replace(row[12].ToString(), @"(?<=(?:" + $"{ids}-" + @"))\d+", match =>
@@ -224,10 +246,48 @@ public class RestoreDbModuleTask : PortalTaskBase
                 }
             }
 
+            await InsertBatchAsync();
+
             await transaction.CommitAsync();
             transactionData.TransactionsCommited++;
             transactionData.RowsInserted += rowsSuccess;
+
+            async Task InsertBatchAsync()
+            {
+                if (batch.Rows.Count == 0)
+                {
+                    return;
+                }
+
+                await using var insertCommand = _module.CreateInsertCommand(connection, tableInfo, batch.Rows);
+                await insertCommand.WithTimeout(120).ExecuteNonQueryAsync();
+                rowsSuccess += batch.Rows.Count;
+
+                if (autoincrement)
+                {
+                    // the id of the first row; the rows of one plain INSERT get consecutive ids
+                    var lastIdCommand = DbFactory.CreateLastInsertIdCommand();
+                    lastIdCommand.Connection = connection;
+                    var firstId = Convert.ToInt32(await lastIdCommand.ExecuteScalarAsync());
+
+                    for (var i = 0; i < batch.OldIds.Count; i++)
+                    {
+                        _columnMapper.SetMapping(tableInfo.Name, tableInfo.IdColumn, batch.OldIds[i], firstId + i * idStep);
+                    }
+                }
+
+                _columnMapper.Commit();
+                batch.Clear();
+            }
         }
+    }
+
+    private static async Task<int> GetAutoincrementStepAsync(DbConnection connection)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "select @@auto_increment_increment;";
+
+        return Convert.ToInt32(await command.WithTimeout(120).ExecuteScalarAsync());
     }
 
     private IEnumerable<DataRowInfo> GetRows(TableInfo table, Stream xmlStream)

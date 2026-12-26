@@ -214,4 +214,232 @@ public class BatchDeleteTests(
 
         (await TrashContainsFileTitleAsync(fileName)).Should().BeFalse();
     }
+
+    /// <summary>
+    /// Several files go to the trash in one transaction, a single one goes by itself, and both leave the same: the
+    /// folder each came from, no access of the others, the counters of the folders, a restore with the same id.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeleteBatchItems_FilesOfTwoFoldersToTrash_LeaveTheSameTogetherAndOneByOne(bool together)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var firstFolder = await CreateFolderInMy("Autotest Delete Together First", Owner);
+        var secondFolder = await CreateFolder("Autotest Delete Together Second", firstFolder.Id);
+        var shared = await CreateFile("Autotest Delete Together Shared.docx", firstFolder.Id);
+        var plain = await CreateFile("Autotest Delete Together Plain.xlsx", firstFolder.Id);
+        var nested = await CreateFile("Autotest Delete Together Nested.docx", secondFolder.Id);
+        var kept = await CreateFile("Autotest Delete Together Kept.docx", secondFolder.Id);
+        FileDto[] files = [shared, plain, nested];
+
+        var user = await InviteContact(EmployeeType.User);
+        await _sharingApi.SetFileSecurityInfoAsync(
+            shared.Id,
+            new SecurityInfoSimpleRequestDto { Share = [new FileShareParams { ShareTo = user.Id, Access = FileShare.Read }], Notify = false },
+            TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(user);
+        (await _filesApi.GetFileInfoAsync(shared.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.Id.Should().Be(shared.Id);
+        await _filesClient.Authenticate(Owner);
+
+        // Act
+        FileDto[][] requests = together ? [files] : [.. files.Select(f => new[] { f })];
+        foreach (var request in requests)
+        {
+            DeleteBatchRequestDto body = new() { FileIds = [], Immediately = false, ReturnSingleOperation = true };
+            foreach (var file in request)
+            {
+                body.FileIds.Add(new(file.Id));
+            }
+
+            if (together)
+            {
+                // a file listed twice goes to the trash once
+                body.FileIds.Add(new(shared.Id));
+            }
+
+            var results = (await _filesOperationsApi.DeleteBatchItemsAsync(body, TestContext.Current.CancellationToken)).Response;
+            (await WaitForBatchDelete(results)).Error.Should().BeNullOrEmpty();
+        }
+
+        // Assert
+        var trash = (await _foldersApi.GetTrashFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        trash.Files.OfType<FileDto>().Where(f => files.Any(x => x.Id == f.Id)).Select(f => (f.Id, f.OriginId, f.Title)).Should().BeEquivalentTo(
+            new[] { (shared.Id, firstFolder.Id, shared.Title), (plain.Id, firstFolder.Id, plain.Title), (nested.Id, secondFolder.Id, nested.Title) });
+
+        (await _foldersApi.GetFolderInfoAsync(firstFolder.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(1);
+        (await _foldersApi.GetFolderInfoAsync(secondFolder.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(1);
+        (await FolderContainsFileTitleAsync(secondFolder.Id, kept.Title)).Should().BeTrue();
+
+        var space = (await _foldersApi.GetFilesUsedSpaceAsync(TestContext.Current.CancellationToken)).Response;
+        space.TrashUsedSpace.UsedSpace.Should().Be(files.Sum(f => f.PureContentLength ?? 0));
+
+        await _filesClient.Authenticate(user);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.GetFileInfoAsync(shared.Id, cancellationToken: TestContext.Current.CancellationToken));
+        exception.ErrorCode.Should().Be(403);
+
+        await _filesClient.Authenticate(Owner);
+        var moved = (await _filesOperationsApi.MoveBatchItemsAsync(
+            new BatchRequestDto
+            {
+                DestFolderId = new(firstFolder.Id),
+                ConflictResolveType = FileConflictResolveType.Skip,
+                FileIds = [new(shared.Id), new(plain.Id), new(nested.Id)],
+                FolderIds = [],
+                ReturnSingleOperation = true
+            }, TestContext.Current.CancellationToken)).Response;
+        await WaitLongOperation(moved.FirstOrDefault()?.Id);
+
+        var restored = (await _foldersApi.GetFolderByFolderIdAsync(firstFolder.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        restored.Files.OfType<FileDto>().Select(f => f.Id).Should().BeEquivalentTo(files.Select(f => f.Id));
+        restored.Current.FilesCount.Should().Be(4);
+    }
+
+    /// <summary>
+    /// The same for the files of rooms: they leave the counters of the room and its order, are not counted in the space
+    /// of the user, and keep their access, so a link to the file works again after the restore.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeleteBatchItems_FilesOfRoomsToTrash_LeaveTheSameTogetherAndOneByOne(bool together)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Delete Together Room");
+        var folder = await CreateFolder("Autotest Delete Together Room Folder", room.Id);
+        var otherRoom = await CreateCustomRoom("Autotest Delete Together Other Room");
+        var linked = await CreateFile("Autotest Delete Together Linked.docx", room.Id);
+        var nested = await CreateFile("Autotest Delete Together Nested.docx", folder.Id);
+        var other = await CreateFile("Autotest Delete Together Other.xlsx", otherRoom.Id);
+        await CreateFile("Autotest Delete Together Kept.docx", folder.Id);
+        FileDto[] files = [linked, nested, other];
+        var link = (await _filesApi.GetFilePrimaryExternalLinkAsync(linked.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var spaceBefore = (await _foldersApi.GetFilesUsedSpaceAsync(TestContext.Current.CancellationToken)).Response;
+
+        // Act
+        FileDto[][] requests = together ? [files] : [.. files.Select(f => new[] { f })];
+        foreach (var request in requests)
+        {
+            DeleteBatchRequestDto body = new() { FileIds = [], Immediately = false, ReturnSingleOperation = true };
+            foreach (var file in request)
+            {
+                body.FileIds.Add(new(file.Id));
+            }
+
+            var results = (await _filesOperationsApi.DeleteBatchItemsAsync(body, TestContext.Current.CancellationToken)).Response;
+            (await WaitForBatchDelete(results)).Error.Should().BeNullOrEmpty();
+        }
+
+        // Assert
+        var trash = (await _foldersApi.GetTrashFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        trash.Files.OfType<FileDto>().Where(f => files.Any(x => x.Id == f.Id)).Select(f => (f.Id, f.OriginId, f.Title)).Should().BeEquivalentTo(
+            new[] { (linked.Id, room.Id, linked.Title), (nested.Id, folder.Id, nested.Title), (other.Id, otherRoom.Id, other.Title) });
+
+        (await _foldersApi.GetFolderInfoAsync(room.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(1);
+        (await _foldersApi.GetFolderInfoAsync(folder.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(1);
+        (await _foldersApi.GetFolderInfoAsync(otherRoom.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
+
+        var space = (await _foldersApi.GetFilesUsedSpaceAsync(TestContext.Current.CancellationToken)).Response;
+        space.TrashUsedSpace.UsedSpace.Should().Be(files.Sum(f => f.PureContentLength ?? 0));
+        space.RoomsUsedSpace.UsedSpace.Should().Be(spaceBefore.RoomsUsedSpace.UsedSpace - files.Sum(f => f.PureContentLength ?? 0));
+        // the quota of the user leaves out the files that came from a room, told by this tag
+        (await FilesTaggedFromRoomAsync(files.Select(f => f.Id))).Should().BeEquivalentTo(files.Select(f => f.Id.ToString()));
+
+        var moved = (await _filesOperationsApi.MoveBatchItemsAsync(
+            new BatchRequestDto
+            {
+                DestFolderId = new(room.Id),
+                ConflictResolveType = FileConflictResolveType.Skip,
+                FileIds = [new(linked.Id)],
+                FolderIds = [],
+                ReturnSingleOperation = true
+            }, TestContext.Current.CancellationToken)).Response;
+        await WaitLongOperation(moved.FirstOrDefault()?.Id);
+
+        var linkAfter = (await _filesApi.GetFilePrimaryExternalLinkAsync(linked.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        linkAfter.SharedLink.Id.Should().Be(link.SharedLink.Id);
+        (await _foldersApi.GetFolderInfoAsync(room.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(2);
+    }
+
+    /// <summary>
+    /// The contents of files deleted together are taken off the quota once for an owner: the rows of the portal and of
+    /// both owners go back to what they were before the files were created.
+    /// </summary>
+    [Fact]
+    public async Task DeleteBatchItems_FilesOfTwoOwnersImmediately_ReturnTheQuotaOfThePortalAndOfBoth()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var user = await InviteContact(EmployeeType.User);
+        var room = await CreateCustomRoom("Autotest Delete Quota Room");
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest { Invitations = [new RoomInvitation { Id = user.Id, Access = FileShare.ContentCreator }], Notify = false },
+            TestContext.Current.CancellationToken);
+        await CreateFile("Autotest Delete Quota Kept.docx", room.Id);
+        await _filesClient.Authenticate(user);
+        await CreateFile("Autotest Delete Quota Kept User.docx", room.Id);
+        var before = await FilesQuotaAsync();
+
+        await _filesClient.Authenticate(Owner);
+        List<int> fileIds = [(await CreateFile("Autotest Delete Quota First.docx", room.Id)).Id, (await CreateFile("Autotest Delete Quota Second.xlsx", room.Id)).Id];
+        await _filesClient.Authenticate(user);
+        fileIds.Add((await CreateFile("Autotest Delete Quota Third.docx", room.Id)).Id);
+        fileIds.Add((await CreateFile("Autotest Delete Quota Fourth.pptx", room.Id)).Id);
+        (await FilesQuotaAsync()).Should().NotBeEquivalentTo(before);
+
+        // Act
+        await _filesClient.Authenticate(Owner);
+        DeleteBatchRequestDto body = new() { FileIds = [], Immediately = true, ReturnSingleOperation = true };
+        foreach (var fileId in fileIds)
+        {
+            body.FileIds.Add(new(fileId));
+        }
+
+        var results = (await _filesOperationsApi.DeleteBatchItemsAsync(body, TestContext.Current.CancellationToken)).Response;
+        (await WaitForBatchDelete(results)).Error.Should().BeNullOrEmpty();
+
+        // Assert
+        (await FilesQuotaAsync()).Should().BeEquivalentTo(before);
+    }
+
+    /// <summary>The space of the file contents as it is stored: the row of the portal and the rows of the accounts.</summary>
+    private async Task<Dictionary<string, long>> FilesQuotaAsync()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT user_id, counter FROM tenants_quotarow WHERE tenant = @tenant AND path = '/files/'";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+
+        var rows = new Dictionary<string, long>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            rows[reader.GetGuid(0).ToString()] = reader.GetInt64(1);
+        }
+
+        return rows;
+    }
+
+    private async Task<List<string>> FilesTaggedFromRoomAsync(IEnumerable<int> fileIds)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            $"""
+            SELECT l.entry_id FROM files_tag t JOIN files_tag_link l ON l.tenant_id = t.tenant_id AND l.tag_id = t.id
+            WHERE t.flag = {(int)TagType.FromRoom} AND l.entry_type = 2 AND l.entry_id IN ({string.Join(',', fileIds.Select(id => $"'{id}'"))})
+            """;
+
+        var ids = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return ids;
+    }
 }

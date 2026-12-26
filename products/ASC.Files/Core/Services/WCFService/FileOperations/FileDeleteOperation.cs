@@ -674,10 +674,8 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
 
         var (fileMarker, filesMessageService, _) = scopeClass;
 
-        var webhookTrigger = WebhookTrigger.All;
-        IEnumerable<DbWebhooksConfig> webhookConfigs = null;
-
         var toDeleteImmediately = new List<File<T>>();
+        var toTrash = new Dictionary<T, File<T>>();
 
         var ids = fileIds as IReadOnlyCollection<T> ?? fileIds?.ToList() ?? [];
         if (ids.Count == 0)
@@ -743,46 +741,19 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
             {
                 if (!_immediately && FileDao.UseTrashForRemove(file))
                 {
-                    await LinkDao.DeleteAllLinkAsync(file.Id);
-                    await FileDao.SaveProperties(file.Id, null);
-                    if (file.IsPdf)
+                    // a file listed twice goes to the trash once
+                    if (ids.Count > 1 && CanTrashInBatch(file) && toTrash.TryAdd(file.Id, file))
                     {
-                        await FileDao.DeleteFormRolesAsync(file.Id);
+                        continue;
                     }
 
-                    try
+                    if (toTrash.ContainsKey(file.Id))
                     {
-                        if (isNeedSendActions)
-                        {
-                            webhookTrigger = WebhookTrigger.FileTrashed;
-                            webhookConfigs = await webhookManager.TryGetWebhookConfigsAsync(webhookTrigger, file);
-                        }
-
-                        await socketManager.DeleteFileAsync(file, action: async () => await FileDao.MoveFileAsync(file.Id, _trashId, file.RootFolderType == FolderType.USER));
-
-                        if (file.Id is int trashedFormFileId)
-                        {
-                            var factoryIndexerForm = scope.ServiceProvider.GetService<FactoryIndexerForm>();
-                            await factoryIndexerForm.DeleteAsync(r => r.Where(s => s.Id, trashedFormFileId));
-                        }
-
-                        if (isNeedSendActions)
-                        {
-                            await filesMessageService.SendAsync(MessageAction.FileMovedToTrash, file, _headers, file.Title);
-                            await webhookManager.PublishAsync(webhookTrigger, webhookConfigs, file);
-                        }
-
-                        if (file.ThumbnailStatus == Thumbnail.Waiting)
-                        {
-                            file.ThumbnailStatus = Thumbnail.NotRequired;
-                            await FileDao.SetThumbnailStatusAsync(file, Thumbnail.NotRequired);
-                        }
+                        await ProgressStep(fileId: fileId);
+                        continue;
                     }
-                    catch (Exception ex)
-                    {
-                        Err = ex.Message;
-                        Logger.ErrorWithException(ex);
-                    }
+
+                    await TrashFileAsync(file, scope, isNeedSendActions);
                 }
                 else
                 {
@@ -801,6 +772,173 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
         {
             await DeleteFileBatchAsync(chunk, scope, isNeedSendActions);
         }
+
+        if (toTrash.Count == 0)
+        {
+            return;
+        }
+
+        // a file of My documents that somebody opened by a link has a tag for each of them, removed by the regular path
+        var openedByLink = await daoFactory.GetTagDao<T>().GetTagsAsync([TagType.RecentByLink], toTrash.Values.Where(f => f.RootFolderType == FolderType.USER).ToList())
+            .Where(t => t.EntryType == FileEntryType.File && t.EntryId != null)
+            .Select(t => t.EntryId.ToString())
+            .ToHashSetAsync();
+
+        foreach (var chunk in toTrash.Values.Chunk(DeleteBatchSize))
+        {
+            CancellationToken.ThrowIfCancellationRequested();
+
+            var trashed = new HashSet<T>();
+
+            foreach (var bySection in chunk.Where(f => !openedByLink.Contains(f.Id.ToString())).GroupBy(f => f.RootFolderType))
+            {
+                trashed.UnionWith(await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions));
+            }
+
+            foreach (var file in chunk)
+            {
+                if (!trashed.Contains(file.Id))
+                {
+                    CancellationToken.ThrowIfCancellationRequested();
+                    await TrashFileAsync(file, scope, isNeedSendActions);
+                }
+
+                ProcessedFile(file.Id);
+                await ProgressStep(fileId: file.Id);
+            }
+        }
+    }
+
+    // the batch covers files of the caller's own My documents and of the rooms: no skill, no vectors and no form roles to change
+    private bool CanTrashInBatch(File<T> file)
+    {
+        return typeof(T) == typeof(int) &&
+               (file.RootFolderType == FolderType.VirtualRooms ||
+                file.RootFolderType == FolderType.USER && file.RootCreateBy == CurrentUserId) &&
+               !file.IsPdf &&
+               !file.Encrypted &&
+               !file.ProviderEntry;
+    }
+
+    private async Task TrashFileAsync(File<T> file, IServiceScope scope, bool isNeedSendActions)
+    {
+        var socketManager = scope.ServiceProvider.GetService<SocketManager>();
+        var webhookManager = scope.ServiceProvider.GetService<WebhookManager>();
+        var filesMessageService = scope.ServiceProvider.GetService<FilesMessageService>();
+
+        var webhookTrigger = WebhookTrigger.All;
+        IEnumerable<DbWebhooksConfig> webhookConfigs = null;
+
+        await LinkDao.DeleteAllLinkAsync(file.Id);
+        await FileDao.SaveProperties(file.Id, null);
+        if (file.IsPdf)
+        {
+            await FileDao.DeleteFormRolesAsync(file.Id);
+        }
+
+        try
+        {
+            if (isNeedSendActions)
+            {
+                webhookTrigger = WebhookTrigger.FileTrashed;
+                webhookConfigs = await webhookManager.TryGetWebhookConfigsAsync(webhookTrigger, file);
+            }
+
+            await socketManager.DeleteFileAsync(file, action: async () => await FileDao.MoveFileAsync(file.Id, _trashId, file.RootFolderType == FolderType.USER));
+
+            if (file.Id is int trashedFormFileId)
+            {
+                var factoryIndexerForm = scope.ServiceProvider.GetService<FactoryIndexerForm>();
+                await factoryIndexerForm.DeleteAsync(r => r.Where(s => s.Id, trashedFormFileId));
+            }
+
+            if (isNeedSendActions)
+            {
+                await filesMessageService.SendAsync(MessageAction.FileMovedToTrash, file, _headers, file.Title);
+                await webhookManager.PublishAsync(webhookTrigger, webhookConfigs, file);
+            }
+
+            if (file.ThumbnailStatus == Thumbnail.Waiting)
+            {
+                file.ThumbnailStatus = Thumbnail.NotRequired;
+                await FileDao.SetThumbnailStatusAsync(file, Thumbnail.NotRequired);
+            }
+        }
+        catch (Exception ex)
+        {
+            Err = ex.Message;
+            Logger.ErrorWithException(ex);
+        }
+    }
+
+    /// <summary>
+    /// Moves files of one section to the trash with one transaction for all of them. Returns the ids it moved: the
+    /// others (moved by somebody in the meantime, files of a form filling room, a failed transaction) go the regular way.
+    /// </summary>
+    private async Task<HashSet<T>> TrashFileBatchAsync(IReadOnlyCollection<File<T>> files, bool fromRooms, IServiceScope scope, bool isNeedSendActions)
+    {
+        if (files.Count == 0)
+        {
+            return [];
+        }
+
+        var socketManager = scope.ServiceProvider.GetService<SocketManager>();
+        var webhookManager = scope.ServiceProvider.GetService<WebhookManager>();
+        var filesMessageService = scope.ServiceProvider.GetService<FilesMessageService>();
+
+        // both are resolved from the access rights that the move below removes
+        var webhookConfigs = new Dictionary<T, IEnumerable<DbWebhooksConfig>>();
+        var socketRecipients = new Dictionary<T, (IEnumerable<Guid> Users, IEnumerable<Guid> SharedUsers)>();
+        var anyWebhooks = isNeedSendActions && await webhookManager.HasEntitledSubscribersAsync(WebhookTrigger.FileTrashed);
+
+        HashSet<T> trashed;
+
+        try
+        {
+            foreach (var file in files)
+            {
+                if (anyWebhooks)
+                {
+                    webhookConfigs[file.Id] = await webhookManager.TryGetWebhookConfigsAsync(WebhookTrigger.FileTrashed, file);
+                }
+
+                socketRecipients[file.Id] = await socketManager.GetDeleteRecipientsAsync(file);
+            }
+
+            trashed = (await FileDao.MoveFilesToTrashAsync(files.Select(f => f.Id), (T)(object)_trashId, files.Select(f => f.ParentId), fromRooms)).ToHashSet();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // the transaction has rolled back: these files go one by one, so a single one does not block the rest
+            Logger.ErrorWithException(ex);
+            return [];
+        }
+
+        foreach (var file in files.Where(f => trashed.Contains(f.Id)))
+        {
+            // the file is in the trash already: a failed notification must not send it there again
+            try
+            {
+                var (users, sharedUsers) = socketRecipients[file.Id];
+                await socketManager.DeleteFileAsync(file, users: users, sharedUsers: sharedUsers);
+
+                if (isNeedSendActions)
+                {
+                    await filesMessageService.SendAsync(MessageAction.FileMovedToTrash, file, _headers, file.Title);
+
+                    if (webhookConfigs.TryGetValue(file.Id, out var configs))
+                    {
+                        await webhookManager.PublishAsync(WebhookTrigger.FileTrashed, configs, file);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.ErrorWithException(e);
+            }
+        }
+
+        return trashed;
     }
 
     private async Task DeleteFileBatchAsync(IReadOnlyCollection<File<T>> files, IServiceScope scope, bool isNeedSendActions)
@@ -841,10 +979,9 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
         // Recipients are resolved from security records that the deletion below removes,
         // so they are captured up front (the old per-file path did the same by
         // wrapping the deletion into the socket call)
-        var rootFileIds = Files.ToHashSet();
         var socketRecipients = new Dictionary<T, (IEnumerable<Guid> Users, IEnumerable<Guid> SharedUsers)>();
 
-        foreach (var file in files.Where(f => rootFileIds.Contains(f.Id)))
+        foreach (var file in files.Where(f => FileIds.Contains(f.Id)))
         {
             socketRecipients[file.Id] = await socketManager.GetDeleteRecipientsAsync(file);
         }

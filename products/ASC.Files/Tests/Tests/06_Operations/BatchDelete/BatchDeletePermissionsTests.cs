@@ -192,4 +192,36 @@ public class BatchDeletePermissionsTests(
         await _filesClient.Authenticate(Owner);
         (await FolderContainsFileTitleAsync(room.Id, fileName)).Should().BeTrue();
     }
+
+    /// <summary>
+    /// The files of a selection are checked together; the answer is about the first refused one in the order of the
+    /// request, and the files before it are not deleted.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 403)]
+    [InlineData(false, 404)]
+    public async Task DeleteBatchItems_ForeignAndMissingFiles_AnswersForTheFirstAndDeletesNothing(bool foreignFirst, int expectedCode)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Delete Perm Mixed Room");
+        var foreignFile = await CreateFile("Autotest Delete Perm Mixed Foreign.docx", room.Id);
+
+        var user = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(user);
+        const string ownFileName = "Autotest Delete Perm Mixed Own.docx";
+        var myFolderId = await GetUserFolderIdAsync(user);
+        var ownFile = await CreateFile(ownFileName, myFolderId);
+        const int missingFileId = int.MaxValue;
+        int[] fileIds = foreignFirst ? [ownFile.Id, foreignFile.Id, missingFileId] : [ownFile.Id, missingFileId, foreignFile.Id];
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesOperationsApi.DeleteBatchItemsAsync(
+            new DeleteBatchRequestDto { FileIds = [new(fileIds[0]), new(fileIds[1]), new(fileIds[2])], Immediately = true, ReturnSingleOperation = true },
+            TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(expectedCode);
+        (await FolderContainsFileTitleAsync(myFolderId, ownFileName)).Should().BeTrue();
+    }
 }

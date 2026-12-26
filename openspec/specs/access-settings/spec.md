@@ -201,6 +201,11 @@ Once failed password attempts for an account exceed `attemptCount`, `authenticat
 - **WHEN** the owner or a DocSpace administrator reads either operation
 - **THEN** the answer is 200, and `readIpRestrictionsSettings` carries a `lastModified` value
 
+#### Scenario: Addresses changed since the ETag
+
+- **WHEN** the stored addresses changed after `getIpRestrictions` handed out an `ETag`, and that `ETag` comes back in `If-None-Match`
+- **THEN** the answer is 200 with the current list
+
 #### Scenario: Member refused
 
 - **WHEN** a room administrator, user or guest reads either operation

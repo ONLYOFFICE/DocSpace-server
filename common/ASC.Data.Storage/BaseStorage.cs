@@ -68,6 +68,9 @@ public abstract class BaseStorage(TempStream tempStream,
     protected readonly ILoggerFactory _loggerFactory = loggerFactory;
     protected readonly IHttpClientFactory _clientFactory = clientFactory;
 
+    // set while DeleteDirectoriesAsync runs: the sizes of what it deletes, written to the quota at its end
+    private readonly AsyncLocal<ConcurrentDictionary<(string Domain, Guid OwnerId), long>> _deletedSizes = new();
+
     public TimeSpan GetExpire(string domain)
     {
         return DomainsExpires.TryGetValue(domain, out var expire) ? expire : DomainsExpires[string.Empty];
@@ -300,6 +303,43 @@ public abstract class BaseStorage(TempStream tempStream,
         await DeleteDirectoryAsync(string.Empty, path, ownerId);
     }
 
+    public async Task DeleteDirectoriesAsync(IEnumerable<KeyValuePair<string, Guid>> directories, int maxDegreeOfParallelism)
+    {
+        var deletedSizes = new ConcurrentDictionary<(string Domain, Guid OwnerId), long>();
+        _deletedSizes.Value = deletedSizes;
+
+        try
+        {
+            await Parallel.ForEachAsync(directories, new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }, async (directory, _) =>
+            {
+                try
+                {
+                    await DeleteDirectoryAsync(directory.Value, directory.Key);
+                }
+                catch (Exception e)
+                {
+                    Logger.ErrorWithException(e);
+                }
+            });
+        }
+        finally
+        {
+            _deletedSizes.Value = null;
+
+            foreach (var ((domain, ownerId), size) in deletedSizes)
+            {
+                try
+                {
+                    await QuotaUsedDeleteAsync(domain, size, ownerId);
+                }
+                catch (Exception e)
+                {
+                    Logger.ErrorWithException(e);
+                }
+            }
+        }
+    }
+
     public async Task<long> GetFileSizeAsync(string path)
     {
         return await GetFileSizeAsync(string.Empty, path);
@@ -346,6 +386,12 @@ public abstract class BaseStorage(TempStream tempStream,
     }
     internal async Task QuotaUsedDeleteAsync(string domain, long size, Guid ownerId)
     {
+        if (_deletedSizes.Value is { } deletedSizes)
+        {
+            deletedSizes.AddOrUpdate((domain, ownerId), size, (_, sum) => sum + size);
+            return;
+        }
+
         if (QuotaController != null)
         {
             await QuotaController.QuotaUsedDeleteAsync(Modulename, domain, DataList.GetData(domain), size, ownerId);

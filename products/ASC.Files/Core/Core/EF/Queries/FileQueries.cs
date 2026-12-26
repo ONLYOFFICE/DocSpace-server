@@ -246,6 +246,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public Task<int> UpdateTrashedFilesAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<int> fromParentIds, int trashId, Guid modifiedBy, DateTime modifiedOn)
+    {
+        return FileQueries.UpdateTrashedFilesAsync(this, tenantId, fileIds, fromParentIds, trashId, modifiedBy, modifiedOn);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<string> ConflictTitlesAsync(int tenantId, int parentId, IEnumerable<string> titles)
     {
         return FileQueries.ConflictTitlesAsync(this, tenantId, parentId, titles);
@@ -889,6 +895,18 @@ static file class FileQueries
                 .Where(r => r.TenantId == tenantId)
                 .Where(r => fileIds.Contains(r.Id) && fromParentIds.Contains(r.ParentId))
                 .ExecuteUpdateAsync(f => f.SetProperty(p => p.ParentId, parentId));
+
+    // Not precompiled on purpose: ExecuteUpdate cannot be compiled
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<int>, int, Guid, DateTime, Task<int>> UpdateTrashedFilesAsync =
+        (FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, IEnumerable<int> fromParentIds, int trashId, Guid modifiedBy, DateTime modifiedOn) =>
+            ctx.Files
+                .Where(r => r.TenantId == tenantId)
+                .Where(r => fileIds.Contains(r.Id) && fromParentIds.Contains(r.ParentId))
+                .ExecuteUpdateAsync(f => f
+                    .SetProperty(p => p.ParentId, trashId)
+                    .SetProperty(p => p.ThumbnailStatus, p => p.CurrentVersion && p.ThumbnailStatus == Thumbnail.Waiting ? Thumbnail.NotRequired : p.ThumbnailStatus)
+                    .SetProperty(p => p.ModifiedBy, modifiedBy)
+                    .SetProperty(p => p.ModifiedOn, modifiedOn));
 
     public static readonly Func<FilesDbContext, int, int, IEnumerable<string>, IAsyncEnumerable<string>> ConflictTitlesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

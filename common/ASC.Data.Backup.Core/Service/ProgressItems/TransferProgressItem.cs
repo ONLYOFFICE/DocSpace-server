@@ -62,13 +62,11 @@ public class TransferProgressItem : BaseBackupProgressItem
     public string TargetRegion { get; set; }
     public bool Notify { get; set; }
     public string TempFolder { get; set; }
-    public int Limit { get; set; }
 
     public void Init(
         string targetRegion,
         int tenantId,
         string tempFolder,
-        int limit,
         bool notify)
     {
         Init();
@@ -77,7 +75,6 @@ public class TransferProgressItem : BaseBackupProgressItem
         TargetRegion = targetRegion;
         Notify = notify;
         TempFolder = tempFolder;
-        Limit = limit;
 
     }
 
@@ -95,7 +92,7 @@ public class TransferProgressItem : BaseBackupProgressItem
 
 
             await _notifyHelper.SendAboutTransferStartAsync(tenant, TargetRegion, Notify);
-            transferProgressItem.Init(TenantId, TargetRegion, Limit, TempFolder);
+            transferProgressItem.Init(TenantId, TargetRegion, TempFolder);
             transferProgressItem.ProgressChanged = async args =>
             {
                 Percentage = args.Progress;

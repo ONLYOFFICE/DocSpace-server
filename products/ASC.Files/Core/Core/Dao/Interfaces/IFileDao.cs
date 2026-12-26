@@ -336,6 +336,19 @@ public interface IFileDao<T>
     }
 
     /// <summary>
+    ///   Moves a batch of files into the caller's trash and returns the ids that were actually moved: all of the
+    ///   caller's own My documents, or, with <paramref name="fromRooms"/>, all of rooms. Removes their links and
+    ///   properties, and the access rights of the files of My documents, and remembers the folder each came from.
+    ///   Files whose parent no longer matches the given snapshot, and files inside a form filling room, are left
+    ///   untouched. The caller leaves out what needs more work than that: a form, a file of an AI room, a file of
+    ///   My documents somebody opened by a link.
+    /// </summary>
+    Task<IEnumerable<T>> MoveFilesToTrashAsync(IEnumerable<T> fileIds, T trashId, IEnumerable<T> fromParentIds, bool fromRooms)
+    {
+        throw new NotSupportedException();
+    }
+
+    /// <summary>
     ///   Returns the titles from the given set that already exist in the folder
     /// </summary>
     async Task<IEnumerable<string>> GetExistingTitlesAsync(T parentId, IEnumerable<string> titles)

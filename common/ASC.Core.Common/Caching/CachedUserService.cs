@@ -330,6 +330,37 @@ public class CachedUserService : IUserService
         return r;
     }
 
+    public async Task SaveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        try
+        {
+            await _service.SaveUserGroupRefsAsync(tenant, userIds, groupId);
+        }
+        finally
+        {
+            // the batches written before a failed one stay
+            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
+        }
+    }
+
+    public async Task RemoveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        try
+        {
+            await _service.RemoveUserGroupRefsAsync(tenant, userIds, groupId);
+        }
+        finally
+        {
+            // the batches written before a failed one stay; the rows of the users have a new modification date
+            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
+
+            foreach (var userId in userIds.Append(Guid.Empty))
+            {
+                await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId));
+            }
+        }
+    }
+
     public async Task RemoveUserGroupRefAsync(int tenant, Guid userId, Guid groupId, UserGroupRefType refType)
     {
         await _service.RemoveUserGroupRefAsync(tenant, userId, groupId, refType);

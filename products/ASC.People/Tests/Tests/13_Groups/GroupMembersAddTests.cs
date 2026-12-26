@@ -92,6 +92,25 @@ public class GroupMembersAddTests(AspireAppFixture fixture) : BaseTest(fixture)
         memberIds.Should().Contain(m3.Id);
     }
 
+    /// <summary>
+    /// The members of one call are stored together: a member removed earlier, one who is in the group, one who never
+    /// was and one named twice all end up in it once.
+    /// </summary>
+    [Fact]
+    public async Task AddMembersTo_RemovedPresentAndNewMembersTogether_AllAreInTheGroupOnce()
+    {
+        var removed = await InviteContact(EmployeeType.User);
+        var present = await InviteContact(EmployeeType.User);
+        var added = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"), [removed.Id, present.Id]);
+        await _groupApi.RemoveMembersFromAsync(created.Response.Id, new MembersRequest([removed.Id]), TestContext.Current.CancellationToken);
+
+        await _groupApi.AddMembersToAsync(created.Response.Id, new MembersRequest([removed.Id, present.Id, added.Id, added.Id]), TestContext.Current.CancellationToken);
+
+        var group = await _groupApi.GetGroupAsync(created.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([Owner.Id, removed.Id, present.Id, added.Id]);
+    }
+
     [Fact]
     public async Task AddMembersTo_KeepsExistingMembers()
     {

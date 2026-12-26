@@ -1066,19 +1066,21 @@ public class FileSecurity(
 
         async Task<bool> CheckAccessAsync(Guid userId, FilesSecurityActions filesSecurityAction)
         {
-            var userSubjects = await GetUserSubjectsAsync(userId);
+            var userSubjects = await GetUserOrderedSubjectsAsync(userId);
             var userShares = new List<FileShareRecord<T>>();
             entry.Security = null;
 
             foreach (var subject in userSubjects)
             {
-                if (copyShares.TryGetValue(subject, out var value))
+                if (copyShares.TryGetValue(subject.Subject, out var value))
                 {
                     userShares.AddRange(value);
                 }
             }
 
-            return await CanAsync(entry, userId, filesSecurityAction, userShares, false);
+            // the records are only those of these subjects, so the links the user opened before cannot match one of them:
+            // without the subjects the check would ask the database for these links, for every user of the room
+            return await CanAsync(entry, userId, filesSecurityAction, new EntryShares<T>(userShares, userSubjects), false);
         }
     }
 
@@ -1242,7 +1244,7 @@ public class FileSecurity(
         };
     }
 
-    private async Task<bool> CanAsync<T>(FileEntry<T> entry, Guid userId, FilesSecurityActions action, IEnumerable<FileShareRecord<T>> shares = null, bool setEntryAccess = true)
+    private async Task<bool> CanAsync<T>(FileEntry<T> entry, Guid userId, FilesSecurityActions action, EntryShares<T> shares = null, bool setEntryAccess = true)
     {
         if (entry == null)
         {
@@ -1271,7 +1273,7 @@ public class FileSecurity(
         var parentFolders = await GetFileParentFolders(entry.ParentId);
         var cachedFileDao = daoFactory.GetCacheFileDao<T>();
 
-        var haveAccess = await FilterEntryAsync(entry, action, userId, new EntryShares<T>(shares), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
+        var haveAccess = await FilterEntryAsync(entry, action, userId, shares ?? new EntryShares<T>(shares: null), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
 
         if (!setEntryAccess)
         {
@@ -2056,7 +2058,7 @@ public class FileSecurity(
                         var userHasFullAccess = await HasFullAccessAsync(e, userId, isGuest, isRoom, isUser);
 
                         var shareRecord = await GetShareRecordAsync(room, userId, isDocSpaceAdmin, shares);
-                        var formShareRecord = await GetCurrentShareAsync(file, userId, isDocSpaceAdmin, await shares.GetAsync());
+                        var formShareRecord = await GetCurrentShareAsync(file, userId, isDocSpaceAdmin, shares);
 
                         var hasFullAccessToForm = userHasFullAccess || shareRecord is { Share: FileShare.ContentCreator or FileShare.RoomManager };
 
@@ -2309,7 +2311,7 @@ public class FileSecurity(
                 var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
                 if (e.RootFolderType != FolderType.RoomTemplates || userType == EmployeeType.RoomAdmin || userType == EmployeeType.DocSpaceAdmin)
                 {
-                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, await shares.GetAsync());
+                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, shares);
 
                     if (e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                         ace is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
@@ -2936,10 +2938,20 @@ public class FileSecurity(
         }
     }
 
-    public async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares = null)
+    public Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares = null)
+    {
+        return GetCurrentShareAsync(entry, userId, isDocSpaceAdmin, shares, null);
+    }
+
+    private async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, EntryShares<T> shares)
+    {
+        return await GetCurrentShareAsync(entry, userId, isDocSpaceAdmin, await shares.GetAsync(), shares.Subjects);
+    }
+
+    private async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares, List<OrderedSubject> knownSubjects)
     {
         FileShareRecord<T> ace;
-        var orderedSubjects = await GetOrderedSubjectsForEntryAsync(entry, userId, isDocSpaceAdmin);
+        var orderedSubjects = await GetOrderedSubjectsForEntryAsync(entry, userId, isDocSpaceAdmin, knownSubjects);
         if (orderedSubjects == null)
         {
             return null;
@@ -3920,11 +3932,16 @@ public class FileSecurity(
         return await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks);
     }
 
-    private Task<List<OrderedSubject>> GetOrderedSubjectsForEntryAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin)
+    private Task<List<OrderedSubject>> GetOrderedSubjectsForEntryAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, List<OrderedSubject> knownSubjects = null)
     {
         if (entry is Folder<T> { FolderType: FolderType.VirtualRooms or FolderType.Archive })
         {
             return Task.FromResult<List<OrderedSubject>>(null);
+        }
+
+        if (knownSubjects != null)
+        {
+            return Task.FromResult(knownSubjects);
         }
 
         var includeAvailableLinks = entry switch
@@ -4425,7 +4442,7 @@ public class FileSecurity(
 
         if (!cachedRecords.TryGetValue(cacheKey, out var record))
         {
-            record = await GetCurrentShareAsync(room, userId, isDocSpaceAdmin, await shares.GetAsync());
+            record = await GetCurrentShareAsync(room, userId, isDocSpaceAdmin, shares);
             cachedRecords.TryAdd(cacheKey, record);
         }
 
@@ -4437,9 +4454,15 @@ public class FileSecurity(
         private readonly Func<Task<IEnumerable<FileShareRecord<T>>>> _load;
         private Task<IEnumerable<FileShareRecord<T>>> _shares;
 
-        public EntryShares(IEnumerable<FileShareRecord<T>> shares)
+        /// <summary>
+        /// The subjects the records were picked by, when the caller has already worked them out; null otherwise.
+        /// </summary>
+        public List<OrderedSubject> Subjects { get; }
+
+        public EntryShares(IEnumerable<FileShareRecord<T>> shares, List<OrderedSubject> subjects = null)
         {
             _shares = Task.FromResult(shares);
+            Subjects = subjects;
         }
 
         public EntryShares(Func<Task<IEnumerable<FileShareRecord<T>>>> load)

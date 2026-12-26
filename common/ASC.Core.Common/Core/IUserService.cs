@@ -52,6 +52,12 @@ public interface IUserService
     Task<IEnumerable<UserInfo>> GetUsersAllTenantsAsync(string email, EmployeeActivationStatus? status);
     Task<UserGroupRef> GetUserGroupRefAsync(int tenant, Guid groupId, UserGroupRefType refType);
     Task<UserGroupRef> SaveUserGroupRefAsync(int tenant, UserGroupRef r);
+
+    /// <summary>Adds the users to the group in one go; an id without a user of the tenant is skipped.</summary>
+    Task SaveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId);
+
+    /// <summary>Takes the users out of the group in one go, as members and as its manager.</summary>
+    Task RemoveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId);
     Task<UserInfo> GetUserAsync(int tenant, Guid id);
     UserInfo GetUser(int tenant, Guid id);
     Task<UserInfo> GetUserAsync(int tenant, Guid id, Expression<Func<User, UserInfo>> exp);

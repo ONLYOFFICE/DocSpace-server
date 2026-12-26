@@ -50,7 +50,7 @@ public class IPRestrictionsService(IPRestrictionsRepository iPRestrictionsReposi
                 }
 
                 var result = await iPRestrictionsRepository.GetAsync(tenant, token);
-                var etag = await CalculateEtagAsync(result, token);
+                var etag = HttpContextExtension.CalculateEtag(result.Select(r => r.Ip));
 
                 return ctx.Modified(result, etag: etag);
             },
@@ -62,22 +62,5 @@ public class IPRestrictionsService(IPRestrictionsRepository iPRestrictionsReposi
         var restrictions = await iPRestrictionsRepository.SaveAsync(ips, tenant);
         await fusionCache.RemoveAsync(CacheKey + tenant);
         return restrictions;
-    }
-
-    public async Task<string> CalculateEtagAsync(IEnumerable<IpRestrictionBase> ips, CancellationToken token = default)
-    {
-        using var md5 = MD5.Create();
-        using var memoryStream = new MemoryStream();
-
-        foreach (var restriction in ips)
-        {
-            var ip = IPAddress.Parse(restriction.Ip);
-            var ipBytes = ip.GetAddressBytes();
-            await memoryStream.WriteAsync(ipBytes, token);
-        }
-
-        var hash = await md5.ComputeHashAsync(memoryStream, token);
-        var hex = BitConverter.ToString(hash);
-        return hex.Replace("-", "");
     }
 }

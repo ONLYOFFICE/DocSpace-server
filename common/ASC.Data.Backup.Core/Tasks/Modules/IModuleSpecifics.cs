@@ -55,8 +55,9 @@ public interface IModuleSpecifics
     string ConnectionStringName { get; }
 
     bool TryAdjustFilePath(bool dump, ColumnMapper columnMapper, ref string filePath);
-    Task<DbCommand> CreateInsertCommand(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row);
-    DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table, int limit, int offset);
+    Task<PreparedRow> PrepareRowAsync(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row);
+    DbCommand CreateInsertCommand(DbConnection connection, TableInfo table, IReadOnlyList<PreparedRow> rows);
+    DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table);
     IEnumerable<TableInfo> GetTablesOrdered();
     Stream PrepareData(string key, Stream data, ColumnMapper columnMapper);
     void PrepareData(DataTable data, BackupCorrection backupCorrection);

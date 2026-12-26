@@ -428,4 +428,43 @@ public class FileMovePermissionsTests(
         exception.ErrorCode.Should().Be(403);
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
     }
+
+    /// <summary>
+    /// The files of a selection are read together; the answer is about the first refused one in the order of the
+    /// request, and the files before it are not moved.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 403)]
+    [InlineData(false, 404)]
+    public async Task MoveBatchItems_ForeignAndMissingFiles_AnswersForTheFirstAndMovesNothing(bool foreignFirst, int expectedCode)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Move Perm Mixed Room");
+        var foreignFile = await CreateFile("Autotest Move Perm Mixed Foreign.docx", room.Id);
+
+        var user = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(user);
+        const string ownFileName = "Autotest Move Perm Mixed Own.docx";
+        var myFolderId = await GetUserFolderIdAsync(user);
+        var ownFile = await CreateFile(ownFileName, myFolderId);
+        var destFolder = await CreateFolder("Autotest Move Perm Mixed Destination", myFolderId);
+        const int missingFileId = int.MaxValue;
+        int[] fileIds = foreignFirst ? [ownFile.Id, foreignFile.Id, missingFileId] : [ownFile.Id, missingFileId, foreignFile.Id];
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesOperationsApi.MoveBatchItemsAsync(new BatchRequestDto
+        {
+            DestFolderId = new(destFolder.Id),
+            ConflictResolveType = FileConflictResolveType.Skip,
+            FileIds = [new(fileIds[0]), new(fileIds[1]), new(fileIds[2])],
+            FolderIds = [],
+            ReturnSingleOperation = true
+        }, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(expectedCode);
+        var content = (await _foldersApi.GetFolderByFolderIdAsync(myFolderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        content.Files.Should().Contain(f => f.Title == ownFileName);
+    }
 }

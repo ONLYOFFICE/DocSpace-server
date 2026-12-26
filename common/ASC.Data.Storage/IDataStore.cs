@@ -298,6 +298,13 @@ public interface IDataStore
     Task<bool> IsDirectoryAsync(string path);
     Task DeleteDirectoryAsync(string path);
     Task DeleteDirectoryAsync(Guid ownerId, string path);
+
+    /// <summary>
+    /// Deletes directories, each with the owner its size is counted to, up to <paramref name="maxDegreeOfParallelism"/>
+    /// at once, and takes the sizes off the quota with one write for an owner. A directory that fails is logged and
+    /// does not stop the others.
+    /// </summary>
+    Task DeleteDirectoriesAsync(IEnumerable<KeyValuePair<string, Guid>> directories, int maxDegreeOfParallelism);
     Task<long> GetFileSizeAsync(string path);
     Task<Uri> CopyAsync(string path, string newDomain, string newPath);
 #pragma warning restore 1591

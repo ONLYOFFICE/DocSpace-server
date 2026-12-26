@@ -49,11 +49,9 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         TenantQuotaConfig tenantQuotaConfig)
     : IQuotaController
 {
-    // CurrentSize is a mutable running total shared by every QuotaUsed*/QuotaUser* call. Some storage
-    // operations fan those calls out concurrently (e.g. FileDao batched delete),
-    // so both the lazy seeding and the +=/read must be serialized. The lock only ever guards the
-    // in-memory arithmetic below - never the DB write or storage I/O (an await under lock is a compile
-    // error), so it does not serialize the parts that make the fan-out worthwhile.
+    // CurrentSize is a mutable running total shared by every QuotaUsed*/QuotaUser* call, which may come from
+    // several threads, so both the lazy seeding and the +=/read must be serialized. The lock guards the seeding
+    // query and the in-memory arithmetic below, never the DB write or storage I/O.
     private readonly Lock _sizeLock = new();
     private long _currentSize;
 
@@ -85,13 +83,6 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
             EnsureCurrentSizeSeeded();
             _currentSize += delta;
         }
-    }
-
-    // Single-threaded warm-up: materializes the DB running total before a concurrent fan-out so the
-    // lock above only ever wraps arithmetic, never the blocking Lazy DB query.
-    public void PreloadCurrentSize()
-    {
-        _ = CurrentSize;
     }
 
     private int _tenant;

@@ -459,11 +459,22 @@ public class FileMarker(
 
         var tenantId = tenantManager.GetCurrentTenantId();
 
+        if (userEntriesData.Count == 0)
+        {
+            return;
+        }
+
         await using (await distributedLockProvider.TryAcquireLockAsync($"${LockKey}_{tenantId}", TimeSpan.FromMinutes(5)))
         {
+            // the marks of all the users are read together: asked per user, a new file of a room cost two reads for every member
+            var markedUsers = await tagDao.GetNewTagsAsync(userEntriesData.Keys, [fileEntry]).Select(t => t.Owner).ToHashSetAsync();
+            var allEntries = userEntriesData.Values.SelectMany(d => d.Entries).ToList();
+            var internalMarks = await GetMarksAsync(allEntries.OfType<FileEntry<int>>());
+            var providerMarks = await GetMarksAsync(allEntries.OfType<FileEntry<string>>());
+
             foreach (var userId in userEntriesData.Keys)
             {
-                if (await tagDao.GetNewTagsAsync(userId, fileEntry).AnyAsync())
+                if (markedUsers.Contains(userId))
                 {
                     continue;
                 }
@@ -473,8 +484,8 @@ public class FileMarker(
                 var entries = data.Entries.Distinct().ToList();
                 var rootId = data.RootId;
 
-                await GetNewTagsAsync(userId, entries.OfType<FileEntry<int>>().ToList());
-                await GetNewTagsAsync(userId, entries.OfType<FileEntry<string>>().ToList());
+                AddNewTags(userId, entries.OfType<FileEntry<int>>().ToList(), internalMarks);
+                AddNewTags(userId, entries.OfType<FileEntry<string>>().ToList(), providerMarks);
 
                 if (string.IsNullOrEmpty(rootId))
                 {
@@ -512,10 +523,23 @@ public class FileMarker(
 
         return;
 
-        async Task GetNewTagsAsync<T1>(Guid userId, List<FileEntry<T1>> entries)
+        async Task<ILookup<Guid, Tag>> GetMarksAsync<T1>(IEnumerable<FileEntry<T1>> entries)
         {
-            var tagDao1 = daoFactory.GetTagDao<T1>();
-            var exist = await tagDao1.GetNewTagsAsync(userId, entries).ToListAsync();
+            var marks = new List<Tag>();
+            var distinct = entries.Distinct().ToList();
+
+            if (distinct.Count > 0)
+            {
+                marks = await daoFactory.GetTagDao<T1>().GetNewTagsAsync(userEntriesData.Keys, distinct).ToListAsync();
+            }
+
+            return marks.ToLookup(t => t.Owner);
+        }
+
+        void AddNewTags<T1>(Guid userId, List<FileEntry<T1>> entries, ILookup<Guid, Tag> marks)
+        {
+            // the marks are those of the entries of all the users, and a user may see only some of the folders
+            var exist = marks[userId].Where(t => entries.Exists(e => e != null && t.EntryType == e.FileEntryType && t.EntryId.Equals(e.Id))).ToList();
             var update = exist.Where(t => t.EntryType == FileEntryType.Folder).ToList();
             update.ForEach(t => t.Count++);
             updateTags.AddRange(update);

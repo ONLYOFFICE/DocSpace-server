@@ -48,7 +48,6 @@ public class BackupWorker(
     private DistributedTaskQueue<BackupProgressItem> _backupProgressQueue = queueFactory.CreateQueue<BackupProgressItem>();
     private DistributedTaskQueue<RestoreProgressItem> _restoreProgressQueue = queueFactory.CreateQueue<RestoreProgressItem>();
     private DistributedTaskQueue<TransferProgressItem> _transferProgressQueue = queueFactory.CreateQueue<TransferProgressItem>();
-    private int _limit;
     private string _upgradesPath;
 
     public void Start(BackupSettings settings)
@@ -58,7 +57,6 @@ public class BackupWorker(
             Directory.CreateDirectory(TempFolder);
         }
 
-        _limit = settings.Limit;
         _upgradesPath = settings.UpgradesPath;
     }
 
@@ -141,7 +139,7 @@ public class BackupWorker(
 
                 item = serviceProvider.GetService<BackupProgressItem>();
 
-                item.Init(request, false, TempFolder, _limit, billingSessionId, billingSessionExpire);
+                item.Init(request, false, TempFolder, billingSessionId, billingSessionExpire);
 
                 if (!string.IsNullOrEmpty(taskId))
                 {
@@ -177,7 +175,7 @@ public class BackupWorker(
             {
                 item = serviceProvider.GetService<BackupProgressItem>();
 
-                item.Init(schedule, true, TempFolder, _limit, billingSessionId, billingSessionExpire);
+                item.Init(schedule, true, TempFolder, billingSessionId, billingSessionExpire);
 
                 await _backupProgressQueue.EnqueueTask(item);
             }
@@ -296,7 +294,7 @@ public class BackupWorker(
             if (item == null)
             {
                 item = serviceProvider.GetService<TransferProgressItem>();
-                item.Init(targetRegion, tenantId, TempFolder, _limit, notify);
+                item.Init(targetRegion, tenantId, TempFolder, notify);
 
                 await _transferProgressQueue.EnqueueTask(item);
             }

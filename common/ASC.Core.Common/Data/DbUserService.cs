@@ -42,6 +42,9 @@ public class EFUserService(
     AuthContext authContext)
     : IUserService
 {
+    /// <summary>How many users one statement about the members of a group names.</summary>
+    private const int GroupRefsBatchSize = 500;
+
     public async Task<Group> GetGroupAsync(int tenant, Guid id)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
@@ -605,6 +608,56 @@ public class EFUserService(
         await userDbContext.SaveChangesAsync();
 
         return user;
+    }
+
+    public async Task RemoveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        foreach (var batch in userIds.Distinct().Chunk(GroupRefsBatchSize))
+        {
+            await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+            var strategy = userDbContext.Database.CreateExecutionStrategy();
+
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var dbContext = await dbContextFactory.CreateDbContextAsync();
+                await using var tr = await dbContext.Database.BeginTransactionAsync();
+
+                var now = DateTime.UtcNow;
+                await dbContext.RemoveUsersFromGroupAsync(tenant, batch, groupId, now);
+                await dbContext.TouchUsersAsync(tenant, batch, now);
+
+                await tr.CommitAsync();
+            });
+        }
+    }
+
+    public async Task SaveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        foreach (var batch in userIds.Distinct().Chunk(GroupRefsBatchSize))
+        {
+            await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+
+            var now = DateTime.UtcNow;
+            var existing = await userDbContext.ExistingUserIdsAsync(tenant, batch).ToListAsync();
+            var saved = await userDbContext.UserIdsWithGroupRefAsync(tenant, batch, groupId, UserGroupRefType.Contains).ToHashSetAsync();
+
+            foreach (var userId in existing)
+            {
+                var userGroup = new UserGroupRef(userId, groupId, UserGroupRefType.Contains) { TenantId = tenant, LastModified = now }.Map();
+
+                // a member removed before has a row that is only marked as removed
+                if (saved.Contains(userId))
+                {
+                    userDbContext.UserGroups.Update(userGroup);
+                }
+                else
+                {
+                    userDbContext.UserGroups.Add(userGroup);
+                }
+            }
+
+            await userDbContext.SaveChangesAsync();
+        }
     }
 
     public async Task<UserGroupRef> SaveUserGroupRefAsync(int tenant, UserGroupRef userGroupRef)

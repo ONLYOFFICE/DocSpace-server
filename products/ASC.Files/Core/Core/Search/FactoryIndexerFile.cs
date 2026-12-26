@@ -44,6 +44,13 @@ public class BaseIndexerFile(Client client,
         IDaoFactory daoFactory)
     : BaseIndexer<DbFile>(client, log, dbContextManager, tenantManager, baseIndexerHelper, settings, serviceProvider)
 {
+    protected override async Task<Stream> OpenContentAsync(DbFile data)
+    {
+        return daoFactory.GetFileDao<int>() is FileDao fileDao
+            ? await fileDao.OpenDocumentContentAsync(data, data.TenantId)
+            : null;
+    }
+
     protected override async Task<bool> BeforeIndexAsync(DbFile data)
     {
         if (!await base.BeforeIndexAsync(data))

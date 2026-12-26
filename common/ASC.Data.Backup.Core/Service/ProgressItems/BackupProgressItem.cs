@@ -47,7 +47,6 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
     private Guid _userId;
     private BackupStorageType _storageType;
     private string _storageBasePath;
-    private int _limit;
     private string _serverBaseUri;
     private long _billingSessionId;
     private DateTime _billingSessionExpire;
@@ -73,7 +72,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         _notifyHelper = notifyHelper;
     }
 
-    public void Init(BackupSchedule schedule, bool isScheduled, string tempFolder, int limit, long billingSessionId, DateTime billingSessionExpire)
+    public void Init(BackupSchedule schedule, bool isScheduled, string tempFolder, long billingSessionId, DateTime billingSessionExpire)
     {
         Init();
         BackupProgressItemType = BackupProgressItemType.Backup;
@@ -84,13 +83,12 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         _storageParams = JsonSerializer.Deserialize<Dictionary<string, string>>(schedule.StorageParams);
         _isScheduled = isScheduled;
         _tempFolder = tempFolder;
-        _limit = limit;
         Dump = schedule.Dump;
         _billingSessionId = billingSessionId;
         _billingSessionExpire = billingSessionExpire;
     }
 
-    public void Init(StartBackupRequest request, bool isScheduled, string tempFolder, int limit, long billingSessionId, DateTime billingSessionExpire)
+    public void Init(StartBackupRequest request, bool isScheduled, string tempFolder, long billingSessionId, DateTime billingSessionExpire)
     {
         Init();
         BackupProgressItemType = BackupProgressItemType.Backup;
@@ -101,7 +99,6 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         _storageParams = request.StorageParams.ToDictionary(r => r.Key, r => r.Value);
         _isScheduled = isScheduled;
         _tempFolder = tempFolder;
-        _limit = limit;
         Dump = request.Dump;
         _serverBaseUri = request.ServerBaseUri;
         _billingSessionId = billingSessionId;
@@ -179,7 +176,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
 
             var writer = await DataOperatorFactory.GetWriteOperatorAsync(tempStream, _storageBasePath, backupName, _tempFolder, _userId, getter, CancellationToken);
 
-            backupPortalTask.Init(TenantId, tempFile, _limit, writer, Dump);
+            backupPortalTask.Init(TenantId, tempFile, writer, Dump);
 
             backupPortalTask.ProgressChanged = async args =>
             {

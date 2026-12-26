@@ -106,6 +106,8 @@ public class PermissionCheckStarter<T, TTo>(
     Global global,
     VectorizationGlobalSettings vectorizationSettings)
 {
+    private const int CheckBatchSize = 500;
+
     private readonly IFileDao<T> _fileDao = daoFactory.GetCacheFileDao<T>();
     private readonly IFolderDao<T> _folderDao = daoFactory.GetCacheFolderDao<T>();
 
@@ -127,10 +129,23 @@ public class PermissionCheckStarter<T, TTo>(
             await CheckFoldersPermissionsAsync(folder, toFolder, copy, resolveType, true);
         }
 
-        foreach (var fileId in fileIds)
+        var toFolderParents = await ttoFolderDao.GetParentFoldersAsync(toFolder.Id).ToListAsync();
+
+        foreach (var ids in fileIds.Chunk(CheckBatchSize))
         {
-            var file = await _fileDao.GetFileAsync(fileId);
-            await CheckFilesPermissionsAsync(file, toFolder, copy, resolveType, true);
+            var files = new Dictionary<T, File<T>>(ids.Length);
+            await foreach (var file in _fileDao.GetFilesAsync(ids))
+            {
+                files.TryAdd(file.Id, file);
+            }
+
+            // in the order of the request: the answer names what is wrong with the first refused file
+            foreach (var id in ids)
+            {
+                // a third-party storage may spell the id of a file it returns in another way than the request
+                var file = files.GetValueOrDefault(id) ?? await _fileDao.GetFileAsync(id);
+                await CheckFilesPermissionsAsync(file, toFolder, toFolderParents, copy, resolveType, true);
+            }
         }
     }
 

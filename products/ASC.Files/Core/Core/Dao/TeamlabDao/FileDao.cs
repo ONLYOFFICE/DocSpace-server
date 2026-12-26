@@ -671,10 +671,20 @@ internal class FileDao(
 
             var isNew = false;
             var metadataInherited = false;
-            var cloneStreamForSave = new MemoryStream();
-            var streamChange = false;
             var needVectorization = false;
             DbFilesSkill previousSkill = null;
+
+            // The check needs the start of the content only. A stream that cannot be rewound goes to a temporary file, as
+            // the storage would do with it, and not to the memory: a PDF is as large as the quota lets it be.
+            var checkForm = fileStream != null && file.Category == (int)FilterType.None && FileUtility.GetFileTypeByFileName(file.Title) == FileType.Pdf;
+            var (checkedStream, isBuffered) = checkForm ? await tempStream.TryGetBufferedAsync(fileStream) : (fileStream, false);
+            await using var bufferedStream = isBuffered ? checkedStream : null;
+            fileStream = checkedStream;
+
+            if (checkForm && await fileChecker.CheckExtendedPDFstream(fileStream))
+            {
+                file.Category = (int)FilterType.PdfForm;
+            }
 
             // The size of the content is added to the folders in the transaction of the file, with the other
             // writes to their rows, and taken back when the content is not stored after all. A write of its own
@@ -762,30 +772,6 @@ internal class FileDao(
                         }
 
                         var fileType = FileUtility.GetFileTypeByFileName(file.Title);
-
-                        // Once for a save: the check reads the stream to its end, and a second attempt of the
-                        // transaction keeps the copy the first one made.
-                        if (!streamChange && fileType == FileType.Pdf && file.Category == (int)FilterType.None)
-                        {
-                            var originalCopyStream = new MemoryStream();
-                            await fileStream.CopyToAsync(originalCopyStream);
-
-                            var cloneStreamForCheck = await tempStream.CloneMemoryStream(originalCopyStream, 300);
-                            cloneStreamForSave = await tempStream.CloneMemoryStream(originalCopyStream);
-                            streamChange = true;
-                            try
-                            {
-                                if (await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck))
-                                {
-                                    file.Category = (int)FilterType.PdfForm;
-                                }
-                            }
-                            finally
-                            {
-                                await originalCopyStream.DisposeAsync();
-                                await cloneStreamForCheck.DisposeAsync();
-                            }
-                        }
 
                         var toInsert = new DbFile
                         {
@@ -961,7 +947,7 @@ internal class FileDao(
             {
                 try
                 {
-                    await SaveFileStreamAsync(file, streamChange ? cloneStreamForSave : fileStream, currentFolder, graceForThisSave, countedSize.Counted);
+                    await SaveFileStreamAsync(file, fileStream, currentFolder, graceForThisSave, countedSize.Counted);
                 }
                 catch (Exception saveException)
                 {
@@ -986,10 +972,6 @@ internal class FileDao(
                         throw new Exception(saveException.Message, deleteException);
                     }
                     throw;
-                }
-                finally
-                {
-                    await cloneStreamForSave.DisposeAsync();
                 }
             }
             else
@@ -1388,27 +1370,11 @@ internal class FileDao(
 
             var deletedIdsSet = deletedIds.ToHashSet();
 
-            // warm up the quota running total on this thread so the concurrent quota decrements
-            // below only contend on the controller's in-memory arithmetic, not the blocking DB seed
-            tenantQuotaController.PreloadCurrentSize();
-
-            // file directories are independent of each other, so they are removed concurrently;
-            // each removal stays best-effort on its own (the quota accounting inside only
-            // decrements counters, no limit checks happen on the delete path)
-            await Parallel.ForEachAsync(
-                files.Where(f => deletedIdsSet.Contains(f.Key)),
-                new ParallelOptions { MaxDegreeOfParallelism = StorageDeleteParallelism },
-                async (file, _) =>
-                {
-                    try
-                    {
-                        await store.DeleteDirectoryAsync(file.Value, GetUniqFileDirectory(file.Key));
-                    }
-                    catch (Exception e)
-                    {
-                        logger.ErrorWithException(e);
-                    }
-                });
+            // file directories are independent of each other, so they are removed concurrently; their size is taken off
+            // the quota at the end, once for an owner (no limit checks happen on the delete path)
+            await store.DeleteDirectoriesAsync(
+                files.Where(f => deletedIdsSet.Contains(f.Key)).Select(f => KeyValuePair.Create(GetUniqFileDirectory(f.Key), f.Value)),
+                StorageDeleteParallelism);
         }
         catch (Exception e)
         {
@@ -2017,6 +1983,111 @@ internal class FileDao(
         foreach (var movedId in movedIds)
         {
             await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+            {
+                FileId = movedId,
+                Action = FileIndexAction.UpdateFolders
+            }, movedId);
+        }
+
+        return movedIds;
+    }
+
+    public async Task<IEnumerable<int>> MoveFilesToTrashAsync(IEnumerable<int> fileIds, int trashId, IEnumerable<int> fromParentIds, bool fromRooms)
+    {
+        var ids = fileIds.Where(id => id != 0).Distinct().ToList();
+        if (ids.Count == 0 || trashId == 0)
+        {
+            return [];
+        }
+
+        var parents = fromParentIds.Where(id => id != trashId).Distinct().ToList();
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var userId = _authContext.CurrentAccount.ID;
+        var tagDao = daoFactory.GetTagDao<int>();
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        if (fromRooms)
+        {
+            // the root of the Forms section counts a part of the size of such a room by a write of its own: these files
+            // are left out of the answer and go one by one
+            var countedApart = new HashSet<int>();
+
+            foreach (var parentId in parents)
+            {
+                if (await filesDbContext.IsInsideFillingFormsRoomAsync(tenantId, parentId))
+                {
+                    countedApart.Add(parentId);
+                }
+            }
+
+            parents.RemoveAll(countedApart.Contains);
+        }
+
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        List<int> movedIds = null;
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var context = await _dbContextFactory.CreateDbContextAsync();
+            await using var tx = await context.Database.BeginTransactionAsync();
+
+            var movedFiles = (await context.DbFilesByIdsAsync(tenantId, ids).ToListAsync()).Where(r => parents.Contains(r.ParentId)).ToList();
+            movedIds = movedFiles.Select(f => f.Id).Distinct().ToList();
+
+            if (movedIds.Count == 0)
+            {
+                return;
+            }
+
+            var entryIds = movedIds.Select(id => id.ToString()).ToList();
+
+            await context.UpdateTrashedFilesAsync(tenantId, movedIds, parents, trashId, userId, DateTime.UtcNow);
+            await context.DeleteOrderByFileIdsAsync(tenantId, movedIds);
+
+            // written by a transaction of its own under the lock of the tags, like in the move of one file
+            await tagDao.SaveTagsAsync(movedFiles
+                .Where(f => f.CurrentVersion)
+                .SelectMany(f => fromRooms
+                    ? (Tag[])[Tag.FromRoom(f.Id, FileEntryType.File, userId), Tag.Origin(f.Id, FileEntryType.File, f.ParentId, userId)]
+                    : [Tag.Origin(f.Id, FileEntryType.File, f.ParentId, userId)]));
+
+            // a file of a room keeps its access records in the trash
+            if (!fromRooms)
+            {
+                await context.DeleteSecurityByFileIdsAsync(tenantId, movedIds);
+            }
+
+            await context.DeleteFileLinksByIdsAsync(tenantId, entryIds);
+            await context.DeleteFilesPropertiesByIdsAsync(tenantId, entryIds);
+
+            // the folders in the order of their ids: two deletions at once take the shared rows in the same order
+            foreach (var parentGroup in movedFiles.GroupBy(f => f.ParentId).OrderBy(g => g.Key))
+            {
+                await context.ChangeFilesCountAsync(tenantId, parentGroup.Key, -parentGroup.Select(f => f.Id).Distinct().Count());
+
+                var size = parentGroup.Where(f => f.CurrentVersion).Sum(f => f.ContentLength);
+                if (size != 0)
+                {
+                    await context.UpdateTreeFolderCounterAsync(tenantId, parentGroup.Key, -size);
+                }
+            }
+
+            var trashedSize = movedFiles.Where(f => f.CurrentVersion).Sum(f => f.ContentLength);
+            if (trashedSize != 0)
+            {
+                await context.UpdateTreeFolderCounterAsync(tenantId, trashId, trashedSize);
+            }
+
+            await context.ChangeFilesCountAsync(tenantId, trashId, movedIds.Count);
+
+            await tx.CommitAsync();
+        });
+
+        foreach (var movedId in movedIds)
+        {
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(userId, tenantId)
             {
                 FileId = movedId,
                 Action = FileIndexAction.UpdateFolders
@@ -3390,9 +3461,32 @@ internal class FileDao(
             Data = Convert.ToBase64String(Encoding.UTF8.GetBytes(""))
         };
 
-        if (!await factoryIndexer.CanIndexByContentAsync(dbFile))
+        await using var stream = await OpenDocumentContentAsync(dbFile, tenantId);
+
+        if (stream == null)
         {
             return dbFile;
+        }
+
+        using var ms = new MemoryStream((int)stream.Length);
+        await stream.CopyToAsync(ms);
+        dbFile.Document = new Document
+        {
+            Data = Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length)
+        };
+
+        return dbFile;
+    }
+
+    /// <summary>
+    /// Opens the content of a file for the index, a seekable stream, or gives null when the file is indexed without its
+    /// content: the search by content is off, the format or the size is not indexed, or the storage has no such file.
+    /// </summary>
+    protected internal async Task<Stream> OpenDocumentContentAsync(DbFile dbFile, int? tenantId = null)
+    {
+        if (!await factoryIndexer.CanIndexByContentAsync(dbFile))
+        {
+            return null;
         }
 
         var file = _serviceProvider.GetService<File<int>>();
@@ -3404,7 +3498,7 @@ internal class FileDao(
 
         if (file.ContentLength > settings.MaxFileSize)
         {
-            return dbFile;
+            return null;
         }
 
 
@@ -3418,32 +3512,41 @@ internal class FileDao(
 
             if (!result)
             {
-                return dbFile;
+                return null;
             }
         }
 
         try
         {
-            await using var stream = await GetFileStreamForTenantAsync(file, tenantId);
+            var stream = await GetFileStreamForTenantAsync(file, tenantId);
 
             if (stream == null)
             {
-                return dbFile;
+                return null;
             }
 
-            var capacity = stream.CanSeek ? stream.Length : file.ContentLength;
-            using var ms = new MemoryStream(capacity > 0 ? (int)capacity : 0);
-            await stream.CopyToAsync(ms);
-            dbFile.Document = new Document
+            var isOpened = false;
+
+            try
             {
-                Data = Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length)
-            };
+                var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
+                isOpened = !isNew;
+
+                return buffered;
+            }
+            finally
+            {
+                // the caller gets a copy of a stream that cannot be read again, or nothing after a failure
+                if (!isOpened)
+                {
+                    await stream.DisposeAsync();
+                }
+            }
         }
         catch (FileNotFoundException)
         {
+            return null;
         }
-
-        return dbFile;
     }
 
     public async Task<List<File<int>>> GetTreeFilesPageAsync(int folderId, int afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes)

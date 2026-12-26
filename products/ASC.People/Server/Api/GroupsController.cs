@@ -197,10 +197,7 @@ public class GroupController(
 
         if (inDto.Members != null)
         {
-            foreach (var member in inDto.Members)
-            {
-                await TransferUserToDepartmentAsync(member, group, false);
-            }
+            await TransferUsersToDepartmentAsync(inDto.Members, group);
         }
 
         messageService.Send(MessageAction.GroupCreated, MessageTarget.Create(group.ID), group.Name);
@@ -253,18 +250,12 @@ public class GroupController(
 
         if (inDto.Update.MembersToAdd != null)
         {
-            foreach (var memberToAdd in inDto.Update.MembersToAdd)
-            {
-                await TransferUserToDepartmentAsync(memberToAdd, group, false);
-            }
+            await TransferUsersToDepartmentAsync(inDto.Update.MembersToAdd, group);
         }
 
         if (inDto.Update.MembersToRemove != null)
         {
-            foreach (var memberToRemove in inDto.Update.MembersToRemove)
-            {
-                await RemoveUserFromDepartmentAsync(memberToRemove, group);
-            }
+            await RemoveUsersFromDepartmentAsync(inDto.Update.MembersToRemove, group);
         }
 
         messageService.Send(MessageAction.GroupUpdated, MessageTarget.Create(inDto.Id), group.Name);
@@ -365,11 +356,10 @@ public class GroupController(
 
         var toGroupBefore = await GetMembershipAsync(toGroup);
 
-        foreach (var userInfo in users)
-        {
-            await TransferUserToDepartmentAsync(userInfo.Id, toGroup, false);
-            await RemoveUserFromDepartmentAsync(userInfo.Id, fromGroup);
-        }
+        // added first: a failure between the two leaves the members in both groups, not in none
+        var userIds = users.Select(u => u.Id).ToList();
+        await TransferUsersToDepartmentAsync(userIds, toGroup);
+        await RemoveUsersFromDepartmentAsync(userIds, fromGroup);
 
         await webhookManager.PublishAsync(WebhookTrigger.GroupUpdated, fromGroup);
         await PublishIfChangedAsync(toGroup, toGroupBefore);
@@ -419,15 +409,9 @@ public class GroupController(
 
         var before = await GetMembershipAsync(group);
 
-        foreach (var user in await userManager.GetUsersByGroupAsync(group.ID))
-        {
-            await RemoveUserFromDepartmentAsync(user.Id, group);
-        }
+        await RemoveUsersFromDepartmentAsync((await userManager.GetUsersByGroupAsync(group.ID)).Select(u => u.Id), group);
 
-        foreach (var userId in inDto.Members.Members)
-        {
-            await TransferUserToDepartmentAsync(userId, group, false);
-        }
+        await TransferUsersToDepartmentAsync(inDto.Members.Members, group);
 
         await PublishIfChangedAsync(group, before);
 
@@ -462,10 +446,7 @@ public class GroupController(
         {
             var before = await GetMembershipAsync(group);
 
-            foreach (var userId in inDto.Members.Members)
-            {
-                await TransferUserToDepartmentAsync(userId, group, false);
-            }
+            await TransferUsersToDepartmentAsync(inDto.Members.Members, group);
 
             await PublishIfChangedAsync(group, before);
         }
@@ -542,10 +523,7 @@ public class GroupController(
         {
             var before = await GetMembershipAsync(group);
 
-            foreach (var userId in userIds)
-            {
-                await RemoveUserFromDepartmentAsync(userId, group);
-            }
+            await RemoveUsersFromDepartmentAsync(userIds, group);
 
             await PublishIfChangedAsync(group, before);
         }
@@ -640,6 +618,21 @@ public class GroupController(
         await userManager.AddUserIntoGroupAsync(userId, group.ID, notifyWebSocket: false);
     }
 
+    private async Task TransferUsersToDepartmentAsync(IEnumerable<Guid> userIds, GroupInfo group)
+    {
+        var validIds = new List<Guid>();
+
+        foreach (var userId in userIds.Distinct())
+        {
+            if (await ValidateUserAsync(userId))
+            {
+                validIds.Add(userId);
+            }
+        }
+
+        await userManager.AddUsersIntoGroupAsync(validIds, group.ID);
+    }
+
     private async Task<bool> ValidateUserAsync(Guid userId)
     {
         var user = await userManager.GetUsersAsync(userId);
@@ -649,16 +642,19 @@ public class GroupController(
                !await userManager.IsGuestAsync(userId);
     }
 
-    private async Task RemoveUserFromDepartmentAsync(Guid userId, GroupInfo group)
+    private async Task RemoveUsersFromDepartmentAsync(IEnumerable<Guid> userIds, GroupInfo group)
     {
-        if (userId == Guid.Empty || !await userManager.UserExistsAsync(userId))
+        var existingIds = new List<Guid>();
+
+        foreach (var userId in userIds.Distinct())
         {
-            return;
+            if (userId != Guid.Empty && await userManager.UserExistsAsync(userId))
+            {
+                existingIds.Add(userId);
+            }
         }
 
-        var user = await userManager.GetUsersAsync(userId);
-        await userManager.RemoveUserFromGroupAsync(user.Id, group.ID);
-        await userManager.UpdateUserInfoAsync(user, notifyWebSocket: false);
+        await userManager.RemoveUsersFromGroupAsync(existingIds, group.ID);
     }
 }
 

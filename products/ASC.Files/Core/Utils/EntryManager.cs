@@ -1864,7 +1864,8 @@ public class EntryManager(IDaoFactory daoFactory,
         }
 
 
-        using (var tmpStream = new MemoryStream())
+        // a temporary file, not the memory: a saved version is as large as the document, and several are saved at once
+        await using (var tmpStream = tempStream.Create())
         {
             if (stream != null)
             {
@@ -2627,7 +2628,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         return properties;
     }
-    private async Task<File<T>> SubmitFillingRoomFormAsync<T>(File<T> file, Folder<T> room, string fillingSessionId, string formsDataUrl, MemoryStream tmpStream, string comment, IFileDao<T> fileDao, IFolderDao<T> folderDao)
+    private async Task<File<T>> SubmitFillingRoomFormAsync<T>(File<T> file, Folder<T> room, string fillingSessionId, string formsDataUrl, Stream tmpStream, string comment, IFileDao<T> fileDao, IFolderDao<T> folderDao)
     {
         var userId = securityContext.CurrentAccount.ID;
         var properties = await daoFactory.GetFileDao<T>().GetProperties(file.Id);

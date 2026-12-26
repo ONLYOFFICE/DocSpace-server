@@ -148,8 +148,7 @@ public class DocumentsBackupStorage(SetupInfo setupInfo,
 
         while ((bytesRead = await source.ReadAsync(buffer.AsMemory(0, (int)setupInfo.ChunkUploadSize), token)) > 0)
         {
-            using var theMemStream = new MemoryStream();
-            await theMemStream.WriteAsync(buffer.AsMemory(0, bytesRead), token);
+            using var theMemStream = new MemoryStream(buffer, 0, bytesRead);
 
             if (token.IsCancellationRequested)
             {

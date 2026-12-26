@@ -323,27 +323,53 @@ public abstract class BaseIndexer<T>(Client client,
 
     internal async Task IndexAsync(T data, bool immediately = true, TooManyRequestsRetry retry = null)
     {
+        await using var content = await OpenContentAsync(data);
+
+        if (content != null && data is ISearchItemDocument item)
+        {
+            if (!CheckExist(data))
+            {
+                return;
+            }
+
+            var writer = DocumentContentWriter.Create(item, content, i => client.Instance.SourceSerializer.SerializeToBytes((T)i));
+
+            await RunAsync(() => SendContentAsync(data, writer, immediately));
+
+            return;
+        }
+
         // the preparation reads a file from the storage and encodes it: only the request is repeated
         if (!await BeforeIndexAsync(data))
         {
             return;
         }
 
-        if (retry == null)
-        {
-            await SendAsync();
-        }
-        else
-        {
-            await retry.RunAsync(SendAsync);
-        }
+        await RunAsync(() => client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately)));
 
         return;
 
-        Task SendAsync()
+        Task RunAsync(Func<Task> sendAsync)
         {
-            return client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately));
+            return retry == null ? sendAsync() : retry.RunAsync(sendAsync);
         }
+    }
+
+    // The same request as IndexAsync of the client with GetMeta, with the body written straight to the connection.
+    private Task SendContentAsync(T data, DocumentContentWriter writer, bool immediately)
+    {
+        var parameters = new IndexRequestParameters { Pipeline = AttachmentPipeline.Name };
+
+        if (immediately)
+        {
+            parameters.Refresh = OpenSearch.Net.Refresh.True;
+        }
+
+        var body = PostData.StreamHandler(writer,
+            (_, _) => throw new NotSupportedException("The content is written by an asynchronous request only."),
+            (w, target, token) => w.WriteAsync(target, token));
+
+        return client.Instance.LowLevel.IndexAsync<IndexResponse>(data.IndexName, data.Id.ToString(CultureInfo.InvariantCulture), body, parameters);
     }
 
     internal async Task IndexAsync(List<T> data, bool immediately = true)
@@ -587,6 +613,15 @@ public abstract class BaseIndexer<T>(Client client,
         }
 
         return response.Count;
+    }
+
+    /// <summary>
+    /// Opens the content of the file to index with the item, a seekable stream the caller disposes, or gives null when
+    /// the item is indexed without a content.
+    /// </summary>
+    protected virtual Task<Stream> OpenContentAsync(T data)
+    {
+        return Task.FromResult<Stream>(null);
     }
 
     protected virtual Task<bool> BeforeIndexAsync(T data)

@@ -55,7 +55,38 @@ public abstract class FileOperation : DistributedTaskProgress
     public string Src { get; set; }
     public int Progress { get; set; }
 
-    public string Result { get; set; }
+    /// <summary>
+    /// What the operation reports: the handled entries, or the address of an archive. The entries added by
+    /// <see cref="AddToResult"/> join it when it is read, so that an operation on many entries does not copy the whole
+    /// text for each of them.
+    /// </summary>
+    public string Result
+    {
+        get
+        {
+            lock (_resultTail)
+            {
+                if (_resultTail.Length > 0)
+                {
+                    _result += _resultTail.ToString();
+                    _resultTail.Clear();
+                }
+
+                return _result;
+            }
+        }
+        set
+        {
+            lock (_resultTail)
+            {
+                _result = value;
+                _resultTail.Clear();
+            }
+        }
+    }
+
+    private string _result;
+    private readonly StringBuilder _resultTail = new();
 
     public bool Finish { get; set; }
     public bool Hold { get; set; }
@@ -98,6 +129,14 @@ public abstract class FileOperation : DistributedTaskProgress
         Err = "";
         Process = 0;
         Finish = false;
+    }
+
+    protected void AddToResult(string entry)
+    {
+        lock (_resultTail)
+        {
+            _resultTail.Append(entry).Append(SplitChar);
+        }
     }
 
     protected void IncrementProgress()
@@ -316,6 +355,8 @@ public abstract class FileOperation<T, TId> : FileOperation where T : FileOperat
     protected ILogger Logger { get; private set; }
     protected internal List<TId> Folders { get; }
     protected internal List<TId> Files { get; }
+    protected HashSet<TId> FolderIds => field ??= Folders.ToHashSet();
+    protected HashSet<TId> FileIds => field ??= Files.ToHashSet();
     protected IDictionary<string, StringValues> Headers { get; } = new Dictionary<string, StringValues>();
     protected ExternalSessionSnapshot SessionSnapshot { get; }
 
@@ -452,8 +493,8 @@ public abstract class FileOperation<T, TId> : FileOperation where T : FileOperat
     protected async Task ProgressStep(TId folderId = default, TId fileId = default)
     {
         if (Equals(folderId, default(TId)) && Equals(fileId, default(TId))
-            || !Equals(folderId, default(TId)) && Folders.Contains(folderId)
-            || !Equals(fileId, default(TId)) && Files.Contains(fileId))
+            || !Equals(folderId, default(TId)) && FolderIds.Contains(folderId)
+            || !Equals(fileId, default(TId)) && FileIds.Contains(fileId))
         {
             IncrementProgress();
             await PublishChangesThrottled();
@@ -463,9 +504,9 @@ public abstract class FileOperation<T, TId> : FileOperation where T : FileOperat
     protected bool ProcessedFolder(TId folderId)
     {
         Process++;
-        if (Folders.Contains(folderId))
+        if (FolderIds.Contains(folderId))
         {
-            Result += $"folder_{folderId}{SplitChar}";
+            AddToResult($"folder_{folderId}");
 
             return true;
         }
@@ -476,9 +517,9 @@ public abstract class FileOperation<T, TId> : FileOperation where T : FileOperat
     protected bool ProcessedFile(TId fileId)
     {
         Process++;
-        if (Files.Contains(fileId))
+        if (FileIds.Contains(fileId))
         {
-            Result += $"file_{fileId}{SplitChar}";
+            AddToResult($"file_{fileId}");
 
             return true;
         }

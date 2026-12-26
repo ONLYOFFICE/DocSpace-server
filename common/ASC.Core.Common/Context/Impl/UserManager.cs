@@ -568,6 +568,85 @@ public class UserManager(
         return (await GetUsersAsync(employeeStatus)).Where(u => IsUserInGroupInternal(u.Id, groupId, refs)).ToArray();
     }
 
+    /// <summary>
+    /// Adds the users to a group of the portal together: added one by one, each of them made the next one read every
+    /// membership of the portal again. Not for the system groups, which decide the type of a user and the paid users count.
+    /// </summary>
+    public async Task AddUsersIntoGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        var group = await GetGroupInfoAsync(groupId);
+
+        if (group.ID == Constants.LostGroupInfo.ID)
+        {
+            return;
+        }
+
+        if (group.CategoryID == Constants.SysGroupCategoryId)
+        {
+            throw new ArgumentException("A system group takes its members one by one", nameof(groupId));
+        }
+
+        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        foreach (var userId in ids)
+        {
+            var user = await GetUsersAsync(userId);
+
+            await permissionContext.DemandPermissionsAsync(new UserGroupObject(new UserAccount(user, tenantId, userFormatter), groupId),
+                Constants.Action_EditGroups);
+        }
+
+        await userService.SaveUserGroupRefsAsync(tenantId, ids, groupId);
+
+        foreach (var userId in ids)
+        {
+            ResetGroupCache(userId);
+        }
+    }
+
+    /// <summary>
+    /// Takes the users out of a group of the portal together, the opposite of <see cref="AddUsersIntoGroupAsync"/>. It
+    /// asks for the right to edit each of them as well, and a refusal for one leaves all of them in the group.
+    /// </summary>
+    public async Task RemoveUsersFromGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        var group = await GetGroupInfoAsync(groupId);
+
+        if (group.ID == Constants.LostGroupInfo.ID)
+        {
+            return;
+        }
+
+        if (group.CategoryID == Constants.SysGroupCategoryId)
+        {
+            throw new ArgumentException("A system group loses its members one by one", nameof(groupId));
+        }
+
+        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        foreach (var userId in ids)
+        {
+            var user = await GetUsersAsync(userId);
+
+            await permissionContext.DemandPermissionsAsync(new UserGroupObject(new UserAccount(user, tenantId, userFormatter), groupId),
+                Constants.Action_EditGroups);
+
+            if (!IsSystemUser(userId))
+            {
+                await permissionContext.DemandPermissionsAsync(new UserSecurityProvider(userId), Constants.Action_EditUser);
+            }
+        }
+
+        await userService.RemoveUserGroupRefsAsync(tenantId, ids, groupId);
+
+        foreach (var userId in ids)
+        {
+            ResetGroupCache(userId);
+        }
+    }
+
     public async Task AddUserIntoGroupAsync(Guid userId, Guid groupId, bool notifyWebSocket = true)
     {
         if (Constants.LostUser.Id == userId || Constants.LostGroupInfo.ID == groupId)

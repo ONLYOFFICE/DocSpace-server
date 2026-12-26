@@ -2101,17 +2101,11 @@ public class FileStorageService //: IFileStorageService
 
             if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
             {
-                var (cloneStreamForCheck, cloneStreamForSave) = await GetCloneMemoryStreams(stream);
-                try
-                {
-                    file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                    file = await fileDao.SaveFileAsync(file, cloneStreamForSave);
-                }
-                finally
-                {
-                    await cloneStreamForCheck.DisposeAsync();
-                    await cloneStreamForSave.DisposeAsync();
-                }
+                var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                await using var bufferedStream = isBuffered ? checkedStream : null;
+
+                file.Category = await fileChecker.CheckExtendedPDFstream(checkedStream) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
+                file = await fileDao.SaveFileAsync(file, checkedStream);
             }
             else
             {
@@ -2136,17 +2130,11 @@ public class FileStorageService //: IFileStorageService
 
                     if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
                     {
-                        var (cloneStreamForCheck, cloneStreamForSave) = await GetCloneMemoryStreams(stream);
-                        try
-                        {
-                            file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                            file = await fileDao.SaveFileAsync(file, cloneStreamForSave, folder);
-                        }
-                        finally
-                        {
-                            await cloneStreamForCheck.DisposeAsync();
-                            await cloneStreamForSave.DisposeAsync();
-                        }
+                        var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                        await using var bufferedStream = isBuffered ? checkedStream : null;
+
+                        file.Category = await fileChecker.CheckExtendedPDFstream(checkedStream) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
+                        file = await fileDao.SaveFileAsync(file, checkedStream, folder);
                     }
                     else
                     {
@@ -2223,17 +2211,11 @@ public class FileStorageService //: IFileStorageService
 
                     if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
                     {
-                        var (cloneStreamForCheck, cloneStreamForSave) = await GetCloneMemoryStreams(stream);
-                        try
-                        {
-                            file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                            file = await fileDao.SaveFileAsync(file, cloneStreamForSave);
-                        }
-                        finally
-                        {
-                            await cloneStreamForCheck.DisposeAsync();
-                            await cloneStreamForSave.DisposeAsync();
-                        }
+                        var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                        await using var bufferedStream = isBuffered ? checkedStream : null;
+
+                        file.Category = await fileChecker.CheckExtendedPDFstream(checkedStream) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
+                        file = await fileDao.SaveFileAsync(file, checkedStream);
                     }
                     else
                     {
@@ -3076,14 +3058,6 @@ public class FileStorageService //: IFileStorageService
         }
 
         return InternalGetThirdPartyAsync(providerDao);
-    }
-
-    private async Task<(MemoryStream, MemoryStream)> GetCloneMemoryStreams(Stream stream)
-    {
-        await using var memoryStream = new MemoryStream();
-        await stream.CopyToAsync(memoryStream);
-
-        return (await tempStream.CloneMemoryStream(memoryStream, 300), await tempStream.CloneMemoryStream(memoryStream));
     }
 
     private static IAsyncEnumerable<ThirdPartyParams> InternalGetThirdPartyAsync(IProviderDao providerDao)

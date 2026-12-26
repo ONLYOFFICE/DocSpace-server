@@ -42,6 +42,8 @@ public class NextcloudWorkspaceMigrator : Migrator
     private string _takeout;
 
     private readonly Regex _emailRegex = new(@"(\S*@\S*\.\S*)");
+    private HashSet<string> _storages = [];
+    private Dictionary<string, List<NCFileCache>> _filesByStorage;
     private readonly Regex _phoneRegex = new(@"(\+?\d+)");
 
     public NextcloudWorkspaceMigrator(
@@ -136,6 +138,8 @@ public class NextcloudWorkspaceMigrator : Migrator
                 await ReportProgressAsync(60, MigrationResource.DumpParse);
             }
             var users = DbExtractUser(dbFile);
+            _storages = users.Values.Select(u => u.Storage.RootKey).Where(k => k != null).ToHashSet();
+            _filesByStorage = null;
             double progress = 60;
             foreach (var user in users)
             {
@@ -208,6 +212,7 @@ public class NextcloudWorkspaceMigrator : Migrator
             {
                 await ReportProgressAsync(90, MigrationResource.DataProcessing);
             }
+            _filesByStorage = null;
             DbExtractGroup(dbFile);
         }
         catch (Exception e) when (IsStopped(e, _cancellationToken))
@@ -269,9 +274,7 @@ public class NextcloudWorkspaceMigrator : Migrator
 
     private void DbExtractGroup(string dbFile)
     {
-        var sqlFile = File.ReadAllText(dbFile);
-
-        var groupList = GetDumpChunk("oc_groups", sqlFile);
+        var groupList = NextcloudDumpReader.ReadRows(dbFile, "oc_groups", values => values);
         if (groupList == null)
         {
             return;
@@ -284,7 +287,7 @@ public class NextcloudWorkspaceMigrator : Migrator
             MigrationInfo.Groups.Add(group.Info.Name, group);
         }
 
-        var usersInGroups = GetDumpChunk("oc_group_user", sqlFile);
+        var usersInGroups = NextcloudDumpReader.ReadRows(dbFile, "oc_group_user", values => values);
         foreach (var user in usersInGroups)
         {
             var userGroupGid = user[0];
@@ -293,112 +296,11 @@ public class NextcloudWorkspaceMigrator : Migrator
         }
     }
 
-    /// <summary>
-    /// The rows of a table as the dump lists them, each row as its values in column order with NULL as the text
-    /// "NULL", or null when the dump has no data for the table. A MySQL or MariaDB dump holds them in an INSERT,
-    /// a PostgreSQL dump in a COPY block.
-    /// </summary>
-    private static IEnumerable<string[]> GetDumpChunk(string tableName, string dump)
-    {
-        return GetInsertRows(tableName, dump) ?? GetCopyRows(tableName, dump);
-    }
-
-    private static List<string[]> GetInsertRows(string tableName, string dump)
-    {
-        // A dump writes the rows of an INSERT either on its line or one per line after VALUES. A line break inside
-        // a value is escaped in a dump, so the statement ends at the first ";" that ends a line.
-        var regex = new Regex($@"INSERT INTO `{tableName}` VALUES\s*(.*?);[ \t]*(\r?\n|\z)", RegexOptions.Singleline);
-        var match = regex.Match(dump);
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var entryRegex = new Regex(@"(\(.*?\))[,;]");
-        var accountDataMatches = entryRegex.Matches(match.Groups[1].Value + ";");
-        return accountDataMatches
-            .Select(m => m.Groups[1].Value.Trim('(', ')').Split(',').Select(s => s.Trim('\'')).ToArray())
-            .ToList();
-    }
-
-    private static List<string[]> GetCopyRows(string tableName, string dump)
-    {
-        // pg_dump writes the rows after "COPY schema.table (columns) FROM stdin;", one per line with the values
-        // separated by tabs, and ends them with a line "\."
-        var regex = new Regex($@"^COPY (?:""?\w+""?\.)?""?{tableName}""? \([^)]*\) FROM stdin;[ \t]*\r?\n", RegexOptions.Multiline);
-        var match = regex.Match(dump);
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var rows = new List<string[]>();
-        var position = match.Index + match.Length;
-        while (position < dump.Length)
-        {
-            var end = dump.IndexOf('\n', position);
-            if (end < 0)
-            {
-                end = dump.Length;
-            }
-
-            var line = dump[position..end].TrimEnd('\r');
-            position = end + 1;
-            if (line == @"\.")
-            {
-                break;
-            }
-
-            rows.Add(line.Split('\t').Select(UnescapeCopyValue).ToArray());
-        }
-
-        return rows;
-    }
-
-    private static string UnescapeCopyValue(string value)
-    {
-        if (value == @"\N")
-        {
-            return "NULL";
-        }
-
-        if (!value.Contains('\\'))
-        {
-            return value;
-        }
-
-        var result = new StringBuilder(value.Length);
-        for (var i = 0; i < value.Length; i++)
-        {
-            if (value[i] != '\\' || i == value.Length - 1)
-            {
-                result.Append(value[i]);
-                continue;
-            }
-
-            i++;
-            result.Append(value[i] switch
-            {
-                'b' => '\b',
-                'f' => '\f',
-                'n' => '\n',
-                'r' => '\r',
-                't' => '\t',
-                'v' => '\v',
-                _ => value[i]
-            });
-        }
-
-        return result.ToString();
-    }
-
     private Dictionary<string, MigrationUser> DbExtractUser(string dbFile)
     {
         var usersData = new Dictionary<string, MigrationUser>();
 
-        var sqlFile = File.ReadAllText(dbFile);
-
-        var accounts = GetDumpChunk("oc_accounts", sqlFile);
+        var accounts = NextcloudDumpReader.ReadRows(dbFile, "oc_accounts", values => values);
         if (accounts == null)
         {
             return usersData;
@@ -415,7 +317,7 @@ public class NextcloudWorkspaceMigrator : Migrator
             });
         }
 
-        var accountsData = GetDumpChunk("oc_accounts_data", sqlFile);
+        var accountsData = NextcloudDumpReader.ReadRows(dbFile, "oc_accounts_data", values => values);
         if (accountsData != null)
         {
             foreach (var values in accountsData)
@@ -479,7 +381,7 @@ public class NextcloudWorkspaceMigrator : Migrator
             throw new Exception("accounts_data not found");
         }
 
-        var storages = GetDumpChunk("oc_storages", sqlFile);
+        var storages = NextcloudDumpReader.ReadRows(dbFile, "oc_storages", values => values);
         if (storages != null)
         {
             foreach (var values in storages)
@@ -493,6 +395,53 @@ public class NextcloudWorkspaceMigrator : Migrator
         return usersData;
     }
 
+    // The dump holds the files and the shares of all users: it is read once, and of the files only the users' own are
+    // kept, not the previews and the caches of the installation, which are most of the rows.
+    private void LoadFileCache(string dbFile)
+    {
+        if (_filesByStorage != null)
+        {
+            return;
+        }
+
+        var filesByStorage = new Dictionary<string, List<NCFileCache>>();
+        var filesById = new Dictionary<int, NCFileCache>();
+
+        NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values =>
+        {
+            if (!_storages.Contains(values[1]))
+            {
+                return null;
+            }
+
+            var file = new NCFileCache { FileId = int.Parse(values[0]), Path = values[2], Share = [] };
+            if (!filesByStorage.TryGetValue(values[1], out var files))
+            {
+                filesByStorage.Add(values[1], files = []);
+            }
+
+            files.Add(file);
+            filesById.TryAdd(file.FileId, file);
+
+            return file;
+        });
+
+        NextcloudDumpReader.ReadRows(dbFile, "oc_share", values =>
+        {
+            if (!filesById.TryGetValue(int.Parse(values[10]), out var file))
+            {
+                return null;
+            }
+
+            var share = new NCShare { Id = int.Parse(values[0]), ShareWith = values[2], Premissions = int.Parse(values[12]) };
+            file.Share.Add(share);
+
+            return share;
+        });
+
+        _filesByStorage = filesByStorage;
+    }
+
     private void ParseStorage(string key, MigrationUser user, string dbFile)
     {
         var rootFolder = GetBackupRoot();
@@ -504,43 +453,14 @@ public class NextcloudWorkspaceMigrator : Migrator
             return;
         }
 
-        var sqlFile = File.ReadAllText(dbFile);
+        LoadFileCache(dbFile);
 
-        var filesAndFolders = new List<NCFileCache>();
-        var fileCaches = GetDumpChunk("oc_filecache", sqlFile);
-        if (fileCaches != null)
+        var filesAndFolders = user.Storage.RootKey != null && _filesByStorage.TryGetValue(user.Storage.RootKey, out var files) ? files : [];
+        var folderIds = new Dictionary<string, int>(filesAndFolders.Count);
+        foreach (var entry in filesAndFolders)
         {
-            foreach (var values in fileCaches)
-            {
-                if (user.Storage.RootKey != values[1])
-                {
-                    continue;
-                }
-
-                filesAndFolders.Add(new NCFileCache
-                {
-                    FileId = int.Parse(values[0]),
-                    Path = values[2],
-                    Share = []
-                });
-            }
-        }
-
-        var shares = GetDumpChunk("oc_share", sqlFile);
-        if (shares != null)
-        {
-            foreach (var values in shares)
-            {
-                var fileId = int.Parse(values[10]);
-                var file = filesAndFolders.FirstOrDefault(ff => ff.FileId == fileId);
-
-                file?.Share.Add(new NCShare
-                {
-                    Id = int.Parse(values[0]),
-                    ShareWith = values[2],
-                    Premissions = int.Parse(values[12])
-                });
-            }
+            // the dump may list an id or a path twice: the first one counts
+            folderIds.TryAdd(entry.Path, entry.FileId);
         }
 
         var j = 1;
@@ -578,7 +498,7 @@ public class NextcloudWorkspaceMigrator : Migrator
                         {
                             Id = entry.FileId,
                             Level = j++,
-                            ParentId = split.Length > 1 ? filesAndFolders.FirstOrDefault(ff => ff.Path == string.Join('/', split[..(split.Length - 1)])).FileId : int.Parse(user.Storage.RootKey),
+                            ParentId = split.Length > 1 ? folderIds[string.Join('/', split[..^1])] : int.Parse(user.Storage.RootKey),
                             Title = split.Last()
                         };
                         user.Storage.Folders.Add(folder);
@@ -594,7 +514,7 @@ public class NextcloudWorkspaceMigrator : Migrator
                             Id = entry.FileId,
                             Path = tmpPath,
                             Title = split.Last(),
-                            Folder = split.Length > 1 ? filesAndFolders.FirstOrDefault(ff => ff.Path == string.Join('/', split[..(split.Length - 1)])).FileId : int.Parse(user.Storage.RootKey)
+                            Folder = split.Length > 1 ? folderIds[string.Join('/', split[..^1])] : int.Parse(user.Storage.RootKey)
                         };
                         user.Storage.Files.Add(file);
                         AddShare(user, entry, true);

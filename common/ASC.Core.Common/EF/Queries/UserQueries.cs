@@ -253,6 +253,30 @@ public partial class UserDbContext
     }
 
     [PreCompileQuery]
+    public Task<int> RemoveUsersFromGroupAsync(int tenantId, IEnumerable<Guid> userIds, Guid groupId, DateTime modified)
+    {
+        return Queries.RemoveUsersFromGroupAsync(this, tenantId, userIds, groupId, modified);
+    }
+
+    [PreCompileQuery]
+    public Task<int> TouchUsersAsync(int tenantId, IEnumerable<Guid> userIds, DateTime modified)
+    {
+        return Queries.TouchUsersAsync(this, tenantId, userIds, modified);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<Guid> ExistingUserIdsAsync(int tenantId, IEnumerable<Guid> ids)
+    {
+        return Queries.ExistingUserIdsAsync(this, tenantId, ids);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<Guid> UserIdsWithGroupRefAsync(int tenantId, IEnumerable<Guid> userIds, Guid groupId, UserGroupRefType refType)
+    {
+        return Queries.UserIdsWithGroupRefAsync(this, tenantId, userIds, groupId, refType);
+    }
+
+    [PreCompileQuery]
     public Task<UserPhoto> UserPhotoAsync(int tenantId, Guid userId)
     {
         return Queries.UserPhotoAsync(this, tenantId, userId);
@@ -503,6 +527,21 @@ static file class Queries
                 .ExecuteUpdateAsync(q => q.SetProperty(p => p.Removed, true)
                                           .SetProperty(p => p.LastModified, DateTime.UtcNow));
 
+    // Not precompiled on purpose: an ExecuteUpdate. The members and the manager alike
+    public static readonly Func<UserDbContext, int, IEnumerable<Guid>, Guid, DateTime, Task<int>> RemoveUsersFromGroupAsync =
+        (UserDbContext ctx, int tenantId, IEnumerable<Guid> userIds, Guid groupId, DateTime modified) =>
+            ctx.UserGroups
+                .Where(r => r.TenantId == tenantId && userIds.Contains(r.Userid) && r.UserGroupId == groupId)
+                .ExecuteUpdateAsync(q => q.SetProperty(p => p.Removed, true)
+                                          .SetProperty(p => p.LastModified, modified));
+
+    // Not precompiled on purpose: an ExecuteUpdate
+    public static readonly Func<UserDbContext, int, IEnumerable<Guid>, DateTime, Task<int>> TouchUsersAsync =
+        (UserDbContext ctx, int tenantId, IEnumerable<Guid> userIds, DateTime modified) =>
+            ctx.Users
+                .Where(r => r.TenantId == tenantId && userIds.Contains(r.Id))
+                .ExecuteUpdateAsync(q => q.SetProperty(p => p.LastModified, modified));
+
     public static readonly Func<UserDbContext, int, Guid, Task<User>> UserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (UserDbContext ctx, int tenantId, Guid userId) =>
@@ -576,6 +615,16 @@ static file class Queries
                 ctx.Users
                     .Where(r => tenantId == Tenant.DefaultTenant || r.TenantId == tenantId)
                     .Any(r => r.Email == email && r.Id != id && !r.Removed));
+
+    public static readonly Func<UserDbContext, int, IEnumerable<Guid>, IAsyncEnumerable<Guid>> ExistingUserIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, IEnumerable<Guid> ids) =>
+                ctx.Users.Where(r => r.TenantId == tenantId && ids.Contains(r.Id)).Select(r => r.Id));
+
+    public static readonly Func<UserDbContext, int, IEnumerable<Guid>, Guid, UserGroupRefType, IAsyncEnumerable<Guid>> UserIdsWithGroupRefAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, IEnumerable<Guid> userIds, Guid groupId, UserGroupRefType refType) =>
+                ctx.UserGroups.Where(r => r.TenantId == tenantId && userIds.Contains(r.Userid) && r.UserGroupId == groupId && r.RefType == refType).Select(r => r.Userid));
 
     public static readonly Func<UserDbContext, int, Guid, Task<User>> FirstOrDefaultUserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

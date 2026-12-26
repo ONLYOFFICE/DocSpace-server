@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Newtonsoft.Json;
-
 namespace ASC.Data.Backup.Tasks;
 
 [Scope]
@@ -51,21 +49,21 @@ public partial class BackupPortalTask(
     : PortalTaskBase(dbFactory, logger, storageFactory, storageFactoryConfig, moduleProvider)
 {
     private string BackupFilePath { get; set; }
-    private int Limit { get; set; }
 
     private const int MaxLength = 250;
-    private const int BatchLimit = 5000;
+
+    // the reader of a table is open for as long as the table is written, not for one page of it
+    private const int ReadTableTimeoutInSeconds = 3600;
 
     private bool _dump = coreBaseSettings.Standalone;
 
     private string _missingFilesInfo;
 
-    public void Init(int tenantId, string toFilePath, int limit, IDataWriteOperator writeOperator, bool dump)
+    public void Init(int tenantId, string toFilePath, IDataWriteOperator writeOperator, bool dump)
     {
         ArgumentException.ThrowIfNullOrEmpty(toFilePath);
 
         BackupFilePath = toFilePath;
-        Limit = limit;
         WriteOperator = writeOperator;
         _dump = dump;
 
@@ -324,11 +322,6 @@ public partial class BackupPortalTask(
             }
 
             logger.DebugDumpTableDataStart(t);
-            bool searchWithPrimary;
-            string primaryIndex;
-            var primaryIndexStep = 0;
-            var primaryIndexStart = 0;
-
             List<string> columns;
 
             await using (var connection = DbFactory.OpenConnection(connectionString: connectionString))
@@ -341,66 +334,17 @@ public partial class BackupPortalTask(
                     .ToList();
             }
 
-            await using (var connection = DbFactory.OpenConnection())
+            // one statement for the whole table: read by pages of ids, it ended at the first page without rows, and the
+            // rows after a gap in the ids were left out of the dump
+            await using (var connection = DbFactory.OpenConnection(connectionString: connectionString))
             {
-                var command = connection.CreateCommand();
-                command.CommandText = $"select COLUMN_NAME from information_schema.`COLUMNS` where TABLE_SCHEMA = '{connection.Database}' and TABLE_NAME = '{t}' and COLUMN_KEY = 'PRI' and DATA_TYPE = 'int'";
-                primaryIndex = ExecuteList(command).ConvertAll(r => Convert.ToString(r[0])).FirstOrDefault();
+                var command = connection.CreateCommand().WithTimeout(ReadTableTimeoutInSeconds);
+                command.CommandText = $"select {string.Join(',', columns)} from `{t}`";
+
+                logger.DebugSaveTable(t);
+                await using var reader = await command.ExecuteReaderAsync();
+                await TableDumpWriter.WriteAsync(reader, t, columns, CrossPlatform.PathCombine(dir, t));
             }
-
-            await using (var connection = DbFactory.OpenConnection())
-            {
-                var command = connection.CreateCommand();
-                command.CommandText = $"SHOW INDEXES FROM {t} WHERE COLUMN_NAME='{primaryIndex}' AND seq_in_index=1";
-                var isLeft = ExecuteList(command);
-                searchWithPrimary = isLeft.Count == 1;
-            }
-
-            if (searchWithPrimary)
-            {
-                await using var connection = DbFactory.OpenConnection();
-                var command = connection.CreateCommand();
-                command.CommandText = $"select max({primaryIndex}), min({primaryIndex}) from {t}";
-                var minMax = ExecuteList(command).ConvertAll(r => new Tuple<int, int>(Convert.ToInt32(r[0]), Convert.ToInt32(r[1]))).FirstOrDefault();
-                primaryIndexStart = minMax.Item2;
-                primaryIndexStep = (minMax.Item1 - minMax.Item2) / count;
-
-                if (primaryIndexStep < Limit)
-                {
-                    primaryIndexStep = Limit;
-                }
-            }
-
-            var path = CrossPlatform.PathCombine(dir, t);
-
-            var offset = 0;
-
-            do
-            {
-                List<object[]> result;
-
-                if (searchWithPrimary)
-                {
-                    result = GetDataWithPrimary(t, columns, primaryIndex, primaryIndexStart, primaryIndexStep, connectionString);
-                    primaryIndexStart += primaryIndexStep;
-                }
-                else
-                {
-                    result = GetData(t, columns, offset, connectionString);
-                }
-
-                offset += Limit;
-
-                var resultCount = result.Count;
-
-                if (resultCount == 0)
-                {
-                    break;
-                }
-
-                SaveToFile(path, t, columns, result);
-            } while (true);
-
 
             await SetStepCompleted();
             logger.DebugDumpTableDataStop(t);
@@ -409,86 +353,6 @@ public partial class BackupPortalTask(
         {
             logger.ErrorDumpTableData(e);
             throw;
-        }
-    }
-
-    private List<object[]> GetData(string t, IEnumerable<string> columns, int offset, string connectionString)
-    {
-        using var connection = DbFactory.OpenConnection(connectionString: connectionString);
-        var command = connection.CreateCommand();
-        var selects = string.Join(',', columns);
-        command.CommandText = $"select {selects} from {t} LIMIT {offset}, {Limit}";
-
-        return ExecuteList(command);
-    }
-
-    private List<object[]> GetDataWithPrimary(string t, IEnumerable<string> columns, string primary, int start, int step, string connectionString)
-    {
-        using var connection = DbFactory.OpenConnection(connectionString: connectionString);
-        var command = connection.CreateCommand();
-        var selects = string.Join(',', columns);
-        command.CommandText = $"select {selects} from {t} where {primary} BETWEEN  {start} and {start + step} ";
-
-        return ExecuteList(command);
-    }
-
-    private void SaveToFile(string path, string t, IReadOnlyCollection<string> columns, List<object[]> data)
-    {
-        logger.DebugSaveTable(t);
-        List<object[]> portion;
-        while ((portion = data.Take(BatchLimit).ToList()).Count > 0)
-        {
-            using (var sw = new StreamWriter(path, true))
-            using (var writer = new JsonTextWriter(sw))
-            {
-                writer.QuoteChar = '\'';
-                writer.DateFormatString = "yyyy-MM-dd HH:mm:ss";
-                sw.Write("REPLACE INTO `{0}` ({1}) VALUES ", t, string.Join(",", columns));
-                sw.WriteLine();
-
-                for (var j = 0; j < portion.Count; j++)
-                {
-                    var obj = portion[j];
-                    sw.Write("(");
-
-                    for (var i = 0; i < obj.Length; i++)
-                    {
-                        if (obj[i] is byte[] byteArray && byteArray.Length != 0)
-                        {
-                            sw.Write("0x");
-                            foreach (var b in byteArray)
-                            {
-                                sw.Write("{0:x2}", b);
-                            }
-                        }
-                        else
-                        {
-                            if (obj[i] is string s)
-                            {
-                                sw.Write("'" + s.Replace("\\", "\\\\").Replace("\r", "\\r").Replace("'", "\\'").Replace("\n", "\\n") + "'");
-                            }
-                            else
-                            {
-                                var ser = new JsonSerializer();
-                                ser.Serialize(writer, obj[i]);
-                            }
-                        }
-
-                        if (i != obj.Length - 1)
-                        {
-                            sw.Write(",");
-                        }
-                    }
-
-                    sw.Write(")");
-
-                    sw.Write(j != portion.Count - 1 ? "," : ";");
-
-                    sw.WriteLine();
-                }
-            }
-
-            data = data.Skip(BatchLimit).ToList();
         }
     }
 
@@ -554,44 +418,13 @@ public partial class BackupPortalTask(
                 foreach (var table in tablesToProcess)
                 {
                     logger.DebugBeginLoadTable(table.Name);
-                    using var data = new DataTable(table.Name);
-                    ActionInvoker.Try(
-                        state =>
-                        {
-                            data.Clear();
-                            int counts;
-                            var offset = 0;
-                            do
-                            {
-                                var t = (TableInfo)state;
-                                var dataAdapter = DbFactory.CreateDataAdapter();
-                                dataAdapter.SelectCommand = module.CreateSelectCommand(connection.Fix(), TenantId, t, Limit, offset).WithTimeout(600);
-                                counts = ((DbDataAdapter)dataAdapter).Fill(data);
-                                offset += Limit;
-                            } while (counts == Limit);
-                        },
-                        table,
-                        maxAttempts: 5,
-                        onFailure: error => throw ThrowHelper.CantBackupTable(table.Name, error),
-                        onAttemptFailure: logger.WarningBackupAttemptFailure);
-
-                    foreach (var col in data.Columns.Cast<DataColumn>().Where(col => col.DataType == typeof(DateTime)))
-                    {
-                        col.DateTimeMode = DataSetDateTime.Unspecified;
-                    }
-
-                    module.PrepareData(data, backupCorrection);
-
-                    logger.DebugEndLoadTable(table.Name);
-
                     logger.DebugBeginSavingTable(table.Name);
 
-                    await using (var file = tempStream.Create())
+                    await using (var file = await ReadTableAsync(connection, module, table, backupCorrection))
                     {
-                        data.WriteXml(file, XmlWriteMode.WriteSchema);
-                        data.Clear();
+                        logger.DebugEndLoadTable(table.Name);
 
-                        await writer.WriteEntryAsync(KeyHelper.GetTableZipKey(module, data.TableName), file, progressAction);
+                        await writer.WriteEntryAsync(KeyHelper.GetTableZipKey(module, table.Name), file, progressAction);
                     }
 
                     logger.DebugEndSavingTable(table.Name);
@@ -600,6 +433,33 @@ public partial class BackupPortalTask(
 
             logger.DebugEndSavingDataForModule(module.ModuleName);
         }
+    }
+
+    private async Task<Stream> ReadTableAsync(DbConnection connection, IModuleSpecifics module, TableInfo table, BackupCorrection backupCorrection)
+    {
+        return await ActionInvoker.TryAsync<Stream>(
+            async () =>
+            {
+                var file = tempStream.Create();
+
+                try
+                {
+                    await using var command = module.CreateSelectCommand(connection.Fix(), TenantId, table).WithTimeout(ReadTableTimeoutInSeconds);
+                    await using var reader = await command.ExecuteReaderAsync();
+                    await TableXmlWriter.WriteAsync(reader, table.Name, file, data => module.PrepareData(data, backupCorrection));
+
+                    return file;
+                }
+                catch
+                {
+                    await file.DisposeAsync();
+
+                    throw;
+                }
+            },
+            maxAttempts: 5,
+            onFailure: error => throw ThrowHelper.CantBackupTable(table.Name, error),
+            onAttemptFailure: logger.WarningBackupAttemptFailure);
     }
 
     private async Task DoBackupStorageAsync(IDataWriteOperator writer, List<BackupFileInfo> files, Func<Task> progressAction, bool dump = false)

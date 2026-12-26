@@ -45,6 +45,8 @@ public class DeletePermissionsCheck<T>(
     AuthContext authContext)
     : IPermissionsChecker<FileDeleteOperationData<T>, T>
 {
+    private const int CheckBatchSize = 500;
+
     public async Task RunPermissionCheckAsync(FileDeleteOperationData<T> data)
     {
         if (data.FilesVersions != null && data.FilesVersions.Any() && data.Files.Any())
@@ -76,10 +78,32 @@ public class DeletePermissionsCheck<T>(
 
     private async Task CheckFilesAsync(List<T> data)
     {
-        foreach (var fileId in data)
+        foreach (var ids in data.Chunk(CheckBatchSize))
         {
-            var file = await fileDao.GetFileAsync(fileId);
-            await CheckFilePermissionsAsync([file], false, true, true);
+            var files = new Dictionary<T, File<T>>(ids.Length);
+            await foreach (var file in fileDao.GetFilesAsync(ids))
+            {
+                files.TryAdd(file.Id, file);
+            }
+
+            var errors = await CheckFilesPermissionsAsync(files.Values, true);
+
+            // in the order of the request: the answer names what is wrong with the first refused file
+            foreach (var id in ids)
+            {
+                if (!files.ContainsKey(id))
+                {
+                    // a third-party storage may spell the id of a file it returns in another way than the request
+                    var file = await fileDao.GetFileAsync(id);
+                    await CheckFilePermissionsAsync([file], false, true, true);
+                    continue;
+                }
+
+                if (errors.TryGetValue(id, out var error))
+                {
+                    throw new SecurityException(error);
+                }
+            }
         }
     }
 

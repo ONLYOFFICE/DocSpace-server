@@ -84,18 +84,19 @@ public static class HttpContextExtension
         }
     }
 
-    public static async Task<string> CalculateEtagAsync(IEnumerable<string> data)
+    /// <summary>
+    /// The ETag of a list of strings: another list, or the same strings cut in other places, gets another one.
+    /// </summary>
+    public static string CalculateEtag(IEnumerable<string> data)
     {
-        using var md5 = MD5.Create();
-        using var memoryStream = new MemoryStream();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
 
         foreach (var d in data)
         {
-            await memoryStream.WriteAsync(Encoding.UTF8.GetBytes(d).AsMemory(0, Encoding.UTF8.GetByteCount(d)));
+            hash.AppendData(Encoding.UTF8.GetBytes(d));
+            hash.AppendData([0]);
         }
 
-        var hash = await md5.ComputeHashAsync(memoryStream);
-        var hex = BitConverter.ToString(hash);
-        return hex.Replace("-", "");
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 }

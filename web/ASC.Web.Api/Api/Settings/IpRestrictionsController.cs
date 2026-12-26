@@ -72,7 +72,7 @@ public class IpRestrictionsController(
         var etagFromRequest = HttpContext.Request.Headers.IfNoneMatch;
         var result = await iPRestrictionsService.GetAsync(tenant.Id, etagFromRequest);
 
-        return HttpContext.TryGetFromCache(await HttpContextExtension.CalculateEtagAsync(result.Select(r => r.Ip))) ? null : result.Select(r => r.Map());
+        return HttpContext.TryGetFromCache(HttpContextExtension.CalculateEtag(result.Select(r => r.Ip))) ? null : result.Select(r => r.Map());
     }
 
     /// <remarks>
