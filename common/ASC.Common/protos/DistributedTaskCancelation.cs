@@ -45,4 +45,11 @@ public record DistributedTaskCancelation
     /// </summary>
     [ProtoMember(2)]
     public string Generation { get; set; }
+
+    /// <summary>
+    /// Whether the cleaner of a queue sent the message for an expired record, and nobody asked for the cancel. A task
+    /// that waits for a thread is not ended by it: its record can expire while the task is alive.
+    /// </summary>
+    [ProtoMember(3)]
+    public bool Expired { get; set; }
 }

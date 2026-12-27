@@ -80,7 +80,7 @@ public sealed class DistributedTaskQueueCancelTests
     }
 
     [Fact]
-    public async Task RemoveExpiredRecords_WaitingTaskWithAnExpiredRecord_ItDoesNotRun()
+    public async Task RemoveExpiredRecords_WaitingTaskWithAnExpiredRecord_ItStaysListedAndRuns()
     {
         await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
         await using var holder = await HoldThreadAsync(running);
@@ -90,10 +90,52 @@ public sealed class DistributedTaskQueueCancelTests
         await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
 
         await running.Worker.RemoveExpiredRecords(running.Queue, TestContext.Current.CancellationToken);
+
+        (await running.Queue.PeekTask(waiting.Task.Id)).Should().NotBeNull();
+        (await running.Queue.LoadKeysFromCache()).Should().Contain(waiting.Task.Id);
+        await ReleaseAndPassTheChannelAsync(running, holder);
+        waiting.TokensAtStart.Should().Equal(false);
+        waiting.Task.Status.Should().Be(DistributedTaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task DeliverCancel_OfAnExpiredRecordFromAnotherProcess_TheWaitingTaskRuns()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+
+        await running.DeliverCancelAsync(new DistributedTaskCancelation { Id = waiting.Task.Id, Generation = waiting.Task.Generation, Expired = true });
         await ReleaseAndPassTheChannelAsync(running, holder);
 
-        waiting.TokensAtStart.Should().BeEmpty();
-        (await running.Queue.PeekTask(waiting.Task.Id)).Should().BeNull();
+        waiting.TokensAtStart.Should().Equal(false);
+        waiting.Task.Status.Should().Be(DistributedTaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task DeliverCancel_OfAnExpiredRecordAndAThreadHasJustTakenTheTask_ItIsNotCancelled()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var taken = await HoldThreadAsync(running);
+
+        await running.DeliverCancelAsync(new DistributedTaskCancelation { Id = taken.Task.Id, Generation = taken.Task.Generation, Expired = true });
+        await ReleaseAndPassTheChannelAsync(running, taken);
+
+        taken.Task.Status.Should().Be(DistributedTaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task RemoveExpiredRecords_RunningTaskSilentForLongerThanItsRecordIsKept_ItsTokenIsCancelled()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 1);
+        await using var silent = await HoldThreadAsync(running);
+        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+
+        await running.Worker.RemoveExpiredRecords(running.Queue, TestContext.Current.CancellationToken);
+        silent.Release();
+
+        (await running.WaitForEndAsync(silent.Task)).Should().Equal(DistributedTaskStatus.Canceled);
     }
 
     [Fact]

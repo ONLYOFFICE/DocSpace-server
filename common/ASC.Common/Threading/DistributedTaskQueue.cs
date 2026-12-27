@@ -240,6 +240,17 @@ public class DistributedTaskQueue<T>(
         logger.TraceEnqueueTask(id, INSTANCE_ID);
     }
 
+    /// <summary>
+    /// Removes the expired record of a task for the cleaner. Unlike <see cref="DequeueTask"/>, it cancels only a running
+    /// job: a task that still waits for a thread, in whatever process, runs in its turn.
+    /// </summary>
+    internal async Task RemoveExpiredTask(T record)
+    {
+        await hybridCache.RemoveAsync(_name + record.Id);
+
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = record.Id, Generation = record.Generation, Expired = true }, CacheNotifyAction.Remove);
+    }
+
     public async Task<string> PublishTask(T distributedTask)
     {
         distributedTask.Publication ??= GetPublication();
@@ -436,6 +447,7 @@ public class DistributedTaskQueueService<T>(
     /// Cancels the token of a task a thread has taken; a waiting one is taken here and ended outside the threads of the
     /// queue, but in their context and not in the one of the caller, which can be the request that cancels. A message for
     /// another run under the id is left out; one without a generation does not say which run it is for and goes by id.
+    /// A message of the cleaner is left out too while the task lives by the memory of this process (<see cref="IsAlive"/>).
     /// </summary>
     private void Cancel(DistributedTaskCancelation cancelation, DistributedTaskQueue<T> queue)
     {
@@ -449,6 +461,11 @@ public class DistributedTaskQueueService<T>(
             return;
         }
 
+        if (cancelation.Expired && IsAlive(distributedTask, queue))
+        {
+            return;
+        }
+
         if (!distributedTask.TryTake())
         {
             distributedTask.Cancellation.Cancel();
@@ -457,6 +474,15 @@ public class DistributedTaskQueueService<T>(
         }
 
         EndWaitingTask(distributedTask, queue, () => IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger), logger);
+    }
+
+    /// <summary>
+    /// Whether an expired record says nothing about the task: it waits for a thread, or was taken too recently for its
+    /// job to have been silent for as long as a record is kept.
+    /// </summary>
+    private static bool IsAlive(T distributedTask, DistributedTaskQueue<T> queue)
+    {
+        return !distributedTask.IsTakenFor(TimeSpan.FromSeconds(queue.TimeUntilUnregisterInSeconds));
     }
 
     /// <summary>
@@ -544,14 +570,19 @@ public class DistributedTaskQueueService<T>(
         _tasks.TryRemove(new KeyValuePair<string, T>(distributedTask.Id, distributedTask));
     }
 
-    /// <summary>One pass of the cleaner: removes the expired records and the listed ids without a record.</summary>
+    /// <summary>
+    /// One pass of the cleaner: removes the expired records and the listed ids without a record. The tasks this process
+    /// still has to run are left to their refresh, and those whose keys another process has removed are listed again,
+    /// all in one write of the list.
+    /// </summary>
     public async Task RemoveExpiredRecords(DistributedTaskQueue<T> queue, CancellationToken stoppingToken)
     {
         var now = DateTime.UtcNow;
+        var alive = _tasks.Where(pair => pair.Value.KeepsRecord && IsAlive(pair.Value, queue)).Select(pair => pair.Key).ToHashSet();
         var queueTasks = await queue.LoadKeysFromCache();
         var toRemove = new List<string>();
 
-        foreach (var q in queueTasks)
+        foreach (var q in queueTasks.Where(id => !alive.Contains(id)))
         {
             var task = await queue.PeekTask(q);
             if (task == null)
@@ -561,11 +592,11 @@ public class DistributedTaskQueueService<T>(
             else if (task.LastModifiedOn.AddSeconds(queue.TimeUntilUnregisterInSeconds) < now)
             {
                 toRemove.Add(q);
-                await queue.DequeueTask(q);
+                await queue.RemoveExpiredTask(task);
             }
         }
 
-        if (toRemove.Count > 0)
+        if (toRemove.Count > 0 || alive.Except(queueTasks).Any())
         {
             await using (await distributedLockProvider.TryAcquireFairLockAsync(queue.LockKey, cancellationToken: stoppingToken))
             {
@@ -581,7 +612,7 @@ public class DistributedTaskQueueService<T>(
                 }
 
                 var queueTasksFromCache = await queue.LoadKeysForUpdate();
-                await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
+                await queue.SaveKeysToCache([.. queueTasksFromCache.Except(stillGone).Union(alive)]);
             }
         }
     }

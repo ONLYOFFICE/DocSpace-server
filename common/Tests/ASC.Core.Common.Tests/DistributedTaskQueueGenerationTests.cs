@@ -183,6 +183,16 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         BaseProtobufSerializer.Serialize(new DistributedTaskCancelation { Id = "task", Generation = "run" }).Should().Equal(expected);
     }
 
+    [Fact]
+    public void Cancelation_OfAnExpiredRecord_SaysSoInFieldThree()
+    {
+        byte[] message = [0x0A, 4, .. "task"u8, 0x18, 1];
+        var cancelation = new DistributedTaskCancelation { Id = "task", Expired = true };
+
+        BaseProtobufSerializer.Serialize(cancelation).Should().Equal(message);
+        BaseProtobufSerializer.Deserialize<DistributedTaskCancelation>(message).Should().Be(cancelation);
+    }
+
     /// <summary>
     /// Leaves the record at the distributed level as a version without the field writes it: without the property, not with a null.
     /// </summary>

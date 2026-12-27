@@ -42,7 +42,7 @@ public class DistributedTask
     [JsonInclude]
     protected string _exeption = string.Empty;
 
-    private int _taken;
+    private long _takenAt;
 
     [JsonIgnore]
     public Func<DistributedTask, Task> Publication { get; set; }
@@ -101,13 +101,24 @@ public class DistributedTask
     {
         // not disposed: a cancel may still hold it after the task has ended
         Cancellation = new CancellationTokenSource();
-        Volatile.Write(ref _taken, 0);
+        Volatile.Write(ref _takenAt, 0);
     }
 
     /// <summary>Whether the caller is the one to end the task: true for one caller per enqueue.</summary>
     internal bool TryTake()
     {
-        return Interlocked.Exchange(ref _taken, 1) == 0;
+        return Interlocked.CompareExchange(ref _takenAt, Stopwatch.GetTimestamp(), 0) == 0;
+    }
+
+    /// <summary>
+    /// Whether the task was taken at least this long ago, by the clock of this process and not by its record; false for
+    /// a task that still waits.
+    /// </summary>
+    internal bool IsTakenFor(TimeSpan duration)
+    {
+        var takenAt = Volatile.Read(ref _takenAt);
+
+        return takenAt != 0 && Stopwatch.GetElapsedTime(takenAt) >= duration;
     }
 
     public virtual async Task RunJob(CancellationToken cancellationToken)

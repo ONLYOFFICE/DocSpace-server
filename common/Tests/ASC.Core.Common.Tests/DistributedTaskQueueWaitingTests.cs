@@ -53,8 +53,33 @@ public sealed class DistributedTaskQueueWaitingTests
         await running.Worker.RemoveExpiredRecords(running.Queue, TestContext.Current.CancellationToken);
 
         (await running.Queue.PeekTask(waiting.Id)).Should().NotBeNull("the task still waits for a thread");
-        (await running.Queue.LoadKeysFromCache()).Should().Equal([waiting.Id], "the record of the silent running task has expired, the one of the waiting task has not");
+        (await running.Queue.LoadKeysFromCache()).Should().Contain(waiting.Id).And.NotContain(holder.Id, "the record of the silent running task has expired, the one of the waiting task has not");
         waiting.Started.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RemoveExpiredRecords_AnotherProcessHasRemovedTheRecordsAndTheKeys_TheRefreshAndOnePassPutThemBack()
+    {
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1);
+        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var holder = await HoldThreadAsync(running);
+        await using var first = new QueuedTask();
+        await using var second = new QueuedTask();
+        await running.Queue.EnqueueTask(first);
+        await running.Queue.EnqueueTask(second);
+
+        await running.CreateQueueWithLostMessages().DequeueTask(first.Id);
+        await running.CreateQueueWithLostMessages().DequeueTask(second.Id);
+        await running.Queue.SaveKeysToCache([]);
+        first.CountPublications();
+        second.CountPublications();
+        await WaitForPublicationsAsync(first, 2);
+        await WaitForPublicationsAsync(second, 2);
+        await running.Worker.RemoveExpiredRecords(running.Queue, TestContext.Current.CancellationToken);
+
+        (await running.Queue.PeekTask(first.Id)).Should().NotBeNull();
+        (await running.Queue.PeekTask(second.Id)).Should().NotBeNull();
+        (await running.Queue.LoadKeysFromCache()).Should().Contain([first.Id, second.Id]).And.OnlyHaveUniqueItems();
     }
 
     [Fact]
