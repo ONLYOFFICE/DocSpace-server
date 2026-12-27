@@ -40,15 +40,44 @@ namespace ASC.Web.Studio.Extensions;
 
 public static class WebStudioServiceExtensions
 {
+    /// <summary>All parts of Web.Studio, for a host that runs it whole.</summary>
     public static IServiceCollection AddWebStudioServices(
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddMemoryCache();
-        services.AddBaseDbContextPool<FilesDbContext>();
-        services.AddAiIntegrationServices();
-        services.RegisterQuotaFeature();
-        services.AddHttpClient();
+        return services
+            .AddWebStudioHttpServices()
+            .AddWebStudioBackgroundServices(configuration)
+            .AddWebStudioSocketServices();
+    }
+
+    /// <summary>What the requests served by <see cref="UseWebStudioMiddleware"/> need: the sign-in handlers and the OpenAPI UI.</summary>
+    public static IServiceCollection AddWebStudioHttpServices(this IServiceCollection services)
+    {
+        return services.AddWebStudioCommonServices();
+    }
+
+    /// <summary>
+    /// The Socket.IO hub the frontend connects to, in place of the Node service common/ASC.Socket.IO. The host also calls
+    /// <c>UseSocketIoSessions</c> and <see cref="SocketServiceExtensions.MapDocSpaceSocket"/>.
+    /// </summary>
+    public static IServiceCollection AddWebStudioSocketServices(this IServiceCollection services)
+    {
+        return services
+            .AddWebStudioCommonServices()
+            .AddDocSpaceSocket();
+    }
+
+    /// <summary>
+    /// The webhook sender, the writer of the audit events, the portal removal, the data import, the wallet and the
+    /// subscription renewal. The host also calls <see cref="SubscribeWebStudioEvents"/>.
+    /// </summary>
+    public static IServiceCollection AddWebStudioBackgroundServices(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddWebStudioCommonServices();
+
         services.AddHostedService<WorkerService>();
 
         services.AddSingleton(Channel.CreateUnbounded<EventData>());
@@ -67,11 +96,30 @@ public static class WebStudioServiceExtensions
 
         services.AddWebhookSenderHttpClient();
 
-        // The Socket.IO hub the frontend connects to, in place of the Node service common/ASC.Socket.IO.
-        services.AddDocSpaceSocket();
+        return services;
+    }
+
+    // Each part can be the only one in its host, so each asks for these. Only the first call registers them: a second
+    // registration of the quota checkers would run every check twice.
+    private static IServiceCollection AddWebStudioCommonServices(this IServiceCollection services)
+    {
+        if (services.Any(d => d.ServiceType == typeof(CommonServicesMarker)))
+        {
+            return services;
+        }
+
+        services.AddSingleton<CommonServicesMarker>();
+
+        services.AddMemoryCache();
+        services.AddBaseDbContextPool<FilesDbContext>();
+        services.AddAiIntegrationServices();
+        services.RegisterQuotaFeature();
+        services.AddHttpClient();
 
         return services;
     }
+
+    private sealed class CommonServicesMarker;
 
     public static IApplicationBuilder UseWebStudioMiddleware(
         this IApplicationBuilder app,

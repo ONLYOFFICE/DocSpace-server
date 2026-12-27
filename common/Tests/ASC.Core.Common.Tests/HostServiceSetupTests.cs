@@ -35,8 +35,13 @@ extern alias ASCClearEvents;
 extern alias ASCWebApi;
 
 using ASC.ActiveDirectory.Base;
+using ASC.Common.Threading;
 using ASC.Core.Common.Hosting;
+using ASC.Core.Common.Quota;
 using ASC.Files.Worker.Extensions;
+using ASC.MessagingSystem.Data;
+using ASC.Web.Studio.Wallet;
+using ASC.Webhooks.Service.Services;
 
 using ASCClearEvents::ASC.ClearEvents.Extensions;
 using ASCClearEvents::ASC.ClearEvents.Services;
@@ -103,6 +108,63 @@ public class HostServiceSetupTests
         {
             (ResourceLimits.Memory, ResourceLimits.Thread, OpenCL.IsEnabled) = (memoryBefore, threadsBefore, openClBefore);
         }
+    }
+
+    [Fact]
+    public void AddWebStudioHttpServices_RunsNothingInTheBackground()
+    {
+        var services = new ServiceCollection();
+
+        services.AddWebStudioHttpServices();
+
+        HostedServices(services).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AddWebStudioSocketServices_RunsOnlyTheHub()
+    {
+        var services = new ServiceCollection();
+
+        services.AddWebStudioSocketServices();
+
+        HostedServices(services).Should().Equal(typeof(SocketHost));
+    }
+
+    [Fact]
+    public void AddWebStudioBackgroundServices_RunsTheJobsWithoutTheHub()
+    {
+        var services = new ServiceCollection();
+
+        services.AddWebStudioBackgroundServices(Configuration());
+
+        HostedServices(services).Should().NotContain(typeof(SocketHost)).And.Contain(
+        [
+            typeof(WorkerService),
+            typeof(MessageSenderService),
+            typeof(DistributedTaskQueueService<RemovePortalOperation>),
+            typeof(DistributedTaskQueueService<MigrationOperation>),
+            typeof(MigrationFolderCleanerService),
+            typeof(TopUpWalletService),
+            typeof(RenewSubscriptionService)
+        ]);
+    }
+
+    [Fact]
+    public void AddWebStudioServices_AllParts_RegisterTheQuotaCheckersOnce()
+    {
+        var services = new ServiceCollection();
+
+        services.AddWebStudioServices(Configuration());
+
+        services.Where(d => d.ServiceType == typeof(ITenantQuotaFeatureChecker)).Select(d => d.ImplementationType)
+            .Should().OnlyHaveUniqueItems().And.NotBeEmpty();
+    }
+
+    private static List<Type> HostedServices(ServiceCollection services)
+    {
+        return services.Where(d => d.ServiceType == typeof(IHostedService))
+            .Select(d => d.ImplementationType ?? d.ImplementationFactory!.Method.ReturnType)
+            .ToList();
     }
 
     private static IConfiguration Configuration(params (string Key, string? Value)[] values)
