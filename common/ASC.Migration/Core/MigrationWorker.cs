@@ -110,7 +110,7 @@ public class MigrationWorker(
     /// </summary>
     public static IEnumerable<MigrationOperation> GetJobs(IEnumerable<MigrationOperation> tasks, int tenantId, string operation)
     {
-        return tasks.Where(t => t.TenantId == tenantId && t.MigrationApiInfo.Operation == operation);
+        return tasks.Where(t => t.TenantId == tenantId && (t.MigrationApiInfo?.Operation ?? "parse") == operation);
     }
 
     private async Task RemoveAsync(int tenantId, IEnumerable<MigrationOperation> tasks)
