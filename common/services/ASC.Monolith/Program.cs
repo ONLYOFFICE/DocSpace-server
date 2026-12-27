@@ -31,6 +31,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using ASC.EventBus.InMemory;
+using ASC.Monolith;
+
 using Startup = ASC.Monolith.Startup;
 
 Console.Title = AppName;
@@ -72,17 +75,28 @@ try
 {
     logger.Info("Configuring monolith host ({applicationContext})...", AppName);
 
+    var roles = HostRoles.Read(builder.Configuration);
+    AppName = roles.Name;
+
     builder.Host.ConfigureDefault();
+
+    // The largest limit of the modules of the host: 1 GB with the backup one
+    var maxRequestBodySize = roles.Modules.Max(module => module.MaxRequestBodySize);
 
     builder.WebHost.ConfigureDefaultKestrel((_, serverOptions) =>
     {
-        serverOptions.Limits.MaxRequestBodySize = 1024 * 1024 * 1024; // 1GB for backup
+        if (maxRequestBodySize == null)
+        {
+            return;
+        }
+
+        serverOptions.Limits.MaxRequestBodySize = maxRequestBodySize;
         serverOptions.Limits.MaxRequestBufferSize = 100 * 1024 * 1024;
         serverOptions.Limits.MinRequestBodyDataRate = null;
         serverOptions.Limits.MinResponseDataRate = null;
     });
 
-    var startup = new Startup(builder.Configuration);
+    var startup = new Startup(builder.Configuration, roles);
 
     await startup.ConfigureServices(builder);
 
@@ -92,14 +106,22 @@ try
 
     var sp = ((IApplicationBuilder)app).ApplicationServices;
 
-    // Initialize FileTrackerHelper (from Files service)
-    sp.GetRequiredService<FileTrackerHelper>().Subscribe();
+    if (roles.Runs(HostRoles.Files) || roles.Runs(HostRoles.FilesWorker))
+    {
+        // Initialize FileTrackerHelper (from Files service)
+        sp.GetRequiredService<FileTrackerHelper>().Subscribe();
+    }
 
     // Configure middleware pipeline
     startup.Configure(app, app.Environment);
 
-    // Subscribe all event bus handlers from all services
-    await Startup.SubscribeEventHandlers(sp);
+    // Subscribe the event bus handlers of the host's services
+    await Startup.SubscribeEventHandlers(sp, roles);
+
+    if (!roles.IsWhole && sp.GetRequiredService<IEventBus>() is EventBusInMemory)
+    {
+        logger.Warn("The host runs a part of the services ({applicationContext}) without a message broker: the events do not reach the other hosts.", AppName);
+    }
 
     logger.Info("Starting monolith host ({applicationContext})...", AppName);
     await app.RunWithTasksAsync();
@@ -118,5 +140,5 @@ finally
 
 public partial class Program
 {
-    public static readonly string AppName = "Monolith";
+    public static string AppName { get; private set; } = "Monolith";
 }

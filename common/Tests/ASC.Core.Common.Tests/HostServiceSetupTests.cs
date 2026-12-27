@@ -55,6 +55,7 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// What the service extensions set up for every host that calls them, a standalone service and ASC.Monolith alike.
 /// </summary>
+[Collection(nameof(HostSetupCollection))]
 public class HostServiceSetupTests
 {
     [Fact]

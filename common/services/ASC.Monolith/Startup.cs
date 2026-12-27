@@ -31,32 +31,34 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Data.Backup.Extensions;
-using ASC.Data.Backup.Worker.Extensions;
-using ASC.Files.Extensions;
-using ASC.Files.Worker.Extensions;
-using ASC.Identity.Extensions;
-using ASC.Notify.Extensions;
-using ASC.People.Extensions;
-using ASC.Studio.Notify.Extensions;
-using ASC.TelegramService.Extensions;
-using ASC.Web.Api.Extensions;
 using ASC.Web.Studio.Extensions;
+
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
 
 namespace ASC.Monolith;
 
 /// <summary>
-/// Combined startup that merges all DocSpace .NET services into a single process.
-/// Inherits BaseStartup for API services and delegates module registrations to shared extension methods.
+/// Combined startup that merges the DocSpace .NET services into a single process: all of them, or those of the roles in
+/// <see cref="HostRoles.ConfigurationKey"/>. Inherits BaseStartup for API services and delegates module registrations to
+/// shared extension methods, listed in <see cref="HostModule.All"/>.
 /// </summary>
 public class Startup : BaseStartup
 {
-    public Startup(IConfiguration configuration) : base(configuration)
+    private readonly HostRoles _roles;
+
+    public Startup(IConfiguration configuration, HostRoles roles) : base(configuration)
     {
+        _roles = roles;
+
         if (configuration.GetSection("RabbitMQ").GetChildren().Any() &&
             string.IsNullOrEmpty(configuration["RabbitMQ:ClientProvidedName"]))
         {
-            configuration["RabbitMQ:ClientProvidedName"] = "Monolith";
+            configuration["RabbitMQ:ClientProvidedName"] = roles.Name;
+        }
+
+        if (!roles.IsWhole && string.IsNullOrEmpty(configuration["core:eventBus:subscriptionClientName"]))
+        {
+            configuration["core:eventBus:subscriptionClientName"] = roles.DefaultQueueName;
         }
     }
 
@@ -71,81 +73,87 @@ public class Startup : BaseStartup
         await base.ConfigureServices(builder);
 
         // === Service registrations (shared with standalone services) ===
-        services.AddWebApiServices(_configuration);
-        services.AddWebStudioServices(_configuration);
-        services.AddFilesServerServices(_configuration);
-        services.AddFilesWorkerServices(_configuration);
-        services.AddPeopleServices(_configuration);
-        services.AddAiServerServices();
-        services.AddAiWorkerServices(_configuration);
-        services.AddBackupServices();
-        services.AddBackupWorkerServices(_configuration);
-        services.AddNotifyServices(_configuration);
-        services.AddStudioNotifyServices(_configuration);
-        services.AddTelegramServices(_configuration);
+        foreach (var module in _roles.Modules)
+        {
+            module.AddServices(services, _configuration);
+        }
 
-        // === ASC.ClearEvents ===
-        services.AddClearEventsServices(_configuration);
+        // === Controllers ===
+        services.AddControllers().ConfigureApplicationPartManager(manager => SelectControllers(manager, _roles));
+    }
 
-        // === ASC.ApiSystem authentication schemes ===
-        services.AddApiSystemAuthServices();
+    /// <summary>
+    /// Leaves the controllers of the modules the host runs. MVC finds those of every referenced assembly by itself, so the
+    /// others have to be taken away.
+    /// </summary>
+    public static void SelectControllers(ApplicationPartManager manager, HostRoles roles)
+    {
+        var assemblies = roles.Modules.Select(module => module.Startup.Assembly).Distinct().ToList();
+        var others = HostModule.All.Select(module => module.Startup.Assembly).Except(assemblies)
+            .Select(assembly => assembly.GetName().Name).ToHashSet();
 
-        // === ASC.Identity: OAuth2 server and the application API ===
-        services.AddIdentityServices(_configuration);
+        foreach (var part in manager.ApplicationParts.Where(part => others.Contains(part.Name)).ToList())
+        {
+            manager.ApplicationParts.Remove(part);
+        }
 
-        // === Controllers: add application parts from all API service assemblies ===
-        services.AddControllers()
-            .AddApplicationPart(typeof(ASC.Web.Api.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.Web.Studio.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.Files.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.People.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.AI.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.Data.Backup.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.Data.Backup.Worker.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.TelegramService.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.Identity.Startup).Assembly);
+        foreach (var assembly in assemblies.Where(assembly => !manager.ApplicationParts.OfType<AssemblyPart>().Any(part => part.Assembly == assembly)))
+        {
+            manager.ApplicationParts.Add(new AssemblyPart(assembly));
+        }
     }
 
     public override void Configure(IApplicationBuilder app, IWebHostEnvironment env)
     {
-        // Before every other step: a socket runs here once they have all let its request through and returned.
-        app.UseSocketIoSessions();
+        if (_roles.Runs(HostRoles.Socket))
+        {
+            // Before every other step: a socket runs here once they have all let its request through and returned.
+            app.UseSocketIoSessions();
+        }
 
-        // The controllers of ASC.ApiSystem run here too, and their published paths and the SDKs carry the prefix that
-        // the router strips. A client that calls this host directly may keep it; a path without it works as before.
-        // The other places that hold the prefix are listed at JoinSettings.PathPrefixes in ASC.Api.Documentation.
-        app.UsePathBase("/apisystem");
+        if (_roles.IsWhole)
+        {
+            // The controllers of ASC.ApiSystem run here too, and their published paths and the SDKs carry the prefix that
+            // the router strips. A client that calls this host directly may keep it; a path without it works as before.
+            // The other places that hold the prefix are listed at JoinSettings.PathPrefixes in ASC.Api.Documentation.
+            app.UsePathBase("/apisystem");
+        }
 
         base.Configure(app, env);
 
-        app.UseWebApiMiddleware();
-        app.UseWebStudioMiddleware(_configuration);
-        app.UseFilesServerMiddleware();
-        app.UseBackupMiddleware();
+        foreach (var module in _roles.Modules)
+        {
+            module.UseMiddleware?.Invoke(app, _configuration);
+        }
 
         // --- Endpoints ---
         app.UseEndpoints(endpoints =>
         {
-            endpoints.InitializeHttpHandlers();
-            endpoints.MapDocSpaceSocket();
+            // The files of every storage module, as Web.Studio serves them; Files alone serves only its templates
+            if (_roles.Runs(HostRoles.Api))
+            {
+                endpoints.InitializeHttpHandlers();
+            }
+            else if (_roles.Runs(HostRoles.Files))
+            {
+                endpoints.InitializeHttpHandlers("files_template");
+            }
+
+            if (_roles.Runs(HostRoles.Socket))
+            {
+                endpoints.MapDocSpaceSocket();
+            }
         });
     }
 
     /// <summary>
-    /// Subscribe all event bus handlers from all services.
+    /// Subscribe the event bus handlers of the modules the host runs.
     /// Must be called after app.Build() since it requires IEventBus from DI.
     /// </summary>
-    public static async Task SubscribeEventHandlers(IServiceProvider serviceProvider)
+    public static async Task SubscribeEventHandlers(IServiceProvider serviceProvider, HostRoles roles)
     {
         var eventBus = serviceProvider.GetRequiredService<IEventBus>();
 
-        await Task.WhenAll(
-            eventBus.SubscribeFilesWorkerEvents(),
-            eventBus.SubscribeWebStudioEvents(),
-            eventBus.SubscribeBackupWorkerEvents(),
-            eventBus.SubscribeNotifyEvents(),
-            eventBus.SubscribeStudioNotifyEvents(),
-            eventBus.SubscribeAiWorkerEvents());
+        await Task.WhenAll(roles.Modules.Where(module => module.SubscribeEvents != null).Select(module => module.SubscribeEvents(eventBus)));
     }
 }
