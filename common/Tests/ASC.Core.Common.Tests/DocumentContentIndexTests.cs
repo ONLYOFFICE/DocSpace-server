@@ -67,6 +67,17 @@ public class DocumentContentIndexTests
         requests[1].Should().Be(requests[0]);
     }
 
+    [Fact]
+    public async Task Index_NoIndex_DoesNotOpenTheContent()
+    {
+        var opened = 0;
+
+        var requests = await SendAsync(Content(10), streamed: true, indexExists: false, () => opened++, 200);
+
+        requests.Should().BeEmpty();
+        opened.Should().Be(0);
+    }
+
     private static byte[] Content(int length)
     {
         var content = new byte[length];
@@ -75,11 +86,21 @@ public class DocumentContentIndexTests
         return content;
     }
 
-    private static async Task<List<string>> SendAsync(byte[] content, bool streamed, params int[] statuses)
+    private static Task<List<string>> SendAsync(byte[] content, bool streamed, params int[] statuses)
+    {
+        return SendAsync(content, streamed, indexExists: true, () => { }, statuses);
+    }
+
+    private static async Task<List<string>> SendAsync(byte[] content, bool streamed, bool indexExists, Action onOpen, params int[] statuses)
     {
         var requests = new ConcurrentQueue<string>();
         using var openSearch = HttpStub.AtRoot(request =>
         {
+            if (request.Method == HttpMethod.Head && request.Path.StartsWith("/probe_document", StringComparison.Ordinal) && !indexExists)
+            {
+                return StubResponse.Json(HttpStatusCode.NotFound, "{}");
+            }
+
             if (request.Method == HttpMethod.Head || !request.Path.StartsWith("/probe_document/", StringComparison.Ordinal))
             {
                 return StubResponse.Json(HttpStatusCode.OK, """{"acknowledged":true}""");
@@ -105,7 +126,7 @@ public class DocumentContentIndexTests
         var settings = new ElasticSettings(new ConfigurationExtension(configuration));
         await using var services = new ServiceCollection().AddTransient<ProbeDocument>().BuildServiceProvider();
         var indexer = new ProbeBaseIndexer(new ElasticClient(NullLogger<ElasticClient>.Instance, settings),
-            new ASC.ElasticSearch.BaseIndexerHelper(new MemoryCacheNotify<ASC.ElasticSearch.ClearIndexAction>()), settings, services, content, streamed);
+            new ASC.ElasticSearch.BaseIndexerHelper(new MemoryCacheNotify<ASC.ElasticSearch.ClearIndexAction>()), settings, services, content, streamed, onOpen);
         var retry = new ASC.ElasticSearch.TooManyRequestsRetry(NullLogger<ASC.ElasticSearch.TooManyRequestsRetry>.Instance, TimeProvider.System, _ => Task.CompletedTask);
 
         await indexer.IndexAsync(new ProbeDocument(), true, retry);
@@ -140,11 +161,14 @@ public class DocumentContentIndexTests
         ElasticSettings settings,
         IServiceProvider services,
         byte[] content,
-        bool streamed)
+        bool streamed,
+        Action onOpen)
         : ASC.ElasticSearch.BaseIndexer<ProbeDocument>(client, NullLogger<ProbeBaseIndexer>.Instance, null!, null!, helper, settings, services)
     {
         protected override Task<Stream> OpenContentAsync(ProbeDocument data)
         {
+            onOpen();
+
             return Task.FromResult<Stream>(streamed ? new MemoryStream(content) : null!);
         }
 

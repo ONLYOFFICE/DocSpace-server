@@ -61,6 +61,41 @@ public class GroupMembersMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
         sourceAfter.Response.Members.Select(m => m.Id).Should().NotContain(member.Id);
     }
 
+    /// <summary>
+    /// The members join the target before they leave the source, so a failure between the two steps leaves them in both
+    /// groups. A transaction of the test holds the row of the source, and the target is read while the call waits for it.
+    /// </summary>
+    [Fact]
+    public async Task MoveMembersTo_BeforeTheMembersLeaveTheSource_TheyAreInTheTarget()
+    {
+        var member = await InviteContact(EmployeeType.User);
+        var source = await CreateGroupAsync(Guid.NewGuid().ToString("N"), [member.Id]);
+        var target = await CreateGroupAsync(Guid.NewGuid().ToString("N"));
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        {
+            await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            await using var hold = connection.CreateCommand();
+            hold.Transaction = transaction;
+            hold.CommandText = "SELECT COUNT(*) FROM core_usergroup WHERE tenant = (SELECT tenant FROM core_group WHERE id = @group) AND userid = @user AND groupid = @group AND ref_type = 0 FOR UPDATE";
+            hold.Parameters.AddWithValue("@user", member.Id.ToString());
+            hold.Parameters.AddWithValue("@group", source.Response.Id.ToString());
+            Convert.ToInt64(await hold.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+
+            var moving = _groupApi.MoveMembersToAsync(source.Response.Id, target.Response.Id, TestContext.Current.CancellationToken);
+            await Fixture.WaitForLockWaitAsync(["core_usergroup", source.Response.Id.ToString()], TestContext.Current.CancellationToken);
+
+            var targetMeanwhile = await _groupApi.GetGroupAsync(target.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+            targetMeanwhile.Response.Members.Select(m => m.Id).Should().Contain(member.Id);
+
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+            await moving;
+        }
+
+        var sourceAfter = await _groupApi.GetGroupAsync(source.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        sourceAfter.Response.Members.Select(m => m.Id).Should().NotContain(member.Id);
+    }
+
     [Fact]
     public async Task MoveMembersTo_MultipleMembers_MovesAllOfThem()
     {

@@ -34,6 +34,7 @@
 global using System.Text.Json;
 global using System.Text.RegularExpressions;
 
+global using ASC.Data.Backup.Tasks.Data;
 global using ASC.Data.Backup.Tests.ApiFactories;
 global using ASC.Data.Backup.Tests.Tests.Restore;
 global using ASC.Tests.Common.ApiFactories;

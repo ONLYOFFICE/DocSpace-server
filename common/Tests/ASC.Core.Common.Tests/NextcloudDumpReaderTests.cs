@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Migration.Core.Migrators.Provider.NC;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
@@ -54,6 +52,27 @@ public sealed class NextcloudDumpReaderTests : IDisposable
         File.WriteAllText(_path, dump);
 
         return NextcloudDumpReader.ReadRows(_path, table, values => string.Join('|', values));
+    }
+
+    /// <summary>
+    /// The files and the shares of a statement the dump breaks off are not taken: the folder of a file may be after the
+    /// break, and a file without its folder stops the import of the user.
+    /// </summary>
+    [Fact]
+    public void ReadFiles_StatementsTheDumpBreaksOff_AreLeftOut()
+    {
+        File.WriteAllText(_path,
+            "INSERT INTO `oc_filecache` VALUES (1,7,'files'),(2,8,'files');\n" +
+            "INSERT INTO `oc_share` VALUES (5,0,'anna',3,4,5,6,7,8,9,1,11,31);\n" +
+            "INSERT INTO `oc_share` VALUES\n(6,0,'boris',3,4,5,6,7,8,9,1,11,31),\n");
+        var complete = NextcloudWorkspaceMigrator.ReadFiles(_path, ["7"]);
+
+        complete.Keys.Should().Equal("7");
+        complete["7"].Should().ContainSingle().Which.Share.Select(s => s.ShareWith).Should().Equal("anna");
+
+        File.WriteAllText(_path, "INSERT INTO `oc_filecache` VALUES (1,7,'files');\nINSERT INTO `oc_filecache` VALUES\n(2,7,'files/a/b.txt'),\n");
+
+        NextcloudWorkspaceMigrator.ReadFiles(_path, ["7"])["7"].Select(f => f.Path).Should().Equal("files");
     }
 
     [Theory]

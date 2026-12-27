@@ -41,7 +41,7 @@ internal sealed class InsertBatch(int maxRows)
 {
     internal const int MaxRows = 200;
 
-    // a statement stays far from max_allowed_packet; a row larger than this still goes, as the last one of its batch
+    // characters and bytes of the values, to stay far from max_allowed_packet; a row larger than this goes alone
     internal const long MaxLength = 1024 * 1024;
 
     private readonly List<PreparedRow> _rows = [];
@@ -68,18 +68,30 @@ internal sealed class InsertBatch(int maxRows)
 
     public bool Fits(PreparedRow row)
     {
-        return _rows.Count == 0 || _rows[0].Columns.AsSpan().SequenceEqual(row.Columns);
+        return _rows.Count == 0 || (_length + GetLength(row) <= MaxLength && _rows[0].Columns.AsSpan().SequenceEqual(row.Columns));
     }
 
     public void Add(PreparedRow row, object oldId)
     {
         _rows.Add(row);
         _oldIds.Add(oldId);
+        _length += GetLength(row);
+    }
 
-        foreach (var value in row.Values.Values)
-        {
-            _length += value switch { string s => s.Length, byte[] b => b.Length, _ => 0 };
-        }
+    private static long GetLength(PreparedRow row)
+    {
+        return row.Values.Values.Sum(value => value switch { string s => s.Length, byte[] b => (long)b.Length, _ => 0 });
+    }
+
+    /// <summary>
+    /// The new id of each old one after the INSERT of a table whose ids the database gives: the rows of one plain INSERT
+    /// get consecutive ids, <paramref name="step"/> apart.
+    /// </summary>
+    /// <param name="firstId">The id of the first row, the one LAST_INSERT_ID() returns.</param>
+    /// <param name="step">The auto_increment_increment of the connection.</param>
+    public IEnumerable<(object OldId, int NewId)> GetNewIds(int firstId, int step)
+    {
+        return _oldIds.Select((oldId, i) => (oldId, firstId + i * step));
     }
 
     public void Clear()

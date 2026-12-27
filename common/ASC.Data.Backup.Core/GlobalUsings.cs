@@ -107,11 +107,12 @@ global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Logging;
 
-global using MySql.Data.MySqlClient;
-
 global using Polly;
 global using Polly.Retry;
 
 global using ProtoBuf;
 
 global using ZiggyCreatures.Caching.Fusion;
+
+global using JsonTextWriter = Newtonsoft.Json.JsonTextWriter;
+global using NewtonsoftSerializer = Newtonsoft.Json.JsonSerializer;

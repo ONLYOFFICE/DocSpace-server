@@ -405,6 +405,60 @@ public class BatchDeleteTests(
         (await FilesQuotaAsync()).Should().BeEquivalentTo(before);
     }
 
+    /// <summary>
+    /// A file somebody else moves while the batch is being written is not taken for a moved one: the batch gives way,
+    /// the files go one by one, and the counters of the folders match what is in them. The other move is played by a
+    /// transaction of the test, which holds the row until the deletion waits for it.
+    /// </summary>
+    [Fact]
+    public async Task DeleteBatchItems_FileMovedByAnotherWriteMeanwhile_CountersMatchTheContents()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Delete Meanwhile Room");
+        var source = await CreateFolder("Autotest Delete Meanwhile Source", room.Id);
+        var other = await CreateFolder("Autotest Delete Meanwhile Other", room.Id);
+        List<int> fileIds = [];
+        for (var i = 0; i < 3; i++)
+        {
+            fileIds.Add((await CreateFile($"Autotest Delete Meanwhile {i}.docx", source.Id)).Id);
+        }
+
+        DeleteBatchRequestDto body = new() { FileIds = [.. fileIds.Select(id => new DeleteBatchRequestDtoAllOfFileIds(id))], Immediately = false, ReturnSingleOperation = true };
+
+        List<FileOperationDto> results;
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        {
+            await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            await using var move = connection.CreateCommand();
+            move.Transaction = transaction;
+            move.CommandText =
+                $"UPDATE files_file SET folder_id = {other.Id} WHERE id = {fileIds[^1]} AND tenant_id = {TenantId}";
+            await move.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+            // Act
+            results = (await _filesOperationsApi.DeleteBatchItemsAsync(body, TestContext.Current.CancellationToken)).Response;
+            await Fixture.WaitForLockWaitAsync(["files_file", source.Id.ToString(), fileIds[^1].ToString()], TestContext.Current.CancellationToken);
+
+            move.CommandText =
+                $"""
+                UPDATE files_folder SET filesCount = filesCount - 1 WHERE id = {source.Id};
+                UPDATE files_folder SET filesCount = filesCount + 1 WHERE id = {other.Id};
+                """;
+            await move.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        (await WaitForBatchDelete(results)).Error.Should().BeNullOrEmpty();
+
+        // Assert
+        var trash = (await _foldersApi.GetTrashFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        trash.Files.OfType<FileDto>().Select(f => f.Id).Should().BeEquivalentTo(fileIds);
+        (await _foldersApi.GetFolderInfoAsync(source.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
+        (await _foldersApi.GetFolderInfoAsync(other.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
+        (await _foldersApi.GetFolderInfoAsync(room.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
+    }
+
     /// <summary>The space of the file contents as it is stored: the row of the portal and the rows of the accounts.</summary>
     private async Task<Dictionary<string, long>> FilesQuotaAsync()
     {

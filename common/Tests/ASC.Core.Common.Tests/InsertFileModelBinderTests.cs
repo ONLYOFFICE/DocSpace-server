@@ -31,11 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Files.Core.ApiModels;
-using ASC.Files.Core.ApiModels.RequestDto;
-
-using Microsoft.AspNetCore.Mvc.ModelBinding;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>

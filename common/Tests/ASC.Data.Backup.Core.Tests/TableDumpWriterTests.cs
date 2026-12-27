@@ -81,12 +81,12 @@ public sealed class TableDumpWriterTests : IDisposable
     [InlineData(TableDumpWriter.RowsInStatement * 2, 2)]
     public async Task Write_ManyRows_AreSplitIntoStatementsTheRestoreReads(int rows, int statements)
     {
-        // Arrange: ids with a gap wider than a statement, the way a long-lived table has them
+        // Arrange
         using var table = new DataTable();
         table.Columns.Add("id", typeof(int));
         for (var i = 0; i < rows; i++)
         {
-            table.Rows.Add(i < rows / 2 ? i : i + 1_000_000);
+            table.Rows.Add(i);
         }
 
         await using var reader = table.CreateDataReader();

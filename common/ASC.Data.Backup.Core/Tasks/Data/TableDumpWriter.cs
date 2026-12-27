@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Newtonsoft.Json;
-
 namespace ASC.Data.Backup.Tasks.Data;
 
 /// <summary>
@@ -42,6 +40,20 @@ namespace ASC.Data.Backup.Tasks.Data;
 internal static class TableDumpWriter
 {
     internal const int RowsInStatement = 5000;
+
+    /// <summary>
+    /// Writes every row of the table. One statement reads it whole: read by pages of ids, the table ended at the first
+    /// page without rows, and the rows after a gap in the ids were left out of the dump.
+    /// </summary>
+    /// <returns>The number of rows written.</returns>
+    public static async Task<long> DumpAsync(DbConnection connection, string tableName, IReadOnlyCollection<string> columns, string path, int timeout)
+    {
+        await using var command = connection.CreateCommand().WithTimeout(timeout);
+        command.CommandText = $"select {string.Join(',', columns)} from `{tableName}`";
+        await using var reader = await command.ExecuteReaderAsync();
+
+        return await WriteAsync(reader, tableName, columns, path);
+    }
 
     /// <summary>
     /// The file is created with the first row; a table without rows leaves none.
@@ -59,7 +71,7 @@ internal static class TableDumpWriter
         json.QuoteChar = '\'';
         json.DateFormatString = "yyyy-MM-dd HH:mm:ss";
 
-        var serializer = new JsonSerializer();
+        var serializer = new NewtonsoftSerializer();
         var values = new object[reader.FieldCount];
         var rows = 0L;
         bool hasNext;
@@ -82,7 +94,7 @@ internal static class TableDumpWriter
         return rows;
     }
 
-    private static void WriteRow(StreamWriter text, JsonTextWriter json, JsonSerializer serializer, object[] values)
+    private static void WriteRow(StreamWriter text, JsonTextWriter json, NewtonsoftSerializer serializer, object[] values)
     {
         text.Write('(');
 

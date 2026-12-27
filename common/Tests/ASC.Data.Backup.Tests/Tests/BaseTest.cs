@@ -40,6 +40,8 @@ public class BaseTest(
 {
     private PortalClients _clients = null!;
 
+    protected AspireAppFixture Fixture => fixture;
+
     // The portal and its owner created for this test, never shared with another one.
     protected User Owner => _clients.Owner;
 

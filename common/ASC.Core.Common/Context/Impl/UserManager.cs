@@ -606,8 +606,8 @@ public class UserManager(
     }
 
     /// <summary>
-    /// Takes the users out of a group of the portal together, the opposite of <see cref="AddUsersIntoGroupAsync"/>. It
-    /// asks for the right to edit each of them as well, and a refusal for one leaves all of them in the group.
+    /// Takes the users out of a group of the portal together, the opposite of <see cref="AddUsersIntoGroupAsync"/>. The
+    /// right to edit each of them is checked before the first one is taken out.
     /// </summary>
     public async Task RemoveUsersFromGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
     {

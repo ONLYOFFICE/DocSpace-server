@@ -33,6 +33,13 @@
 
 extern alias ASCAi;
 
+global using ASC.Core.Notify.Senders;
+global using ASC.Files.Core.ApiModels;
+global using ASC.Files.Core.ApiModels.RequestDto;
+global using ASC.Migration.Core.Migrators.Provider.NC;
+global using ASC.Web.Files.Services.WCFService.FileOperations;
+global using ASC.Web.Files.Utils;
+global using Microsoft.AspNetCore.Mvc.ModelBinding;
 global using System.Buffers.Binary;
 global using System.Collections.Concurrent;
 global using System.Collections.Frozen;
@@ -335,6 +342,8 @@ global using MigrationWorker = ASC.Migration.Core.MigrationWorker;
 global using MockLoginProvider = ASC.FederatedLogin.LoginProviders.MockLoginProvider;
 global using MvcOptions = Microsoft.AspNetCore.Mvc.MvcOptions;
 global using MySqlServerVersionCache = ASC.Core.Common.EF.MySqlServerVersionCache;
+global using NotifyConstants = ASC.Core.Configuration.Constants;
+global using NotifyContext = ASC.Notify.Context;
 global using NullFileProvider = Microsoft.Extensions.FileProviders.NullFileProvider;
 global using OidcConfigurationCache = ASC.Api.Core.Auth.OidcConfigurationCache;
 global using OpenApiComponents = Microsoft.OpenApi.OpenApiComponents;

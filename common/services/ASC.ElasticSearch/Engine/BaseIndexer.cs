@@ -323,15 +323,15 @@ public abstract class BaseIndexer<T>(Client client,
 
     internal async Task IndexAsync(T data, bool immediately = true, TooManyRequestsRetry retry = null)
     {
+        if (!CheckExist(data))
+        {
+            return;
+        }
+
         await using var content = await OpenContentAsync(data);
 
         if (content != null && data is ISearchItemDocument item)
         {
-            if (!CheckExist(data))
-            {
-                return;
-            }
-
             var writer = DocumentContentWriter.Create(item, content, i => client.Instance.SourceSerializer.SerializeToBytes((T)i));
 
             await RunAsync(() => SendContentAsync(data, writer, immediately));

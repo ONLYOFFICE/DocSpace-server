@@ -97,6 +97,19 @@ public class InsertBatchTests
     }
 
     [Fact]
+    public void Fits_RowThatWouldPassTheLengthLimit_OnlyInABatchOfItsOwn()
+    {
+        var batch = new InsertBatch(InsertBatch.MaxRows);
+        var large = Row(new string('a', (int)InsertBatch.MaxLength + 1), "text");
+        batch.Fits(large).Should().BeTrue();
+
+        batch.Add(Row("a", "text"), 1);
+
+        batch.Fits(large).Should().BeFalse();
+        batch.Fits(Row(new string('a', (int)InsertBatch.MaxLength - 1), "text")).Should().BeTrue();
+    }
+
+    [Fact]
     public void Fits_OnlyTheSameColumns()
     {
         var batch = new InsertBatch(InsertBatch.MaxRows);

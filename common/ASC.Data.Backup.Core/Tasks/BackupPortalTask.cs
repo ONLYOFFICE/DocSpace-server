@@ -334,16 +334,10 @@ public partial class BackupPortalTask(
                     .ToList();
             }
 
-            // one statement for the whole table: read by pages of ids, it ended at the first page without rows, and the
-            // rows after a gap in the ids were left out of the dump
             await using (var connection = DbFactory.OpenConnection(connectionString: connectionString))
             {
-                var command = connection.CreateCommand().WithTimeout(ReadTableTimeoutInSeconds);
-                command.CommandText = $"select {string.Join(',', columns)} from `{t}`";
-
                 logger.DebugSaveTable(t);
-                await using var reader = await command.ExecuteReaderAsync();
-                await TableDumpWriter.WriteAsync(reader, t, columns, CrossPlatform.PathCombine(dir, t));
+                await TableDumpWriter.DumpAsync(connection, t, columns, CrossPlatform.PathCombine(dir, t), ReadTableTimeoutInSeconds);
             }
 
             await SetStepCompleted();

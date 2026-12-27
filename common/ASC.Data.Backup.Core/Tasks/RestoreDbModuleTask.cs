@@ -265,14 +265,13 @@ public class RestoreDbModuleTask : PortalTaskBase
 
                 if (autoincrement)
                 {
-                    // the id of the first row; the rows of one plain INSERT get consecutive ids
                     var lastIdCommand = DbFactory.CreateLastInsertIdCommand();
                     lastIdCommand.Connection = connection;
                     var firstId = Convert.ToInt32(await lastIdCommand.ExecuteScalarAsync());
 
-                    for (var i = 0; i < batch.OldIds.Count; i++)
+                    foreach (var (oldId, newId) in batch.GetNewIds(firstId, idStep))
                     {
-                        _columnMapper.SetMapping(tableInfo.Name, tableInfo.IdColumn, batch.OldIds[i], firstId + i * idStep);
+                        _columnMapper.SetMapping(tableInfo.Name, tableInfo.IdColumn, oldId, newId);
                     }
                 }
 

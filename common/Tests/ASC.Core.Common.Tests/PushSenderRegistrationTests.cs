@@ -31,11 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Core.Notify.Senders;
-
-using Constants = ASC.Core.Configuration.Constants;
-using NotifyContext = ASC.Notify.Context;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
@@ -75,8 +70,8 @@ public class PushSenderRegistrationTests
 
         workContext.NotifyStartUp();
 
-        (context.GetSender(Constants.NotifyPushSenderSysName) != null).Should().Be(registered);
-        context.GetSender(Constants.NotifyEMailSenderSysName).Should().NotBeNull();
+        (context.GetSender(NotifyConstants.NotifyPushSenderSysName) != null).Should().Be(registered);
+        context.GetSender(NotifyConstants.NotifyEMailSenderSysName).Should().NotBeNull();
     }
 
     // the registration keeps the sender and calls nothing of it

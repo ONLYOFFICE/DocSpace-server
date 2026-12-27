@@ -340,8 +340,8 @@ public interface IFileDao<T>
     ///   caller's own My documents, or, with <paramref name="fromRooms"/>, all of rooms. Removes their links and
     ///   properties, and the access rights of the files of My documents, and remembers the folder each came from.
     ///   Files whose parent no longer matches the given snapshot, and files inside a form filling room, are left
-    ///   untouched. The caller leaves out what needs more work than that: a form, a file of an AI room, a file of
-    ///   My documents somebody opened by a link.
+    ///   untouched. So is the whole batch when somebody moves one of its files meanwhile. The caller leaves out what
+    ///   needs more work than that: a form, a file of an AI room, a file of My documents somebody opened by a link.
     /// </summary>
     Task<IEnumerable<T>> MoveFilesToTrashAsync(IEnumerable<T> fileIds, T trashId, IEnumerable<T> fromParentIds, bool fromRooms)
     {

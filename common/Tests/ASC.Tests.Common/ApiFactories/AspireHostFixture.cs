@@ -704,6 +704,45 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Waits until a statement that contains each of <paramref name="texts"/> (a table, an id) waits for a row lock, for
+    /// a test that plays a concurrent write with a transaction of its own. Throws when none does within 30 seconds.
+    /// </summary>
+    public async Task WaitForLockWaitAsync(string[] texts, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(trx_query, '') FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'";
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var waiting = new List<string>();
+
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    waiting.Add(reader.GetString(0));
+                }
+            }
+
+            if (waiting.Exists(query => Array.TrueForAll(texts, query.Contains)))
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException($"No statement with '{string.Join("', '", texts)}' waits for a lock; waiting: {string.Join(" | ", waiting)}");
+            }
+
+            // InnoDB refreshes this table only when nobody has read it for 0.1 second
+            await Task.Delay(300, cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c> and returns its id: the
     /// integration-test stack has no AI gateway, and without a profile the portal refuses to create an AI project.
     /// Call it before anything asks whether the portal has a profile, since that answer is cached.

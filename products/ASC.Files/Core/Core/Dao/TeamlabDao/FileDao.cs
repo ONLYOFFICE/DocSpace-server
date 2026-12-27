@@ -2043,7 +2043,15 @@ internal class FileDao(
 
             var entryIds = movedIds.Select(id => id.ToString()).ToList();
 
-            await context.UpdateTrashedFilesAsync(tenantId, movedIds, parents, trashId, userId, DateTime.UtcNow);
+            // somebody moved a file after the rows were read: what follows would count it out of a folder it has left,
+            // so nothing is written and the files go one by one
+            if (await context.UpdateTrashedFilesAsync(tenantId, movedIds, parents, trashId, userId, DateTime.UtcNow) != movedFiles.Count)
+            {
+                movedIds = [];
+
+                return;
+            }
+
             await context.DeleteOrderByFileIdsAsync(tenantId, movedIds);
 
             // written by a transaction of its own under the lock of the tags, like in the move of one file

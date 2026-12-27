@@ -111,6 +111,37 @@ public class GroupMembersAddTests(AspireAppFixture fixture) : BaseTest(fixture)
         group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([Owner.Id, removed.Id, present.Id, added.Id]);
     }
 
+    /// <summary>
+    /// A member somebody else adds while the members are being stored does not fail the others. The other request is
+    /// played by a transaction of the test, which holds the row until the call waits for it.
+    /// </summary>
+    [Fact]
+    public async Task AddMembersTo_MemberAddedByAnotherRequestMeanwhile_AllAreInTheGroup()
+    {
+        var first = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"));
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        {
+            await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            await using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = "INSERT INTO core_usergroup (tenant, userid, groupid, ref_type, removed, last_modified) SELECT tenant, @user, id, 0, 0, UTC_TIMESTAMP() FROM core_group WHERE id = @group";
+            insert.Parameters.AddWithValue("@user", first.Id.ToString());
+            insert.Parameters.AddWithValue("@group", created.Response.Id.ToString());
+            (await insert.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+
+            var adding = _groupApi.AddMembersToAsync(created.Response.Id, new MembersRequest([first.Id, second.Id]), TestContext.Current.CancellationToken);
+            await Fixture.WaitForLockWaitAsync(["core_usergroup", created.Response.Id.ToString()], TestContext.Current.CancellationToken);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+            await adding;
+        }
+
+        var group = await _groupApi.GetGroupAsync(created.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([Owner.Id, first.Id, second.Id]);
+    }
+
     [Fact]
     public async Task AddMembersTo_KeepsExistingMembers()
     {

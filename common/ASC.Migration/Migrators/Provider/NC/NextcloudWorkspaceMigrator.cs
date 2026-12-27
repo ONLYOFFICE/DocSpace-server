@@ -395,51 +395,45 @@ public class NextcloudWorkspaceMigrator : Migrator
         return usersData;
     }
 
-    // The dump holds the files and the shares of all users: it is read once, and of the files only the users' own are
-    // kept, not the previews and the caches of the installation, which are most of the rows.
+    // The dump holds the files and the shares of all users: it is read once for the files and once for the shares, not
+    // for each user. Of the files only the users' own are kept, not the previews and the caches of the installation,
+    // which are most of the rows.
     private void LoadFileCache(string dbFile)
     {
-        if (_filesByStorage != null)
-        {
-            return;
-        }
+        _filesByStorage ??= ReadFiles(dbFile, _storages);
+    }
 
+    internal static Dictionary<string, List<NCFileCache>> ReadFiles(string dbFile, HashSet<string> storages)
+    {
         var filesByStorage = new Dictionary<string, List<NCFileCache>>();
         var filesById = new Dictionary<int, NCFileCache>();
 
-        NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values =>
-        {
-            if (!_storages.Contains(values[1]))
-            {
-                return null;
-            }
+        // the returned rows are those of the complete statements only
+        var fileRows = NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values => storages.Contains(values[1])
+            ? Tuple.Create(values[1], new NCFileCache { FileId = int.Parse(values[0]), Path = values[2], Share = [] })
+            : null);
 
-            var file = new NCFileCache { FileId = int.Parse(values[0]), Path = values[2], Share = [] };
-            if (!filesByStorage.TryGetValue(values[1], out var files))
+        foreach (var (storage, file) in fileRows ?? [])
+        {
+            if (!filesByStorage.TryGetValue(storage, out var files))
             {
-                filesByStorage.Add(values[1], files = []);
+                filesByStorage.Add(storage, files = []);
             }
 
             files.Add(file);
             filesById.TryAdd(file.FileId, file);
+        }
 
-            return file;
-        });
+        var shareRows = NextcloudDumpReader.ReadRows(dbFile, "oc_share", values => filesById.TryGetValue(int.Parse(values[10]), out var file)
+            ? Tuple.Create(file, new NCShare { Id = int.Parse(values[0]), ShareWith = values[2], Premissions = int.Parse(values[12]) })
+            : null);
 
-        NextcloudDumpReader.ReadRows(dbFile, "oc_share", values =>
+        foreach (var (file, share) in shareRows ?? [])
         {
-            if (!filesById.TryGetValue(int.Parse(values[10]), out var file))
-            {
-                return null;
-            }
-
-            var share = new NCShare { Id = int.Parse(values[0]), ShareWith = values[2], Premissions = int.Parse(values[12]) };
             file.Share.Add(share);
+        }
 
-            return share;
-        });
-
-        _filesByStorage = filesByStorage;
+        return filesByStorage;
     }
 
     private void ParseStorage(string key, MigrationUser user, string dbFile)
