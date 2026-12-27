@@ -200,6 +200,14 @@ public class RecoveryRoomMemberDto
     public required FileShare Access { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryRoomMemberDtoMapper
+{
+    [MapProperty([nameof(AddRecoveryRoomMemberRequestDto.Member), nameof(AddRecoveryRoomMemberRequest.UserId)], [nameof(RecoveryRoomMemberDto.UserId)])]
+    [MapProperty([nameof(AddRecoveryRoomMemberRequestDto.Member), nameof(AddRecoveryRoomMemberRequest.Access)], [nameof(RecoveryRoomMemberDto.Access)])]
+    public static partial RecoveryRoomMemberDto Map(this AddRecoveryRoomMemberRequestDto source);
+}
+
 /// <summary>
 /// The owner a recovery administrator assigned to a private room.
 /// </summary>
@@ -216,6 +224,13 @@ public class RecoveryRoomOwnerDto
     /// </summary>
     /// <example>9924256B-447C-4F19-9dbd-8ad8c39e8ff5</example>
     public required Guid OwnerId { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryRoomOwnerDtoMapper
+{
+    [MapProperty([nameof(SetRecoveryRoomOwnerRequestDto.Owner), nameof(SetRecoveryRoomOwnerRequest.UserId)], [nameof(RecoveryRoomOwnerDto.OwnerId)])]
+    public static partial RecoveryRoomOwnerDto Map(this SetRecoveryRoomOwnerRequestDto source);
 }
 
 /// <summary>
@@ -311,6 +326,13 @@ public class RecoveryKeyWrapsDeletedDto
     public required List<int> FileIds { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyWrapsDeletedDtoMapper
+{
+    [MapPropertyFromSource(nameof(RecoveryKeyWrapsDeletedDto.FileIds))]
+    public static partial RecoveryKeyWrapsDeletedDto Map(this List<int> source);
+}
+
 /// <summary>
 /// The recovery key whose wraps were verified, and when the verification began.
 /// </summary>
@@ -384,7 +406,7 @@ public class FormerRecoveryKeyUserDto
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public static partial class FormerRecoveryKeyUserDtoMapper
+public static partial class FormerRecoveryKeyUsersDtoMapper
 {
-    public static partial FormerRecoveryKeyUserDto Map(this IssuedKeysHolder source);
+    public static partial FormerRecoveryKeyUsersDto Map(this IssuedKeysHoldersPage source);
 }

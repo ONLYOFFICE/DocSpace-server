@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Đã thay khóa khôi phục {0} bằng {1}. Cụm từ khôi phục có thể đã bị người khác biết: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Có</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Không</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Đã thay đổi quản trị viên khôi phục. Danh sách: {0}. Đã xóa khỏi danh sách: {1}</value>
   </data>

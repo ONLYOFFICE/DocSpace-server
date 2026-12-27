@@ -220,7 +220,7 @@ public class OwnerController(
     {
         try
         {
-            await eventBus.PublishAsync(new PortalOwnerChangedIntegrationEvent(ASC.Core.Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId, FormerUserId = formerUserId });
+            await eventBus.PublishBestEffortAsync(new PortalOwnerChangedIntegrationEvent(ASC.Core.Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId, FormerUserId = formerUserId });
         }
         catch (Exception exception)
         {

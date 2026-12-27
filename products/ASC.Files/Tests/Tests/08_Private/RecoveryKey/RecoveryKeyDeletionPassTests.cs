@@ -150,13 +150,4 @@ public class RecoveryKeyDeletionPassTests(AspireAppFixture fixture) : RecoveryKe
 
     private async Task<long> RowsElsewhere(int tenantId, Guid keyId) =>
         Convert.ToInt64(await Scalar($"SELECT COUNT(*) FROM files_file_keys WHERE tenant_id = {tenantId} AND user_id = '{keyId}';"), CultureInfo.InvariantCulture);
-
-    private async Task<object?> Scalar(string sql)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-
-        return await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
-    }
 }

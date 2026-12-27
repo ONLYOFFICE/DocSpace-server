@@ -48,12 +48,12 @@ public partial class FilesDbContext
     }
 
     /// <summary>
-    /// The external links with key material of a room and of every folder and file in it, with the options of each link.
+    /// The external links with key material of the given rooms and of every folder and file in them, with the options of each link.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<ShareLinkInRoom> ShareLinksInRoomAsync(int tenantId, int roomId)
+    public IAsyncEnumerable<ShareLinkInRoom> ShareLinksInRoomsAsync(int tenantId, IEnumerable<int> roomIds)
     {
-        return ShareLinkKeyQueries.ShareLinksInRoomAsync(this, tenantId, roomId);
+        return ShareLinkKeyQueries.ShareLinksInRoomsAsync(this, tenantId, roomIds);
     }
 
     /// <summary>The external links with key material set on the given rooms themselves, with the options of each link.</summary>
@@ -131,17 +131,17 @@ static file class ShareLinkKeyQueries
                     .AsNoTracking()
                     .Where(r => r.TenantId == tenantId && linkIds.Contains(r.LinkId)));
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<ShareLinkInRoom>> ShareLinksInRoomAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<ShareLinkInRoom>> ShareLinksInRoomsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId) =>
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
                 from s in ctx.Security.AsNoTracking()
                 join k in ctx.ShareLinkKeys.AsNoTracking() on new { s.TenantId, LinkId = s.Subject } equals new { k.TenantId, k.LinkId }
                 where s.TenantId == tenantId &&
                       (s.SubjectType == SubjectType.ExternalLink || s.SubjectType == SubjectType.PrimaryExternalLink) &&
                       (s.EntryType == FileEntryType.Folder
-                          ? ctx.Tree.Any(t => t.FolderId == s.InternalEntryId && t.ParentId == roomId)
+                          ? ctx.Tree.Any(t => t.FolderId == s.InternalEntryId && roomIds.Contains(t.ParentId))
                           : ctx.Files.Any(f => f.TenantId == tenantId && f.Id == s.InternalEntryId && f.CurrentVersion &&
-                                               ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId)))
+                                               ctx.Tree.Any(t => t.FolderId == f.ParentId && roomIds.Contains(t.ParentId))))
                 select new ShareLinkInRoom
                 {
                     LinkId = s.Subject,

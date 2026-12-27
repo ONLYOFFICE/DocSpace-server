@@ -4120,7 +4120,15 @@ public class FileStorageService //: IFileStorageService
         await fileSecurity.RemoveSubjectAsync(userFromId, true);
 
         // Last, so that a failure of the pin or the list of recovery administrators does not keep the personal data.
-        await recoveryKeyManager.DeletePinAsync(userFromId);
+        try
+        {
+            await recoveryKeyManager.DeletePinAsync(userFromId);
+        }
+        catch (Exception e)
+        {
+            _logger.ErrorRecoveryPinNotDeleted(userFromId, e);
+        }
+
         try
         {
             await recoveryKeyManager.DropAdminAsync(userFromId);
@@ -5681,7 +5689,7 @@ public class FileStorageService //: IFileStorageService
             throw new ArgumentException(FilesCommonResource.ErrorMessage_RoleNotAvailable, nameof(access));
         }
 
-        await recoveryKeyManager.RunRoomLockedAsync(room.Id, async () =>
+        await recoveryKeyManager.RunRoomLockedAsync(room.Id, async _ =>
         {
             // read again under the lock: a call that held it may have added the user or assigned them the owner
             room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: false);
@@ -5698,7 +5706,7 @@ public class FileStorageService //: IFileStorageService
                 async () => await fileSecurity.GetPureSharesAsync(await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId), [userId]).AnyAsync(r => r.Share == access),
                 e => _logger.WarningOrganizationChangeStored(roomId, e));
 
-            // A record that appeared through another route in the meantime is no addition by the organization.
+            // A record that appeared through another route in the meantime stays and is no addition by the organization.
             if (!changed)
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
@@ -5731,19 +5739,15 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// Puts the access records of <paramref name="subjects"/> in a room back as <paramref name="records"/> holds them, when
-    /// its new owner was not stored or may not have been: the change of the owner writes the records first. A failure is logged, so the caller
-    /// throws the first one.
+    /// Puts the access record of the owner of a room back as <paramref name="record"/> holds it, null for none, when the new
+    /// owner was not stored: the change of the owner writes the record of the former one first. A failure is logged, so the
+    /// caller throws the first one.
     /// </summary>
-    private async Task RestoreRecordsAsync(int roomId, List<Guid> subjects, List<FileShareRecord<int>> records)
+    private async Task RestoreOwnerRecordAsync(int roomId, Guid ownerId, FileShareRecord<int> record)
     {
         try
         {
-            foreach (var subject in subjects)
-            {
-                var record = records.Find(r => r.Subject == subject);
-                await fileSecurity.ShareAsync(roomId, FileEntryType.Folder, subject, record?.Share ?? FileShare.None, record?.SubjectType ?? SubjectType.User, record?.Options, record?.Owner);
-            }
+            await fileSecurity.ShareAsync(roomId, FileEntryType.Folder, ownerId, record?.Share ?? FileShare.None, record?.SubjectType ?? SubjectType.User, record?.Options, record?.Owner);
         }
         catch (Exception e)
         {
@@ -5764,13 +5768,13 @@ public class FileStorageService //: IFileStorageService
     /// </summary>
     public async Task AssignRecoveryRoomOwnerAsync(int roomId, Guid userId)
     {
-        var key = await recoveryKeyManager.DemandRecoveryKeyAsync();
+        await recoveryKeyManager.DemandRecoveryKeyAsync();
         await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
 
         Folder<int> room = null;
         UserInfo user = null;
         var formerOwnerId = Guid.Empty;
-        await recoveryKeyManager.RunRoomLockedAsync(roomId, async () =>
+        await recoveryKeyManager.RunRoomLockedAsync(roomId, async key =>
         {
             // read again under the lock: a call that held it may have assigned an owner
             room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
@@ -5809,7 +5813,7 @@ public class FileStorageService //: IFileStorageService
                 async () => (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).CreateBy == userId,
                 e => _logger.WarningOrganizationChangeStored(roomId, e),
                 // while it is not known who owns the room, the record of the former owner stays: it may be their only access
-                known => RestoreRecordsAsync(roomId, known ? [userId, formerOwnerId] : [userId], records));
+                known => known ? RestoreOwnerRecordAsync(roomId, formerOwnerId, records.Find(r => r.Subject == formerOwnerId)) : Task.CompletedTask);
 
             return true;
         }, async () =>
@@ -5847,6 +5851,7 @@ public class FileStorageService //: IFileStorageService
     {
         var fileDao = daoFactory.GetFileDao<int>();
         var files = await fileDao.GetFilesAsync(fileIds).Cast<FileEntry<int>>().ToListAsync();
+        await PrefetchParentChainsAsync(files);
         var readable = await fileSecurity.FilterReadAsync(files.ToAsyncEnumerable()).ToDictionaryAsync(f => f.Id);
         var found = files.Select(f => f.Id).ToHashSet();
         var keys = readable.Count == 0 ? [] : await fileDao.GetFileKeysAsync(readable.Keys, authContext.CurrentAccount.ID);
@@ -6063,8 +6068,8 @@ public class FileStorageService //: IFileStorageService
 
     /// <summary>
     /// Reads what a write of file keys decides on, for all its files at once: the files, the caller's read check, the room
-    /// of each file (one read per parent folder) and the caller's right to write in it, each recipient's read check (one
-    /// batched check for all of them), the working links of each room, the stored keys of the recipients, whether the
+    /// of each file and the caller's right to write in it (one check for all rooms), each recipient's read check (one
+    /// batched check for all of them), the working links of the rooms, the stored keys of the recipients, whether the
     /// caller manages each room where another recipient's key is stored, and the key sets of the recipients whose key is
     /// stored. A failure of the store is a <see cref="FileKeysStoreException"/>. The plan holds no refusal: each file is
     /// refused or written by <see cref="SetEncryptionInfoAsync{T}(T, List{FileKeyData}, RecoveryKeySettings, FileKeysWritePlan{T}, ISet{T}, RecoveryKeyWraps)"/>.
@@ -6084,10 +6089,10 @@ public class FileStorageService //: IFileStorageService
                 plan.Files[file.Id] = file;
             }
 
+            await PrefetchParentChainsAsync(files);
             plan.Readable = await fileSecurity.FilterReadAsync(files.Cast<FileEntry<T>>().ToAsyncEnumerable()).Select(f => f.Id).ToHashSetAsync();
 
-            // The folders above each file, read once per parent folder: the room is the first of them, and a link set on any
-            // of them covers the file.
+            // The folders above each file: the room is the first of them, and a link set on any of them covers the file.
             var chains = new Dictionary<T, List<Folder<T>>>();
             foreach (var parentId in files.Where(f => plan.Readable.Contains(f.Id)).Select(f => f.ParentId).Distinct())
             {
@@ -6104,13 +6109,8 @@ public class FileStorageService //: IFileStorageService
                 }
             }
 
-            foreach (var room in rooms.Values.Where(r => r.SettingsPrivate))
-            {
-                if (await fileSecurity.CanCreateAsync(room))
-                {
-                    plan.RoomsTheCallerCreatesIn.Add(room.Id);
-                }
-            }
+            // Each check keeps the caller's record on the room, so whether they manage it, asked below, reads nothing more.
+            plan.RoomsTheCallerCreatesIn.UnionWith(await fileSecurity.FilterCreateAsync(rooms.Values.Where(r => r.SettingsPrivate).ToList()));
 
             var writable = files.Where(f => plan.RoomOfFile.TryGetValue(f.Id, out var room) && plan.RoomsTheCallerCreatesIn.Contains(room.Id)).ToList();
             var recipientsOf = items.GroupBy(i => i.FileId).ToDictionary(g => g.Key, g => g.SelectMany(i => i.RecipientIds).ToHashSet());
@@ -6177,26 +6177,28 @@ public class FileStorageService //: IFileStorageService
         });
     }
 
+    /// <summary>Reads the folders above the files in one query, for the read check that asks for them file by file.</summary>
+    private Task PrefetchParentChainsAsync<T>(IEnumerable<FileEntry<T>> files)
+    {
+        return daoFactory.GetCacheFolderDao<T>() is ICacheFolderDao<T> folderDao ? folderDao.PrefetchParentFoldersAsync(files.Select(f => f.ParentId)) : Task.CompletedTask;
+    }
+
     /// <summary>
-    /// The working links of each room of <paramref name="files"/> that cover a file: set on the file, on a folder above it
-    /// or on the room; one read of the links per room.
+    /// The working links that cover each of <paramref name="files"/>: set on the file, on a folder above it or on the room;
+    /// one read of the links of all rooms.
     /// </summary>
     private async Task PlanCoveringLinksAsync<T>(FileKeysWritePlan<T> plan, List<File<T>> files, Dictionary<T, List<Folder<T>>> chains)
     {
-        var linksOfRoom = new Dictionary<int, List<ShareLinkInRoom>>();
+        var roomIds = files.Select(f => plan.RoomOfFile[f.Id]).OfType<Folder<int>>().Select(r => r.Id).Distinct().ToList();
+        var links = roomIds.Count == 0 ? [] : await shareLinkKeyDao.GetWorkingLinksInRoomsAsync(roomIds);
+        if (links.Count == 0)
+        {
+            return;
+        }
+
         foreach (var file in files)
         {
-            if (file is not File<int> internalFile || plan.RoomOfFile[file.Id] is not Folder<int> internalRoom)
-            {
-                continue;
-            }
-
-            if (!linksOfRoom.TryGetValue(internalRoom.Id, out var links))
-            {
-                links = linksOfRoom[internalRoom.Id] = await shareLinkKeyDao.GetWorkingLinksInRoomAsync(internalRoom.Id);
-            }
-
-            if (links.Count == 0)
+            if (file is not File<int> internalFile)
             {
                 continue;
             }
@@ -6301,16 +6303,21 @@ public class FileStorageService //: IFileStorageService
                 }
             }
 
-            var kept = await FileKeysStoreException.RunAsync(() => fileDao.AddFileKeysIfAbsentAsync(file.Id, firstKeys));
-            refused.AddRange(kept);
-            stored.AddRange(firstKeys.Select(k => k.UserId).Except(kept));
+            refused.AddRange(await FileKeysStoreException.RunAsync(() => fileDao.AddFileKeysIfAbsentAsync(file.Id, firstKeys, stored)));
         }
         finally
         {
             // Keys stored before a later step failed are recorded too.
             if (stored.Count != 0)
             {
-                await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", stored));
+                try
+                {
+                    await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", stored));
+                }
+                catch (Exception e)
+                {
+                    _logger.WarningFileKeysNotRecorded(file.Id.ToString(), e);
+                }
             }
         }
     }
@@ -6428,17 +6435,11 @@ public class FileStorageService //: IFileStorageService
             if (folder.CreateBy != userInfo.Id)
             {
                 var createBy = folder.CreateBy;
+                var formerOwnerShare = folder.FolderType == FolderType.AiProjectRoom ? FileShare.ContentCreator : newShare;
 
-                await SetAceObjectAsync(new AceCollection<T>
-                {
-                    Files = [],
-                    Folders = [folder.Id],
-                    Aces =
-                    [
-                        new AceWrapper { Access = FileShare.None, Id = userInfo.Id },
-                        new AceWrapper { Access = folder.FolderType == FolderType.AiProjectRoom ? FileShare.ContentCreator : newShare, Id = createBy }
-                    ]
-                }, false, socket: false, beforeOwnerChange: true);
+                // The former owner gets a role first, and what the new owner had goes last: a change that stops halfway
+                // leaves nobody without the room, and it can be repeated.
+                await SetShareAsync(createBy, formerOwnerShare);
 
                 var folderAccess = folder.Access;
 
@@ -6457,6 +6458,14 @@ public class FileStorageService //: IFileStorageService
 
                     await entryStatusManager.SetIsFavoriteFolderAsync(folder);
                 }
+
+                if (folder is { SettingsPrivate: true, Id: int privateRoomId } && formerOwnerShare != FileShare.RoomManager)
+                {
+                    await AfterOwnerStoredAsync(() => shareLinkKeyDao.DeleteSecretWrapsInRoomAsync(privateRoomId, [createBy]));
+                }
+
+                await AfterOwnerStoredAsync(() => SetShareAsync(userInfo.Id, FileShare.None));
+
                 var createByInfo = await userManager.GetUsersAsync(createBy);
                 await filesMessageService.SendAsync(MessageAction.RoomChangeOwner, newFolder, userInfo.Id.ToString(), userInfo.DisplayUserName(false, displayUserSettingsHelper), createByInfo.Id.ToString(), createByInfo.DisplayUserName(false, displayUserSettingsHelper));
 
@@ -6465,6 +6474,22 @@ public class FileStorageService //: IFileStorageService
             }
 
             yield return newFolder;
+
+            Task SetShareAsync(Guid subject, FileShare share) => SetAceObjectAsync(
+                new AceCollection<T> { Files = [], Folders = [folder.Id], Aces = [new AceWrapper { Access = share, Id = subject }] },
+                false, socket: false, beforeOwnerChange: true);
+
+            async Task AfterOwnerStoredAsync(Func<Task> cleanUp)
+            {
+                try
+                {
+                    await cleanUp();
+                }
+                catch (Exception e)
+                {
+                    _logger.ErrorOwnerChangeCleanUp(folder.Id.ToString(), e);
+                }
+            }
         }
 
         var fileDao = daoFactory.GetFileDao<T>();

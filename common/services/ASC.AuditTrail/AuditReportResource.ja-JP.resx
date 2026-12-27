@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>復元キー{0}が{1}に交換されました。リカバリーフレーズが他の人に知られている可能性: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>はい</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>いいえ</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>復元管理者が変更されました。一覧: {0}。削除: {1}</value>
   </data>

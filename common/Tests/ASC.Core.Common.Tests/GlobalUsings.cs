@@ -65,6 +65,7 @@ global using System.Threading.Channels;
 global using System.Web;
 global using System.Xml.Linq;
 
+global using ASC.ActiveDirectory.ComplexOperations;
 global using ASC.AI.Worker.Extensions;
 global using ASC.AnyDoc;
 global using ASC.Api.Core.Auth;
@@ -94,6 +95,7 @@ global using ASC.Core.Users;
 global using ASC.Data.Storage.DataOperators;
 global using ASC.Data.Storage.Tar;
 global using ASC.EventBus.Abstractions;
+global using ASC.EventBus.Extensions;
 global using ASC.FederatedLogin.Helpers;
 global using ASC.Files.Core;
 global using ASC.Files.Core.ApiModels.WebhookDto;
@@ -195,6 +197,7 @@ global using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 global using static ASC.Core.Common.Tests.PaymentStubs;
 
+global using AccessRight = ASC.ActiveDirectory.Base.Settings.LdapSettings.AccessRight;
 global using AccountLinkContext = ASC.Core.Common.EF.Context.AccountLinkContext;
 global using AccountLinker = ASC.FederatedLogin.AccountLinker;
 global using AdditionalFilterOption = ASC.Files.Core.Core.AdditionalFilterOption;

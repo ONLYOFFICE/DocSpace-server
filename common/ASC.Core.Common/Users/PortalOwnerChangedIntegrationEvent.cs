@@ -50,7 +50,7 @@ public record PortalOwnerChangedIntegrationEvent : IntegrationEvent
     [ProtoMember(1)]
     public Guid UserId { get; init; }
 
-    /// <summary>The owner before the change; empty in a message of the version before this field.</summary>
+    /// <summary>The owner before the change.</summary>
     [ProtoMember(2)]
     public Guid FormerUserId { get; init; }
 }

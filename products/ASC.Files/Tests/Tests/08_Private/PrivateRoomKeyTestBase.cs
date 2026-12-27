@@ -250,7 +250,7 @@ public abstract class PrivateRoomKeyTestBase(AspireAppFixture fixture) : Private
         return JsonSerializer.Serialize(new { f.Title, f.Version, f.VersionGroup, f.ContentLength, f.FolderId, CreatedBy = f.CreatedBy?.Id, UpdatedBy = f.UpdatedBy?.Id, f.Created });
     }
 
-    /// <summary>The invariant that ties the two reads together: a person is listed as missing a file exactly when they hold no record for it.</summary>
+    /// <summary>The invariant that ties the two reads together: a person is listed as missing a file exactly when they hold no record of it for a key pair of theirs.</summary>
     protected async Task ExpectMissingMatchesRecords(int roomId, IEnumerable<User> people, int[] files, string label)
     {
         await _filesClient.Authenticate(Owner);
@@ -258,11 +258,12 @@ public abstract class PrivateRoomKeyTestBase(AspireAppFixture fixture) : Private
 
         foreach (var person in people)
         {
+            var pairs = (await As(person, () => _privacyRoomApi.GetUserKeysAsync(TestContext.Current.CancellationToken))).Response?.Select(k => k.Id).ToHashSet() ?? [];
             List<int> without = [];
 
             foreach (var file in files)
             {
-                if (await RecordMarker(person, file) == null)
+                if (!(await OwnRecords(person, file)).Exists(r => pairs.Contains(r.PublicKeyId)))
                 {
                     without.Add(file);
                 }

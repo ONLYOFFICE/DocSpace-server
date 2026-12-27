@@ -71,11 +71,17 @@ public class RecoveryMemberHistoryTests(AspireAppFixture fixture) : RecoveryKeyT
 
         // Read once, with no polling: the event is stored before the call answers.
         await _filesClient.Authenticate(scene.RoomOwner);
-        var history = await RoomHistory(scene.RoomId);
+        (await RoomHistory(scene.RoomId)).Should().Contain(e => e.Action == AddedByOrganization);
+
+        // An invitation goes over the event bus: once the one of a later member is there, one of the addition would be too.
+        var invited = await InviteWithKeys(EmployeeType.User);
+        await _filesClient.Authenticate(scene.RoomOwner);
+        await InviteToRoom(scene.RoomId, invited, FileShare.Read);
+        var history = await PollUntil(() => RoomHistory(scene.RoomId), h => h.Any(e => e.Action == CreateUser && e.UserId == invited.Id));
 
         history.Should().ContainSingle(e => e.Action == AddedByOrganization)
             .Which.Should().Be(new HistoryEntry(AddedByOrganization, admin.Id, newcomer.Id));
-        history.Should().Contain(e => e.Action == CreateUser && e.UserId == scene.Member.Id, "the invitation of the member is in the history")
+        history.Should().Contain(e => e.Action == CreateUser && e.UserId == invited.Id, "the later invitation is in the history")
             .And.NotContain(e => e.Action == CreateUser && e.UserId == newcomer.Id);
     }
 

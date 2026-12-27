@@ -117,6 +117,34 @@ public class AccountLinker(
         await RemoveFromCacheAsync(CacheKey(tenant));
     }
 
+    /// <summary>
+    /// Stores the profile as the only one of its provider the user has, in one transaction: a failure leaves the stored one.
+    /// For a profile that belongs to this user alone, so nobody else can have it in use.
+    /// </summary>
+    public async Task SetLinkAsync(Guid obj, LoginProfile profile)
+    {
+        await using var accountLinkContext = await accountLinkContextManager.CreateDbContextAsync();
+
+        var stored = await Queries.AccountLinkAsync(accountLinkContext, obj.ToString(), profile.Provider, null);
+        if (stored != null && stored.UId != profile.HashId)
+        {
+            accountLinkContext.AccountLinks.Remove(stored);
+        }
+
+        await accountLinkContext.AddOrUpdateAsync(a => a.AccountLinks, new AccountLinks
+        {
+            Id = obj.ToString(),
+            UId = profile.HashId,
+            Provider = profile.Provider,
+            Profile = profile.ToString(),
+            Linked = DateTime.UtcNow
+        });
+        await accountLinkContext.SaveChangesAsync();
+
+        await RemoveFromCacheAsync(obj.ToString());
+        await RemoveFromCacheAsync(CacheKey(tenantManager.GetCurrentTenantId()));
+    }
+
     public async Task RemoveProviderAsync(Guid obj, string provider = null, string hashId = null)
     {
         await using var accountLinkContext = await accountLinkContextManager.CreateDbContextAsync();

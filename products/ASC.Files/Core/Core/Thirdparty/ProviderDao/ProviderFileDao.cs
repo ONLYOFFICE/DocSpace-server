@@ -827,7 +827,7 @@ internal class ProviderFileDao(
         return Task.FromResult<List<FileKeys>>([]);
     }
 
-    public Task<List<Guid>> AddFileKeysIfAbsentAsync(string fileId, IReadOnlyCollection<FileKeyData> keys)
+    public Task<List<Guid>> AddFileKeysIfAbsentAsync(string fileId, IReadOnlyCollection<FileKeyData> keys, ICollection<Guid> stored)
     {
         return Task.FromResult(new List<Guid>());
     }

@@ -115,9 +115,6 @@ internal static partial class LdapOperationJobLogger
     [LoggerMessage(LogLevel.Debug, "GiveUsersRights() Found '{countUsers}' users for group '{groupName}' ({groupId})")]
     public static partial void DebugGiveUsersRightsFoundUsersForGroup(this ILogger<LdapOperationJob> logger, int countUsers, string groupName, Guid groupId);
 
-    [LoggerMessage(LogLevel.Debug, "GiveUsersRights() Cleared manually added user rights for '{userName}'")]
-    public static partial void DebugGiveUsersRightsClearedAndAddedRights(this ILogger<LdapOperationJob> logger, string userName);
-
     [LoggerMessage(LogLevel.Debug, "Importer.GetDiscoveredUsersByAttributes() Success: Users count: {countUsers}")]
     public static partial void DebugGetDiscoveredUsersByAttributes(this ILogger<LdapOperationJob> logger, int countUsers);
 

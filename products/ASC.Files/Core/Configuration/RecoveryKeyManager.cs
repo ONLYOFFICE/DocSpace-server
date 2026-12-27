@@ -221,7 +221,10 @@ public class RecoveryKeyManager(
         return await wraps.StoreAsync(keyId, store);
     }
 
-    /// <summary>The same for several wraps of one call, under one lock, held until the result is disposed.</summary>
+    /// <summary>
+    /// The same for several wraps of one call. The lock is kept between the wraps up to <see cref="RecoveryKeyWraps.HoldLimit"/>
+    /// and is released when the result is disposed.
+    /// </summary>
     public RecoveryKeyWraps OpenWraps()
     {
         return new RecoveryKeyWraps(() => distributedLockProvider.TryAcquireFairLockAsync(LockKey()), ReadAsync, logger.WarningRecoveryKeyLockReleaseFailed);
@@ -260,14 +263,13 @@ public class RecoveryKeyManager(
     /// The listed users who are recovery administrators now, read past the cache. For the portal owner and the
     /// recovery administrators, with or without a key.
     /// </summary>
-    public async Task<List<Guid>> GetAdminsAsync()
+    public async Task<RecoveryAdminsList> GetAdminsAsync()
     {
         DemandStandalone();
 
-        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        var ownerId = await StoredOwnerIdAsync();
         var stored = await ReadAdminsAsync();
-        var isActiveAdmin = (await ActiveAdminsAsync()).Contains;
-        var current = RecoveryAdmins.Current(stored, ownerId, isActiveAdmin);
+        var current = RecoveryAdmins.Current(stored, ownerId, (await StoredActiveAdminsAsync(stored)).Contains);
         var callerId = authContext.CurrentAccount.ID;
 
         if (callerId != ownerId && !current.Contains(callerId))
@@ -280,13 +282,12 @@ public class RecoveryKeyManager(
             await PruneAdminsAsync(ownerId);
         }
 
-        return current;
+        return new RecoveryAdminsList(ownerId, current);
     }
 
     /// <summary>
     /// Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion does not
-    /// bring it back. Decided under the lock on what is read there, the group memberships from the store and not from
-    /// the cache, so a membership another instance changed is seen; a failure is logged and the next read tries again.
+    /// bring it back. Decided under the lock on what is read there; a failure is logged and the next read tries again.
     /// </summary>
     private async Task PruneAdminsAsync(Guid ownerId)
     {
@@ -295,7 +296,7 @@ public class RecoveryKeyManager(
             await RunLockedAsync(async () =>
             {
                 var latest = await ReadAdminsAsync();
-                var kept = RecoveryAdmins.Current(latest, ownerId, (await StoredActiveAdminsAsync()).Contains);
+                var kept = RecoveryAdmins.Current(latest, ownerId, (await StoredActiveAdminsAsync(latest)).Contains);
 
                 return (latest, kept.Count != latest.Count && await SaveAdminsAsync(kept));
             }, latest => AnnounceAdminsAsync([ownerId, .. latest]));
@@ -379,18 +380,7 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task<RecoveryKeySettings> DemandRecoveryKeyAsync()
     {
-        DemandStandalone();
-
-        var callerId = authContext.CurrentAccount.ID;
-        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
-        if (callerId != ownerId)
-        {
-            var stored = await ReadAdminsAsync();
-            if (!stored.Contains(callerId) || !RecoveryAdmins.Is(callerId, ownerId, stored, (await ActiveAdminsAsync()).Contains))
-            {
-                throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
-            }
-        }
+        await DemandManagerAsync();
 
         if (!await privateRoomsGate.IsEnabledAsync())
         {
@@ -668,7 +658,8 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Tells the clients of the former and the new owner of the portal, and of the users on the stored list, that who may use
-    /// the recovery key changed; a failure is logged. Does nothing on an installation that is not self-hosted.
+    /// the recovery key changed, and takes the new owner out of that list, so that they are no recovery administrator once
+    /// they stop being the owner. A failure is logged. Does nothing on an installation that is not self-hosted.
     /// </summary>
     public async Task AnnounceOwnerChangedAsync(Guid formerOwnerId, Guid ownerId)
     {
@@ -687,8 +678,16 @@ public class RecoveryKeyManager(
             logger.WarningRecoveryKeyAdminsSocketFailed(exception);
         }
 
-        // A message of the version before names no former owner.
-        await AnnounceAdminsAsync([.. new[] { formerOwnerId, ownerId }.Where(id => id != Guid.Empty), .. admins]);
+        await AnnounceAdminsAsync([formerOwnerId, ownerId, .. admins]);
+
+        try
+        {
+            await DropAdminAsync(ownerId);
+        }
+        catch (Exception exception)
+        {
+            logger.WarningRecoveryAdminsPruneFailed(exception);
+        }
     }
 
     /// <summary>
@@ -757,14 +756,9 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task<RecoveryKeySettings> EnableAsync(Guid? keyId, string passwordHash)
     {
-        DemandOwner();
+        await DemandOwnerAsync();
 
-        return await ChangeKeyAsync(keyId, passwordHash, () =>
-        {
-            DemandOwner();
-
-            return Task.CompletedTask;
-        }, current =>
+        return await ChangeKeyAsync(keyId, passwordHash, DemandOwnerAsync, current =>
         {
             if (current.State != RecoveryKeyState.Disabled)
             {
@@ -781,16 +775,11 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>Deletes the disabled key <paramref name="keyId"/> with its wraps: for the portal owner with their own password.</summary>
-    public Task DeleteAsync(Guid? keyId, string passwordHash)
+    public async Task DeleteAsync(Guid? keyId, string passwordHash)
     {
-        DemandOwner();
+        await DemandOwnerAsync();
 
-        return RunOnKeyAsync(keyId, passwordHash, () =>
-        {
-            DemandOwner();
-
-            return Task.CompletedTask;
-        }, current => current.State == RecoveryKeyState.Disabled
+        await RunOnKeyAsync(keyId, passwordHash, DemandOwnerAsync, current => current.State == RecoveryKeyState.Disabled
             ? DeleteWithWrapsAsync(current)
             : throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is active"),
         deleted => RecordDeletedAsync(deleted));
@@ -838,7 +827,6 @@ public class RecoveryKeyManager(
             await SaveStateAsync(key);
         }
 
-        // shortcut: one statement, 0.5 to 1.2 s for 100 000 wraps; delete in parts when a portal has millions of them.
         var wraps = await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(key.Id);
         await SaveStateAsync(new RecoveryKeySettings { FormerKeys = key.FormerKeysWithThis(RecoveryKeyRetirement.Deleted) });
 
@@ -978,7 +966,7 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task DeleteFormerWrapsAsync(Guid? keyId, string passwordHash)
     {
-        DemandOwner();
+        await DemandOwnerAsync();
 
         if (keyId is not { } id || id == Guid.Empty)
         {
@@ -989,7 +977,7 @@ public class RecoveryKeyManager(
 
         await RunLockedAsync(async () =>
         {
-            DemandOwner();
+            await DemandOwnerAsync();
 
             var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
             if (current.FormerKeys is not [.., var former] || former.Id != id)
@@ -997,7 +985,6 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the last former recovery key");
             }
 
-            // shortcut: one statement, 3.8 s for 50 000 wraps in a table of a million rows; delete in parts when a portal has more.
             var wraps = await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(id);
 
             return ((Current: current, Wraps: wraps), wraps > 0);
@@ -1013,12 +1000,12 @@ public class RecoveryKeyManager(
     /// ascending, each with the number of such files, and whether more follow; after the checks of
     /// <see cref="DemandRecoveryKeyAsync"/>.
     /// </summary>
-    public async Task<(List<IssuedKeysHolder> Users, bool HasMore)> GetFormerKeyUsersAsync(Guid? afterUserId, int count)
+    public async Task<IssuedKeysHoldersPage> GetFormerKeyUsersAsync(Guid? afterUserId, int count)
     {
         var formerSenders = FormerSendersOf(await DemandRecoveryKeyAsync());
         if (formerSenders.Count == 0 || daoFactory.GetFileDao<int>() is not FileDao fileDao)
         {
-            return ([], false);
+            return new IssuedKeysHoldersPage([], false);
         }
 
         var holders = await fileDao.GetIssuedKeysHoldersAsync(formerSenders);
@@ -1026,7 +1013,7 @@ public class RecoveryKeyManager(
         var after = afterUserId ?? Guid.Empty;
         var users = holders.Where(h => h.UserId.CompareTo(after) > 0 && active.Contains(h.UserId)).OrderBy(h => h.UserId).Take(count + 1).ToList();
 
-        return (users.Count > count ? users[..count] : users, users.Count > count);
+        return new IssuedKeysHoldersPage(users.Count > count ? users[..count] : users, users.Count > count);
     }
 
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
@@ -1063,7 +1050,8 @@ public class RecoveryKeyManager(
 
         var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, servedId, ids, exceptId);
         var headers = new List<RecoveryKeyFileHeader>();
-        await foreach (var file in fileDao.GetFilesAsync(wrapped))
+        // read whole first: a storage that answers slowly must not hold the connection of the database
+        foreach (var file in await fileDao.GetFilesAsync(wrapped).ToListAsync())
         {
             try
             {
@@ -1538,7 +1526,7 @@ public class RecoveryKeyManager(
     /// Takes a user whose account was disabled, deleted or demoted out of the stored list, and announces the change to the
     /// owner and to the users of the former list. The list is read under the lock of the key only, so one that is being
     /// stored meanwhile is seen. Does nothing on an installation that is not self-hosted or when the list does not name the
-    /// user, and with <paramref name="unlessAdmin"/> when the store has the user as a DocSpace admin by then.
+    /// user, and with <paramref name="unlessAdmin"/> when the store has the user as an active DocSpace admin by then.
     /// </summary>
     public async Task DropAdminAsync(Guid userId, bool unlessAdmin = false)
     {
@@ -1550,7 +1538,7 @@ public class RecoveryKeyManager(
         await RunLockedAsync(async () =>
         {
             var latest = await ReadAdminsAsync();
-            if (!latest.Contains(userId) || (unlessAdmin && (await StoredAdminsAsync()).Contains(userId)))
+            if (!latest.Contains(userId) || (unlessAdmin && (await StoredActiveAdminsAsync([userId])).Contains(userId)))
             {
                 return (latest, false);
             }
@@ -1565,11 +1553,11 @@ public class RecoveryKeyManager(
     /// or without a key: the list is checked before the password, its ids after it. A change is recorded with the new
     /// list and the removed ids, and announced to the owner and to each user of the former or the new list.
     /// </summary>
-    public async Task<List<Guid>> SetAdminsAsync(IReadOnlyCollection<Guid> userIds, string passwordHash)
+    public async Task<RecoveryAdminsList> SetAdminsAsync(IReadOnlyCollection<Guid> userIds, string passwordHash)
     {
         await DemandManagerAsync();
 
-        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        var ownerId = await StoredOwnerIdAsync();
         var sent = RecoveryAdmins.Normalize(userIds, ownerId);
         await DemandPasswordAsync(passwordHash);
 
@@ -1577,7 +1565,7 @@ public class RecoveryKeyManager(
         {
             await DemandManagerAsync();
 
-            var active = await ActiveAdminsAsync();
+            var active = await StoredActiveAdminsAsync(sent);
             if (!sent.All(active.Contains))
             {
                 throw new ArgumentException(null, nameof(userIds));
@@ -1599,7 +1587,7 @@ public class RecoveryKeyManager(
             await AnnounceAdminsAsync([ownerId, .. change.sent, .. change.stored]);
         });
 
-        return result;
+        return new RecoveryAdminsList(ownerId, result);
     }
 
     /// <summary>The caller's pin record read from the store, past the cache: a value saved through another instance is read at once.</summary>
@@ -1659,9 +1647,13 @@ public class RecoveryKeyManager(
         }
     }
 
-    private void DemandOwner()
+    /// <summary>
+    /// Refuses with 403 on an installation that is not self-hosted, and a caller who is not the portal owner as stored: the
+    /// cache of this process may still hold the owner from before a change.
+    /// </summary>
+    private async Task DemandOwnerAsync()
     {
-        if (!coreBaseSettings.Standalone || tenantManager.GetCurrentTenant().OwnerId != authContext.CurrentAccount.ID)
+        if (!coreBaseSettings.Standalone || await StoredOwnerIdAsync() != authContext.CurrentAccount.ID)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
@@ -1686,19 +1678,24 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Refuses with 403 on an installation that is not self-hosted, and a caller who is neither the portal owner nor a
-    /// recovery administrator on the list read past the cache. A change asks it again under the lock of the key, so a
-    /// list that left the caller out in the meantime is not overwritten by the caller.
+    /// recovery administrator. The owner, the list and the role are read from the store, past the cache. A change asks it
+    /// again under the lock of the key, so a list that left the caller out in the meantime is not overwritten by the caller.
     /// </summary>
     private async Task DemandManagerAsync()
     {
         DemandStandalone();
 
         var callerId = authContext.CurrentAccount.ID;
-        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
-        if (callerId != ownerId && !RecoveryAdmins.Is(callerId, ownerId, await ReadAdminsAsync(), (await ActiveAdminsAsync()).Contains))
+        var ownerId = await StoredOwnerIdAsync();
+        if (callerId != ownerId && !RecoveryAdmins.Is(callerId, ownerId, await ReadAdminsAsync(), (await StoredActiveAdminsAsync([callerId])).Contains))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
+    }
+
+    private async Task<Guid> StoredOwnerIdAsync()
+    {
+        return (await storedTenantService.GetTenantAsync(tenantManager.GetCurrentTenantId())).OwnerId;
     }
 
     /// <summary>
@@ -1792,7 +1789,8 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// The active accounts that are DocSpace admins, as <see cref="FileSecurityCommon.IsDocSpaceAdministratorAsync"/>
-    /// decides it: in the admin group or administrators of the files product. Two reads for the whole list.
+    /// decides it: in the admin group or administrators of the files product. Read from the cache, so for telling people
+    /// and for what is shown only; a right is decided by <see cref="StoredActiveAdminsAsync"/>.
     /// </summary>
     private async Task<HashSet<Guid>> ActiveAdminsAsync()
     {
@@ -1803,25 +1801,14 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// The same set as <see cref="ActiveAdminsAsync"/>, with the group memberships read from the store, past the cache.
-    /// One read of the memberships for the whole list.
+    /// Those of <paramref name="userIds"/> that <see cref="ActiveAdminsAsync"/> would hold, read from the store in one query,
+    /// past the cache.
     /// </summary>
-    private async Task<HashSet<Guid>> StoredActiveAdminsAsync()
+    private Task<HashSet<Guid>> StoredActiveAdminsAsync(IReadOnlyCollection<Guid> userIds)
     {
-        var members = await StoredAdminsAsync();
-
-        return (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).Where(members.Contains).ToHashSet();
-    }
-
-    /// <summary>The accounts in the admin group or administrators of the files product, active or not, read from the store.</summary>
-    private async Task<HashSet<Guid>> StoredAdminsAsync()
-    {
-        var refs = await storedUserService.GetUserGroupRefsAsync(tenantManager.GetCurrentTenantId());
-
-        return refs.Values
-            .Where(r => !r.Removed && r.RefType == UserGroupRefType.Contains && (r.GroupId == Constants.GroupAdmin.ID || r.GroupId == ProductEntryPoint.ID))
-            .Select(r => r.UserId)
-            .ToHashSet();
+        return userIds.Count == 0
+            ? Task.FromResult(new HashSet<Guid>())
+            : storedUserService.GetActiveUsersInGroupsAsync(tenantManager.GetCurrentTenantId(), userIds, [Constants.GroupAdmin.ID, ProductEntryPoint.ID]);
     }
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey, IReadOnlyList<FormerRecoveryKey> formerKeys)
@@ -1850,13 +1837,14 @@ public class RecoveryKeyManager(
     /// <summary>
     /// A change of the members of a private room by the organization, under one lock per room, in the order of
     /// <see cref="RecoveryKeyChangeOrder"/>: an addition and an owner assignment of the same room run one at a time, and
-    /// a release that fails does not turn a stored change into a failure.
+    /// a release that fails does not turn a stored change into a failure. Under the lock the caller and the key are checked
+    /// again (<see cref="DemandRecoveryKeyAsync"/>), and <paramref name="change"/> gets the key.
     /// </summary>
-    public async Task RunRoomLockedAsync(int roomId, Func<Task<bool>> change, Func<Task> afterChange)
+    public async Task RunRoomLockedAsync(int roomId, Func<RecoveryKeySettings, Task<bool>> change, Func<Task> afterChange)
     {
         var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRecoveryRoomOwnerKey(tenantManager.GetCurrentTenantId(), roomId));
 
-        await RecoveryKeyChangeOrder.RunAsync(handle, async () => (true, await change()), _ => afterChange(), logger.WarningRecoveryKeyLockReleaseFailed);
+        await RecoveryKeyChangeOrder.RunAsync(handle, async () => (true, await change(await DemandRecoveryKeyAsync())), _ => afterChange(), logger.WarningRecoveryKeyLockReleaseFailed);
     }
 
     /// <summary>

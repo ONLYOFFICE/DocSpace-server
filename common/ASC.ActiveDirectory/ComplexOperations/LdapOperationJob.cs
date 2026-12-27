@@ -64,7 +64,6 @@ public class LdapOperationJob : DistributedTaskProgress
     private UserFormatter _userFormatter;
     private UserPhotoManager _userPhotoManager;
     private WebItemSecurity _webItemSecurity;
-    private DisplayUserSettingsHelper _displayUserSettingsHelper;
     private NovellLdapSettingsChecker _novellLdapSettingsChecker;
     private ILogger<LdapOperationJob> _logger;
     private MessageService _messageService;
@@ -135,7 +134,6 @@ public class LdapOperationJob : DistributedTaskProgress
         _userFormatter = scope.ServiceProvider.GetRequiredService<UserFormatter>();
         _userPhotoManager = scope.ServiceProvider.GetRequiredService<UserPhotoManager>();
         _webItemSecurity = scope.ServiceProvider.GetRequiredService<WebItemSecurity>();
-        _displayUserSettingsHelper = scope.ServiceProvider.GetRequiredService<DisplayUserSettingsHelper>();
         _novellLdapSettingsChecker = scope.ServiceProvider.GetRequiredService<NovellLdapSettingsChecker>();
         _logger = scope.ServiceProvider.GetRequiredService<ILogger<LdapOperationJob>>();
 
@@ -521,66 +519,65 @@ public class LdapOperationJob : DistributedTaskProgress
     {
         await SetProgress(95, _resource.LdapSettingsStatusUpdatingAccessRights);
 
-        var currentUserRights = new List<LdapSettings.AccessRight>();
-        await TakeUsersRightsAsync(_currentUser != null ? currentUserRights : null);
-
-        if (_ldapSettings.GroupMembership && _ldapSettings.AccessRights is { Count: > 0 })
+        var current = await _settingsManager.LoadAsync<LdapCurrentAcccessSettings>();
+        var recorded = current.CurrentAccessRights ?? [];
+        if (recorded.Count == 0)
         {
-            await GiveUsersRights(_ldapSettings.AccessRights, _currentUser != null ? currentUserRights : null);
+            _logger.DebugAccessRightsIsEmpty();
         }
 
-        if (currentUserRights.Count > 0)
+        var (wanted, users) = _ldapSettings.GroupMembership && _ldapSettings.AccessRights is { Count: > 0 }
+            ? await GetWantedRightsAsync(_ldapSettings.AccessRights)
+            : ([], []);
+
+        var currentUserId = _currentUser?.Id.ToString();
+        var changes = LdapAccessRightsPlan.Changes(recorded, wanted, currentUserId);
+        for (var i = 0; i < changes.Count; i++)
         {
+            await ApplyAsync(changes[i], 95 + (3 * (i + 1) / changes.Count));
+        }
+
+        if (currentUserId != null && recorded.Any(r => r.Value.Contains(currentUserId) && !(wanted.TryGetValue(r.Key, out var holders) && holders.Contains(currentUserId))))
+        {
+            _logger.DebugAttemptingTakeAdminRights(currentUserId);
             Warning = _resource.LdapSettingsErrorLostRights;
         }
 
-        await _settingsManager.SaveAsync(_ldapSettings);
-    }
-
-    private async Task TakeUsersRightsAsync(List<LdapSettings.AccessRight> currentUserRights)
-    {
-        var current = await _settingsManager.LoadAsync<LdapCurrentAcccessSettings>();
-
-        if (current.CurrentAccessRights == null || current.CurrentAccessRights.Count == 0)
-        {
-            _logger.DebugAccessRightsIsEmpty();
-            return;
-        }
-
-        await SetProgress(95, _resource.LdapSettingsStatusRemovingOldRights);
-        foreach (var right in current.CurrentAccessRights)
-        {
-            foreach (var user in right.Value)
-            {
-                var userId = Guid.Parse(user);
-                if (_currentUser != null && _currentUser.Id == userId)
-                {
-                    _logger.DebugAttemptingTakeAdminRights(user);
-                    currentUserRights?.Add(right.Key);
-                }
-                else
-                {
-                    _logger.DebugTakingAdminRights(right.Key, user);
-                    await _webItemSecurity.SetProductAdministrator(LdapSettings.AccessRightsGuids[right.Key], userId, false);
-                }
-            }
-        }
-
-        current.CurrentAccessRights = null;
+        current.CurrentAccessRights = wanted;
         await _settingsManager.SaveAsync(current);
+        await _settingsManager.SaveAsync(_ldapSettings);
+
+        async Task ApplyAsync(LdapAccessRightChange change, int percent)
+        {
+            var productId = LdapSettings.AccessRightsGuids[change.Right];
+            var userId = Guid.Parse(change.UserId);
+
+            if (change.Kind == LdapAccessRightChangeKind.Give)
+            {
+                await SetProgress(percent, string.Format(_resource.LdapSettingsStatusGivingRights, _userFormatter.GetUserName(users[change.UserId]), change.Right));
+            }
+            else if (change.Kind == LdapAccessRightChangeKind.TakeIfHeld && !await _webItemSecurity.IsProductAdministratorAsync(productId, userId))
+            {
+                return;
+            }
+            else
+            {
+                await SetProgress(percent, _resource.LdapSettingsStatusRemovingOldRights);
+                _logger.DebugTakingAdminRights(change.Right, change.UserId);
+            }
+
+            await _webItemSecurity.SetProductAdministrator(productId, userId, change.Kind == LdapAccessRightChangeKind.Give);
+        }
     }
 
-    private async Task GiveUsersRights(Dictionary<LdapSettings.AccessRight, string> accessRightsSettings, List<LdapSettings.AccessRight> currentUserRights)
+    /// <summary>The rights the LDAP groups of the settings give now, by the members of the groups on the portal.</summary>
+    private async Task<(Dictionary<LdapSettings.AccessRight, List<string>> Rights, Dictionary<string, UserInfo> Users)> GetWantedRightsAsync(Dictionary<LdapSettings.AccessRight, string> accessRightsSettings)
     {
-        var current = await _settingsManager.LoadAsync<LdapCurrentAcccessSettings>();
-        var currentAccessRights = new Dictionary<LdapSettings.AccessRight, List<string>>();
-        var usersWithRightsFlat = current.CurrentAccessRights == null ? [] : current.CurrentAccessRights.SelectMany(x => x.Value).Distinct().ToList();
+        var rights = new Dictionary<LdapSettings.AccessRight, List<string>>();
+        var usersById = new Dictionary<string, UserInfo>();
 
-        var step = 3.0 / accessRightsSettings.Count;
-        var currentPercent = 95.0;
         foreach (var access in accessRightsSettings)
         {
-            currentPercent += step;
             var ldapGroups = _novellLdapUserImporter.FindGroupsByAttribute(_ldapSettings.GroupNameAttribute, access.Value.Split(',').Select(x => x.Trim()));
 
             if (ldapGroups.Count == 0)
@@ -603,55 +600,30 @@ public class LdapOperationJob : DistributedTaskProgress
 
                 _logger.DebugGiveUsersRightsFoundUsersForGroup(users.Length, gr.Name, gr.ID);
 
-
                 foreach (var user in users)
                 {
-                    if (!user.Equals(Core.Users.Constants.LostUser) && !await _userManager.IsGuestAsync(user))
+                    if (user.Equals(Core.Users.Constants.LostUser) || await _userManager.IsGuestAsync(user))
                     {
-                        if (!usersWithRightsFlat.Contains(user.Id.ToString()))
-                        {
-                            usersWithRightsFlat.Add(user.Id.ToString());
+                        continue;
+                    }
 
-                            var cleared = false;
+                    var userId = user.Id.ToString();
+                    usersById[userId] = user;
 
-                            foreach (var r in Enum.GetValues<LdapSettings.AccessRight>())
-                            {
-                                var prodId = LdapSettings.AccessRightsGuids[r];
+                    if (!rights.TryGetValue(access.Key, out var holders))
+                    {
+                        rights.Add(access.Key, holders = []);
+                    }
 
-                                if (await _webItemSecurity.IsProductAdministratorAsync(prodId, user.Id))
-                                {
-                                    cleared = true;
-                                    await _webItemSecurity.SetProductAdministrator(prodId, user.Id, false);
-                                }
-                            }
-
-                            if (cleared)
-                            {
-                                _logger.DebugGiveUsersRightsClearedAndAddedRights(user.DisplayUserName(_displayUserSettingsHelper));
-                            }
-                        }
-
-                        if (!currentAccessRights.ContainsKey(access.Key))
-                        {
-                            currentAccessRights.Add(access.Key, []);
-                        }
-
-                        currentAccessRights[access.Key].Add(user.Id.ToString());
-
-                        await SetProgress((int)currentPercent, string.Format(_resource.LdapSettingsStatusGivingRights, _userFormatter.GetUserName(user), access.Key));
-                        await _webItemSecurity.SetProductAdministrator(LdapSettings.AccessRightsGuids[access.Key], user.Id, true);
-
-                        if (currentUserRights != null && currentUserRights.Contains(access.Key))
-                        {
-                            currentUserRights.Remove(access.Key);
-                        }
+                    if (!holders.Contains(userId))
+                    {
+                        holders.Add(userId);
                     }
                 }
             }
         }
 
-        current.CurrentAccessRights = currentAccessRights;
-        await _settingsManager.SaveAsync(current);
+        return (rights, usersById);
     }
 
     private async Task SyncLDAPUsersAsync()

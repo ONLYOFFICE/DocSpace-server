@@ -91,7 +91,7 @@ public class PrivateRoomKeyForeignTests(AspireAppFixture fixture) : PrivateRoomK
 
         foreach (var p in everyone)
         {
-            (await OwnRecords(p, file)).Select(r => r.PrivateKeyEnc).Should().Equal(Marker("orig", p.Id, file), $"the record of {p.Id} is in place (control)");
+            (await OwnRecords(p, file)).Select(r => r.PrivateKeyEnc).Should().Equal([Marker("orig", p.Id, file)], $"the record of {p.Id} is in place (control)");
         }
 
         (string Name, User? Who, int Status)[] callers =
@@ -191,7 +191,7 @@ public class PrivateRoomKeyForeignTests(AspireAppFixture fixture) : PrivateRoomK
             ("a subset (two people)", other, () => [Entry(reader, "X-08a"), Entry(a["editor"], "X-08b")]),
             ("another publicKeyId", other, () => [Entry(reader, "X-09", Guid.Parse("99999999-9999-9999-9999-999999999999"))]),
             ("a publicKeyId that belongs to somebody else", other, () => [Entry(reader, "X-10", editorKeyId)]),
-            ("control: the author on their own file", author, () => [Entry(reader, "X-AUTHOR")]),
+            ("control: the author, their own key", author, () => [Entry(author, "X-AUTHOR")]),
             ("control: a room manager", a["mgr"], () => [Entry(reader, "X-MGR")]),
             ("control: the owner", owner, () => [Entry(reader, "X-OWNER")])
         };
@@ -222,7 +222,7 @@ public class PrivateRoomKeyForeignTests(AspireAppFixture fixture) : PrivateRoomK
             if (id.StartsWith("control", StringComparison.Ordinal))
             {
                 status.Should().Be(200, id);
-                (await RecordMarker(reader, file)).Should().StartWith("X-", id);
+                (await RecordMarker(everyone.Single(p => p.Id == body[0].UserId), file)).Should().StartWith("X-", id);
             }
         }
 
@@ -310,12 +310,14 @@ public class PrivateRoomKeyForeignTests(AspireAppFixture fixture) : PrivateRoomK
         // A ContentCreator demoted to Read loses the right to write, with the same token.
         var cc = a["ccOther"];
         await _filesClient.Authenticate(cc);
-        (await Overwrite(file, Entry(reader, "FORGED-AFTER"))).Should().Be(200, "as a ContentCreator (control)");
+        (await Overwrite(file, Entry(cc, "OWN-AFTER"))).Should().Be(200, "as a ContentCreator (control)");
+        (await Overwrite(file, Entry(reader, "FORGED-AFTER"))).Should().Be(200, "a ContentCreator is answered, and the key of another member is kept");
         await _filesClient.Authenticate(Owner);
         await InviteToRoom(a.Room, cc, FileShare.Read);
         await _filesClient.Authenticate(cc);
         (await Overwrite(file, Entry(reader, "FORGED-AFTER-2"))).Should().Be(403, "the same token after the demotion");
         await _filesClient.Authenticate(Owner);
-        (await RecordMarker(reader, file)).Should().Be("FORGED-AFTER");
+        (await RecordMarker(reader, file)).Should().Be(Secret(reader), "nobody but the reader, the owner and a manager replaces a current key");
+        (await RecordMarker(cc, file)).Should().Be("OWN-AFTER");
     }
 }

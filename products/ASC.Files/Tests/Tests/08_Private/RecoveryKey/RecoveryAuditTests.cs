@@ -82,7 +82,6 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         var first = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
         var second = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
         var marker = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: false);
-        var fileKeysSetBefore = await AuditRecordsOf(FileKeysSet);
 
         await _filesClient.Authenticate(Owner);
         (await RecoveryWrite(scene.Member.Id, scene.RoomId, (first, scene.MemberKeyId, "k1"), (second, scene.MemberKeyId, "k2"))).Items
@@ -96,7 +95,9 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         // A write of a member's key is the marker: once its FileKeysSet is in, one of the calls above would be too.
         await _filesClient.Authenticate(scene.RoomOwner);
         (await WriteFileKeys(marker, (scene.RoomOwner.Id, "owner-key"))).Status.Should().Be(200);
-        (await PollUntil(() => AuditRecordsOf(FileKeysSet), count => count > fileKeysSetBefore)).Should().Be(fileKeysSetBefore + 1);
+        var set = await PollUntil(() => AuditRows(FileKeysSet), rows => rows.Exists(r => IsOf(r, marker)));
+        set.Where(r => IsOf(r, marker)).Should().ContainSingle();
+        set.Where(r => IsOf(r, first) || IsOf(r, second)).Should().BeEmpty();
 
         await _filesClient.Authenticate(scene.RoomOwner);
         foreach (var fileId in new[] { first, second })
@@ -104,6 +105,8 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
             var history = (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
             history.Should().NotContain(e => e.Action!.Id == MessageAction.FileKeysSet || (int?)e.Action!.Id == AccessRestored);
         }
+
+        static bool IsOf((Guid UserId, string Target, string Description) row, int fileId) => row.Target.Contains(fileId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     [Fact]

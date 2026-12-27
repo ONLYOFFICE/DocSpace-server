@@ -99,6 +99,15 @@ public static partial class FileKeysBatchWrittenDtoMapper
 {
     [MapperIgnoreTarget(nameof(FileKeysBatchWrittenDto.Error))]
     public static partial FileKeysBatchWrittenDto Map(this FileStorageService.FileKeysWriteResult source, int fileId);
+
+    /// <summary>The item of a file that was refused, or whose keys could not be stored.</summary>
+    public static FileKeysBatchWrittenDto Map(this (int Status, string Message) refusal, int fileId)
+    {
+        var item = new FileStorageService.FileKeysWriteResult([], [], [], null).Map(fileId);
+        item.Error = new FileKeysBatchErrorDto { StatusCode = refusal.Status, Message = refusal.Message };
+
+        return item;
+    }
 }
 
 /// <summary>

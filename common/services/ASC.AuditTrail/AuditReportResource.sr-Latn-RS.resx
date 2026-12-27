@@ -1405,16 +1405,22 @@
     <value>Ključ za oporavak {0} kreiran</value>
   </data>
   <data name="RecoveryKeyWrapsStored" xml:space="preserve">
-    <value>Ključevi datoteka za ključ za oporavak {0} sačuvani, datoteke: {1}</value>
+    <value>Ključevi fajlova za ključ za oporavak {0} sačuvani, datoteke: {1}</value>
   </data>
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Ključ za oporavak {0} zamenjen ključem {1}. Fraza za oporavak je možda poznata drugima: {2}</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Da</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Ne</value>
   </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Administratori za oporavak promenjeni. Lista: {0}. Uklonjeni: {1}</value>
   </data>
   <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
-    <value>Ključevi datoteka ključa za oporavak izdati radi vraćanja pristupa korisniku {0} u sobi {1}, datoteke: {2}</value>
+    <value>Ključevi fajlova ključa za oporavak izdati radi vraćanja pristupa korisniku {0} u sobi {1}, datoteke: {2}</value>
   </data>
   <data name="RecoveryKeyAccessRestored" xml:space="preserve">
     <value>Pristup vraćen korisniku {0} u sobi {1}, datoteke: {2}</value>
@@ -1429,13 +1435,13 @@
     <value>Zaglavlja datoteka pročitana pomoću ključa za oporavak {2} u sobi {0}, datoteke: {1}</value>
   </data>
   <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
-    <value>Ključevi datoteka ključa za oporavak izbrisani u sobi {0}, datoteke: {1}</value>
+    <value>Ključevi fajlova ključa za oporavak izbrisani u sobi {0}, datoteke: {1}</value>
   </data>
   <data name="RecoveryKeyVerified" xml:space="preserve">
     <value>Ključ za oporavak {0} proveren</value>
   </data>
   <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
-    <value>Ključevi datoteka ključa za oporavak {2} pročitani u sobi {0}, datoteke: {1}</value>
+    <value>Ključevi fajlova ključa za oporavak {2} pročitani u sobi {0}, datoteke: {1}</value>
   </data>
   <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
     <value>Pogrešnu lozinku za ključ za oporavak poslao je korisnik {0}</value>
@@ -1453,7 +1459,7 @@
     <value>Fraza za oporavak ključa za oporavak potvrđena</value>
   </data>
   <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
-    <value>Ključevi datoteka za trenutni ključ za oporavak sačuvani u sobi {0}, datoteke: {1}</value>
+    <value>Ključevi fajlova za trenutni ključ za oporavak sačuvani u sobi {0}, datoteke: {1}</value>
   </data>
   <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
     <value>Sačuvani ključevi prethodnog ključa za oporavak {0} izbrisani. Broj sačuvanih ključeva: {1}</value>

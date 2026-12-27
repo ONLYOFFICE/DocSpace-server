@@ -273,7 +273,7 @@ public class RecoveryKeyLettersTests
         {
             await scope.Services.GetRequiredService<SettingsManager>().SaveAsync(new RecoveryKeyAdminsSettings { UserIds = [caller.Id] });
 
-            (await ManagerWithoutTheFirstLetter(scope).SetAdminsAsync([caller.Id, other.Id], Password)).Should().BeEquivalentTo([caller.Id, other.Id]);
+            (await ManagerWithoutTheFirstLetter(scope).SetAdminsAsync([caller.Id, other.Id], Password)).UserIds.Should().BeEquivalentTo([caller.Id, other.Id]);
 
             (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().ContainSingle()
                 .Which.Recipient.ID.Should().Be($"{other.Id}", "the owner's letter is the first one");

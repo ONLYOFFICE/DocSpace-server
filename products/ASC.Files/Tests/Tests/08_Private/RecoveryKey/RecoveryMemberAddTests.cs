@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// </summary>
 [Trait("Category", "Functional")]
 [Trait("Feature", "PrivacyRoom")]
+[Collection(RecoveryKeyTestBase.FilesSecurityHeld)]
 public class RecoveryMemberAddTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
     private async Task<(RecoveryScene Scene, int FileId, User Newcomer, Guid NewcomerKeyId, User Admin)> SceneWithNewcomer()
@@ -128,6 +129,36 @@ public class RecoveryMemberAddTests(AspireAppFixture fixture) : RecoveryKeyTestB
         var added = results.Single(r => r.Status == 200).Answer.GetProperty("access").GetInt32();
         (await MembersOf(scene)).Should().Contain(newcomer.Id, (FileShare)added);
         (await AuditRecordsOf(RoomUserAddedByOrganization)).Should().Be(1);
+    }
+
+    /// <summary>
+    /// The room's own manager invites the user while the addition is being stored: a transaction of the test holds the
+    /// record, so the addition does not see it and waits for it on its insert. The first role then stays.
+    /// </summary>
+    [Fact]
+    public async Task ARoleGivenMeanwhile_Stays_AndTheAdditionIs409()
+    {
+        var (scene, _, newcomer, _, admin) = await SceneWithNewcomer();
+        await _filesClient.Authenticate(admin);
+
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var invitation = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = invitation;
+        command.CommandText = $"""
+            INSERT INTO files_security (tenant_id, entry_id, entry_type, subject, subject_type, owner, security, timestamp, internal_entry_id)
+            VALUES ({TenantId}, '{scene.RoomId}', 1, '{newcomer.Id}', 0, '{scene.RoomOwner.Id}', {(int)FileShare.Read}, UTC_TIMESTAMP(), {scene.RoomId});
+            """;
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        var addition = AddRecoveryMember(scene.RoomId, newcomer.Id, FileShare.RoomManager);
+        (await PollUntil(() => Scalar("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT' AND trx_query LIKE '%files_security%';"), count => count != "0"))
+            .Should().NotBe("0", "the addition waits for the record");
+        await invitation.CommitAsync(TestContext.Current.CancellationToken);
+
+        (await addition).Status.Should().Be(409);
+        (await MembersOf(scene)).Should().Contain(newcomer.Id, FileShare.Read);
+        (await AuditRecordsOf(RoomUserAddedByOrganization)).Should().Be(0);
     }
 
     private const int RoomUserAddedByOrganization = 5181;

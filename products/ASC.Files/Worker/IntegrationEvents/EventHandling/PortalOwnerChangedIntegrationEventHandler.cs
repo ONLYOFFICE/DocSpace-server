@@ -34,8 +34,8 @@
 namespace ASC.Files.Worker.IntegrationEvents.EventHandling;
 
 /// <summary>
-/// Tells the clients of the former and the new owner of a portal that who may use its recovery key changed, and the new
-/// owner about the key; a portal without one gets no letter.
+/// Tells the clients of the former and the new owner of a portal that who may use its recovery key changed, takes the new
+/// owner out of the list of recovery administrators, and tells them about the key; a portal without one gets no letter.
 /// </summary>
 [Scope]
 public class PortalOwnerChangedIntegrationEventHandler(

@@ -228,7 +228,7 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
         await _filesClient.Authenticate(Owner);
 
         // Made a DocSpace admin again in the store alone, as another instance would leave it before this one's cache
-        // hears of it: the read answers on the cache, the shortening of the stored list on the store.
+        // hears of it: the read and the shortening of the stored list both go by the store.
         await ExecuteSql($"""
             INSERT INTO core_usergroup (tenant, userid, groupid, ref_type, removed, last_modified)
             VALUES ({TenantId}, '{promoted.Id}', '{DocSpaceAdminGroupId}', 0, 0, UTC_TIMESTAMP())
@@ -237,7 +237,7 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
             WHERE TenantID = {TenantId} AND ID = '{RecoveryKeyAdminsSettingsId}';
             """);
 
-        (await ReadAdmins()).UserIds.Should().Equal(kept.Id);
+        (await ReadAdmins()).UserIds.Should().BeEquivalentTo([promoted.Id, kept.Id]);
         (await StoredAdmins()).Should().BeEquivalentTo([promoted.Id, kept.Id]);
     }
 

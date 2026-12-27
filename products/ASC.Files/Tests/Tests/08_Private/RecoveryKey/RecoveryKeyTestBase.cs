@@ -40,6 +40,12 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// </summary>
 public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
+    /// <summary>
+    /// The collection of the classes that hold a transaction on <c>files_security</c> or create a trigger on it: a trigger waits
+    /// for the transaction, and every call on the table then waits for the trigger.
+    /// </summary>
+    public const string FilesSecurityHeld = "files_security held";
+
     /// <summary>A private room of the owner with one encrypted file, a content creator in it, and the portal's recovery key.</summary>
     protected sealed record Scene(int RoomId, int FileId, Guid KeyId, User Creator);
 
@@ -463,10 +469,10 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     protected sealed record LinkSession(string Token, string Cookies);
 
     /// <summary>
-    /// An external link of the room made by the room's owner, with its session opened by the portal owner. The client is left
-    /// on the portal owner.
+    /// An external link of the room made by the room's owner, with its session opened by <paramref name="openedBy"/>, the
+    /// portal owner when unset. The client is left on the portal owner.
     /// </summary>
-    protected async Task<LinkSession> OpenedRoomLink(RecoveryScene scene)
+    protected async Task<LinkSession> OpenedRoomLink(RecoveryScene scene, User? openedBy = null)
     {
         static string Bytes(int count) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(count));
 
@@ -483,8 +489,9 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             PasswordRequired = true
         }, TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
 
-        await _filesClient.Authenticate(Owner);
+        await _filesClient.Authenticate(openedBy ?? Owner);
         var opened = await _sharingApi.ApplyExternalSharePasswordWithHttpInfoAsync(token, new ExternalShareRequestParam { Proof = Convert.ToBase64String(proof) }, TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(Owner);
 
         return new LinkSession(token, string.Join("; ", opened.Headers["Set-Cookie"].Select(v => v.Split(';')[0])));
     }
@@ -738,14 +745,6 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     }
 
     /// <summary>
-    /// Stores the list of recovery administrators straight in the database, for a portal without a key, where the route of
-    /// the list does not take it. Call it before anything reads the list, which the settings cache would keep.
-    /// </summary>
-    protected Task StoreAdmins(params Guid[] userIds) => ExecuteSql(
-        $"INSERT INTO webstudio_settings (TenantID, ID, UserID, Data) VALUES ({TenantId}, 'f2374c64-6b8c-48d8-b8ca-13936f959d13', " +
-        $"'00000000-0000-0000-0000-000000000000', '{JsonSerializer.Serialize(new { UserIds = userIds })}') ON DUPLICATE KEY UPDATE Data = VALUES(Data);");
-
-    /// <summary>
     /// <c>addRecoveryRoomMember</c> as the current caller with the body as sent: the status and the answer, the refusal's
     /// body included.
     /// </summary>
@@ -936,13 +935,13 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Runs <paramref name="sql"/> in the database of the stand: for triggers of the tests that make a store fail.</summary>
-    protected async Task ExecuteSql(string sql)
+    /// <summary>The one value <paramref name="sql"/> reads, as text; empty for no row or null.</summary>
+    protected async Task<string> Scalar(string sql)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
 
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return Convert.ToString(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture)!;
     }
 }

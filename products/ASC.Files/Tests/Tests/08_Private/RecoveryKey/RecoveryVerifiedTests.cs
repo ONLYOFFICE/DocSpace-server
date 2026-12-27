@@ -152,7 +152,8 @@ public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         (await ReportedTimes()).Should().Be((null, null));
 
         var listed = await InviteContact(EmployeeType.DocSpaceAdmin);
-        await StoreAdmins(listed.Id);
+        await _filesClient.Authenticate(Owner);
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
         await _filesClient.Authenticate(listed);
         var (status, answer) = await Verified(keyId);
 

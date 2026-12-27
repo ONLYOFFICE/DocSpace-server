@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Kurtarma anahtarı {0} şununla değiştirildi: {1}. Kurtarma ifadesi başkaları tarafından biliniyor olabilir: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Evet</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Hayır</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Kurtarma yöneticileri değiştirildi. Liste: {0}. Kaldırılanlar: {1}</value>
   </data>

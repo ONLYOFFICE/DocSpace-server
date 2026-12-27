@@ -35,17 +35,25 @@ namespace ASC.Web.Files.Classes;
 
 /// <summary>
 /// The wraps one call stores for the recovery key. The lock of the key is taken and the key is read with the first wrap,
-/// and the lock is held until the call is done with its wraps, so a call that stores many takes it once. A change of the
-/// key waits for the call, and no wrap is stored under a key that was changed before it. A lock that was not taken fails
-/// every wrap of the call, which waits for it once. A key that was not read fails its wrap alone: the next one tries again.
+/// and both serve the next wraps, so a call that stores many does not take it for each. A wrap that ends when the lock was
+/// held for <see cref="HoldLimit"/> releases it, and the next one takes it and reads the key again: a change of the key
+/// waits for that long and one wrap more, not for the call. No wrap is stored under a key that was changed before it. A
+/// lock that was not taken fails every later wrap of the call. A key that was not read fails its wrap alone: the next one
+/// tries again.
 /// A release that fails is reported and not thrown, as in <see cref="RecoveryKeyChangeOrder"/>.
 /// </summary>
 /// <param name="takeLock">Takes the lock of the key.</param>
 /// <param name="readKey">Reads the key as stored.</param>
 /// <param name="releaseFailed">Reports a release that failed.</param>
-public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock, Func<Task<RecoveryKeySettings>> readKey, Action<Exception> releaseFailed) : IAsyncDisposable
+/// <param name="timeProvider">Measures how long the lock is held; the system clock when unset.</param>
+public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock, Func<Task<RecoveryKeySettings>> readKey, Action<Exception> releaseFailed, TimeProvider timeProvider = null) : IAsyncDisposable
 {
+    /// <summary>How long one call may keep a change of the key waiting before it lets it in between two wraps.</summary>
+    public static readonly TimeSpan HoldLimit = TimeSpan.FromSeconds(5);
+
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private IDistributedLockHandle _handle;
+    private long _takenAt;
     private ExceptionDispatchInfo _lockFailure;
     private RecoveryKeySettings _key;
     private bool _keyRead;
@@ -59,7 +67,11 @@ public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock
         _lockFailure?.Throw();
         try
         {
-            _handle ??= await takeLock();
+            if (_handle == null)
+            {
+                _handle = await takeLock();
+                _takenAt = _time.GetTimestamp();
+            }
         }
         catch (Exception exception)
         {
@@ -73,9 +85,25 @@ public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock
             _keyRead = true;
         }
 
-        return _key is { State: RecoveryKeyState.Active } && _key.Id == keyId ? await store() : null;
+        if (_key is not { State: RecoveryKeyState.Active } || _key.Id != keyId)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await store();
+        }
+        finally
+        {
+            if (_time.GetElapsedTime(_takenAt) >= HoldLimit)
+            {
+                await DisposeAsync();
+            }
+        }
     }
 
+    /// <summary>Releases the lock when it is held; a later wrap takes it again.</summary>
     public async ValueTask DisposeAsync()
     {
         if (_handle == null)
@@ -83,9 +111,11 @@ public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock
             return;
         }
 
+        var handle = _handle;
+        (_handle, _key, _keyRead) = (null, null, false);
         try
         {
-            await _handle.ReleaseAsync();
+            await handle.ReleaseAsync();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

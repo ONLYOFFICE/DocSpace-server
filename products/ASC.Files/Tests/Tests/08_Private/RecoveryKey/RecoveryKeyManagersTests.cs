@@ -77,7 +77,8 @@ public class RecoveryKeyManagersTests(AspireAppFixture fixture) : RecoveryKeyTes
     {
         var listed = await InviteMember(EmployeeType.DocSpaceAdmin);
         var other = await InviteMember(EmployeeType.DocSpaceAdmin);
-        await StoreAdmins(listed.Id);
+        await _filesClient.Authenticate(Owner);
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
         var former = replace ? (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid() : (Guid?)null;
         await _filesClient.Authenticate(other);
         RecoveryCaller = other;
@@ -116,7 +117,8 @@ public class RecoveryKeyManagersTests(AspireAppFixture fixture) : RecoveryKeyTes
     private async Task<User> ListedAdministrator()
     {
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
-        await StoreAdmins(admin.Id);
+        await _filesClient.Authenticate(Owner);
+        (await SetAdmins(admin.Id)).Status.Should().Be(200);
         await _filesClient.Authenticate(admin);
         RecoveryCaller = admin;
 

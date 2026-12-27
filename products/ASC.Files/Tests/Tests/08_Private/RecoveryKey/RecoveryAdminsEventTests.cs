@@ -138,6 +138,18 @@ public class RecoveryAdminsEventTests(AspireAppFixture fixture) : RecoveryKeyTes
         await listedSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task ANewPortalOwner_LeavesTheStoredList_AndStaysOutOfItAsAFormerOwner()
+    {
+        var (next, listed) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(next.Id, listed.Id)).Status.Should().Be(200);
+
+        await MakeOwner(next);
+
+        (await PollUntil(StoredAdmins, ids => !ids.Contains(next.Id))).Should().Equal(listed.Id);
+    }
+
     /// <summary>
     /// <c>PUT settings/owner</c> with the link <c>POST settings/owner</c> would mail, computed from the machine key of the
     /// stack: the link reaches nobody in a test.

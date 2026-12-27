@@ -2898,12 +2898,27 @@ internal class FileDao(
         return holders;
     }
 
+    // Each portion is a statement of its own: its locks are short, and a deletion that fails keeps the portions done.
+    private const int FileKeysDeletePortion = 1000;
+
     public async Task<int> DeleteFileKeysAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.DeleteAllFileKeysOfUserAsync(tenantId, userId);
+        var deleted = 0;
+        List<int> fileIds;
+        do
+        {
+            fileIds = await filesDbContext.FileIdsWithKeyOfUserAsync(tenantId, userId, FileKeysDeletePortion).ToListAsync();
+            if (fileIds.Count != 0)
+            {
+                deleted += await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, [userId]);
+            }
+        }
+        while (fileIds.Count == FileKeysDeletePortion);
+
+        return deleted;
     }
 
     public async Task<List<FileKeys>> GetFileKeysAsync(IEnumerable<int> fileIds, Guid userId)
@@ -2959,10 +2974,10 @@ internal class FileDao(
     {
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.FileKeysOfRecipientsInFilesAsync(_tenantManager.GetCurrentTenantId(), fileIds, userIds).Select(r => r.Map()).ToListAsync();
+        return await filesDbContext.FileKeysOfRecipientsInFilesAsync(_tenantManager.GetCurrentTenantId(), fileIds, userIds).ToListAsync();
     }
 
-    public async Task<List<Guid>> AddFileKeysIfAbsentAsync(int fileId, IReadOnlyCollection<FileKeyData> keys)
+    public async Task<List<Guid>> AddFileKeysIfAbsentAsync(int fileId, IReadOnlyCollection<FileKeyData> keys, ICollection<Guid> stored)
     {
         if (keys.Count == 0)
         {
@@ -2977,7 +2992,7 @@ internal class FileDao(
 
         // One transaction of its own, rolled back on a duplicate: no row of the batch stays, whatever the provider does
         // with the rows it inserted before the duplicate.
-        var stored = await strategy.ExecuteAsync(async () =>
+        var storedAtOnce = await strategy.ExecuteAsync(async () =>
         {
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tx = await context.Database.BeginTransactionAsync();
@@ -3007,8 +3022,13 @@ internal class FileDao(
             }
         });
 
-        if (stored)
+        if (storedAtOnce)
         {
+            foreach (var key in keys)
+            {
+                stored.Add(key.UserId);
+            }
+
             return [];
         }
 
@@ -3017,10 +3037,7 @@ internal class FileDao(
         var kept = new List<Guid>();
         foreach (var key in keys)
         {
-            if (!await AddFileKeyIfAbsentAsync(fileId, key))
-            {
-                kept.Add(key.UserId);
-            }
+            (await AddFileKeyIfAbsentAsync(fileId, key) ? stored : kept).Add(key.UserId);
         }
 
         return kept;

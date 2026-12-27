@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Clave de recuperación {0} sustituida por {1}. Es posible que otras personas conozcan la frase de recuperación: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Sí</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>No</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Administradores de recuperación modificados. Lista: {0}. Eliminados: {1}</value>
   </data>

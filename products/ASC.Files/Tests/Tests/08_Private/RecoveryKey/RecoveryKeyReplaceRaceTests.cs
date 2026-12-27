@@ -123,8 +123,24 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
             var write = WriteFileKeys(fileId, (former, Wrap(Owner.Id)));
             await SaveStarted(marker);
 
-            var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+            var replacement = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+            var checks = 0;
+            while (true)
+            {
+                // read first: a wrap still being stored after the read means the key was read during the store
+                var stored = await StoredKeyId();
+                if (await Scalar($"SELECT IS_USED_LOCK('{marker}') IS NOT NULL;") != "1")
+                {
+                    break;
+                }
 
+                stored.Should().Be(former, "the replacement waits for the write");
+                checks++;
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
+            checks.Should().BeGreaterThan(10, "the replacement had time to go ahead");
+            var (status, replaced) = await replacement;
             var written = await write;
             written.Status.Should().Be(200);
             written.Skipped.Should().BeEmpty("the write came first");
@@ -137,6 +153,9 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
             await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
         }
     }
+
+    private async Task<Guid> StoredKeyId() =>
+        Guid.Parse(await Scalar($"SELECT JSON_UNQUOTE(JSON_EXTRACT(Data, '$.Id')) FROM webstudio_settings WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';"));
 
     /// <summary>
     /// The deletion of a room's wraps comes while the replacement saves the new key (see

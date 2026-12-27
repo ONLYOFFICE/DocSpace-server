@@ -54,11 +54,14 @@ public class ShareLinkKeyDao(
     /// The working external links of a private room: those of the room itself and of every folder and file in it that
     /// hold key material and have not expired.
     /// </summary>
-    public async Task<List<ShareLinkInRoom>> GetWorkingLinksInRoomAsync(int roomId)
+    public Task<List<ShareLinkInRoom>> GetWorkingLinksInRoomAsync(int roomId) => GetWorkingLinksInRoomsAsync([roomId]);
+
+    /// <summary>The working external links of the given private rooms and of every folder and file in them, in one query.</summary>
+    public async Task<List<ShareLinkInRoom>> GetWorkingLinksInRoomsAsync(IEnumerable<int> roomIds)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.ShareLinksInRoomAsync(tenantManager.GetCurrentTenantId(), roomId)
+        return await filesDbContext.ShareLinksInRoomsAsync(tenantManager.GetCurrentTenantId(), roomIds)
             .Where(r => r.Options is not { IsExpired: true })
             .ToListAsync();
     }
@@ -145,7 +148,7 @@ public class ShareLinkKeyDao(
         var tenantId = tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        var linkIds = await filesDbContext.ShareLinksInRoomAsync(tenantId, roomId).Select(r => r.LinkId).ToListAsync();
+        var linkIds = await filesDbContext.ShareLinksInRoomsAsync(tenantId, [roomId]).Select(r => r.LinkId).ToListAsync();
         if (linkIds.Count == 0)
         {
             return 0;

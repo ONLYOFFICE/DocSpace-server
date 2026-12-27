@@ -1358,7 +1358,7 @@ public class FileSecurity(
 
     /// <summary>
     /// Whether the user reads each room by an access of their own: the link the request came on is not counted, not for
-    /// the caller either. The links the user remembers count as in the other checks. For the caller, call it before any other
+    /// the caller either, nor is a link the user opened earlier. For the caller, call it before any other
     /// check on that link: such a check keeps the record of the link, and it is taken here. The access records of all
     /// <paramref name="rooms"/> are read in one query.
     /// </summary>
@@ -1372,8 +1372,28 @@ public class FileSecurity(
         }
     }
 
-    // With the records of the entries (roomRecords), the link the request came on is not counted.
-    private async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId, FilesSecurityActions action, ILookup<T, FileShareRecord<T>> roomRecords = null)
+    /// <summary>
+    /// The ids of the <paramref name="rooms"/> the caller may create in, as <see cref="CanCreateAsync{T}(FileEntry{T})"/>
+    /// decides it, with the access records of all of them read in one query. Not for the AI rooms, which a project opens too.
+    /// </summary>
+    public async Task<HashSet<T>> FilterCreateAsync<T>(IReadOnlyCollection<Folder<T>> rooms)
+    {
+        var userId = authContext.CurrentAccount.ID;
+        if (rooms.Count == 0 || (await GetCallerFactsAsync(userId)).IsOutsider)
+        {
+            return [];
+        }
+
+        var records = await daoFactory.GetSecurityDao<T>().GetPureShareRecordsAsync(rooms).ToLookupAsync(r => r.EntryId);
+
+        return await CanAsync(rooms.ToAsyncEnumerable<FileEntry<T>>(), userId, FilesSecurityActions.Create, records, countLinks: true)
+            .Where(r => r.Item2)
+            .Select(r => r.Item1.Id)
+            .ToHashSetAsync();
+    }
+
+    // With the records of the entries (roomRecords), the links of the user and of the request count only with countLinks.
+    private async IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanAsync<T>(IAsyncEnumerable<FileEntry<T>> entries, Guid userId, FilesSecurityActions action, ILookup<T, FileShareRecord<T>> roomRecords = null, bool countLinks = false)
     {
         var caller = await GetCallerFactsAsync(userId);
         var isOutsider = caller.IsOutsider;
@@ -1402,17 +1422,17 @@ public class FileSecurity(
                 parentFoldersOf.Add(entry.ParentId, parentFolders);
             }
 
-            var shares = roomRecords == null ? new EntryShares<T>(shares: null) : await OwnSharesAsync(entry);
+            var shares = roomRecords == null ? new EntryShares<T>(shares: null) : await SharesOfRoomAsync(entry);
 
             yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
         }
 
-        async Task<EntryShares<T>> OwnSharesAsync(FileEntry<T> entry)
+        async Task<EntryShares<T>> SharesOfRoomAsync(FileEntry<T> entry)
         {
-            var includeAvailableLinks = IncludesAvailableLinks(entry, userId, isDocSpaceAdmin);
+            var includeAvailableLinks = countLinks && IncludesAvailableLinks(entry, userId, isDocSpaceAdmin);
             if (!subjectsOf.TryGetValue(includeAvailableLinks, out var subjects))
             {
-                subjects = subjectsOf[includeAvailableLinks] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, includeRequestLink: false);
+                subjects = subjectsOf[includeAvailableLinks] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, includeRequestLink: countLinks);
             }
 
             var subjectIds = subjects.Select(s => s.Subject).ToHashSet();
@@ -3109,6 +3129,21 @@ public class FileSecurity(
         await securityDao.SetShareAsync(r);
     }
 
+    /// <summary>Gives a user a role on an entry where they have no record; false when one is there, which is kept.</summary>
+    public Task<bool> AddUserShareAsync<T>(T entryId, FileEntryType entryType, Guid userId, FileShare share)
+    {
+        return daoFactory.GetSecurityDao<T>().AddShareAsync(new FileShareRecord<T>
+        {
+            TenantId = tenantManager.GetCurrentTenantId(),
+            EntryId = entryId,
+            EntryType = entryType,
+            Subject = userId,
+            Owner = authContext.CurrentAccount.ID,
+            Share = share,
+            SubjectType = SubjectType.User
+        });
+    }
+
     public async Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync<T>(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         return await daoFactory.GetSecurityDao<T>().GetSharesAsync(entry, subjects, includeAiProjectAccess);
@@ -4543,7 +4578,7 @@ public class FileSecurity(
 
         if (!cachedRecords.TryGetValue(cacheKey, out var record))
         {
-            record = await GetCurrentShareAsync(room, userId, isDocSpaceAdmin, await shares.GetAsync());
+            record = await GetCurrentShareAsync(room, userId, isDocSpaceAdmin, await shares.GetAsync(), shares.Subjects);
             cachedRecords.TryAdd(cacheKey, record);
         }
 

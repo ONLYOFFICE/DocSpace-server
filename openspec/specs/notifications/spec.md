@@ -290,8 +290,8 @@ no letter.
 Every hour the system SHALL send every active member subscribed to room activity the letter
 "What's new on your portal <host> for the last hour" listing the past hour's uploads, edits,
 members added to rooms or agents, role changes, type changes and form-filling steps the member
-may see, skipping muted rooms and members with nothing to report. It goes by e-mail and
-Telegram.
+may see, skipping muted rooms and members with nothing to report. A member the organization
+added to a private room is not listed. It goes by e-mail and Telegram.
 
 #### Scenario: Upload in the past hour
 

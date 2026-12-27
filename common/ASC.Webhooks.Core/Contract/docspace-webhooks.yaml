@@ -204,6 +204,7 @@ webhooks:
         - `PUT api/2.0/people/type/{type}` (Change a user type), for every changed account, one by one
         - `PUT api/2.0/people/{userId}` (Update a user), on every call for the caller's own account, even one that changes nothing
         - `PUT api/2.0/people/{userId}` (Update a user), for another account when `disable` is sent or `isUser` changes the type
+        - `PUT api/2.0/people/{userId}` (Update a user), for another account with the `Pending` activation status when its names change
         - `PUT api/2.0/people/{userId}/culture` (Update a user culture), even when the culture does not change
         - `POST api/2.0/people/{userId}/photo` (Upload a user photo), only when `autosave` is true and the image is saved to the profile
         - `PUT api/2.0/people/{userId}/photo` (Update a user photo), on every call, even when `files` is the current avatar
@@ -1477,6 +1478,7 @@ webhooks:
         - `POST api/2.0/files/roomtemplate` (Create a room template), after it when `quota` is given
         - `POST api/2.0/migration/migrate` (Start migration), for every room the queued import moves to its owner, a room admin or DocSpace admin
         - `POST api/2.0/people/type` (Start updating user type), for every room of the account, once the job moves it to the recipient
+        - `PUT api/2.0/privacyroom/recoverykey/rooms/{roomId}/owner` (Assign a private room owner), only when the owner changes
         - `PUT internal/ai/agents/agentquota` (Change the AI agent quota limit), instead for a listed ID that is an ordinary room, which the operation does not refuse
         - `PUT internal/ai/agents/resetquota` (Reset the AI agents quota limit), instead for a listed ID that is an ordinary room, which the operation does not refuse
       tags:

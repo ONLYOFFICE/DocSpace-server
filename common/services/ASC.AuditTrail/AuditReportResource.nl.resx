@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Herstelsleutel {0} vervangen door {1}. Herstelzin is mogelijk bekend bij anderen: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Ja</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Nee</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Herstelbeheerders gewijzigd. Lijst: {0}. Verwijderd: {1}</value>
   </data>

@@ -358,9 +358,9 @@ $Message</value>
 Ο/Η $AdministratorName, διαχειριστής ανάκτησης του οργανισμού σας, διέγραψε δεδομένα ανάκτησης αρχείων στο δωμάτιο "Κρυπτογραφημένο δωμάτιο":"$RoomURL". Το κλειδί ανάκτησης δεν καλύπτει αυτά τα αρχεία μέχρι να δημιουργηθούν ξανά τα δεδομένα ανάκτησής τους.</value>
   </data>
   <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
-    <value>h1. Το δωμάτιό σας έχει νέο κάτοχο
+    <value>h1. Το δωμάτιό σας έχει νέο ιδιοκτήτη
 
-Ο/Η $AdministratorName, διαχειριστής ανάκτησης του οργανισμού σας, όρισε νέο κάτοχο του δωματίου σας "Κρυπτογραφημένο δωμάτιο":"$RoomURL". Νέος κάτοχος: $NewOwnerName. Παραμένετε στο δωμάτιο.</value>
+Ο/Η $AdministratorName, διαχειριστής ανάκτησης του οργανισμού σας, όρισε νέο ιδιοκτήτη του δωματίου σας "Κρυπτογραφημένο δωμάτιο":"$RoomURL". Νέος ιδιοκτήτης: $NewOwnerName. Παραμένετε στο δωμάτιο.</value>
   </data>
   <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
     <value>h1. Προστέθηκε μέλος στο δωμάτιό σας
@@ -389,7 +389,7 @@ $Message</value>
     <value>Ειδοποίηση ${LetterLogoText}. Διαγράφηκαν δεδομένα ανάκτησης ενός δωματίου</value>
   </data>
   <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
-    <value>Ειδοποίηση ${LetterLogoText}. Το δωμάτιό σας έχει νέο κάτοχο</value>
+    <value>Ειδοποίηση ${LetterLogoText}. Το δωμάτιό σας έχει νέο ιδιοκτήτη</value>
   </data>
   <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
     <value>Ειδοποίηση ${LetterLogoText}. Προστέθηκε μέλος στο δωμάτιό σας</value>

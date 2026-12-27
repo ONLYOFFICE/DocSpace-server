@@ -156,6 +156,13 @@ public partial class FilesDbContext
         return AbstractQueries.DeleteAllFileKeysOfUserAsync(this, tenantId, userId);
     }
 
+    /// <summary>The first files that hold a key for the user.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> FileIdsWithKeyOfUserAsync(int tenantId, Guid userId, int count)
+    {
+        return AbstractQueries.FileIdsWithKeyOfUserAsync(this, tenantId, userId, count);
+    }
+
     [PreCompileQuery]
     public IAsyncEnumerable<DbFileKeys> FileKeysOfUserAsync(int tenantId, IEnumerable<int> fileIds, Guid userId)
     {
@@ -176,9 +183,9 @@ public partial class FilesDbContext
         return AbstractQueries.FileKeysOfRecipientsAsync(this, tenantId, fileId, userIds);
     }
 
-    /// <summary>The keys any of <paramref name="fileIds"/> holds for any of <paramref name="userIds"/>.</summary>
+    /// <summary>For whom any of <paramref name="fileIds"/> holds a key among <paramref name="userIds"/>, and the key pair of each.</summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFileKeys> FileKeysOfRecipientsInFilesAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public IAsyncEnumerable<FileKeys> FileKeysOfRecipientsInFilesAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         return AbstractQueries.FileKeysOfRecipientsInFilesAsync(this, tenantId, fileIds, userIds);
     }
@@ -563,6 +570,14 @@ static file class AbstractQueries
                 .Where(x => x.UserId == userId)
                 .ExecuteDelete());
 
+    public static readonly Func<FilesDbContext, int, Guid, int, IAsyncEnumerable<int>> FileIdsWithKeyOfUserAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, Guid userId, int count) =>
+            ctx.DbFileKeys
+                .Where(x => x.TenantId == tenantId && x.UserId == userId)
+                .OrderBy(x => x.FileId)
+                .Select(x => x.FileId)
+                .Take(count));
+
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, Guid, IAsyncEnumerable<DbFileKeys>> FileKeysOfUserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, Guid userId) =>
             ctx.DbFileKeys.Where(r => r.TenantId == tenantId && fileIds.Contains(r.FileId) && r.UserId == userId));
@@ -577,9 +592,11 @@ static file class AbstractQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, IEnumerable<Guid> userIds) =>
             ctx.DbFileKeys.AsNoTracking().Where(r => r.TenantId == tenantId && r.FileId == fileId && userIds.Contains(r.UserId)));
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<Guid>, IAsyncEnumerable<DbFileKeys>> FileKeysOfRecipientsInFilesAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<Guid>, IAsyncEnumerable<FileKeys>> FileKeysOfRecipientsInFilesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds) =>
-            ctx.DbFileKeys.AsNoTracking().Where(r => r.TenantId == tenantId && fileIds.Contains(r.FileId) && userIds.Contains(r.UserId)));
+            ctx.DbFileKeys
+                .Where(r => r.TenantId == tenantId && fileIds.Contains(r.FileId) && userIds.Contains(r.UserId))
+                .Select(r => new FileKeys { FileId = r.FileId, UserId = r.UserId, PublicKeyId = r.PublicKeyId }));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, Guid, IAsyncEnumerable<int>> FileIdsWithKeyAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

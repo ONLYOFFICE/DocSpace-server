@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Το κλειδί ανάκτησης {0} αντικαταστάθηκε από το {1}. Η φράση ανάκτησης μπορεί να είναι γνωστή σε άλλους: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Ναι</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Όχι</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Οι διαχειριστές ανάκτησης άλλαξαν. Λίστα: {0}. Αφαιρέθηκαν: {1}</value>
   </data>
@@ -1423,7 +1429,7 @@
     <value>Χρήστης που προστέθηκε από τον οργανισμό: {0}. Ρόλος: {1}</value>
   </data>
   <data name="RecoveryKeyRoomOwnerAssigned" xml:space="preserve">
-    <value>Ορίστηκε κάτοχος του δωματίου {0} με το κλειδί ανάκτησης. Νέος κάτοχος: {2}, προηγούμενος κάτοχος: {1}</value>
+    <value>Ορίστηκε ιδιοκτήτης του δωματίου {0} με το κλειδί ανάκτησης. Νέος ιδιοκτήτης: {2}, προηγούμενος ιδιοκτήτης: {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
     <value>Διαβάστηκαν κεφαλίδες αρχείων με το κλειδί ανάκτησης {2} στο δωμάτιο {0}, αρχεία: {1}</value>

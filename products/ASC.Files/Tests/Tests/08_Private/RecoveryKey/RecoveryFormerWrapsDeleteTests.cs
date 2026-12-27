@@ -127,6 +127,49 @@ public class RecoveryFormerWrapsDeleteTests(AspireAppFixture fixture) : Recovery
     }
 
     /// <summary>
+    /// The wraps go in parts, so a deletion of many is no single long transaction: a failure on the last one keeps the parts
+    /// done before it, and the repeated call finishes. The rows beyond the first are of files that do not exist.
+    /// </summary>
+    [Fact]
+    public async Task ADeletionThatFailsAtItsEnd_KeepsThePartsDone_AndTheRepeatedCallFinishes()
+    {
+        const int added = 2500;
+        var (scene, _, _) = await RoomToCarryOver(files: 1);
+        var former = scene.RecoveryKeyId;
+        await ExecuteSql($"""
+            INSERT INTO files_file_keys (tenant_id, file_id, user_id, public_key_id, private_key_enc, create_on)
+            WITH RECURSIVE n (d) AS (SELECT 0 UNION ALL SELECT d + 1 FROM n WHERE d < 49)
+            SELECT {TenantId}, 2000000000 + a.d * 50 + b.d, '{former}', '{former}', 'wrap', UTC_TIMESTAMP() FROM n a JOIN n b;
+            """);
+        (await RowsUnder(former)).Should().Be(added + 1);
+        var trigger = $"test_fail_last_wrap_deletion_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE DELETE ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF OLD.tenant_id = {TenantId} AND OLD.user_id = '{former}' AND OLD.file_id = {2000000000 + added - 1} THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            (await DeleteFormerWraps(former)).Status.Should().Be(500);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+
+        var left = await RowsUnder(former);
+        left.Should().BeInRange(1, added - 1);
+        (await AuditRows(FormerWrapsDeleted)).Should().BeEmpty();
+
+        (await DeleteFormerWraps(former)).Status.Should().Be(204);
+        (await RowsUnder(former)).Should().Be(0);
+        JsonSerializer.Deserialize<string[]>((await AuditRows(FormerWrapsDeleted)).Should().ContainSingle().Which.Description).Should().Equal(former.ToString(), left.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
     /// A trigger of the test database holds the deletion for a few seconds and holds a named lock of the database server
     /// meanwhile. The store that comes then waits for it and finds no wrap of the former key. The trigger and the lock name
     /// one portal, so parallel tests are not touched.

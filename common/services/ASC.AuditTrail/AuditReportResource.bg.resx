@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Ключът за възстановяване {0} е заменен с {1}. Фразата за възстановяване може да е известна на други: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Да</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Не</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Администраторите по възстановяването са променени. Списък: {0}. Премахнати: {1}</value>
   </data>

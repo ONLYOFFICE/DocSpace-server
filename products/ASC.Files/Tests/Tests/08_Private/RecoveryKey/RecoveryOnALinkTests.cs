@@ -35,7 +35,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// The recovery routes decide whether the user reads the room by an access of the user's own: an external link the request
-/// comes on opens the room for no user of these routes, the recovery administrator who sent it included.
+/// comes on opens the room for no user of these routes, the recovery administrator who sent it included, and neither does
+/// a link the user opened earlier.
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "PrivacyRoom")]
@@ -88,6 +89,39 @@ public class RecoveryOnALinkTests(AspireAppFixture fixture) : RecoveryKeyTestBas
             "wraps" => (await RecoveryWraps(id, scene.RoomId, fileId)).Status,
             _ => (await RecoveryWrite(id, scene.RoomId, (fileId, keyId, "restored"))).Status
         };
+    }
+
+    /// <summary>The session of the link is on the requests of the portal owner, who opened it in the same browser.</summary>
+    [Fact]
+    public async Task ALinkTheUserOpenedEarlier_IsNoAccessOfTheirOwn()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        var visitor = await InviteWithKeys(EmployeeType.User);
+        var link = await OpenedRoomLink(scene, openedBy: visitor);
+        await _filesClient.Authenticate(visitor);
+        await OnLink(link, () => AssertTheLinkOpensTheRoom(scene.RoomId));
+        (await Scalar($"SELECT COUNT(*) FROM files_tag WHERE tenant_id = {TenantId} AND owner = '{visitor.Id}' AND flag = {(int)TagType.RecentByLink};"))
+            .Should().Be("1", "the portal remembers the link the user opened (control)");
+
+        await _filesClient.Authenticate(Owner);
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", link.Cookies);
+        try
+        {
+            var (status, rooms) = await RecoveryRooms(visitor.Id);
+            status.Should().Be(200);
+            rooms.Should().BeEmpty();
+            (await RecoveryFiles(visitor.Id, scene.RoomId)).Status.Should().Be(403);
+            (await RecoveryWraps(visitor.Id, scene.RoomId, fileId)).Status.Should().Be(403);
+            (await RecoveryWrite(visitor.Id, scene.RoomId, (fileId, Guid.Empty, "restored"))).Status.Should().Be(403);
+        }
+        finally
+        {
+            TakeOffLink();
+        }
+
+        (await StoredKeys(fileId, visitor.Id)).Should().BeEmpty();
+        (await RecoveryRooms(scene.Member.Id)).Rooms.Select(r => r.RoomId).Should().Equal(scene.RoomId);
     }
 
     /// <summary>

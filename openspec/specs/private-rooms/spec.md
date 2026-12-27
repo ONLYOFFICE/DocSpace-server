@@ -86,6 +86,11 @@ pair, so repeated calls update it in place.
 - **WHEN** `replaceKey` is called three times without `id`
 - **THEN** the set holds one pair with the all-zero id and the last material
 
+#### Scenario: The set cannot be stored
+
+- **WHEN** the store takes no new row while `replaceKey` rotates a pair
+- **THEN** the answer is 200 and the stored set holds the new material: the row is changed, not deleted and added
+
 ### Requirement: Reading own keys
 
 `getUserKeys` SHALL return exactly the caller's own pairs, each with `id`, `userId`, `date`, `publicKey`, `privateKeyEnc`
@@ -1941,6 +1946,11 @@ that file, besides the limit of 500 keys of an item and the `error` 500 of a sto
 per file in the order sent. An item the single call would refuse MUST carry `error` with the `statusCode` and `message`
 of that refusal, store nothing for its file and leave the other items as they are.
 
+#### Scenario: A later key of an item fails
+
+- **WHEN** the store keeps the key of one recipient of an item and fails on that of the next
+- **THEN** the item carries `error` 500, and `getFileHistory` names the first recipient
+
 #### Scenario: Files of two rooms
 
 - **WHEN** a member of two private rooms sends keys for a file of each
@@ -1969,9 +1979,14 @@ of that refusal, store nothing for its file and leave the other items as they ar
 
 ### Requirement: The batch write is limited to 200 files
 
-`PUT files/access` SHALL accept from 0 to 200 items, each with a numeric `fileId` named once. More than 200 items, a
-`fileId` named twice, a `fileId` that is not a number, or an empty body MUST answer 400 for the whole call, storing
-nothing. An empty list answers 200 with an empty list.
+`PUT files/access` SHALL accept from 0 to 200 items, each with a numeric `fileId` named once, and at most 10,000 entries of
+`keys` in all of them. More of either, a `fileId` named twice, one that is not a number, an item that is null, or an empty
+body MUST answer 400 for the whole call, storing nothing. An empty list answers 200 with an empty list.
+
+#### Scenario: Entries of the whole call
+
+- **WHEN** the items hold 10,000 entries of `keys` together, and then 10,001
+- **THEN** the first answer is 200, and the second is 400 with no key stored
 
 #### Scenario: At and over the limit
 
@@ -2514,10 +2529,10 @@ reports no `recoveryKey`.
 
 ### Requirement: A stored change of the recovery key is recorded whatever follows
 
-Once a call that creates, replaces, disables, enables or deletes the recovery key, deletes the wraps of a former one or stores the time of a check with
-it, `setEncryptionInfo` or `PUT files/access` has stored its change, the call SHALL record its audit event and send its
-socket event, and a failed release of the lock of the key afterwards SHALL NOT change its answer. A failure before the
-change is stored records and sends nothing.
+Once a call that changes the recovery key, its state, its list of administrators or the time of its check, or that stores
+or deletes wraps for it, has stored its change, it SHALL record its audit event and send its socket event. A failed release
+of the lock afterwards SHALL NOT change its answer. Two gaps stay: a process that stops in between records nothing, and an
+event the audit trail does not take is only logged. A failure before the change records nothing.
 
 #### Scenario: Lock not released after the save
 
@@ -2719,9 +2734,9 @@ without `userIds` MUST answer 400. An empty list answers 200 and leaves the port
 
 #### Scenario: Longer list stored earlier
 
-- **WHEN** the settings of the portal hold a list of 6 active DocSpace admins, and the portal owner reads the list,
-  sends the same 6 ids, and then 4 of them
-- **THEN** the read names all 6, each of whom is served by the recovery routes, the first `PUT` answers 400, and
+- **WHEN** the settings of the portal hold a list of 5 active DocSpace admins, and the portal owner reads the list,
+  sends the same 5 ids, and then 4 of them
+- **THEN** the read names all 5, each of whom is served by the recovery routes, the first `PUT` answers 400, and
   the second answers 200 with the 4
 
 ### Requirement: Reading the list of recovery administrators
@@ -2748,8 +2763,14 @@ administrators now, to the portal owner and to every recovery administrator. Any
 
 A recovery administrator SHALL be the portal owner, or a listed user who is an active account and a DocSpace admin at
 the moment of the call. A listed user who is demoted, disabled or deleted MUST be refused by every recovery route and
-left out of `GET privacyroom/recoveryKey/admins` from the next call on. The stored list drops such an id in the
-background, or at the next read of the list. A promotion after that does not bring the user back.
+left out of `GET privacyroom/recoveryKey/admins` from the next call on. Calls that change data read the owner and the role
+from the store. The stored list drops the id in the background, or when it is next read; a promotion does not bring it back.
+
+#### Scenario: Role still in the cache
+
+- **WHEN** the store no longer has a listed user as a DocSpace admin, or the caller as the portal owner, while the cache of
+  the process still does, and they create the key, set the list, add a member or assign an owner
+- **THEN** the answer is 403 and nothing is changed
 
 #### Scenario: Demoted
 
@@ -2818,13 +2839,19 @@ logged, and the read still answers 200.
 
 When the portal of a self-hosted installation gets another owner, the server SHALL send `s:change-recovery-key-admins`
 without a payload to the former owner, to the new one and to each user of the stored list, with or without a recovery
-key. The change of the owner does not depend on it: a failed send is logged.
+key. The change of the owner does not depend on it: a failed send is logged. The new owner SHALL leave the stored list, so
+they are no recovery administrator once somebody else owns the portal.
 
 #### Scenario: Portal handed over
 
 - **WHEN** the portal owner hands the portal over while the clients of both owners and of a listed recovery
   administrator listen
 - **THEN** each of the three gets `s:change-recovery-key-admins`
+
+#### Scenario: The new owner was on the list
+
+- **WHEN** a listed recovery administrator becomes the portal owner and later hands the portal over
+- **THEN** the list does not name them, and their recovery calls answer 403
 
 ### Requirement: A restored portal names its own users in the settings of the recovery key
 
@@ -2875,7 +2902,8 @@ unknown room, 400 for one that is not private, and 403 for one the user cannot r
 #### Scenario: Link the user opened earlier
 
 - **WHEN** the user opened an external link of the room earlier, and it is in the user's Recent section
-- **THEN** the link counts as an access of the user's own
+- **THEN** the link is no access of the user's own: the files, the wraps and the write answer 403, and the rooms of the
+  user leave the room out
 
 #### Scenario: Request on a link of the room
 
@@ -3132,9 +3160,13 @@ nothing there.
 
 `POST`, `PUT` and `DELETE privacyroom/recoveryKey`, `PUT` of its `disable`, `enable` and `admins`, and `DELETE` of its
 `former` SHALL take `passwordHash`, the caller's password hashed as for the sign-in. A missing or empty value answers 400, a
-wrong one 403, also without a password of the portal. As many wrong attempts as the sign-in tolerates, and 5 within 60
-seconds in any case, block the caller with 403 for at least 60 seconds, from any address. A refused call changes and
-announces nothing.
+wrong one 403. After as many wrong attempts as the sign-in tolerates, or 5 within 60 seconds, the next one in that period
+gets 403 and blocks the caller for at least 60 seconds, from any address. A refused call changes nothing.
+
+#### Scenario: Caller without a password
+
+- **WHEN** a portal owner who has no password of the portal sends any `passwordHash`
+- **THEN** the answer is 403, and nothing is changed or announced
 
 #### Scenario: Right password
 
@@ -3467,6 +3499,11 @@ user is the owner of the room or already has a role in it.
 - **WHEN** `userId` names a member of the room with another role than the one sent, and then the owner of the room
 - **THEN** each answer is 409 and the member keeps their role
 
+#### Scenario: A role given at the same moment
+
+- **WHEN** another route gives the user a role after the call has read the members of the room
+- **THEN** the answer is 409 and the user keeps that role
+
 ### Requirement: Who can be added to a private room by the organization
 
 `userId` of `PUT privacyroom/recoveryKey/rooms/{roomId}/members` MUST name an active account that is no guest,
@@ -3600,8 +3637,13 @@ a current key pair of every file of the room with a wrap for the current or the 
 #### Scenario: The new owner is not stored
 
 - **WHEN** the store refuses the new owner
-- **THEN** the answer is 500, the room keeps its owner, `userId` keeps their role in it, and the same call answers 200
-  once the store works again
+- **THEN** the answer is 500, the room keeps its owner, `userId` keeps their role in it, the former owner keeps the link
+  secrets they hold, and the same call answers 200 once the store works again
+
+#### Scenario: The earlier role of the new owner is not removed
+
+- **WHEN** the new owner is stored and the removal of the role they had in the room fails
+- **THEN** the answer is 200 and `userId` owns the room
 
 #### Scenario: Former owner disabled afterwards
 
@@ -3923,9 +3965,8 @@ record nothing.
 
 On an installation that is not self-hosted, `DELETE files/{fileId}/access/own`, `GET privacyroom/recoveryKey/rooms`,
 `PUT privacyroom/recoveryKey/verified` and the routes under `privacyroom/recoveryKey/rooms/{roomId}` MUST
-answer 403 to every signed-in caller, the portal owner included; a query value out of range is refused with 400
-first. A recovery key record or a list already in the portal's settings changes nothing there, and
-`getFilesSettings` reports no `isRecoveryAdmin`.
+answer 403 to every signed-in caller, the portal owner included; an invalid query or body gets 400 first. A key record or a
+list already in the settings changes nothing there, and `getFilesSettings` reports no `isRecoveryAdmin`.
 
 #### Scenario: New routes on SaaS
 
@@ -4230,8 +4271,9 @@ A refused call MUST record nothing but a wrong password.
 
 After the key was disabled, the server SHALL queue an e-mail with who did it and the deletion date to the portal owner
 and to every recovery administrator but the caller. The first background pass that finds 24 hours
-or less left before `deletesOn` queues one more to the portal owner; none is sent when the owner deletes the key or
-enables it before. The letters hold no public key and no word. The answer does not depend on them.
+or less left before `deletesOn` queues one more to the portal owner. The next pass queues it again only if its time could
+not be stored. None is sent when the owner deletes the key or enables it before. The letters hold no public key and no
+word. The answer does not depend on them.
 
 #### Scenario: Disabled by a recovery administrator
 
@@ -4442,6 +4484,12 @@ nothing. No other route of the recovery key deletes a wrap of a former key, and 
 - **WHEN** the call is sent again after it answered 204
 - **THEN** the answer is 204, and no event is recorded or sent
 
+#### Scenario: The deletion fails halfway
+
+- **WHEN** the store fails after a part of the wraps is deleted
+- **THEN** the answer is 500, that part stays deleted, the change stays open, and the repeated call deletes the rest and
+  answers 204
+
 #### Scenario: Somebody else
 
 - **WHEN** a listed recovery administrator calls it with their own password
@@ -4505,8 +4553,8 @@ MUST answer 404.
 
 `PUT privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL take `id` of the current key and `wraps`, a list of `{ fileId,
 privateKeyEnc }`, and answer 200 with one item per file in the order sent. An item MUST carry `error` and store nothing:
-404 for no encrypted file of the room with a wrap for the former key, 409 when it has one for the current key, 400 for a
-value that is no wrap of the fixed format of the caller. Another `id` answers 409 for the whole call. The wraps of
+404 for no encrypted file of the room with a wrap for the former key, 409 when it also has one for the current key, 400 for
+a value that is no wrap of the caller. Another `id` answers 409 for the whole call. The wraps of
 the former key stay.
 
 #### Scenario: Stored by an administrator who is not a member
@@ -4516,7 +4564,7 @@ the former key stay.
 
 #### Scenario: Refusals per file
 
-- **WHEN** the list also names a file with a wrap for the current key, one with no wrap, one of another room, and one with a
+- **WHEN** the list also names a file with a wrap for both keys, one with no wrap, one of another room, and one with a
   wrap made by another user
 - **THEN** their items carry `error` with `statusCode` 409, 404, 404 and 400, and the others are stored
 

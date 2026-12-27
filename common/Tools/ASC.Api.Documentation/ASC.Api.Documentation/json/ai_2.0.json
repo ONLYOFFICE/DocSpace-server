@@ -2699,7 +2699,7 @@
               "null",
               "string"
             ],
-            "description": "The HTML-encoded user's display name formatted according to the default format for the current culture."
+            "description": "The user's display name as plain text, formatted according to the default format for the current culture."
           },
           "avatar": {
             "examples": [

@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// </summary>
 [Trait("Category", "Functional")]
 [Trait("Feature", "PrivacyRoom")]
+[Collection(RecoveryKeyTestBase.FilesSecurityHeld)]
 public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
     private const int ChangeOwner = 5159;
@@ -144,15 +145,6 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     private Task<string> RoleOf(int roomId, Guid userId) =>
         Scalar($"SELECT security FROM files_security WHERE tenant_id = {TenantId} AND entry_id = '{roomId}' AND entry_type = 1 AND subject = '{userId}';");
 
-    private async Task<string> Scalar(string sql)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-
-        return Convert.ToString(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture)!;
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -233,12 +225,8 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     /// <summary>A trigger of the test database refuses the new owner of this one room, so parallel tests are not touched.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnOwnerWhoCannotBeStored_StaysAMember_AndTheCallCanBeRepeated(bool actingOwner)
+    private async Task WhileTheOwnerCannotBeStored(OwnerScene s, Func<Task> act)
     {
-        var s = await SceneWithoutOwner(actingOwner: actingOwner, successorHoldsTheKey: true);
         var trigger = $"test_refuse_room_owner_{TenantId}";
         await ExecuteSql($"""
             CREATE TRIGGER {trigger} BEFORE UPDATE ON files_folder FOR EACH ROW
@@ -250,12 +238,22 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
             """);
         try
         {
-            (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(500);
+            await act();
         }
         finally
         {
             await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnOwnerWhoCannotBeStored_StaysAMember_AndTheCallCanBeRepeated(bool actingOwner)
+    {
+        var s = await SceneWithoutOwner(actingOwner: actingOwner, successorHoldsTheKey: true);
+
+        await WhileTheOwnerCannotBeStored(s, async () => (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(500));
 
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
         (await RoleOf(s.Room.RoomId, s.Successor.Id)).Should().Be(((int)FileShare.RoomManager).ToString(CultureInfo.InvariantCulture));
@@ -295,12 +293,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     public async Task AnActingOwner_WhoWasMadeAUser_IsReplaced_AndStaysAsAContentCreator(bool archived)
     {
         var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true, archived: archived);
-        await _peopleClient.Authenticate(Owner);
-        await _userTypeApi.StartUserTypeUpdateAsync(new StartUpdateUserTypeDto(EmployeeType.User, s.Former.Id, Owner.Id), TestContext.Current.CancellationToken);
-        (await PollUntil(
-            async () => (await _userTypeApi.GetUserTypeUpdateProgressAsync(s.Former.Id, TestContext.Current.CancellationToken)).Response,
-            progress => progress?.IsCompleted == true,
-            TimeSpan.FromSeconds(60)))!.Error.Should().BeNullOrEmpty();
+        await MakeUser(s.Former);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString(), "the change of the type leaves the room to its owner");
         await _filesClient.Authenticate(Owner);
 
@@ -310,6 +303,85 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
         (await RoleOf(s.Room.RoomId, s.Former.Id)).Should().Be(((int)FileShare.ContentCreator).ToString(CultureInfo.InvariantCulture));
         (await AuditRecordsOf(OwnerAssigned)).Should().Be(1);
+    }
+
+    private async Task MakeUser(User account)
+    {
+        await _peopleClient.Authenticate(Owner);
+        await _userTypeApi.StartUserTypeUpdateAsync(new StartUpdateUserTypeDto(EmployeeType.User, account.Id, Owner.Id), TestContext.Current.CancellationToken);
+        (await PollUntil(
+            async () => (await _userTypeApi.GetUserTypeUpdateProgressAsync(account.Id, TestContext.Current.CancellationToken)).Response,
+            progress => progress?.IsCompleted == true,
+            TimeSpan.FromSeconds(60)))!.Error.Should().BeNullOrEmpty();
+    }
+
+    /// <summary>
+    /// The former owner keeps the wrap of a link's secret, which nobody can make again without the secret, for as long as
+    /// they own the room, and loses it once they do not and get a role that manages no links.
+    /// </summary>
+    [Fact]
+    public async Task AFormerOwnerMadeAUser_LosesTheLinkSecrets_OnlyOnceTheNewOwnerIsStored()
+    {
+        var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true);
+        await _filesClient.Authenticate(s.Former);
+        await _roomsApi.SetRoomLinkAsync(s.Room.RoomId, new RoomLinkRequest
+        {
+            Access = FileShare.Read,
+            Title = "Private link",
+            LinkType = LinkType.External,
+            LinkPublicKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            LinkPrivateKeyEnc = Convert.ToBase64String(RandomNumberGenerator.GetBytes(96)),
+            LinkProofHash = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            PasswordRequired = true,
+            LinkSecretWraps = [new LinkSecretWrapRequest(s.Former.Id, Guid.NewGuid(), Convert.ToBase64String(RandomNumberGenerator.GetBytes(80)))]
+        }, TestContext.Current.CancellationToken);
+        await MakeUser(s.Former);
+        await _filesClient.Authenticate(Owner);
+        var wraps = $"SELECT COUNT(*) FROM files_share_link_secret_wraps WHERE tenant_id = {TenantId} AND user_id = '{s.Former.Id}';";
+        (await Scalar(wraps)).Should().Be("1");
+
+        await WhileTheOwnerCannotBeStored(s, async () => (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(500));
+
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
+        (await Scalar(wraps)).Should().Be("1");
+
+        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
+        (await Scalar(wraps)).Should().Be("0");
+    }
+
+    /// <summary>
+    /// A process that stops halfway leaves a call that can be repeated: the new owner keeps their record until they are
+    /// stored as the owner. A trigger of the test database refuses the removal before that, or every time: the call then
+    /// answers 200 all the same, and the room has its owner.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheRecordOfTheNewOwner_IsRemovedOnlyAfterTheyOwnTheRoom(bool neverRemoved)
+    {
+        var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true);
+        var trigger = $"test_owner_before_record_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE DELETE ON files_security FOR EACH ROW
+            BEGIN
+                IF OLD.tenant_id = {TenantId} AND OLD.entry_id = '{s.Room.RoomId}' AND OLD.subject = '{s.Successor.Id}'
+                    AND ({neverRemoved} OR (SELECT create_by FROM files_folder WHERE id = {s.Room.RoomId}) <> '{s.Successor.Id}') THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'the record went before the owner was stored';
+                END IF;
+            END
+            """);
+        try
+        {
+            (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
+        (await RecordsOf(s.Room.RoomId, s.Successor.Id)).Should().Be(neverRemoved ? "1" : "0");
+        (await RoleOf(s.Room.RoomId, s.Former.Id)).Should().Be(((int)FileShare.RoomManager).ToString(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -323,10 +395,10 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         answer.GetProperty("ownerId").GetGuid().Should().Be(s.Former.Id);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
         (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
-        // the record of a change goes over the event bus: the one of a later change shows that an earlier one would be there
+        // the record of a change goes over the event bus: once the one of a later change is there, an earlier one would be too
         (await WriteFileKeysAsOwnerOf(s)).Status.Should().Be(200);
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
-        (await PollUntil(() => AuditRecordsOf(ChangeOwner), count => count > 0)).Should().Be(1);
+        await OnlyTheChangeTo(s.Successor.Id);
     }
 
     [Fact]
@@ -397,8 +469,18 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
-        // over the event bus, so the record of the change is awaited, and the refused call left none before it
-        (await PollUntil(() => AuditRecordsOf(ChangeOwner), count => count > 0)).Should().Be(1);
+        // over the event bus: a record of the refused call would have come before the one of the change
+        await OnlyTheChangeTo(s.Successor.Id);
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(1);
+    }
+
+    /// <summary>Waits for the record of the change to this owner, by its content, and finds no other one.</summary>
+    private async Task OnlyTheChangeTo(Guid ownerId)
+    {
+        var rows = await PollUntil(() => AuditRows(ChangeOwner), r => r.Exists(IsOfTheChange));
+        IsOfTheChange(rows.Should().ContainSingle().Which).Should().BeTrue();
+
+        bool IsOfTheChange((Guid UserId, string Target, string Description) row) => row.Description.Contains(ownerId.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

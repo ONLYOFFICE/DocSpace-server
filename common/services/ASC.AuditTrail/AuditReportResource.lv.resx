@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Atkopšanas atslēga {0} aizstāta ar {1}. Atkopšanas frāze var būt zināma citiem: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Jā</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Nē</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Atkopšanas administratori mainīti. Saraksts: {0}. Noņemti: {1}</value>
   </data>

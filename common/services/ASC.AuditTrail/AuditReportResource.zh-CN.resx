@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>恢复密钥 {0} 已更换为 {1}。恢复短语可能已被他人知晓：{2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>否</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>恢复管理员已更改。列表：{0}。已移除：{1}</value>
   </data>

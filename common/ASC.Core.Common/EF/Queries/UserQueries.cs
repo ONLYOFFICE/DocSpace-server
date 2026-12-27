@@ -186,6 +186,13 @@ public partial class UserDbContext
         return Queries.GroupsByTenantAsync(this, tenantId);
     }
 
+    /// <summary>Those of the users who are active and in any of the groups.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<Guid> ActiveUsersInGroupsAsync(int tenantId, IEnumerable<Guid> userIds, IEnumerable<Guid> groupIds)
+    {
+        return Queries.ActiveUsersInGroupsAsync(this, tenantId, userIds, groupIds);
+    }
+
     [PreCompileQuery]
     public Task<User> UserByEmailAsync(int tenantId, string email)
     {
@@ -517,6 +524,14 @@ static file class Queries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (UserDbContext ctx, int tenantId) =>
                 ctx.UserGroups.Where(r => tenantId == Tenant.DefaultTenant || r.TenantId == tenantId));
+
+    public static readonly Func<UserDbContext, int, IEnumerable<Guid>, IEnumerable<Guid>, IAsyncEnumerable<Guid>> ActiveUsersInGroupsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, IEnumerable<Guid> userIds, IEnumerable<Guid> groupIds) =>
+                ctx.Users
+                    .Where(u => u.TenantId == tenantId && userIds.Contains(u.Id) && !u.Removed && u.Status == EmployeeStatus.Active)
+                    .Where(u => ctx.UserGroups.Any(g => g.TenantId == tenantId && g.Userid == u.Id && groupIds.Contains(g.UserGroupId) && !g.Removed && g.RefType == UserGroupRefType.Contains))
+                    .Select(u => u.Id));
 
     public static readonly Func<UserDbContext, int, string, Task<User>> UserByEmailAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

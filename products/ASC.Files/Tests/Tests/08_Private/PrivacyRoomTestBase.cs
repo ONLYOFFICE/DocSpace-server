@@ -310,6 +310,16 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         await PlantAccountLink(userId, "e2e", HashHelper.MD5($"e2e/{userId}"), $"Id→{userId}·APr→e2e·N→{encrypted}");
     }
 
+    /// <summary>Runs <paramref name="sql"/> in the database of the stand: for triggers of the tests that make a store fail.</summary>
+    protected async Task ExecuteSql(string sql)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Writes one row of <c>account_links</c>; the caching caveat of <see cref="PlantLegacyKeys"/> applies.</summary>
     protected async Task PlantAccountLink(Guid userId, string provider, string uid, string profile)
     {

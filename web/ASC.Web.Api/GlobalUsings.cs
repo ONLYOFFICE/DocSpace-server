@@ -103,6 +103,7 @@ global using ASC.Data.Storage.Configuration;
 global using ASC.Data.Storage.Encryption;
 global using ASC.Data.Storage.Migration;
 global using ASC.EventBus.Abstractions;
+global using ASC.EventBus.Extensions;
 global using ASC.FederatedLogin;
 global using ASC.FederatedLogin.DatabaseProviders;
 global using ASC.FederatedLogin.Helpers;

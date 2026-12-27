@@ -43,7 +43,7 @@ public class RecoveryKeyCoverage
 
     public required int UncoveredFiles { get; init; }
 
-    /// <summary>The files whose wrap is newer than the start of the last finished verification; every wrapped one while there was none.</summary>
+    /// <summary>The files whose wrap was stored in the second the last finished verification began, or later; every wrapped one while there was none.</summary>
     public required int UncheckedFiles { get; init; }
 
     /// <summary>The files with a wrap for the former key and none for the current one.</summary>
@@ -69,7 +69,7 @@ public class RecoveryKeyRoomCoverage
 
     public int UncoveredFiles { get; init; }
 
-    /// <summary>The files whose wrap is newer than the start of the last finished verification; every wrapped one while there was none.</summary>
+    /// <summary>The files whose wrap was stored in the second the last finished verification began, or later; every wrapped one while there was none.</summary>
     public int UncheckedFiles { get; init; }
 
     /// <summary>The files with a wrap for the former key and none for the current one.</summary>
@@ -92,7 +92,7 @@ public class RecoveryKeyRoomCoverage
 /// </summary>
 public record RecoveryKeyRoomsPage(int Total, bool HasMore, List<RecoveryKeyRoomCoverage> Rooms, DateTime? VerifiedOn, DateTime ReadOn);
 
-/// <summary>A private room in Rooms with the files that need recovery for a user, and those of them with a wrap.</summary>
+/// <summary>A private room, an archived one included, with the files that need recovery for a user, and those of them with a wrap.</summary>
 public class RecoveryRoom
 {
     public int RoomId { get; init; }
@@ -127,6 +127,12 @@ public class IssuedKeysHolder
 
     public int Files { get; init; }
 }
+
+/// <summary>One page of those users, and whether more follow.</summary>
+public record IssuedKeysHoldersPage(List<IssuedKeysHolder> Users, bool HasMore);
+
+/// <summary>The portal owner as stored, and the listed users who are recovery administrators now.</summary>
+public record RecoveryAdminsList(Guid OwnerId, List<Guid> UserIds);
 
 /// <summary>One file of a recovery write: why its key was not stored, or no error when it was.</summary>
 public class RecoveryWritten

@@ -358,7 +358,7 @@ public class UserManager(
         try
         {
             // the cleanup acts as the system, whoever disabled the account
-            await eventBus.PublishAsync(new UserDisabledIntegrationEvent(Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
+            await eventBus.PublishBestEffortAsync(new UserDisabledIntegrationEvent(Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
         }
         catch (Exception exception)
         {
@@ -648,7 +648,7 @@ public class UserManager(
     {
         try
         {
-            await eventBus.PublishAsync(new AdminDemotedIntegrationEvent(Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
+            await eventBus.PublishBestEffortAsync(new AdminDemotedIntegrationEvent(Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
         }
         catch (Exception exception)
         {

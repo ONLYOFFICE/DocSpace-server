@@ -5391,7 +5391,7 @@
           "People / Profiles"
         ],
         "summary": "Update a user",
-        "description": "Updates an account. The fields it applies depend on whose account it is. On their own account, a caller can\r\nchange the names, location, comment, `spam`, contacts, groups, and avatar. The call then ignores `disable` and\r\n`isUser`. On another account, the call applies only `disable` and `isUser` and ignores all other fields. Any\r\nsigned-in user can call it for their own account. For another account, it requires a DocSpace admin, and other\r\ncallers get 403. Only the portal owner can edit another DocSpace admin, and nobody else can edit the portal\r\nowner. The call changes groups only if the caller can edit groups. For an LDAP or SSO account, it keeps the\r\nnames and location. If the names are not valid, the call returns 400. With `disable` set to true, the account\r\ngets the `Terminated` status, and its sessions end. The portal also deletes its file keys of private rooms. If\r\nthe account owns a private room, the call returns 403 and saves nothing. Deletion with\r\n`DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true, the account becomes a guest,\r\nand false makes it a user again. A new guest leaves every private room and loses its file keys and key pair. If\r\nthe account owns a private room, `isUser` returns 403. To make such an owner a guest, use\r\n`POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the call returns\r\n402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The\r\ncall ignores a request to make the portal owner, a DocSpace admin, or a module admin a guest. If the portal\r\nrefuses the `files` URL or its server returns an error, the call returns 403. If no account has the ID, the call\r\nreturns 404. The call changes data. You can repeat it with the same body. It returns the profile after the\r\nupdate. To change the language, use `PUT api/2.0/people/{userId}/culture`. To change the type, use\r\n`PUT api/2.0/people/type/{type}`.\n\nRaises the `user.updated` webhook on every call for the caller's own account, even one that changes nothing. Raises the `user.updated` webhook for another account when `disable` is sent or `isUser` changes the type.",
+        "description": "Updates an account. The fields it applies depend on whose account it is. On their own account, a caller can\r\nchange the names, location, comment, `spam`, contacts, groups, and avatar. The call then ignores `disable` and\r\n`isUser`. On another account, the call applies `disable` and `isUser`. If the `activationStatus` of that account\r\nis `Pending`, the call also applies new `firstName` and `lastName`. A `Pending` account may already sign in. The\r\ncall ignores all other fields of another account. Any signed-in user can call it for their own account. For\r\nanother account, it requires a DocSpace admin, and other callers get 403. Only the portal owner can edit another\r\nDocSpace admin, and nobody else can edit the portal owner. The call changes groups only if the caller can edit\r\ngroups. For an LDAP or SSO account, it keeps the names and location. If the names are not valid, the call\r\nreturns 400. With `disable` set to true, the account gets the `Terminated` status, and its sessions end. The\r\nportal also deletes its file keys of private rooms. If the account owns a private room, the call returns 403 and\r\nsaves nothing. Deletion with `DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true,\r\nthe account becomes a guest, and false makes it a user again. A new guest leaves every private room and loses\r\nits file keys and key pair. If the account owns a private room, `isUser` returns 403. To make such an owner a\r\nguest, use `POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the\r\ncall returns 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET\r\napi/2.0/portal/tariff` shows. The call ignores a request to make the portal owner, a DocSpace admin, or a module\r\nadmin a guest. If the portal refuses the `files` URL or its server returns an error, the call returns 403. If no\r\naccount has the ID, the call returns 404. The call changes data. You can repeat it with the same body. It\r\nreturns the profile after the update. To change the language, use `PUT api/2.0/people/{userId}/culture`. To\r\nchange the type, use `PUT api/2.0/people/type/{type}`.\n\nRaises the `user.updated` webhook on every call for the caller's own account, even one that changes nothing. Raises the `user.updated` webhook for another account when `disable` is sent or `isUser` changes the type. Raises the `user.updated` webhook for another account with the `Pending` activation status when its names change.",
         "operationId": "updateMember",
         "parameters": [
           {
@@ -5526,6 +5526,10 @@
           {
             "trigger": "user.updated",
             "when": "for another account when `disable` is sent or `isUser` changes the type"
+          },
+          {
+            "trigger": "user.updated",
+            "when": "for another account with the `Pending` activation status when its names change"
           }
         ]
       }
@@ -11161,7 +11165,7 @@
           "People / User status"
         ],
         "summary": "Change a user status",
-        "description": "Enables or disables several accounts. A disabled account keeps its data and can be enabled later. The route\r\naccepts only `Active` and `Terminated`. Any other status returns 400. Requires a DocSpace admin. Other callers\r\nget 403. The call checks the whole list before it changes anything. If the list has a system or LDAP account,\r\nthe portal owner, or the caller, the call returns 403. Only the portal owner can change a DocSpace admin. The\r\ncall changes data. You can repeat it with the same body. Disabling ends all sessions of the account, frees its\r\nseat, and deletes its file keys of private rooms. If an account to disable owns a private room, the call returns\r\n403 and changes nothing. Enabling takes a seat again. If the tariff or quota has no free seat, the call returns\r\n402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The\r\ncall enables the accounts one by one, so a 402 leaves the earlier ones enabled. Enabling changes only disabled\r\naccounts. An account with no name and an unused invitation becomes `Pending`, not `Active`. So check `status` in\r\nthe response. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.\n\nRaises the `user.updated` webhook for every listed account, changed or not, and for none after a 402.",
+        "description": "Enables or disables several accounts. A disabled account keeps its data and can be enabled later. The route\r\naccepts only `Active` and `Terminated`. Any other status returns 400. Requires a DocSpace admin. Other callers\r\nget 403. The call checks the whole list before it changes anything. If the list has a system or LDAP account,\r\nthe portal owner, or the caller, the call returns 403. Only the portal owner can change a DocSpace admin. The\r\ncall changes data. You can repeat it with the same body. Disabling ends all sessions of the account, frees its\r\nseat, and deletes its file keys of private rooms. If an account to disable owns a private room, the call returns\r\n403 and changes nothing. Enabling takes a seat again. If the tariff or quota has no free seat, the call returns\r\n402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The\r\ncall enables the accounts one by one, so a 402 leaves the earlier ones enabled. Enabling changes only disabled\r\naccounts. An invited account that has no password yet becomes `Pending`, not `Active`. So check `status` in the\r\nresponse. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.\n\nRaises the `user.updated` webhook for every listed account, changed or not, and for none after a 402.",
         "operationId": "updateUserStatus",
         "parameters": [
           {
@@ -12997,7 +13001,7 @@
               "null",
               "string"
             ],
-            "description": "The HTML-encoded user's display name formatted according to the default format for the current culture."
+            "description": "The user's display name as plain text, formatted according to the default format for the current culture."
           },
           "avatar": {
             "examples": [
@@ -15371,7 +15375,7 @@
               "null",
               "string"
             ],
-            "description": "The new first name, up to 255 characters. It is applied only to the caller's own profile, is left alone on an\r\nLDAP or SSO account, and a pair the portal does not accept as a name answers 400."
+            "description": "The new first name, up to 255 characters. It is applied to the caller's own profile, and to another account\r\nonly while its `activationStatus` is `Pending`. It is left alone on an LDAP or SSO account, and a pair the\r\nportal does not accept as a name answers 400."
           },
           "lastName": {
             "examples": [
@@ -15383,7 +15387,7 @@
               "null",
               "string"
             ],
-            "description": "The new last name, up to 255 characters. It is applied only to the caller's own profile, is left alone on an\r\nLDAP or SSO account, and a pair the portal does not accept as a name answers 400."
+            "description": "The new last name, up to 255 characters. It is applied to the caller's own profile, and to another account\r\nonly while its `activationStatus` is `Pending`. It is left alone on an LDAP or SSO account, and a pair the\r\nportal does not accept as a name answers 400."
           },
           "department": {
             "examples": [

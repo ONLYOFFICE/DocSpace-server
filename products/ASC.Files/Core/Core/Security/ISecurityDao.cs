@@ -36,6 +36,10 @@ namespace ASC.Files.Core.Security;
 public interface ISecurityDao<T>
 {
     Task SetShareAsync(FileShareRecord<T> r);
+
+    /// <summary>Stores the record unless the subject has one on the entry; false when it does, and that one is kept.</summary>
+    Task<bool> AddShareAsync(FileShareRecord<T> r);
+
     IAsyncEnumerable<FileShareRecord<T>> GetSharesAsync(IEnumerable<Guid> subjects, Guid? ownerId = null);
 
     /// <summary>

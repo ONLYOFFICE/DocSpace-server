@@ -145,6 +145,29 @@ internal abstract class SecurityBaseDao<T>(
         await filesDbContext.SaveChangesAsync();
     }
 
+    public async Task<bool> AddShareAsync(FileShareRecord<T> r)
+    {
+        var (thirdPartyId, internalId) = await daoFactory.GetMapping<T>().MappingIdAsync(r.EntryId, true);
+
+        var toInsert = mapper.MapFileShareRecordToDbFilesSecurity(r);
+        toInsert.EntryId = thirdPartyId;
+        toInsert.InternalEntryId = internalId;
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        filesDbContext.Security.Add(toInsert);
+
+        try
+        {
+            await filesDbContext.SaveChangesAsync();
+
+            return true;
+        }
+        catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
+        {
+            return false;
+        }
+    }
+
     public async Task SetShareAsync(FileShareRecord<T> r)
     {
         var mapping = daoFactory.GetMapping<T>();

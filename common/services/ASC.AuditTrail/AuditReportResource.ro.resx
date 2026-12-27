@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Cheia de recuperare {0} a fost înlocuită cu {1}. Fraza de recuperare poate fi cunoscută de alții: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Da</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Nu</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Administratorii de recuperare au fost modificați. Listă: {0}. Eliminați: {1}</value>
   </data>

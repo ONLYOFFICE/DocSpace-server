@@ -756,7 +756,8 @@ answered 401. On success the request SHALL run as the account that created the k
 The server SHALL derive the scopes an endpoint demands from its route and method, and refuse an API-key request
 with 403 unless the key holds at least one of them. The check applies to anonymous-allowed endpoints too.
 Scopes never widen the account's own rights: an endpoint the creating account may not call stays refused for
-the key.
+the key. The routes of the recovery key that need a browser session answer 403 to every key, whatever its scopes
+(see `private-rooms`).
 
 #### Scenario: Route map
 

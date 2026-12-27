@@ -390,13 +390,30 @@ public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTes
 
         (await GetMissing(room.Id, gone.Id)).Should().ContainSingle();
 
-        // the entry goes over the event bus: the one of a later write shows that an earlier one would be there
+        // the entry goes over the event bus: once the one of a later write is there, one of the first write would be too
         (await WriteFileKeys(fileId, (member.Id, "wrapped"))).Skipped.Should().BeEmpty();
-        var history = await PollUntil(
-            async () => (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response,
-            entries => entries.Exists(e => e.Action?.Id == MessageAction.FileKeysSet));
+        var recipients = await PollUntil(FileKeysSetRecipients, r => r.Exists(d => d.Contains(member.Id.ToString(), StringComparison.Ordinal)));
 
-        history.Should().ContainSingle(e => e.Action!.Id == MessageAction.FileKeysSet);
+        recipients.Should().ContainSingle().Which.Should().Contain(member.Id.ToString()).And.NotContain(gone.Id.ToString());
+    }
+
+    /// <summary>The descriptions of the portal's <c>FileKeysSet</c> audit rows, which name the recipients.</summary>
+    private async Task<List<string>> FileKeysSetRecipients()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT description FROM audit_events WHERE tenant_id = @tenant AND action = @action;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@action", (int)MessageAction.FileKeysSet);
+
+        var descriptions = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            descriptions.Add(reader.GetString(0));
+        }
+
+        return descriptions;
     }
 
     [Fact]

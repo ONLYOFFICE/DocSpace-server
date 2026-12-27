@@ -1410,20 +1410,24 @@ public class FilesControllerCommon(
     /// <summary>The most entries of <c>keys</c> one item of the batch write takes.</summary>
     public const int BatchItemKeysLimit = 500;
 
+    /// <summary>The most entries of <c>keys</c> all items of one batch write have together.</summary>
+    public const int BatchKeysLimit = 10_000;
+
     /// <remarks>
     /// Stores the file keys of several files of private rooms in one call. Each item handles one file as `PUT
     /// api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in the
     /// order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored for
     /// that file, and the other files are not affected. A stored key the caller may not replace is no refusal. Its
     /// recipient is in the item's `refusedUserIds`, and the item has no `error`. Unlike the single call, an item with
-    /// more than 500 keys gets `error` with 400. If the data store fails for a file, its item gets `error` with 500.
-    /// The other files go on. Some keys of that file may be stored, so repeat the item. If the data store fails while
-    /// the files are read, every item gets `error` with 500, and nothing is stored. Any signed-in user can call it.
-    /// Each file requires read access and the right to create content in its room. The call exists on a self-hosted
+    /// more than 500 keys gets `error` with 400. If the data store fails for a file, its item gets `error` with 500. The
+    /// other files go on. Some keys of that file may be stored, so repeat the item. If the data store fails while the
+    /// files are read, every item gets `error` with 500, and nothing is stored. Any signed-in user can call it. Each
+    /// file requires read access and the right to create content in its room. The call exists on a self-hosted
     /// installation only. On other installations, every caller gets 403. The call changes data, and you can repeat it
-    /// with the same body. The call returns 400 if the list has more than 200 items or names a file twice. A file id
-    /// that is not a number also returns 400. An entry of `keys` that is null returns 400 too. An empty list returns an
-    /// empty list. To read your own keys of several files, use `POST api/2.0/files/access/own`.
+    /// with the same body. The call returns 400 for more than 200 items or more than 10,000 keys in total. A repeated
+    /// file also returns 400. A file id that is not a number returns 400 too. An item or an entry of `keys` that is null returns
+    /// 400 too. If the portal cannot read its recovery key, the call returns 500 and stores nothing. An empty list
+    /// returns an empty list. To read your own keys of several files, use `POST api/2.0/files/access/own`.
     /// </remarks>
     /// <summary>
     /// Set encryption information of several files
@@ -1432,7 +1436,7 @@ public class FilesControllerCommon(
     /// <collection>list</collection>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped, already written or refused, or the refusal or failure of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
-    [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, has a file id that is not a number, or has an entry of `keys` that is null")]
+    [SwaggerResponse(400, "The body cannot be read, has more than 200 items or more than 10,000 entries of `keys`, names a file twice, has a file id that is not a number, or has an item or an entry of `keys` that is null")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [SwaggerResponse(500, "The recovery key of the portal could not be read before the first file; a failure while a file is stored is its item's `error`")]
     [HttpPut("access")]
@@ -1442,7 +1446,7 @@ public class FilesControllerCommon(
 
         // The shape of the whole call is decided before the first file is touched.
         if (inDto == null || inDto.Count > BatchLimit || inDto.Any(item => item == null || item.Keys?.Contains(null) == true) ||
-            inDto.Select(item => item.FileId).Distinct().Count() != inDto.Count)
+            inDto.Select(item => item.FileId).Distinct().Count() != inDto.Count || inDto.Sum(item => item.Keys?.Count() ?? 0) > BatchKeysLimit)
         {
             throw new ArgumentException(null, nameof(inDto));
         }
@@ -1482,7 +1486,7 @@ public class FilesControllerCommon(
             {
                 if (planFailure != null)
                 {
-                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
+                    result.Add(_itemFailed.Map(item.FileId));
                     continue;
                 }
 
@@ -1504,7 +1508,7 @@ public class FilesControllerCommon(
                 }
                 catch (Exception e) when (ApiRefusal.Of(e) is { } refusal)
                 {
-                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(refusal) });
+                    result.Add(refusal.Map(item.FileId));
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -1515,7 +1519,7 @@ public class FilesControllerCommon(
                         firstFailure = (item.FileId, e);
                     }
 
-                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
+                    result.Add(_itemFailed.Map(item.FileId));
                 }
             }
         }
@@ -1553,7 +1557,7 @@ public class FilesControllerCommon(
     /// empty list returns an empty list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
     /// </remarks>
     /// <summary>
-    /// Get own encryption information of several files
+    /// Get own keys of several files
     /// </summary>
     /// <path>api/2.0/files/access/own</path>
     /// <collection>list</collection>
@@ -1613,10 +1617,7 @@ public class FilesControllerCommon(
         return NoContent();
     }
 
-    private const string ItemFailedMessage = "The file keys could not be stored. Try again later.";
-
-    private static FileKeysBatchErrorDto Error((int Status, string Message) refusal) =>
-        new() { StatusCode = refusal.Status, Message = refusal.Message };
+    private static readonly (int Status, string Message) _itemFailed = ((int)HttpStatusCode.InternalServerError, "The file keys could not be stored. Try again later.");
 
     private void DemandStandalone()
     {

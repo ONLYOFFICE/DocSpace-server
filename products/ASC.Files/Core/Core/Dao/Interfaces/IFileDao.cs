@@ -557,7 +557,10 @@ public interface IFileDao<T>
     /// <summary>Removes the keys of <paramref name="fileIds"/> held for <paramref name="userIds"/> and returns the users who held one.</summary>
     Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<T> fileIds, IEnumerable<Guid> userIds);
 
-    /// <summary>Removes every file key held for <paramref name="userId"/> on the portal and returns their number.</summary>
+    /// <summary>
+    /// Removes every file key held for <paramref name="userId"/> on the portal and returns their number. In portions, each
+    /// committed on its own: after a failure a repeated call goes on with the rest.
+    /// </summary>
     Task<int> DeleteFileKeysAsync(Guid userId);
 
     /// <summary>The keys <paramref name="userId"/> holds for any of <paramref name="fileIds"/>, in one query.</summary>
@@ -575,14 +578,15 @@ public interface IFileDao<T>
     /// <summary>The keys the file holds for any of <paramref name="userIds"/>, in one query.</summary>
     Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(T fileId, IEnumerable<Guid> userIds);
 
-    /// <summary>The keys any of <paramref name="fileIds"/> holds for any of <paramref name="userIds"/>, in one query.</summary>
+    /// <summary>The key pair ids of the keys any of <paramref name="fileIds"/> holds for any of <paramref name="userIds"/>, in one query and without the keys.</summary>
     Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(IReadOnlyCollection<T> fileIds, IEnumerable<Guid> userIds);
 
     /// <summary>
     /// Stores each of <paramref name="keys"/> unless the file already holds a key for its recipient, and returns the
-    /// recipients whose key was there: that key is kept.
+    /// recipients whose key was there: that key is kept. Each recipient whose key was stored is added to
+    /// <paramref name="stored"/> as soon as it is, so the caller has them also when a later key fails.
     /// </summary>
-    Task<List<Guid>> AddFileKeysIfAbsentAsync(T fileId, IReadOnlyCollection<FileKeyData> keys);
+    Task<List<Guid>> AddFileKeysIfAbsentAsync(T fileId, IReadOnlyCollection<FileKeyData> keys, ICollection<Guid> stored);
 
     /// <summary>
     /// Stores <paramref name="key"/> in place of the key the file holds for its recipient, unless that key was made for

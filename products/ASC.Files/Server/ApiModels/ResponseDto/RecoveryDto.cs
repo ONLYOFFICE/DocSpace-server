@@ -52,6 +52,12 @@ public class RecoveryKeyAdminsDto
     public required List<Guid> UserIds { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyAdminsDtoMapper
+{
+    public static partial RecoveryKeyAdminsDto Map(this RecoveryAdminsList source);
+}
+
 /// <summary>
 /// One page of the private rooms of a user that have files whose access has to be restored.
 /// </summary>

@@ -134,15 +134,70 @@ public class FileKeysReplaceRuleTests(AspireAppFixture fixture) : RecoveryKeyTes
     {
         var room = await RoomWithMembers();
         (await WriteAs(room.Creator, room.FileId, (room.Member.Id, Guid.Empty, "earlier"))).Refused.Should().BeEmpty();
-        (await PollUntil(() => AuditRecordsOf(FileKeysSet), count => count == 1)).Should().Be(1);
 
         var written = await WriteAs(room.Creator, room.FileId, (room.Member.Id, Guid.Empty, "later"));
 
         written.Status.Should().Be(200);
         written.Refused.Should().Equal(room.Member.Id);
-        // the record goes over the event bus: the one of a later write shows that an earlier one would be there
+        // the record goes over the event bus: once the one of a later write is there, one of the refused write would be too
         (await WriteAs(room.Creator, room.FileId, (room.Creator.Id, Guid.Empty, "own"))).Status.Should().Be(200);
-        (await PollUntil(() => AuditRecordsOf(FileKeysSet), count => count > 1)).Should().Be(2);
+        var rows = await PollUntil(() => AuditRows(FileKeysSet), r => r.Exists(row => row.Description.Contains(room.Creator.Id.ToString(), StringComparison.Ordinal)));
+        rows.Should().HaveCount(2);
+        rows.Should().ContainSingle(row => row.Description.Contains(room.Member.Id.ToString()), "the first write alone stored a key of the member")
+            .Which.Description.Should().NotContain(room.Creator.Id.ToString());
+    }
+
+    /// <summary>
+    /// The first of two first keys is stored and the second fails: the batch meets a duplicate, so each key is tried on its
+    /// own, and the second one is refused by the store. A trigger of the test database makes both failures: the duplicate
+    /// while the test holds a named lock, which it releases once the first try has started.
+    /// </summary>
+    [Fact]
+    public async Task AKeyStoredBeforeTheNextOneFails_IsRecorded()
+    {
+        var room = await RoomWithMembers();
+        var second = await KeyedMember(EmployeeType.User);
+        await InviteToRoom(room.RoomId, second, FileShare.Read);
+        var trigger = $"test_fail_second_key_{TenantId}";
+        var marker = $"test_second_key_started_{TenantId}";
+        var firstTry = $"test_second_key_first_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF NEW.tenant_id = {TenantId} AND NEW.user_id = '{second.Id}' THEN
+                    IF IS_USED_LOCK('{firstTry}') IS NOT NULL THEN
+                        DO GET_LOCK('{marker}', 0);
+                        DO GET_LOCK('{firstTry}', 20);
+                        DO RELEASE_LOCK('{firstTry}');
+                        DO RELEASE_LOCK('{marker}');
+                        SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1062, MESSAGE_TEXT = 'Duplicate entry of the test';
+                    END IF;
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            await using var gateKeeper = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+            await using var command = gateKeeper.CreateCommand();
+            command.CommandText = $"SELECT GET_LOCK('{firstTry}', 0);";
+            await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+
+            var write = WriteAs(room.Creator, room.FileId, (room.Member.Id, Guid.Empty, "member"), (second.Id, Guid.Empty, "second"));
+            await HeldUntilStarted(marker);
+            command.CommandText = $"SELECT RELEASE_LOCK('{firstTry}');";
+            await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+            (await write).Status.Should().Be(500);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+
+        (await StoredKeys(room.FileId, room.Member.Id)).Should().Equal("member");
+        (await StoredKeys(room.FileId, second.Id)).Should().BeEmpty();
+        (await PollUntil(() => AuditRows(FileKeysSet), r => r.Count > 0)).Should().ContainSingle()
+            .Which.Description.Should().Contain(room.Member.Id.ToString()).And.NotContain(second.Id.ToString());
     }
 
     [Fact]

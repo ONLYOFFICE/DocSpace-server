@@ -61,6 +61,15 @@ internal static partial class FileStorageServiceLogger
     [LoggerMessage(LogLevel.Warning, "Could not take user {userId}, whose personal data was deleted, out of the list of recovery administrators; the next read of the list does")]
     public static partial void WarningRecoveryAdminNotDropped(this ILogger logger, Guid userId, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "The recovery key pin of user {userId}, whose personal data was deleted, was not deleted")]
+    public static partial void ErrorRecoveryPinNotDeleted(this ILogger logger, Guid userId, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "The room {roomId} has its new owner, but the role the new owner had or the link secrets of the former one were not deleted")]
+    public static partial void ErrorOwnerChangeCleanUp(this ILogger logger, string roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The audit event of the keys stored for the file {fileId} was not sent")]
+    public static partial void WarningFileKeysNotRecorded(this ILogger logger, string fileId, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "The letter about an owner assigned by the organization to the room {roomId} was not queued")]
     public static partial void WarningOrganizationOwnerLetterNotQueued(this ILogger logger, int roomId, Exception exception);
 

@@ -1410,11 +1410,17 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Bərpa açarı {0} bu açarla əvəz edildi: {1}. Bərpa ifadəsi başqalarına məlum ola bilər: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Bəli</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Xeyr</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Bərpa administratorları dəyişdirildi. Siyahı: {0}. Silinənlər: {1}</value>
   </data>
   <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
-    <value>İstifadəçinin girişini bərpa etmək üçün bərpa açarının fayl açarları verildi: {0}, otaq: {1}, fayllar: {2}</value>
+    <value>İstifadəçinin girişini bərpa etmək üçün bərpa açarının fayl açarları verildi, istifadəçi: {0}, otaq: {1}, fayllar: {2}</value>
   </data>
   <data name="RecoveryKeyAccessRestored" xml:space="preserve">
     <value>İstifadəçinin girişi bərpa edildi: {0}, otaq: {1}, fayllar: {2}</value>

@@ -36,7 +36,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>PUT files/access</c>: from 0 to 200 items, each with a numeric file id named once; anything else is 400 for the
-/// whole call, before any file is touched. An item holds from 0 to 500 keys; more refuses that item alone. Malformed
+/// whole call, before any file is touched. An item holds from 0 to 500 keys; more refuses that item alone. More than
+/// 10 000 keys in all the items are 400 for the whole call. Malformed
 /// bodies go raw: a typed model cannot carry them. The single call has no limit of entries.
 /// </summary>
 [Trait("Category", "Validation")]
@@ -115,6 +116,23 @@ public class FileKeysBatchWriteLimitsTests(AspireAppFixture fixture) : RecoveryK
         (await FileKeyValues(atLimit)).Should().Equal("kept");
         ErrorStatus(items[1]).Should().Be(400);
         (await FileKeyValues(overLimit)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TenThousandKeysInACall_AreAnswered_AndOneMore_Is400_AndStoresNothing()
+    {
+        var (fileId, _) = await FileAndFiller(0);
+        List<object> filler = [.. Enumerable.Range(1, 19).Select(i => Item(int.MaxValue - i, OwnKeyAndStrangers(500, "filler")))];
+
+        var over = Item(int.MaxValue - 20, (Owner.Id, "one more"));
+        (await WriteBatch(filler.Prepend(Item(fileId, OwnKeyAndStrangers(500, "never"))).Append(over).ToList())).Status.Should().Be(400);
+        (await FileKeyValues(fileId)).Should().BeEmpty();
+
+        var (status, items) = await WriteBatch(filler.Prepend(Item(fileId, OwnKeyAndStrangers(500, "kept"))).ToList());
+
+        status.Should().Be(200);
+        items.GetArrayLength().Should().Be(20);
+        (await FileKeyValues(fileId)).Should().Equal("kept");
     }
 
     /// <summary>

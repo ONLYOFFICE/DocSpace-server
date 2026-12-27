@@ -249,6 +249,14 @@ public class EFUserService(
         return (await userDbContext.GroupsByTenantAsync(tenant).ToListAsync()).Map().ToDictionary(r => r.CreateKey(), r => r);
     }
 
+    /// <summary>Those of <paramref name="userIds"/> who are active and in any of <paramref name="groupIds"/>, as stored.</summary>
+    public async Task<HashSet<Guid>> GetActiveUsersInGroupsAsync(int tenant, IEnumerable<Guid> userIds, IEnumerable<Guid> groupIds)
+    {
+        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await userDbContext.ActiveUsersInGroupsAsync(tenant, userIds, groupIds).ToHashSetAsync();
+    }
+
     public async Task<DateTime> GetUserPasswordStampAsync(int tenant, Guid id)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();

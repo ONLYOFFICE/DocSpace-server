@@ -72,6 +72,12 @@ public class AuditActionMapper(ILogger<AuditActionMapper> logger)
                 .Select(split => string.Join(", ", limited ? split.Select(ToLimitedText) : split))
                 .ToArray();
 
+            // the event stores whether others may know the phrase as "true" or "false"
+            if (evt.Action == (int)MessageAction.RecoveryKeyReplaced && description.Length > 2)
+            {
+                description[2] = description[2] == "true" ? AuditReportResource.Yes : AuditReportResource.No;
+            }
+
             return string.Format(actionText, description);
         }
         catch

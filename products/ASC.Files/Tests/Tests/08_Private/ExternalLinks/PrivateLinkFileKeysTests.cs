@@ -280,4 +280,33 @@ public class PrivateLinkFileKeysTests(AspireAppFixture fixture) : PrivateLinkTes
         (await WrapsOf(fileId, visitor.Id)).Should().Equal("visitor-key");
         (await WrapsOf(fileId, stranger.Id)).Should().BeEmpty();
     }
+
+    /// <summary>
+    /// A user who reads a file by its link has no role in the room: the role another user has there gives them no right to
+    /// write a file key, on the link or after they opened it.
+    /// </summary>
+    [Fact]
+    public async Task SetEncryptionInfo_ByAVisitorOfAFileLink_Is403_WhateverRolesOthersHaveInTheRoom()
+    {
+        var visitor = await InviteWithKeys(EmployeeType.User);
+        var creator = await InviteWithKeys(EmployeeType.User);
+        var room = await CreateRoomAsOwner();
+        await InviteToRoom(room.Id, creator, FileShare.ContentCreator);
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        var proof = Proof.New();
+        using var link = await PutFileLink(fileId, new LinkBody { LinkProofHash = proof.Hash });
+        ((int)link.StatusCode).Should().Be(200);
+        var token = (await SharedLinkOf(link)).GetProperty("requestToken").GetString()!;
+
+        await _filesClient.Authenticate(visitor);
+        var cookies = await OpenLinkSession(token, proof);
+        var readable = (await CallOnLink(token, cookies, () => _filesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken))).Response;
+        var onTheLink = await CallOnLink(token, cookies, () => WriteFileKeys(fileId, (visitor.Id, "visitor-key")));
+        var afterwards = await WriteFileKeys(fileId, (visitor.Id, "visitor-key"));
+
+        readable.Id.Should().Be(fileId, "the visitor reads the file, so the refusal is about the room");
+        onTheLink.Status.Should().Be(403);
+        afterwards.Status.Should().Be(403);
+        (await WrapsOf(fileId, visitor.Id)).Should().BeEmpty();
+    }
 }

@@ -98,6 +98,37 @@ public class ReplaceKeyTests(AspireAppFixture fixture) : PrivacyRoomTestBase(fix
         after[0].PublicKey.Should().Be("v3");
     }
 
+    /// <summary>
+    /// The stored set is changed in place: the account never is without its keys, which nobody can make again. A trigger of
+    /// the test database refuses a new row for this account.
+    /// </summary>
+    [Fact]
+    public async Task ReplaceKey_WhenNoNewRowCanBeStored_ChangesTheStoredOne()
+    {
+        await _filesClient.Authenticate(Owner);
+        await SetFakeKeys(publicKeyPrefix: "old");
+        var trigger = $"test_refuse_key_row_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON account_links FOR EACH ROW
+            BEGIN
+                IF NEW.id = '{Owner.Id}' THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            (await _privacyRoomApi.ReplaceKeyAsync(new EncryptionKeyRequestDto(publicKey: "new", privateKeyEnc: "new-prv"), TestContext.Current.CancellationToken))
+                .Response.Should().ContainSingle().Which.PublicKey.Should().Be("new");
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+
+        (await _privacyRoomApi.GetUserKeysAsync(TestContext.Current.CancellationToken)).Response.Should().ContainSingle().Which.PublicKey.Should().Be("new");
+    }
+
     [Fact]
     public async Task ReplaceKey_MalformedId_Rejected400()
     {

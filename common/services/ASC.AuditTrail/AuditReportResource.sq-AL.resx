@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Çelësi i rikuperimit {0} u zëvendësua me {1}. Fraza e rikuperimit mund të jetë e njohur për të tjerë: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Po</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Jo</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Administratorët e rikuperimit u ndryshuan. Lista: {0}. Të hequr: {1}</value>
   </data>

@@ -207,6 +207,12 @@ removals and link management are refused to every non-member.
 - **WHEN** a DocSpace admin or the Owner who is not a member acts on an archived private room, or a DocSpace admin outside it clears its access
 - **THEN** the system answers 403 where an ordinary room would allow it (see `private-rooms`)
 
+#### Scenario: Recovery administrator and a private room
+
+- **WHEN** a recovery administrator who is not a member adds a member to a private room, or assigns its owner, with the
+  routes under `privacyroom/recoveryKey/rooms`
+- **THEN** the call is served, on behalf of the organization (see `private-rooms`)
+
 ### Requirement: Archive section actions
 
 Archived rooms SHALL be read-only: no user type can create rooms in the Archive, pin archived rooms, edit

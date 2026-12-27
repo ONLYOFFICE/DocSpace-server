@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Obnovovací klíč {0} nahrazen klíčem {1}. Obnovovací fráze může být známa dalším osobám: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Ano</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Ne</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Správci obnovení změněni. Seznam: {0}. Odebráni: {1}</value>
   </data>

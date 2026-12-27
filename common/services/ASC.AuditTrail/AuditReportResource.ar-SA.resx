@@ -1410,6 +1410,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>تم استبدال مفتاح الاسترداد {0} بالمفتاح {1}. قد تكون عبارة الاسترداد معروفة لآخرين: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>نعم</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>لا</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>تم تغيير مسؤولي الاسترداد. القائمة: {0}. تمت إزالة: {1}</value>
   </data>

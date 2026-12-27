@@ -95,17 +95,79 @@ public class FileKeysRecipientReadsTests(AspireAppFixture fixture) : RecoveryKey
         (forAll - forOne).Should().BeLessThan(outsiders.Count - 1, "a further recipient costs no statement of their own");
     }
 
+    /// <summary>
+    /// The folders above the files and the right to write in a room are read for all rooms of the call at once; the read
+    /// check of a file in a further folder stays, two statements. With a key of another recipient stored, the call also
+    /// asks whether the caller manages each room.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FilesOfMoreRooms_DoNotCostAReadPerRoom(bool anotherKeyIsStored)
+    {
+        const int roomCount = 6;
+        var creator = await KeyedMember(EmployeeType.User);
+        var outsider = (await KeylessMember(EmployeeType.User)).Id;
+        var rooms = new List<int>();
+        for (var i = 0; i < roomCount; i++)
+        {
+            var roomId = await OwnerRoom();
+            await InviteToRoom(roomId, creator, FileShare.ContentCreator);
+            rooms.Add(roomId);
+        }
+
+        var ofOneRoom = new List<int>();
+        var ofEachRoom = new List<int>();
+        foreach (var roomId in rooms)
+        {
+            ofOneRoom.Add(await UploadEncryptedFile(rooms[0], $"same-{roomId}.docx"));
+            ofEachRoom.Add(await UploadEncryptedFile(roomId, $"own-{roomId}.docx"));
+        }
+
+        List<Guid> recipients = [outsider];
+        if (anotherKeyIsStored)
+        {
+            recipients.Add(Owner.Id);
+            foreach (var fileId in ofOneRoom.Concat(ofEachRoom))
+            {
+                (await WriteFileKeys(fileId, (Owner.Id, "owner-key"))).Status.Should().Be(200);
+            }
+        }
+
+        await _filesClient.Authenticate(creator);
+        // The first calls fill what the service keeps about the accounts and the rooms.
+        await CountStatements(rooms[0], ofEachRoom, recipients, [outsider]);
+        await CountStatements(rooms[0], ofOneRoom, recipients, [outsider]);
+        var forOneRoom = await CountStatements(rooms[0], ofOneRoom, recipients, [outsider]);
+        var forEachRoom = await CountStatements(rooms[0], ofEachRoom, recipients, [outsider]);
+
+        (forEachRoom - forOneRoom).Should().BeLessThanOrEqualTo(2 * (roomCount - 1), "a further room costs the read check of its file only");
+
+        var ownOfOneRoom = await CountStatements(rooms[0], () => ReadOwnKeys(ofOneRoom));
+        var ownOfEachRoom = await CountStatements(rooms[0], () => ReadOwnKeys(ofEachRoom));
+
+        (ownOfEachRoom - ownOfOneRoom).Should().BeLessThanOrEqualTo(2 * (roomCount - 1), "the same holds for the read of the caller's own keys");
+    }
+
+    private async Task ReadOwnKeys(List<int> files) => (await ReadBatch([.. files])).Status.Should().Be(200);
+
     /// <summary>The statements the service sent to the database for one batch write of these files to these recipients.</summary>
-    private async Task<int> CountStatements(int roomId, List<int> files, List<Guid> recipients)
+    private Task<int> CountStatements(int roomId, List<int> files, List<Guid> recipients, List<Guid>? skipped = null) => CountStatements(roomId, async () =>
+    {
+        var (status, items) = await WriteBatch(files.Select(f => Item(f, [.. recipients.Select(id => (id, "wrap"))])).ToList());
+        status.Should().Be(200);
+        items.EnumerateArray().Should().AllSatisfy(item => Ids(item, "skippedUserIds").Should().BeEquivalentTo(skipped ?? recipients));
+    });
+
+    /// <summary>The statements the service sent to the database for <paramref name="call"/>; a folder made in the room marks its end.</summary>
+    private async Task<int> CountStatements(int roomId, Func<Task> call)
     {
         var since = DateTime.Now;
         var traceId = ActivityTraceId.CreateRandom().ToHexString();
         _filesClient.DefaultRequestHeaders.Add("traceparent", $"00-{traceId}-{ActivitySpanId.CreateRandom().ToHexString()}-01");
         try
         {
-            var (status, items) = await WriteBatch(files.Select(f => Item(f, [.. recipients.Select(id => (id, "wrap"))])).ToList());
-            status.Should().Be(200);
-            items.EnumerateArray().Should().AllSatisfy(item => Ids(item, "skippedUserIds").Should().BeEquivalentTo(recipients));
+            await call();
         }
         finally
         {

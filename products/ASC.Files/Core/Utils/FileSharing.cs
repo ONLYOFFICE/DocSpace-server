@@ -158,11 +158,11 @@ public class FileSharingAceHelper(
             await RevokeFileKeysAsync(room, usersLeavingPrivateRoom);
 
             // A room manager who gets a lower role stays a member, but no longer manages the links: the wraps of their
-            // secrets go before the role does. The owner keeps them whatever their own record says, except when a change
-            // of owner gives the previous owner a lower role.
+            // secrets go before the role does. The owner keeps them whatever their own record says; a change of owner
+            // deletes those of the former owner once the new one is stored.
             var demotedManagers = aceWrappers
-                .Where(w => !w.IsLink && w.Access is not (FileShare.RoomManager or FileShare.None) &&
-                            (w.Id == room.CreateBy ? beforeOwnerChange : shares.Get(w.Id) is { Share: FileShare.RoomManager }))
+                .Where(w => !w.IsLink && w.Id != room.CreateBy && w.Access is not (FileShare.RoomManager or FileShare.None) &&
+                            shares.Get(w.Id) is { Share: FileShare.RoomManager })
                 .Select(w => w.Id)
                 .ToList();
 
@@ -468,6 +468,14 @@ public class FileSharingAceHelper(
                     room.CreateBy != w.Id)
                 {
                     await fileSecurity.RemoveAiProjectMemberAsync(w.Id, projectId);
+                }
+                else if (waiveCallerRight)
+                {
+                    // The organization only adds: a role another route gave since the records were read stays.
+                    if (existedShare != null || !await fileSecurity.AddUserShareAsync(entry.Id, entryType, w.Id, share))
+                    {
+                        continue;
+                    }
                 }
                 else
                 {

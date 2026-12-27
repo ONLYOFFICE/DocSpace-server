@@ -324,6 +324,12 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Recovery key {0} replaced by {1}. Recovery phrase may be known to others: {2}</value>
   </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>No</value>
+  </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Recovery administrators changed. List: {0}. Removed: {1}</value>
   </data>
