@@ -44,7 +44,7 @@ public class DistributedTaskQueue<T>(
     IDistributedLockProvider distributedLockProvider) where T : DistributedTask
 {
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
-    public static readonly int INSTANCE_ID = Environment.ProcessId;
+    public static readonly int INSTANCE_ID = HashCode.Combine(Environment.MachineName, Environment.ProcessId);
 
     // how long the cache keeps the record of a task after its last change, and the mark of its cancel
     private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);

@@ -86,7 +86,7 @@ public class BackupWorker(
 
                 foreach (var t in tasks)
                 {
-                    await _backupProgressQueue.DequeueTask(t.Id);
+                    await CancelBackupTaskAsync(t);
                 }
 
                 _backupProgressQueue = null;
