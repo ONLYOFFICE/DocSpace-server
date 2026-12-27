@@ -2668,7 +2668,7 @@ administrators and answer 200 with `ownerId` and the stored `userIds`. Anybody b
 
 #### Scenario: Somebody who is no DocSpace admin
 
-- **WHEN** the list holds the id of a user, of a guest, of a disabled DocSpace admin or of nobody
+- **WHEN** the list holds the id of a user, of a guest, of a product administrator of the documents alone, of a disabled DocSpace admin or of nobody
 - **THEN** the answer is 400 and the stored list is unchanged
 
 #### Scenario: Somebody else calls
@@ -2776,6 +2776,11 @@ from the store. The stored list drops the id in the background, or when it is ne
 
 - **WHEN** a listed DocSpace admin is made a room admin and then calls `GET privacyroom/recoveryKey/users/{userId}/rooms`
 - **THEN** the answer is 403, and the portal owner's `GET privacyroom/recoveryKey/admins` no longer names them
+
+#### Scenario: Demoted, still an administrator of the documents
+
+- **WHEN** a listed DocSpace admin who is also a product administrator of the documents is made a room admin and keeps that role
+- **THEN** their recovery calls answer 403, and the stored list does not hold their id once the background removal has run
 
 #### Scenario: Disabled
 

@@ -1788,16 +1788,15 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// The active accounts that are DocSpace admins, as <see cref="FileSecurityCommon.IsDocSpaceAdministratorAsync"/>
-    /// decides it: in the admin group or administrators of the files product. Read from the cache, so for telling people
+    /// The active accounts in the group of DocSpace admins. The administrators of the files product alone are left out,
+    /// unlike in <see cref="FileSecurityCommon.IsDocSpaceAdministratorAsync"/>. Read from the cache, so for telling people
     /// and for what is shown only; a right is decided by <see cref="StoredActiveAdminsAsync"/>.
     /// </summary>
     private async Task<HashSet<Guid>> ActiveAdminsAsync()
     {
         var admins = await userManager.GetUsersByGroupAsync(Constants.GroupAdmin.ID, EmployeeStatus.Active);
-        var productAdmins = await userManager.GetUsersByGroupAsync(ProductEntryPoint.ID, EmployeeStatus.Active);
 
-        return admins.Concat(productAdmins).Select(u => u.Id).ToHashSet();
+        return admins.Select(u => u.Id).ToHashSet();
     }
 
     /// <summary>
@@ -1808,7 +1807,7 @@ public class RecoveryKeyManager(
     {
         return userIds.Count == 0
             ? Task.FromResult(new HashSet<Guid>())
-            : storedUserService.GetActiveUsersInGroupsAsync(tenantManager.GetCurrentTenantId(), userIds, [Constants.GroupAdmin.ID, ProductEntryPoint.ID]);
+            : storedUserService.GetActiveUsersInGroupsAsync(tenantManager.GetCurrentTenantId(), userIds, [Constants.GroupAdmin.ID]);
     }
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey, IReadOnlyList<FormerRecoveryKey> formerKeys)

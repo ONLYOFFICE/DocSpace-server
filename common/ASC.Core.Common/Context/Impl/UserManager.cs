@@ -624,7 +624,7 @@ public class UserManager(
 
         ResetGroupCache(userId);
 
-        if (groupId == Constants.GroupAdmin.ID || groupId == Constants.DocumentsProductId)
+        if (groupId == Constants.GroupAdmin.ID)
         {
             await PublishAdminDemotedAsync(Tenant.Id, userId);
         }

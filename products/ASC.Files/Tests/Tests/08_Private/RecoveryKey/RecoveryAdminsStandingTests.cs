@@ -96,19 +96,34 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
         (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
     }
 
+    /// <summary>The role in the files product survives the demotion, and it gives no standing here.</summary>
     [Fact]
-    public async Task AnAdministratorOfTheFilesProductAlone_LeavesTheStoredList_WithThatRole()
+    public async Task ADemotedAdministrator_WhoStaysAnAdministratorOfTheFilesProduct_LosesTheStanding()
     {
-        var (admin, kept) = (await InviteMember(EmployeeType.RoomAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
-        await CreateRecoveryKeyAsOwner();
-        await SetProductAdministrator(FilesProductId, admin, administrator: true);
-        (await SetAdmins(admin.Id, kept.Id)).Status.Should().Be(200);
+        var (demoted, kept) = await TwoListedAdmins();
+        await SetProductAdministrator(FilesProductId, demoted, administrator: true);
 
-        await SetProductAdministrator(FilesProductId, admin, administrator: false);
-        (await StoredAdminsUntil(ids => !ids.Contains(admin.Id))).Should().Equal(kept.Id);
+        await ChangeType(demoted, EmployeeType.RoomAdmin);
 
-        await SetProductAdministrator(FilesProductId, admin, administrator: true);
+        (await Scalar($"SELECT COUNT(*) FROM core_usergroup WHERE tenant = {TenantId} AND userid = '{demoted.Id}' AND groupid = '{FilesProductId}' AND removed = 0"))
+            .Should().Be("1", "the case is about one who keeps that role");
+        await _filesClient.Authenticate(demoted);
+        (await RecoveryRoute("rooms")).Status.Should().Be(403);
+        (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
+        await _filesClient.Authenticate(Owner);
         (await ReadAdmins()).UserIds.Should().Equal(kept.Id);
+    }
+
+    [Fact]
+    public async Task AnAdministratorOfTheFilesProductAlone_CannotBeListed()
+    {
+        var (first, second) = await TwoListedAdmins();
+        var productAdmin = await InviteMember(EmployeeType.RoomAdmin);
+        await SetProductAdministrator(FilesProductId, productAdmin, administrator: true);
+
+        (await SetAdmins(first.Id, productAdmin.Id)).Status.Should().Be(400);
+
+        (await StoredAdmins()).Should().BeEquivalentTo([first.Id, second.Id]);
     }
 
     private async Task SetProductAdministrator(string productId, User user, bool administrator)
