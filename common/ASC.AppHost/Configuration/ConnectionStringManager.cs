@@ -975,6 +975,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // Same env var WithReference would set, so the services read it from the same config key.
             resourceBuilder.WithEnvironment("ConnectionStrings__default:connectionString",
                 ReferenceExpression.Create($"{MySqlDatabaseResource.Resource};{MySqlPoolOptions}"));
+
+            // The provider too: a local buildtools/config set to PostgreSQL would open this database with Npgsql.
+            resourceBuilder.WithEnvironment("ConnectionStrings__default:providerName", "MySql.Data.MySqlClient");
         }
 
         if (FormsAdminConnectionString != null)

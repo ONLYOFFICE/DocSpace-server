@@ -86,6 +86,23 @@ public class ProjectConfigurator(
         return this;
     }
 
+    /// <summary>The Monolith as the host of one role: its own process, port, log and event bus queue.</summary>
+    public ProjectConfigurator AddMonolithRole(string role, int projectPort)
+    {
+        if (isDocker)
+        {
+            throw new InvalidOperationException("The hosts of the Monolith roles run from the sources only: start this profile without Docker=true.");
+        }
+
+        AddProjectWithDefaultConfiguration<ASC_Monolith>(projectPort, Constants.RoleHost(role))
+            .WithEnvironment("core:hosting:roles", role)
+            .WithEnvironment("log__name", "monolith." + role)
+            // The launch profile of the Monolith names one queue, on which the roles would take events from each other.
+            .WithEnvironment("core__eventBus__subscriptionClientName", $"asc_event_bus_{role.Replace('-', '_')}_queue");
+
+        return this;
+    }
+
     private IResourceBuilder<ProjectResource> AddProjectWithDefaultConfiguration<TProject>(int projectPort, string? name = null) where TProject : IProjectMetadata, new()
     {
         var project = builder
@@ -415,7 +432,8 @@ public class ProjectConfigurator(
         return this;
     }
 
-    public ProjectConfigurator AddAiChat()
+    /// <param name="aiServicePort">The port of the host that serves the AI service (ASC.AI).</param>
+    public ProjectConfigurator AddAiChat(int aiServicePort = Constants.AiPort)
     {
         var name = "onlyoffice-aiChat";
         var path = Path.Combine("..", "ASC.AI.Chat");
@@ -463,7 +481,7 @@ public class ProjectConfigurator(
                 .WithEnvironment("app:appsettings", AppPaths.GetConfigDirectory(basePath))
                 .WithEnvironment("app:port", listenPort.ToString(CultureInfo.InvariantCulture))
                 .WithEnvironment("API_HOST", $"http://localhost:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}")
-                .WithEnvironment("AI_SERVICE_URL", $"http://localhost:{HostPorts.Of(Constants.AiPort).ToString(CultureInfo.InvariantCulture)}")
+                .WithEnvironment("AI_SERVICE_URL", $"http://localhost:{HostPorts.Of(aiServicePort).ToString(CultureInfo.InvariantCulture)}")
                 // `__` form, not `:` — AI.Chat's nconf would otherwise nest a
                 // `:`-keyed var and turn the `ai.mcp` array into an object.
                 .WithEnvironment("AI__MCP__0__ENDPOINT", new UriBuilder(Uri.UriSchemeHttp, "localhost", HostPorts.Of(Constants.DocSpaceMcpPort)) + "mcp")

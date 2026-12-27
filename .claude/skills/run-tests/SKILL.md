@@ -36,6 +36,10 @@ dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj --no-build -- --filt
   variable. Tests that listen to the event bus or publish on it are skipped there ("the event bus of the
   Monolith stack is in-process"); the services' lines are in `monolith.log`,
   `monolith.asp.log` and `monolith.sql.log`. Compare such a run only with another run of the same stack.
+- `DOCSPACE_TEST_CLUSTER=true` runs them against the hosts of a cluster: the `integration-test-cluster` profile
+  starts `ASC.Monolith` once per role (`core:hosting:roles`: api, files, socket, identity, worker, files-worker,
+  backup-worker) next to `ASC.ApiSystem`, with Redis and RabbitMQ between them. The lines of a role are in
+  `monolith.<role>.log` and its `.asp` and `.sql` files. Set one of the two variables, not both.
 - `common/Tests/ASC.Identity.Tests` boots no AppHost. Its HTTP, store, migrator and key tests need a MySQL with the
   DocSpace schema in `IDENTITY_TESTS_MYSQL` (a connection string) and a DynamoDB local in `IDENTITY_TESTS_DYNAMODB`
   (its address) and are skipped without them; nothing in the repository sets the two. They write to the

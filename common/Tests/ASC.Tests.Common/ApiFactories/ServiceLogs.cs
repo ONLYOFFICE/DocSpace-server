@@ -79,6 +79,22 @@ public static partial class ServiceLogs
     /// <summary>The environment variable of the test process that asks for the Monolith stack.</summary>
     public const string MonolithVariable = "DOCSPACE_TEST_MONOLITH";
 
+    /// <summary>The environment variable of the test process that asks for the cluster stack.</summary>
+    public const string ClusterVariable = "DOCSPACE_TEST_CLUSTER";
+
+    internal static bool ClusterRequested =>
+        string.Equals(Environment.GetEnvironmentVariable(ClusterVariable), "true", StringComparison.OrdinalIgnoreCase);
+
+    // The log of each role's host, as ProjectConfigurator.AddMonolithRole names it.
+    private static readonly string[] _clusterLogs =
+    [
+        .. new[]
+        {
+            AppHostConstants.ApiRole, AppHostConstants.FilesRole, AppHostConstants.SocketRole, AppHostConstants.IdentityRole,
+            AppHostConstants.WorkerRole, AppHostConstants.FilesWorkerRole, AppHostConstants.BackupWorkerRole
+        }.Select(role => $"{MonolithLog}.{role}")
+    ];
+
     private static async Task<HashSet<string>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
     {
         var found = new HashSet<string>();
@@ -90,8 +106,9 @@ public static partial class ServiceLogs
         }
 
         // A run that asks for the Monolith stack (DOCSPACE_TEST_MONOLITH) finds the lines of every service in the
-        // Monolith's log; a suite with a profile of its own still writes the service's log, so both are read.
-        string[] logNames = MonolithRequested ? [service, MonolithLog] : [service];
+        // Monolith's log, one of the cluster stack in the logs of the roles; a suite with a profile of its own still
+        // writes the service's log, so both are read.
+        string[] logNames = MonolithRequested ? [service, MonolithLog] : ClusterRequested ? [service, .. _clusterLogs] : [service];
 
         // Each file is written from the start of a rotation, so one written before the test began holds none of its lines.
         var paths = logNames.SelectMany(name => Directory.EnumerateFiles(directory, name + ".*")

@@ -144,7 +144,13 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// graph than <c>integration-test</c> gets a profile of its own there rather than pruning the graph
     /// here — one mechanism for "what starts", not two.
     /// </summary>
-    protected virtual string LaunchProfile => Monolith ? MonolithProfile : "integration-test";
+    protected virtual string LaunchProfile => (Monolith, Cluster) switch
+    {
+        (true, true) => throw new InvalidOperationException($"{ServiceLogs.MonolithVariable} and {ServiceLogs.ClusterVariable} ask for different stacks: set one of them."),
+        (true, _) => MonolithProfile,
+        (_, true) => ClusterProfile,
+        _ => "integration-test"
+    };
 
     /// <summary>
     /// Whether this run asks for the Monolith stack: the environment variable <c>DOCSPACE_TEST_MONOLITH=true</c> of
@@ -152,13 +158,34 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// no RabbitMQ, as a single-server installation runs it; a suite with a profile of its own is not affected. A
     /// test that reads the services' Redis or their bus itself, or the router's CSP block, has nothing to talk to there.
     /// </summary>
-    public static bool Monolith =>
-        string.Equals(Environment.GetEnvironmentVariable(ServiceLogs.MonolithVariable), "true", StringComparison.OrdinalIgnoreCase);
+    public static bool Monolith => ServiceLogs.MonolithRequested;
+
+    /// <summary>
+    /// Whether this run asks for the cluster stack: the environment variable <c>DOCSPACE_TEST_CLUSTER=true</c> of the test
+    /// process. The stack runs the services as a cluster does, one Monolith per role, with Redis and RabbitMQ between
+    /// them; a suite with a profile of its own is not affected.
+    /// </summary>
+    public static bool Cluster => ServiceLogs.ClusterRequested;
 
     /// <summary>Whether this suite runs on the Monolith stack: false for a suite with a profile of its own, whatever the variable says.</summary>
     public bool OnMonolithStack => LaunchProfile == MonolithProfile;
 
     private const string MonolithProfile = "integration-test-monolith";
+
+    private const string ClusterProfile = "integration-test-cluster";
+
+    // The roles that run each service on the cluster stack. The first one answers its HTTP requests.
+    private static readonly Dictionary<string, string[]> _clusterRoles = new()
+    {
+        [ResourceNames.WebApi] = [AppHostConstants.ApiRole],
+        [ResourceNames.People] = [AppHostConstants.ApiRole],
+        [ResourceNames.Ai] = [AppHostConstants.ApiRole],
+        [ResourceNames.Backup] = [AppHostConstants.ApiRole],
+        [ResourceNames.WebStudio] = [AppHostConstants.ApiRole, AppHostConstants.SocketRole, AppHostConstants.WorkerRole],
+        [ResourceNames.Files] = [AppHostConstants.FilesRole],
+        [ResourceNames.AiWorker] = [AppHostConstants.FilesWorkerRole],
+        [ResourceNames.BackupWorker] = [AppHostConstants.BackupWorkerRole]
+    };
 
     // The services the Monolith runs in its one process.
     private static readonly HashSet<string> _monolithServices =
@@ -168,20 +195,31 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     ];
 
     /// <summary>
-    /// The resource that runs <paramref name="resource"/> in this suite's stack: the Monolith for a service it hosts
-    /// when the suite runs on the Monolith stack, the resource itself otherwise.
+    /// The resources that run <paramref name="resource"/> in this suite's stack: the Monolith for a service it hosts when
+    /// the suite runs on the Monolith stack, the hosts of its roles on the cluster stack, the resource itself otherwise.
+    /// The first one answers its HTTP requests.
     /// </summary>
-    private string HostOf(string resource)
+    private string[] HostsOf(string resource)
     {
+        if (LaunchProfile == ClusterProfile)
+        {
+            if (resource == ResourceNames.IdentityRegistration && !HasResource(resource))
+            {
+                return [AppHostConstants.RoleHost(AppHostConstants.IdentityRole)];
+            }
+
+            return _clusterRoles.TryGetValue(resource, out var roles) ? [.. roles.Select(AppHostConstants.RoleHost)] : [resource];
+        }
+
         if (!OnMonolithStack)
         {
-            return resource;
+            return [resource];
         }
 
         // The Monolith hosts the .NET identity service; the Java one (IDENTITY_JAVA=true) keeps its own containers.
         var hosted = _monolithServices.Contains(resource) || (resource == ResourceNames.IdentityRegistration && !HasResource(resource));
 
-        return hosted ? ResourceNames.Monolith : resource;
+        return [hosted ? ResourceNames.Monolith : resource];
     }
 
     /// <summary>
@@ -338,7 +376,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         {
             try
             {
-                await Task.WhenAll(waited.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
+                await Task.WhenAll(waited.SelectMany(HostsOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
             }
             catch (OperationCanceledException) when (startUp.IsCancellationRequested)
             {
@@ -1072,7 +1110,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         try
         {
             // A resource that failed to start or exited ends the wait at once: it never becomes healthy.
-            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
+            await Task.WhenAll(resources.SelectMany(HostsOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -1084,7 +1122,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private Uri ResolveBaseAddress(string resourceName)
     {
-        using var baseClient = _app.CreateHttpClient(HostOf(resourceName));
+        using var baseClient = _app.CreateHttpClient(HostsOf(resourceName)[0]);
         return baseClient.BaseAddress!;
     }
 

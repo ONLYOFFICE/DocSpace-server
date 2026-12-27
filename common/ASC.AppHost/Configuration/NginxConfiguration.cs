@@ -66,7 +66,8 @@ public static class NginxConfiguration
         bool isDocker,
         bool isPreview = false,
         bool cspFromRedis = false,
-        bool clientFromRouter = false)
+        bool clientFromRouter = false,
+        bool isCluster = false)
     {
         var isArm64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
 
@@ -137,6 +138,16 @@ public static class NginxConfiguration
         }
 
         var serviceUrls = GetServiceUrls(isDocker, Constants.IsDotNetIdentity(builder.Configuration), isPreview);
+
+        if (isCluster)
+        {
+            // The host of the api role runs all of these; the files role, the sockets and identity keep addresses of
+            // their own (SERVICE_SOCKET apart from SERVICE_STUDIO: RouterKeepAlive.Upstreams).
+            foreach (var service in (string[])["SERVICE_PEOPLE_SERVER", "SERVICE_BACKUP", "SERVICE_STUDIO", "SERVICE_AI", "SERVICE_MIGRATION"])
+            {
+                serviceUrls[service] = serviceUrls["SERVICE_API"];
+            }
+        }
 
         // A stand that starts no client process sends the pages to the router's own client server instead of a host port
         // nothing listens on. Otherwise every page is an error the router answers with its error page (error_page), an

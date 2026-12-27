@@ -58,6 +58,7 @@ public static class RouterKeepAlive
     /// maps of buildtools/config/nginx/includes/onlyoffice-upstream-map.conf.template). The Node services are left out:
     /// no load journey goes through them, and how their idle timeout goes with a connection pool was not checked. So is
     /// <c>socket_io_url</c>, though Web.Studio serves it: a WebSocket keeps its connection to the service to itself.
+    /// <see cref="Upstreams"/> maps it only when the sockets have a host of their own.
     /// </summary>
     private static readonly (string Service, string Variable)[] _services =
     [
@@ -85,7 +86,14 @@ public static class RouterKeepAlive
         var upstreams = new StringBuilder();
         var ports = new HashSet<int>();
 
-        foreach (var (service, variable) in _services)
+        // The rendered map takes the sockets from SERVICE_STUDIO, so a hub on another host needs a map of its own.
+        var services = serviceUrls.TryGetValue("SERVICE_SOCKET", out var socketUrl)
+                       && serviceUrls.TryGetValue("SERVICE_STUDIO", out var studioUrl)
+                       && socketUrl != studioUrl
+            ? _services.Append(("SERVICE_SOCKET", "socket_io_url"))
+            : _services;
+
+        foreach (var (service, variable) in services)
         {
             if (!serviceUrls.TryGetValue(service, out var url)
                 || !Uri.TryCreate(url, UriKind.Absolute, out var uri)

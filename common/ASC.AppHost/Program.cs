@@ -42,12 +42,14 @@ var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", Strin
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-var isIntegrationTest = launchProfile is "integration-test" or "integration-test-monolith" or "notify-test" or "integration-test-billing";
+var isIntegrationTest = launchProfile is "integration-test" or "integration-test-monolith" or "integration-test-cluster" or "notify-test" or "integration-test-billing";
 // Meetings and the team chat of the portals, from their published images (MeetChatConfiguration); not in a test run.
 var meet = MeetChatConfiguration.Runs(builder.Configuration, "MEET", isIntegrationTest);
 var chat = MeetChatConfiguration.Runs(builder.Configuration, "CHAT", isIntegrationTest);
 // The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
 var isMonolithTest = launchProfile == "integration-test-monolith";
+// The test stack of a cluster: the Monolith started once per role.
+var isClusterTest = launchProfile == "integration-test-cluster";
 
 // A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
 // branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
@@ -152,6 +154,42 @@ switch (launchProfile)
             .AddAiChat();
 
         if (!Constants.IsDotNetIdentity(builder.Configuration))
+        {
+            configurator.AddIdentity();
+        }
+
+        break;
+    case "integration-test-cluster":
+        // The integration-test graph with the services grouped as a cluster runs them: seven hosts of the Monolith, one
+        // per role, and ASC.ApiSystem. The hosts share Redis and RabbitMQ, so what one role publishes for another goes
+        // over the broker. Unlike integration-test it runs the letter, Telegram and event cleanup services too, in the
+        // worker. A suite asks for it with DOCSPACE_TEST_CLUSTER=true (AspireHostFixture.Cluster).
+        connectionManager
+            .AddMySql(withDataVolume: false, withTmpfs: true)
+            .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
+            .AddRabbitMq(withManagementPlugin: false)
+            .AddRedis()
+            .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
+            .AddNextcloud()
+            .UseWebhookTestSettings()
+            .UsePaymentServices()
+            .AllowPortalRegistration();
+
+        configurator
+            .AddMonolithRole(Constants.ApiRole, Constants.WebApiPort)
+            .AddMonolithRole(Constants.FilesRole, Constants.FilesPort)
+            .AddMonolithRole(Constants.SocketRole, Constants.WebstudioPort)
+            .AddMonolithRole(Constants.WorkerRole, Constants.NotifyPort)
+            .AddMonolithRole(Constants.FilesWorkerRole, Constants.FilesWorkerPort)
+            .AddMonolithRole(Constants.BackupWorkerRole, Constants.BackupWorkerPort)
+            .AddProject<ASC_ApiSystem>(Constants.ApiSystemPort)
+            .AddAiChat(aiServicePort: Constants.WebApiPort);
+
+        if (Constants.IsDotNetIdentity(builder.Configuration))
+        {
+            configurator.AddMonolithRole(Constants.IdentityRole, Constants.IdentityPort);
+        }
+        else
         {
             configurator.AddIdentity();
         }
@@ -339,7 +377,7 @@ if (launchProfile is not ("notify-test" or "integration-test-billing"))
     // (SKIP_CLIENT, as the test fixtures run it) has its router serve the pages from its own client server.
     var cspFromRedis = isIntegrationTest && !isMonolithTest;
     var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview,
-        cspFromRedis, clientFromRouter: isIntegrationTest && startPackages == null);
+        cspFromRedis, clientFromRouter: isIntegrationTest && startPackages == null, isCluster: isClusterTest);
 
     if (cspFromRedis)
     {

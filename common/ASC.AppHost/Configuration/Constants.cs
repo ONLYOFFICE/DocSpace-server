@@ -104,6 +104,20 @@ public static class Constants
     public const int TelegramPort = 5050;
     public const int MonolithPort = 5027;
 
+    // The hosts of the integration-test-cluster profile: the Monolith started once per role (core:hosting:roles). They
+    // take the ports of services this profile does not start, and the socket host that of Web.Studio, where the tests
+    // look for the hub.
+    public const string ApiRole = "api";
+    public const string FilesRole = "files";
+    public const string SocketRole = "socket";
+    public const string IdentityRole = "identity";
+    public const string WorkerRole = "worker";
+    public const string FilesWorkerRole = "files-worker";
+    public const string BackupWorkerRole = "backup-worker";
+
+    /// <summary>The resource of the host that runs <paramref name="role"/> in the integration-test-cluster profile.</summary>
+    public static string RoleHost(string role) => "onlyoffice-role-" + role;
+
     // Keep in sync with OPENRESTY_VERSION in
     // buildtools/install/docker/build/Dockerfile, so the dev router runs the
     // release the production router image is built from.
@@ -221,10 +235,11 @@ public static class Constants
     // The services that get WebhookTestBlacklist: Web.Api checks the target of a subscription when it is saved, and
     // Web.Studio sends the deliveries. Every other UrlValidator caller of the profile keeps the default list, so the
     // SSRF tests of the other suites run against what production refuses. The Monolith of integration-test-monolith
-    // hosts both, so there the list reaches every UrlValidator caller of the one process.
+    // hosts both, so there the list reaches every UrlValidator caller of the one process. In integration-test-cluster
+    // the two are the hosts of the api and worker roles, and the list reaches everything else those run.
     public static IReadOnlyList<string> WebhookTestBlacklistServices { get; } =
     [
         ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>(),
-        ProjectConfigurator.GetProjectName<ASC_Monolith>()
+        ProjectConfigurator.GetProjectName<ASC_Monolith>(), RoleHost(ApiRole), RoleHost(WorkerRole)
     ];
 }

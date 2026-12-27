@@ -150,6 +150,26 @@ public sealed class RouterKeepAliveTests : IDisposable
         CountOf(text!, "\"http://keepalive_5051\"").Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(5003, 0)]
+    [InlineData(5000, 1)]
+    public void Sockets_GetAMapOfTheirOwn_OnlyOnAHostOtherThanWebStudios(int studioPort, int maps)
+    {
+        // Arrange: in the cluster stack the api role answers for Web.Studio and the socket role serves the hub
+        var host = $"http://{ASC.AppHost.Configuration.Constants.HostDockerInternal}";
+
+        // Act
+        var text = ASC.AppHost.Configuration.RouterKeepAlive.Upstreams(new Dictionary<string, string>
+        {
+            ["SERVICE_STUDIO"] = $"{host}:{studioPort}",
+            ["SERVICE_SOCKET"] = $"{host}:5003"
+        });
+
+        // Assert
+        CountOf(text!, "$socket_io_url {\n    default \"http://keepalive_5003\"").Should().Be(maps);
+        CountOf(text!, $"$webstudio_service_url {{\n    default \"http://keepalive_{studioPort}\"").Should().Be(1);
+    }
+
     [Fact]
     public void ServicesNotOnTheHost_GetNoText()
     {
