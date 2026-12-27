@@ -208,6 +208,16 @@ public class File<T> : FileEntry<T>
     public string LockedBy { get; set; }
 
     /// <summary>
+    /// Whether the lock of the file was read with the marks of its page (<see cref="LockOwner"/> then holds the answer).
+    /// </summary>
+    internal bool LockRead { get; set; }
+
+    /// <summary>
+    /// The account that locked the file, null when nobody did. Meaningful only when <see cref="LockRead"/> is set.
+    /// </summary>
+    internal Guid? LockOwner { get; set; }
+
+    /// <summary>
     /// Specifies if the file is a PDF document. All PDFs are treated as fillable forms.
     /// </summary>
     public bool IsPdf => FileUtility.GetFileTypeByFileName(Title) == FileType.Pdf;
@@ -377,6 +387,16 @@ public class File<T> : FileEntry<T>
     /// The file form information.
     /// </summary>
     public FormInfo<T> FormInfo { get; set; }
+
+    /// <summary>
+    /// Whether the properties of the file were read with its page (<see cref="PageProperties"/> then holds them).
+    /// </summary>
+    internal bool PagePropertiesRead { get; set; }
+
+    /// <summary>
+    /// The properties of the file, null when it has none. Meaningful only when <see cref="PagePropertiesRead"/> is set.
+    /// </summary>
+    internal EntryProperties<T> PageProperties { get; set; }
 
     public VectorizationStatus? VectorizationStatus { get; set; }
 }

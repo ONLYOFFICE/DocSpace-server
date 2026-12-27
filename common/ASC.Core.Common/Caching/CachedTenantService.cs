@@ -39,6 +39,7 @@ internal class CachedTenantService : ITenantService
     private readonly DbTenantService _service;
     private readonly TenantCache _tenantCache;
     private static readonly TimeSpan _settingsExpiration = TimeSpan.FromMinutes(2);
+    private const float SettingsEagerRefreshThreshold = 0.5f;
     private readonly IFusionCache _fusionCache;
 
     public CachedTenantService(DbTenantService service, TenantCache tenantCache, IFusionCacheProvider cacheProvider)
@@ -151,7 +152,7 @@ internal class CachedTenantService : ITenantService
             var data = await _service.GetTenantSettingsAsync(tenant, key);
 
             return ctx.Modified(data);
-        }, _settingsExpiration, [CacheExtention.GetTenantSettingsTag(tenant, key)]);
+        }, ApplySettingsOptions, [CacheExtention.GetTenantSettingsTag(tenant, key)]);
 
         return data == null ? null : data.Length == 0 ? null : data;
     }
@@ -164,9 +165,22 @@ internal class CachedTenantService : ITenantService
             var data = _service.GetTenantSettings(tenant, key);
 
             return ctx.Modified(data);
-        }, _settingsExpiration, [CacheExtention.GetTenantSettingsTag(tenant, key)]);
+        }, ApplySettingsOptions, [CacheExtention.GetTenantSettingsTag(tenant, key)]);
 
         return data == null ? null : data.Length == 0 ? null : data;
+    }
+
+    /// <summary>
+    /// The options of a cached setting. A setting is read synchronously on the path of every request: the domain of
+    /// the portal for the log, the address of the server in the links of a file. When its entry runs out, one reader
+    /// reads the database under the lock of the key and the others wait for that lock, each on its thread; while the
+    /// connection pool is busy that read waits for a connection, and the requests that hold the connections cannot go
+    /// on, because no thread is free for them. So an entry that is in use is read again in the background once
+    /// <see cref="SettingsEagerRefreshThreshold"/> of its life has passed, and its readers keep the value they have.
+    /// </summary>
+    internal static void ApplySettingsOptions(FusionCacheEntryOptions options)
+    {
+        options.SetDuration(_settingsExpiration).SetEagerRefresh(SettingsEagerRefreshThreshold);
     }
 
     public async Task SetTenantSettingsAsync(int tenant, string key, byte[] data)

@@ -111,6 +111,17 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
         }
     }
 
+    /// <summary>
+    /// The rows in the order their counters are updated in one transaction: the row of the portal last, the others as
+    /// given. Every write of the portal adds to the portal's row, and the lock an update takes on a row is held until
+    /// the commit: taken first, it would be held over the updates of the other rows too, and every other write of the
+    /// portal would wait for them.
+    /// </summary>
+    internal static IEnumerable<TenantQuotaRow> InLockOrder(IReadOnlyList<TenantQuotaRow> rows)
+    {
+        return rows.OrderBy(r => r.UserId == Guid.Empty);
+    }
+
     public async Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -126,7 +137,7 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
             // between them leaves none of them written
             await using var tx = await coreDbContext.Database.BeginTransactionAsync();
 
-            foreach (var row in rows)
+            foreach (var row in InLockOrder(rows))
             {
                 if (await coreDbContext.UpdateCounterAsync(row.TenantId, row.UserId, row.Path, row.Counter) == 0)
                 {

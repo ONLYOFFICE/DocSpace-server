@@ -751,18 +751,15 @@ public class FileMarker(
             await UpdateRemoveTags(parentFolder, userId, valueNew, updateTags, removeTags);
         }
 
-        if (updateTags.Count > 0)
-        {
-            await tagDao.UpdateNewTags(updateTags);
-        }
-
-        if (removeTags.Count > 0)
+        if (updateTags.Count > 0 || removeTags.Count > 0)
         {
             // Detach the links, do not delete the tag rows. A "new" tag is one row per user, shared by
             // every entry that user has marked, and RemoveTagsAsync resolves it by (owner, name, type)
             // and deletes the row together with all of its links - so clearing one section's marks
             // cleared the user's marks everywhere.
-            await tagDao.RemoveTagLinksAsync(removeTags);
+            // One call for the counters and the links: this runs when a folder or a room is opened, and each
+            // call waits for the lock every tag write of the portal takes.
+            await tagDao.UpdateNewTagsAndRemoveLinksAsync(updateTags, removeTags);
         }
 
         var socketManager = serviceProvider.GetRequiredService<SocketManager>();

@@ -2646,6 +2646,12 @@ public class FileSecurity(
 
                         if (e.Access is FileShare.ContentCreator)
                         {
+                            // a page of files has read its locks in one statement already (EntryStatusManager)
+                            if (file.LockRead)
+                            {
+                                return file.LockOwner == null || file.LockOwner == authContext.CurrentAccount.ID;
+                            }
+
                             var tagDao = daoFactory.GetTagDao<T>();
                             var tagLocked = await tagDao.GetTagsAsync(file.Id, FileEntryType.File, TagType.Locked).FirstOrDefaultAsync();
 

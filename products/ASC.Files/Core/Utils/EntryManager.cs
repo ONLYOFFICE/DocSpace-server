@@ -228,6 +228,10 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
                 }
             }
 
+            // the rights of the page ask who holds the lock too: they take it from here instead of reading the tag of each file
+            file.LockOwner = lockedTag?.Owner;
+            file.LockRead = true;
+
             if (lockedTag != null)
             {
                 var lockedBy = lockedTag.Owner;
@@ -301,6 +305,10 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         var pdfs = new List<File<T>>();
 
+        // A spreadsheet in a room may hold the results of a form, which its properties say: the response of each one
+        // asks for them (FileDtoHelper), so they are read here for the whole page.
+        var sheets = new List<File<T>>();
+
         foreach (var file in files)
         {
             var extension = FileUtility.GetFileExtension(file.Title);
@@ -308,6 +316,11 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
             if (fileType != FileType.Pdf)
             {
+                if (extension is ".xlsx" or ".csv" && file.RootFolderType == FolderType.VirtualRooms && !file.ProviderEntry)
+                {
+                    sheets.Add(file);
+                }
+
                 continue;
             }
 
@@ -321,18 +334,30 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
             }
         }
 
+        if (pdfs.Count == 0 && sheets.Count == 0)
+        {
+            return;
+        }
+
+        var fileDao = daoFactory.GetFileDao<T>();
+
+        var ids = pdfs.Select(f => f.Id).ToList();
+
+        // one read of the properties for both kinds of files
+        var entryPropertiesMap = await fileDao.GetPropertiesAsync([.. ids, .. sheets.Select(f => f.Id)]);
+
+        foreach (var sheet in sheets)
+        {
+            sheet.PageProperties = entryPropertiesMap.GetValueOrDefault(sheet.Id);
+            sheet.PagePropertiesRead = true;
+        }
+
         if (pdfs.Count == 0)
         {
             return;
         }
 
-        var linkDao = daoFactory.GetLinkDao<T>();
-        var fileDao = daoFactory.GetFileDao<T>();
-
-        var ids = pdfs.Select(f => f.Id).ToList();
-
-        var linkedIdsMap = await linkDao.GetLinkedIdsAsync(ids);
-        var entryPropertiesMap = await fileDao.GetPropertiesAsync(ids);
+        var linkedIdsMap = await daoFactory.GetLinkDao<T>().GetLinkedIdsAsync(ids);
 
         foreach (var pdf in pdfs)
         {

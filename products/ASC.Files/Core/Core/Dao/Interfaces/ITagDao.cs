@@ -83,6 +83,14 @@ public interface ITagDao<T>
     /// that row and, with it, every other entry's mark.
     /// </summary>
     Task RemoveTagLinksAsync(IEnumerable<Tag> tags);
+
+    /// <summary>
+    /// Writes the counters of the given "new" tags, as <see cref="UpdateNewTags(IEnumerable{Tag}, Guid)"/> does for
+    /// the current account, and detaches the other tags from their entries, as
+    /// <see cref="RemoveTagLinksAsync(IEnumerable{Tag})"/> does, in one transaction under one hold of the lock of the
+    /// portal's tags. Either list may be null or empty.
+    /// </summary>
+    Task UpdateNewTagsAndRemoveLinksAsync(IEnumerable<Tag> toUpdate, IEnumerable<Tag> toDetach);
     Task IncrementNewTagsAsync(IEnumerable<Tag> tags, Guid createdBy = default);
     Task<int> RemoveTagLinksAsync(T entryId, FileEntryType entryType, TagType tagType);
 }

@@ -684,16 +684,17 @@ internal abstract class BaseTagDao<T>(
         }
     }
 
-    public async Task RemoveTagLinksAsync(IEnumerable<Tag> tags)
+    public Task RemoveTagLinksAsync(IEnumerable<Tag> tags)
     {
-        if (tags == null)
-        {
-            return;
-        }
+        return UpdateNewTagsAndRemoveLinksAsync(null, tags);
+    }
 
-        var toDetach = tags.Where(t => t.EntryId != null).ToList();
+    public async Task UpdateNewTagsAndRemoveLinksAsync(IEnumerable<Tag> toUpdate, IEnumerable<Tag> tags)
+    {
+        var updates = toUpdate?.Where(t => t != null).ToList() ?? [];
+        var toDetach = tags?.Where(t => t.EntryId != null).ToList() ?? [];
 
-        if (toDetach.Count == 0)
+        if (updates.Count == 0 && toDetach.Count == 0)
         {
             return;
         }
@@ -743,10 +744,21 @@ internal abstract class BaseTagDao<T>(
                 entryIds.Add(mappedId);
             }
 
-            if (batches.Count == 0)
+            // the links to update, resolved before the transaction as the ones to delete are
+            var counters = new List<(Tag Tag, string MappedId)>(updates.Count);
+
+            foreach (var tag in updates)
+            {
+                counters.Add((tag, (await MappingIdAsync(filesDbContext, tenantId, tag.EntryId)).ToString()));
+            }
+
+            if (batches.Count == 0 && counters.Count == 0)
             {
                 return;
             }
+
+            var updatedBy = _authContext.CurrentAccount.ID;
+            var updatedOn = _tenantUtil.DateTimeToUtc(_tenantUtil.DateTimeNow());
 
             // One statement per (tag, entry type) rather than one per entry. Marking a section as read
             // detaches many entries from a single "new" tag row, so this is the difference between one
@@ -759,6 +771,14 @@ internal abstract class BaseTagDao<T>(
             {
                 await using var ctx = await _dbContextFactory.CreateDbContextAsync();
                 await using var tx = await ctx.Database.BeginTransactionAsync();
+
+                // The counters first, as two calls made them. Both kinds of statements go through this context, so
+                // they cost one commit and the lock of the portal's tags is taken once: every tag write of the portal
+                // waits for that lock.
+                foreach (var (tag, mappedId) in counters)
+                {
+                    await ctx.UpdateTagLinkAsync(tenantId, tag.Id, tag.EntryType, mappedId, updatedBy, updatedOn, tag.Count);
+                }
 
                 foreach (var ((tagId, entryType), entryIds) in batches)
                 {
