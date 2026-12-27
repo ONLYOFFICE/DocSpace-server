@@ -372,6 +372,8 @@ public abstract class FileOperation<T, TId> : FileOperation where T : FileOperat
 
             Logger = logger;
 
+            cancellationToken.ThrowIfCancellationRequested();
+
             await DoJob(scope);
         }
         catch (Exception e) when (e is AuthorizingException or FileNotFoundException or DirectoryNotFoundException)
