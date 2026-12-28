@@ -36,77 +36,74 @@ using Apache.NMS.AMQP;
 namespace ASC.EventBus.ActiveMQ;
 
 public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFactory,
-        ILogger<DefaultActiveMQPersistentConnection> logger, int retryCount = 5)
+        ILogger<DefaultActiveMQPersistentConnection> logger, int retryCount = 5, CancellationToken applicationStopping = default)
     : IActiveMQPersistentConnection
 {
     private readonly IConnectionFactory _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
     private readonly ILogger<DefaultActiveMQPersistentConnection> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    private IConnection _connection;
-    private bool _disposed;
+    private readonly WarningThrottle _connectThrottle = new();
+    private readonly WarningThrottle _lossThrottle = new();
+    private readonly CancellationTokenSource _disposeCts = new();
+    private readonly Lock _connectionLock = new();
+    // null while there is no open connection: a lost one still says that it is started
+    private volatile IConnection _connection;
+    // the last one that failed, whether it was kept by then or not
+    private IConnection _failedConnection;
+    private Task<bool> _connecting;
+    private volatile bool _disposed;
 
-    public bool IsConnected => _connection is { IsStarted: true } && !_disposed;
+    public event EventHandler ConnectionLost;
+
+    public bool IsConnected => _connection is not null && !_disposed;
+
+    private bool IsStopping => _disposed || applicationStopping.IsCancellationRequested;
 
     public void Dispose()
     {
-        if (_disposed)
+        IConnection connection;
+
+        lock (_connectionLock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            connection = _connection;
         }
 
-        _disposed = true;
+        // ends the attempts to connect
+        _disposeCts.Cancel();
 
-        try
-        {
-            //_connection.ExceptionListener -= OnExceptionListener;
-            //_connection.ConnectionInterruptedListener -= OnConnectionInterruptedListener;
-            //_connection.ConnectionResumedListener -= OnConnectionResumedListener;
+        CloseConnection(connection);
+    }
 
-            _connection.Dispose();
-        }
-        catch (IOException ex)
+    public Task<bool> TryConnectAsync()
+    {
+        lock (_connectionLock)
         {
-            _logger.CriticalDefaultActiveMQPersistentConnection(ex);
+            if (IsConnected)
+            {
+                return Task.FromResult(true);
+            }
+
+            if (_connecting is not { IsCompleted: false })
+            {
+                _connecting = Task.Run(ConnectAsync);
+            }
+
+            return _connecting;
         }
     }
 
-    private async Task OnExceptionListenerAsync(Exception exception)
+    private async Task<bool> ConnectAsync()
     {
-        if (_disposed)
+        if (IsStopping)
         {
-            return;
+            return false;
         }
 
-        _logger.WarningActiveMQConnectionThrowException();
-
-        await TryConnectAsync();
-    }
-
-    private async Task OnConnectionResumedListenerAsync()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _logger.WarningActiveMQConnectionThrowException();
-
-        await TryConnectAsync();
-    }
-
-    private async Task OnConnectionInterruptedListenerAsync()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _logger.WarningActiveMQConnectionThrowException();
-
-        await TryConnectAsync();
-    }
-
-    public async Task<bool> TryConnectAsync()
-    {
         _logger.InformationActiveMQTryingConnect();
 
         var builder = new ResiliencePipelineBuilder();
@@ -116,50 +113,136 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
             MaxRetryAttempts = retryCount,
             Delay = TimeSpan.FromSeconds(1),
             BackoffType = DelayBackoffType.Exponential,
-            ShouldHandle = new PredicateBuilder().Handle<SocketException>(),
+            // the client hides the socket exception inside its own
+            ShouldHandle = new PredicateBuilder().Handle<NMSException>().Handle<SocketException>(),
             OnRetry = args =>
             {
-                _logger.WarningActiveMQCouldNotConnect(args.Duration.TotalSeconds, args.Outcome.Exception);
+                if (_connectThrottle.ShouldLog())
+                {
+                    _logger.WarningActiveMQCouldNotConnect(args.Duration.TotalSeconds, args.Outcome.Exception);
+                }
+
                 return ValueTask.CompletedTask;
             }
         }).Build();
 
-        await pipeline.ExecuteAsync(async _ =>
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, applicationStopping);
+
+        try
         {
-            _connection = await _connectionFactory.CreateConnectionAsync();
-            await _connection.StartAsync();
-        });
+            await pipeline.ExecuteAsync(async token => await OpenConnectionAsync(token), stopping.Token);
+        }
+        catch (OperationCanceledException) when (IsStopping)
+        {
+            // the service stops, there is nothing to connect for
+            return false;
+        }
 
         if (IsConnected)
         {
-            _connection.ExceptionListener += async e => { await OnExceptionListenerAsync(e); };
-            _connection.ConnectionInterruptedListener += async () => { await OnConnectionInterruptedListenerAsync(); };
-            _connection.ConnectionResumedListener += async () => { await OnConnectionResumedListenerAsync(); };
-
             if (_connection is NmsConnection connection)
             {
-                var hostname = connection.ConnectionInfo.ConfiguredUri.Host;
-
-                _logger.InformationActiveMQAcquiredPersistentConnection(hostname);
-
+                _logger.InformationActiveMQAcquiredPersistentConnection(connection.ConnectionInfo.ConfiguredUri.Host);
             }
-
 
             return true;
         }
 
-        _logger.CriticalActiveMQCouldNotBeCreated();
+        if (!IsStopping)
+        {
+            _logger.CriticalActiveMQCouldNotBeCreated();
+        }
 
         return false;
     }
 
+    private async Task OpenConnectionAsync(CancellationToken cancellationToken)
+    {
+        var connection = await _connectionFactory.CreateConnectionAsync();
+
+        try
+        {
+            connection.ExceptionListener += exception => OnConnectionException(connection, exception);
+
+            // the client takes no token
+            await connection.StartAsync().WaitAsync(cancellationToken);
+
+            KeepConnection(connection);
+        }
+        catch
+        {
+            CloseConnection(connection);
+
+            throw;
+        }
+    }
+
+    private void KeepConnection(IConnection connection)
+    {
+        lock (_connectionLock)
+        {
+            if (_disposed)
+            {
+                // Dispose came first and would not close it
+                throw new OperationCanceledException();
+            }
+
+            if (_failedConnection == connection)
+            {
+                throw new NMSConnectionException("The connection was lost as soon as it was open");
+            }
+
+            _connection = connection;
+        }
+    }
+
+    private void OnConnectionException(IConnection connection, Exception exception)
+    {
+        lock (_connectionLock)
+        {
+            _failedConnection = connection;
+
+            // one that is not kept yet is left to the attempt that opens it
+            if (_disposed || _connection != connection)
+            {
+                return;
+            }
+
+            _connection = null;
+        }
+
+        if (_lossThrottle.ShouldLog())
+        {
+            _logger.WarningActiveMQConnectionLost(exception);
+        }
+
+        ConnectionLost?.Invoke(this, EventArgs.Empty);
+
+        // closed outside of its own listener
+        _ = Task.Run(() => CloseConnection(connection));
+    }
+
+    private void CloseConnection(IConnection connection)
+    {
+        try
+        {
+            connection?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or NMSException)
+        {
+            _logger.CriticalDefaultActiveMQPersistentConnection(ex);
+        }
+    }
+
     public async Task<ISession> CreateSessionAsync(AcknowledgementMode acknowledgementMode)
     {
-        if (!IsConnected)
+        var connection = _connection;
+
+        if (connection is null || _disposed)
         {
             throw new InvalidOperationException("No ActiveMQ connections are available to perform this action");
         }
 
-        return await _connection.CreateSessionAsync(acknowledgementMode);
+        return await connection.CreateSessionAsync(acknowledgementMode);
     }
 }

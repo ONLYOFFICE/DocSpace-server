@@ -34,8 +34,19 @@
 namespace ASC.EventBus.ActiveMQ;
 
 public interface IActiveMQPersistentConnection
+    : IDisposable
 {
     bool IsConnected { get; }
+
+    /// <summary>
+    /// Raised when an open connection is gone, with every session and consumer of it: the client opens none of them again.
+    /// </summary>
+    event EventHandler ConnectionLost;
+
+    /// <summary>
+    /// Opens a connection unless there is one; callers at the same time share the attempt. False when the service stops.
+    /// </summary>
     Task<bool> TryConnectAsync();
+
     Task<ISession> CreateSessionAsync(AcknowledgementMode acknowledgementMode);
 }

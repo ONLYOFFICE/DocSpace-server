@@ -190,12 +190,12 @@ public sealed class RabbitMQPersistentConnectionTests
         dispose.Should().NotThrow();
     }
 
-    private static Task<IConnection> RefuseAsync()
+    internal static Task<IConnection> RefuseAsync()
     {
         return Task.FromException<IConnection>(new BrokerUnreachableException(new SocketException((int)SocketError.ConnectionRefused)));
     }
 
-    private static IConnectionFactory CreateFactory(Func<Task<IConnection>> connect)
+    internal static IConnectionFactory CreateFactory(Func<Task<IConnection>> connect)
     {
         return StubProxy<IConnectionFactory>.Create(new() { [nameof(IConnectionFactory.CreateConnectionAsync)] = _ => connect() });
     }

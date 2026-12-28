@@ -363,13 +363,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         _logger.InformationSubscribing(eventName, typeof(TH).GetGenericTypeName());
 
         // a call repeated after the consumer could not be started finds its handler registered already
-        var isRegistered = _subsManager.HasSubscriptionsForEvent(eventName)
-            && _subsManager.GetHandlersForEvent(eventName).Any(subscription => subscription.HandlerType == typeof(TH));
-
-        if (!isRegistered)
-        {
-            _subsManager.AddSubscription<T, TH>();
-        }
+        _subsManager.AddSubscriptionIfMissing<T, TH>();
 
         await StartBasicConsumeAsync();
     }

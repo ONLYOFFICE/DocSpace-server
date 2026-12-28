@@ -46,12 +46,20 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     private readonly IIntegrationEventSerializer _serializer;
     private ISession _consumerSession;
 
+    // the consumers by event name, opened again on the next connection when theirs is lost
     private readonly ConcurrentDictionary<string, IMessageConsumer> _consumers;
 
     private readonly int _retryCount;
     private string _queueName;
-    private readonly Task _initializeTask;
+    // the last finished attempt to open the session with its consumers, or the first one after the start or a lost connection while it runs
+    private volatile Task _initializeTask;
+    private readonly WarningThrottle _openSessionThrottle = new();
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
+    private static readonly TimeSpan _initialRetryDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromSeconds(30);
+    private readonly Channel<bool> _connectionLost = Channel.CreateBounded<bool>(1);
+    private readonly CancellationTokenSource _disposeCts = new();
+    private volatile bool _disposing;
 
     public EventBusActiveMQ(IActiveMQPersistentConnection persistentConnection,
                             ILogger<EventBusActiveMQ> logger,
@@ -70,42 +78,152 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         _retryCount = retryCount;
         _subsManager.OnEventRemoved += SubsManager_OnEventRemoved;
         _consumers = new ConcurrentDictionary<string, IMessageConsumer>();
-        _initializeTask = InitializeAsync();
+        _persistentConnection.ConnectionLost += PersistentConnection_ConnectionLost;
+        _initializeTask = OpenConsumerSessionAsync();
+
+        _ = KeepConsumerSessionAsync();
     }
 
-    private async Task InitializeAsync()
+    private void PersistentConnection_ConnectionLost(object sender, EventArgs e)
     {
-        if (_consumerSession is not null)
-        {
-            return;
-        }
+        _connectionLost.Writer.TryWrite(true);
+    }
 
-        _consumerSession = await CreateConsumerSessionAsync();
+    // repeats a failed start and opens the session again after a lost connection: the client does neither
+    private async Task KeepConsumerSessionAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                await RetryUntilOpenAsync();
+                await _connectionLost.Reader.ReadAsync(_disposeCts.Token);
+
+                _initializeTask = OpenConsumerSessionAsync();
+            }
+        }
+        catch (Exception) when (_disposing)
+        {
+            // there is nothing to open it for
+        }
+    }
+
+    private async Task RetryUntilOpenAsync()
+    {
+        var delay = _initialRetryDelay;
+
+        while (true)
+        {
+            try
+            {
+                await _initializeTask;
+
+                return;
+            }
+            catch (Exception ex) when (!_disposing)
+            {
+                if (_openSessionThrottle.ShouldLog())
+                {
+                    _logger.WarningCouldNotOpenSession(delay.TotalSeconds, ex);
+                }
+            }
+
+            await Task.Delay(delay, _disposeCts.Token);
+
+            delay = delay * 2 < _maxRetryDelay ? delay * 2 : _maxRetryDelay;
+
+            // published only once it is over: until then the publishers fail at once with the last error instead of waiting
+            var attempt = OpenConsumerSessionAsync();
+            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            _initializeTask = attempt;
+        }
+    }
+
+    private async Task OpenConsumerSessionAsync()
+    {
+        await _consumeSemaphore.WaitAsync(_disposeCts.Token);
+
+        try
+        {
+            // a connection lost before this attempt is replaced by it
+            _connectionLost.Reader.TryRead(out _);
+
+            var session = await CreateConsumerSessionAsync();
+
+            try
+            {
+                foreach (var (eventName, lostConsumer) in _consumers)
+                {
+                    var consumer = await CreateConsumerAsync(session, eventName);
+
+                    if (!_consumers.TryUpdate(eventName, consumer, lostConsumer))
+                    {
+                        // unsubscribed in the meantime
+                        consumer.Dispose();
+                    }
+                }
+            }
+            catch
+            {
+                session.Dispose();
+
+                throw;
+            }
+
+            var previousSession = _consumerSession;
+            _consumerSession = session;
+
+            if (_disposing)
+            {
+                // Dispose has already closed the session it saw
+                session.Dispose();
+            }
+
+            // usually lost with its connection; closed for the case when the news of an earlier loss came late
+            previousSession?.Dispose();
+        }
+        finally
+        {
+            _consumeSemaphore.Release();
+        }
     }
 
     private async void SubsManager_OnEventRemoved(object sender, string eventName)
     {
-        if (!_persistentConnection.IsConnected)
+        try
         {
-            await _persistentConnection.TryConnectAsync();
-        }
+            if (_consumers.TryRemove(eventName, out var consumer))
+            {
+                using (consumer)
+                {
+                    await consumer.CloseAsync();
+                }
+            }
 
-        if (_consumers.TryRemove(eventName, out var consumer))
-        {
-            await consumer.CloseAsync();
-            consumer.Dispose();
-        }
+            if (_subsManager.IsEmpty)
+            {
+                _queueName = string.Empty;
 
-        if (_subsManager.IsEmpty)
+                if (_consumerSession is not null)
+                {
+                    await _consumerSession.CloseAsync();
+                }
+            }
+        }
+        catch (Exception ex)
         {
-            _queueName = string.Empty;
-            await _consumerSession.CloseAsync();
+            // nobody awaits this handler: an exception leaving it would end the process
+            _logger.WarningCouldNotCloseConsumer(eventName, ex);
         }
     }
 
     public async Task PublishAsync(IntegrationEvent @event)
     {
-        await _initializeTask;
+        // an open connection is enough: the attempt that opened it may have failed on a consumer
+        if (!_persistentConnection.IsConnected)
+        {
+            await _initializeTask;
+        }
 
         if (!_persistentConnection.IsConnected)
         {
@@ -146,7 +264,8 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
         _logger.InformationSubscribing(eventName, typeof(TH).GetGenericTypeName());
 
-        _subsManager.AddSubscription<T, TH>();
+        // a call repeated after the consumer could not be opened finds its handler registered already
+        _subsManager.AddSubscriptionIfMissing<T, TH>();
 
         await StartBasicConsumeAsync(eventName);
     }
@@ -160,9 +279,20 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
         _logger.TraceCreatingConsumerSession();
 
-        _consumerSession = await _persistentConnection.CreateSessionAsync(AcknowledgementMode.ClientAcknowledge);
+        return await _persistentConnection.CreateSessionAsync(AcknowledgementMode.ClientAcknowledge);
+    }
 
-        return _consumerSession;
+    private async Task<IMessageConsumer> CreateConsumerAsync(ISession session, string eventName)
+    {
+        var destination = await session.GetQueueAsync(_queueName);
+
+        var messageSelector = $"eventName='{eventName}'";
+
+        var consumer = await session.CreateConsumerAsync(destination, messageSelector);
+
+        consumer.Listener += Consumer_Listener;
+
+        return consumer;
     }
 
     private async Task StartBasicConsumeAsync(string eventName)
@@ -172,19 +302,11 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         await _consumeSemaphore.WaitAsync();
         try
         {
-            if (!_persistentConnection.IsConnected)
+            // one consumer hands its event to every handler of it
+            if (!_consumers.ContainsKey(eventName))
             {
-                await _persistentConnection.TryConnectAsync();
+                _consumers[eventName] = await CreateConsumerAsync(_consumerSession, eventName);
             }
-
-            var destination = await _consumerSession.GetQueueAsync(_queueName);
-
-            var messageSelector = $"eventName='{eventName}'";
-
-            var consumer = await _consumerSession.CreateConsumerAsync(destination, messageSelector);
-
-            _consumers.TryAdd(eventName, consumer);
-            consumer.Listener += Consumer_Listener;
         }
         finally
         {
@@ -193,6 +315,19 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     }
 
     private async void Consumer_Listener(IMessage objMessage)
+    {
+        try
+        {
+            await HandleMessageAsync(objMessage);
+        }
+        catch (Exception ex)
+        {
+            // nobody awaits this handler: an exception leaving it would end the process
+            _logger.WarningCouldNotSettleMessage(ex);
+        }
+    }
+
+    private async Task HandleMessageAsync(IMessage objMessage)
     {
         var streamMessage = objMessage as IStreamMessage;
 
@@ -219,7 +354,22 @@ public class EventBusActiveMQ : IEventBus, IDisposable
             serializedMessage = ms.ToArray();
         }
 
-        var @event = GetEvent(eventName, serializedMessage);
+        IntegrationEvent @event;
+
+        try
+        {
+            @event = GetEvent(eventName, serializedMessage);
+        }
+        catch (Exception ex)
+        {
+            // it would not be read the next time either
+            _logger.WarningCouldNotReadEvent(eventName, ex);
+
+            await streamMessage.AcknowledgeAsync();
+
+            return;
+        }
+
         var message = @event.ToString();
 
         try
@@ -324,6 +474,10 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
     public void Dispose()
     {
+        _disposing = true;
+        _persistentConnection.ConnectionLost -= PersistentConnection_ConnectionLost;
+        _disposeCts.Cancel();
+
         foreach (var consumer in _consumers.Values)
         {
             consumer.Dispose();

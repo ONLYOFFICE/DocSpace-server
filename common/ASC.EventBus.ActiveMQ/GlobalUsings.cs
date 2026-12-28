@@ -33,9 +33,11 @@
 
 global using System.Collections.Concurrent;
 global using System.Net.Sockets;
+global using System.Threading.Channels;
 
 global using Apache.NMS;
 
+global using ASC.Common.Utils;
 global using ASC.EventBus.Abstractions;
 global using ASC.EventBus.ActiveMQ.Log;
 global using ASC.EventBus.Events;

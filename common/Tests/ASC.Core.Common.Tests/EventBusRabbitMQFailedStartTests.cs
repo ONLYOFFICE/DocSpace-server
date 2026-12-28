@@ -96,7 +96,7 @@ public sealed class EventBusRabbitMQFailedStartTests
         await using var bus = CreateBus(connection, logger);
 
         // the third attempt begins after two failed ones, a second and two seconds apart
-        (await PollAsync(() => connection.Attempts >= 3)).Should().BeTrue();
+        (await Polling.PollAsync(() => connection.Attempts >= 3, _patience)).Should().BeTrue();
         logger.Warnings.Should().ContainSingle();
     }
 
@@ -181,7 +181,7 @@ public sealed class EventBusRabbitMQFailedStartTests
         await bus.DisposeAsync();
         opening.SetResult(channel.Channel);
 
-        (await PollAsync(() => channel.Calls.Contains(nameof(IChannel.CloseAsync)))).Should().BeTrue();
+        (await Polling.PollAsync(() => channel.Calls.Contains(nameof(IChannel.CloseAsync)), _patience)).Should().BeTrue();
     }
 
     [Fact]
@@ -246,19 +246,8 @@ public sealed class EventBusRabbitMQFailedStartTests
         await consuming.Consumer!.HandleChannelShutdownAsync(consuming.Channel, _channelError);
 
         // the fourth channel is asked for after two failed attempts and the pauses of one and two seconds
-        (await PollAsync(() => opened >= 4)).Should().BeTrue();
+        (await Polling.PollAsync(() => opened >= 4, _patience)).Should().BeTrue();
         logger.Warnings.Should().ContainSingle(warning => warning.Contains("could not recreate consumer channel"));
-    }
-
-    private static async Task<bool> PollAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + _patience;
-        while (!condition() && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-
-        return condition();
     }
 
     private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection, ILogger<EventBusRabbitMQ>? logger = null, int retryCount = 5)
@@ -457,41 +446,6 @@ public sealed class EventBusRabbitMQFailedStartTests
             }
 
             return result;
-        }
-    }
-
-    /// <summary>
-    /// Takes the exceptions of <c>async void</c> code, which end the process when there is no synchronization context.
-    /// </summary>
-    private sealed class UncaughtExceptions : SynchronizationContext
-    {
-        public List<Exception> Exceptions { get; } = [];
-
-        public void Collect(Action action)
-        {
-            var previous = Current;
-            SetSynchronizationContext(this);
-
-            try
-            {
-                action();
-            }
-            finally
-            {
-                SetSynchronizationContext(previous);
-            }
-        }
-
-        public override void Post(SendOrPostCallback callback, object? state)
-        {
-            try
-            {
-                callback(state);
-            }
-            catch (Exception ex)
-            {
-                Exceptions.Add(ex);
-            }
         }
     }
 }
