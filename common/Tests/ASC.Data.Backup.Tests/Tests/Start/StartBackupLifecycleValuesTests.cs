@@ -126,9 +126,8 @@ public class StartBackupLifecycleValuesTests(
         var before = await _backupApi.GetBackupHistoryAsync(cancellationToken: TestContext.Current.CancellationToken);
         var earlier = before.Response.Single(record => record.Id == Guid.Parse(earlierId));
 
-        // a job that fails: the module of the storage is missing
-        var failedStart = await _backupApi.StartBackupAsync(
-            new StartBackupRequestDto { StorageType = BackupStorageType.ThirdPartyConsumer }, TestContext.Current.CancellationToken);
+        // a job that fails: its storage cannot be reached
+        var failedStart = await _backupApi.StartBackupAsync(FailingInTheJob(), TestContext.Current.CancellationToken);
         failedStart.StatusCode.Should().Be(200);
 
         var failed = await WaitForBackupJobEndAsync(failedStart.Response.TaskId);

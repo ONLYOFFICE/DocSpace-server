@@ -126,7 +126,7 @@ Actions on a room additionally require a room role that grants them (see `room-r
 #### Scenario: Inviting needs the Room manager role
 
 - **WHEN** a member invites to a room, assigns or changes roles or removes members
-- **THEN** the member needs the Room manager role in the room (or room ownership), which a User or a Guest can never hold; the product matrix plans invitations by Users and Guests for a later version
+- **THEN** the member needs the Room manager role in the room (or room ownership), which a User or a Guest can never hold
 
 #### Scenario: User cannot create a room
 

@@ -42,6 +42,7 @@ public class FileLinkBugTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     /// <summary>One primary link per entity: a second <c>primary: true</c> request must not add another primary link.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85571")]
     public async Task SetFileExternalLink_SecondPrimaryTrueRequest_DoesNotAddASecondPrimaryLink()
     {
@@ -59,6 +60,7 @@ public class FileLinkBugTests(AspireAppFixture fixture) : BaseTest(fixture)
 
     /// <summary>The primary link and five additional ones make six: the next additional link is refused.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85842")]
     public async Task SetFileExternalLink_FileWithPrimaryLink_AcceptsNoMoreThanFiveAdditionalLinks()
     {
@@ -86,6 +88,7 @@ public class FileLinkBugTests(AspireAppFixture fixture) : BaseTest(fixture)
 
     /// <summary>Revoking the link of a VDR file without <c>internal</c> answers 200 and must really revoke it.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85851")]
     public async Task SetFileExternalLink_RevokeOfVdrFileLinkWithoutInternal_RevokesIt()
     {

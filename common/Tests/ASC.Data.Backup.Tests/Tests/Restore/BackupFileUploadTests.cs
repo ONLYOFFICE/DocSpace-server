@@ -36,10 +36,10 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 
 /// <summary>
 /// backupFileUpload.ashx, the chunked upload of an archive to restore from, which the backup service
-/// serves outside the REST API and therefore outside the SDK. The handler answers every request with 200
-/// and a JSON object whose <c>success</c> says whether it was taken; a refusal carries the reason in
-/// <c>message</c>. Uploading only writes the portal's own file in the temporary backup store; no restore
-/// is started by it.
+/// serves outside the REST API and therefore outside the SDK. Today the handler answers every request with
+/// 200 and a JSON object whose <c>success</c> says whether it was taken, a refusal with the reason in
+/// <c>message</c>; the tests of bug 86368 expect a refusal to answer 400 or 403. Uploading only writes the
+/// portal's own file in the temporary backup store; no restore is started by it.
 /// </summary>
 public class BackupFileUploadTests(
     AspireAppFixture fixture)
@@ -71,13 +71,15 @@ public class BackupFileUploadTests(
     {
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
-        ((int)response.StatusCode).Should().Be(200, body);
-
-        return JsonSerializer.Deserialize<UploadAnswer>(body, _answerOptions)
+        var answer = JsonSerializer.Deserialize<UploadAnswer>(body, _answerOptions)
             ?? throw new InvalidOperationException($"empty answer of {UploadPath}");
+
+        return answer with { Status = response.StatusCode };
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86368")]
     public async Task Upload_InitWithoutTotalSize_IsRefused()
     {
         // Act
@@ -86,9 +88,12 @@ public class BackupFileUploadTests(
         // Assert
         answer.Success.Should().BeFalse();
         answer.Message.Should().Be("Total size must be greater than 0.");
+        answer.Status.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86368")]
     public async Task Upload_ChunkWithoutInit_IsRefused()
     {
         // Act
@@ -97,6 +102,7 @@ public class BackupFileUploadTests(
         // Assert
         answer.Success.Should().BeFalse();
         answer.Message.Should().Be("Need init upload.");
+        answer.Status.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -117,6 +123,7 @@ public class BackupFileUploadTests(
 
         last.Success.Should().BeTrue(last.Message);
         last.EndUpload.Should().BeTrue();
+        last.Status.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -133,9 +140,12 @@ public class BackupFileUploadTests(
         // Assert - had the earlier 4 bytes been kept, the file would already hold 8 and the upload would end
         answer.Success.Should().BeTrue(answer.Message);
         answer.EndUpload.Should().BeFalse();
+        answer.Status.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86368")]
     public async Task Upload_ChunkLargerThanTheChunkSize_IsRefused()
     {
         // Arrange
@@ -150,12 +160,15 @@ public class BackupFileUploadTests(
         // Assert
         answer.Success.Should().BeFalse();
         answer.Message.Should().Be("chunkSize more then maxChunkUploadSize");
+        answer.Status.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Theory]
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86368")]
     public async Task Upload_NonAdmin_IsRefusedWithAccessDenied(EmployeeType employeeType)
     {
         // Arrange
@@ -168,6 +181,7 @@ public class BackupFileUploadTests(
         answer.Success.Should().BeFalse();
         // The permission check names the caller and the missing right
         answer.Message.Should().Contain("access denied \"Edit Portal Settings\"");
+        answer.Status.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -181,7 +195,11 @@ public class BackupFileUploadTests(
 
         // Assert
         answer.Success.Should().BeTrue(answer.Message);
+        answer.Status.Should().Be(HttpStatusCode.OK);
     }
 
-    private sealed record UploadAnswer(bool Success, string? Message, long ChunkSize, bool EndUpload);
+    private sealed record UploadAnswer(bool Success, string? Message, long ChunkSize, bool EndUpload)
+    {
+        public HttpStatusCode Status { get; init; }
+    }
 }

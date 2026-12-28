@@ -35,15 +35,14 @@
 namespace ASC.Data.Backup.Tests.Tests.Start;
 
 /// <summary>
-/// POST /api/2.0/backup/startbackup with a storage the server accepts and the job then fails to write
-/// into. The API says a non-empty <c>error</c> of the progress is the only report of such a failure, and
-/// the failed job must leave no archive behind.
+/// POST /api/2.0/backup/startbackup with a storage no backup can be written to: a storage type outside the known ones,
+/// CustomCloud, or a ThirdPartyConsumer without a known module.
 /// </summary>
 public class StartBackupJobFailsValidationTests(
     AspireAppFixture fixture)
     : StartBackupValidationTestBase(fixture)
 {
-    private static readonly Dictionary<string, Func<StartBackupRequestDto>> _failsInTheJob = new()
+    private static readonly Dictionary<string, Func<StartBackupRequestDto>> _refusedBySchedule = new()
     {
         ["a ThirdPartyConsumer request without a module"] = () => new StartBackupRequestDto { StorageType = BackupStorageType.ThirdPartyConsumer },
         ["a ThirdPartyConsumer request with an unknown module"] = () => new StartBackupRequestDto
@@ -56,22 +55,24 @@ public class StartBackupJobFailsValidationTests(
         ["a negative storageType"] = () => new StartBackupRequestDto { StorageType = (BackupStorageType)(-1) }
     };
 
-    public static TheoryData<string> FailsInTheJobCases => [.. _failsInTheJob.Keys];
+    public static TheoryData<string> RefusedByScheduleCases => [.. _refusedBySchedule.Keys];
 
+    /// <summary>
+    /// <c>createBackupSchedule</c> refuses a storage no backup can be written to with 400, and <c>startBackup</c>
+    /// should refuse the same body the same way. It answers 200 and lets the job fail instead, for example with
+    /// "Unknown storage type." for CustomCloud and with a null-reference message for a ThirdPartyConsumer whose
+    /// module is unknown.
+    /// </summary>
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86344")]
     [Theory]
-    [MemberData(nameof(FailsInTheJobCases))]
-    public async Task StartBackup_StorageTheJobCannotWriteTo_AcceptsItAndTheJobFailsWithoutAnArchive(string name)
+    [MemberData(nameof(RefusedByScheduleCases))]
+    public async Task StartBackup_StorageTheScheduleRefuses_ReturnsBadRequestAndStartsNothing(string name)
     {
         // Act
-        var started = await _backupApi.StartBackupAsync(_failsInTheJob[name](), TestContext.Current.CancellationToken);
+        var rejection = await SendRejectedAsync(_refusedBySchedule[name]());
 
         // Assert
-        started.StatusCode.Should().Be(200);
-        started.Response.TaskId.Should().NotBeNullOrEmpty();
-
-        var job = await WaitForBackupJobEndAsync(started.Response.TaskId);
-        job.Error.Should().NotBeNullOrEmpty();
-
-        (await ListHistoryIdsAsync()).Should().BeEmpty();
+        rejection.Status.Should().Be(400);
     }
 }
