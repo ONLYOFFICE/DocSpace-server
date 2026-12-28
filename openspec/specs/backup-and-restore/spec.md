@@ -119,6 +119,18 @@ defaults to `Documents`, and every storage type has the `storageParams` it needs
 - **THEN** no second job is created and the state of the existing job is returned with its `taskId`
 - **AND** when the first job has already finished the start creates a new job with a new `taskId`; either way every job that completed has exactly one history record
 
+#### Scenario: Second start while the job is Running
+
+- **WHEN** `startBackup` passes its permission, body and folder checks while a backup job of the portal is Running, which a job also is while it waits for a thread of the worker that has queued it
+- **THEN** the job is returned without a check of the free allowance: no payment session is opened, the backup service is not switched on, and an empty wallet does not answer 402
+- **AND** while the job is still Created the start is judged as a new one: its request is sent to the worker again and, beyond the allowance, another payment session is opened
+
+#### Scenario: Backup of the server next to a backup of the portal
+
+- **WHEN** a backup of the portal is started, by hand or by the schedule, while a `dump` backup runs, or a `dump` backup while one of the portal runs
+- **THEN** the second backup is made next to the first
+- **AND** a second `dump` start returns the `dump` job that has not ended, whichever portal started it
+
 ### Requirement: Bodies startBackup refuses
 
 `startBackup` SHALL answer 400 and queue nothing when `folderId` is missing, blank, not an integer
@@ -230,7 +242,7 @@ billing service gave when it refuses the session by a spending limit.
 
 #### Scenario: Allowance used up and the service cannot be charged
 
-- **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
+- **WHEN** the allowance of the month is used up, no backup of the portal is Running, and the portal has no billing customer or the wallet cannot cover one backup
 - **THEN** the system answers 402 and nothing is queued
 
 #### Scenario: Allowance used up and a spending limit refuses the session
@@ -261,6 +273,12 @@ finished job SHALL stay in the queue until a new start or a cancel replaces it.
 - **WHEN** the worker has stored the archive
 - **THEN** `getBackupProgress` answers `isCompleted` true, `progress` 100, `status` Completed, `error` "" and the same `taskId` as the start
 - **AND** two further polls return the same job, and the account that started the backup receives the "backup created" letter and the audit trail records "backup completed"
+
+#### Scenario: Cancelled job ends after the next backup has started
+
+- **WHEN** a backup is cancelled, another one is started, and only then the cancelled job writes its outcome
+- **THEN** `getBackupProgress` reports the job that has not ended and, when both have ended, the one started last
+- **AND** a scheduled run makes no other backup while that next one runs
 
 #### Scenario: Reads during a backup
 
@@ -626,6 +644,12 @@ the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed 
 
 - **WHEN** the scheduler finds the allowance used up and the paid service switched off
 - **THEN** the schedule is deleted, the admins receive the failure letter and `getBackupSchedule` answers an empty payload afterwards
+
+#### Scenario: Backup of the same kind is running
+
+- **WHEN** the hour of a schedule passes while a backup of the same kind (of the portal, or of the server for a `dump` schedule) is Running
+- **THEN** the run is skipped before the allowance is checked: no payment session is opened, no letter is sent, and the schedule is kept with `lastBackupTime` updated
+- **AND** while that backup is still Created the run is reserved as usual, and the worker makes no second backup when that one has not ended by then
 
 #### Scenario: Portal in the grace period
 
