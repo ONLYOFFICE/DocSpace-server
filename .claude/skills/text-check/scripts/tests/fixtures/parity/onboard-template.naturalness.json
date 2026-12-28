@@ -1,0 +1,20 @@
+{
+  "metrics": {
+    "lang": "en",
+    "proseWords": 131,
+    "labelWords": 72,
+    "proseShare": 0.65,
+    "sentences": 21,
+    "sentenceMean": 6.2,
+    "sentenceCV": 0.66,
+    "blockCV": 0.37,
+    "lix": 26,
+    "mtld": 66,
+    "topOpenerShare": 0.14,
+    "dashPer100": 1.5,
+    "colonPer100": 0.8,
+    "repeated3grams": 0,
+    "structureIssues": 0
+  },
+  "structure": []
+}
