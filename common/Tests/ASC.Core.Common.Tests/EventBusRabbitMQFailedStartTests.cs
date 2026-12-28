@@ -86,7 +86,7 @@ public sealed class EventBusRabbitMQFailedStartTests
     public async Task RepeatedStart_BrokerStaysDown_WarnsOnce()
     {
         var connection = new LateBrokerConnection();
-        var logger = new WarningCounter<EventBusRabbitMQ>();
+        var logger = new RecordingLogger<EventBusRabbitMQ>();
         await using var bus = CreateBus(connection, logger);
 
         // the third attempt begins after two failed ones, a second and two seconds apart
@@ -97,7 +97,7 @@ public sealed class EventBusRabbitMQFailedStartTests
         }
 
         connection.Attempts.Should().BeGreaterThanOrEqualTo(3);
-        logger.Warnings.Should().Be(1);
+        logger.Warnings.Should().ContainSingle();
     }
 
     [Fact]
@@ -113,14 +113,14 @@ public sealed class EventBusRabbitMQFailedStartTests
                 return Task.FromException<IConnection>(new BrokerUnreachableException(new SocketException((int)SocketError.ConnectionRefused)));
             }
         });
-        var logger = new WarningCounter<DefaultRabbitMQPersistentConnection>();
+        var logger = new RecordingLogger<DefaultRabbitMQPersistentConnection>();
         var connection = new DefaultRabbitMQPersistentConnection(factory, logger, retryCount: 2);
 
         var connect = connection.TryConnectAsync;
 
         await connect.Should().ThrowAsync<BrokerUnreachableException>();
         attempts.Should().Be(3);
-        logger.Warnings.Should().Be(1);
+        logger.Warnings.Should().ContainSingle();
     }
 
     [Fact]
@@ -203,31 +203,6 @@ public sealed class EventBusRabbitMQFailedStartTests
         public Task Handle(TestEvent @event)
         {
             return Task.CompletedTask;
-        }
-    }
-
-    private sealed class WarningCounter<T> : ILogger<T>
-    {
-        private int _warnings;
-
-        public int Warnings => Volatile.Read(ref _warnings);
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
-        {
-            return null;
-        }
-
-        public bool IsEnabled(LogLevel logLevel)
-        {
-            return true;
-        }
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel == LogLevel.Warning)
-            {
-                Interlocked.Increment(ref _warnings);
-            }
         }
     }
 
