@@ -241,7 +241,7 @@ public class MetadataSectionAliasFiltersTests(AspireAppFixture fixture) : BaseTe
 
         if (results == null || results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results?.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         results.Should().NotContain(operation => !operation.Finished || !string.IsNullOrEmpty(operation.Error));

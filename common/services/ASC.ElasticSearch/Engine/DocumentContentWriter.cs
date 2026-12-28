@@ -62,19 +62,7 @@ internal sealed class DocumentContentWriter
     /// <param name="serialize">The serializer of the client, so the JSON is the one the client would send.</param>
     public static DocumentContentWriter Create<T>(T data, Stream content, Func<T, byte[]> serialize) where T : class, ISearchItemDocument
     {
-        var mark = Guid.NewGuid().ToString("N");
-        var document = data.Document;
-        byte[] json;
-
-        try
-        {
-            data.Document = new Document { Data = mark };
-            json = serialize(data);
-        }
-        finally
-        {
-            data.Document = document;
-        }
+        var json = SerializeMarked(data, serialize, out var mark);
 
         var position = json.AsSpan().IndexOf(Encoding.ASCII.GetBytes(mark));
         if (position < 0)
@@ -83,6 +71,26 @@ internal sealed class DocumentContentWriter
         }
 
         return new DocumentContentWriter(json.AsMemory(0, position), json.AsMemory(position + mark.Length), content);
+    }
+
+    /// <summary>
+    /// The JSON of the item with <paramref name="mark"/> in place of the content of its document.
+    /// </summary>
+    internal static byte[] SerializeMarked<T>(T data, Func<T, byte[]> serialize, out string mark) where T : class, ISearchItemDocument
+    {
+        mark = Guid.NewGuid().ToString("N");
+        var document = data.Document;
+
+        try
+        {
+            data.Document = new Document { Data = mark };
+
+            return serialize(data);
+        }
+        finally
+        {
+            data.Document = document;
+        }
     }
 
     /// <summary>

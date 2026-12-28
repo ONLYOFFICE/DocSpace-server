@@ -61,6 +61,21 @@ public interface ITagDao<T>
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, FileEntry<T> fileEntry);
 
+    /// <summary>
+    /// Whether <paramref name="subject"/> owns a "new" tag linked to an entry. A subject that owns none has no "new"
+    /// mark on any entry, so a caller with several marks to look up asks this first and skips them. While a request
+    /// is served the answer is read once for it; with <paramref name="readNow"/> it is read again, for a caller that
+    /// stores what it derives from the answer past the request.
+    /// </summary>
+    Task<bool> OwnsNewTagAsync(Guid subject, bool readNow = false);
+
+    /// <summary>
+    /// Tells the DAO that the caller has just read a linked "new" tag of <paramref name="subject"/>, so that
+    /// <see cref="OwnsNewTagAsync"/> answers "owns one" for the request without a read. For a caller that goes on to
+    /// decide a write from the marks it reads next.
+    /// </summary>
+    void NoteNewTagOwner(Guid subject);
+
     /// <summary>The "new" marks that the given accounts have on the entries.</summary>
     IAsyncEnumerable<Tag> GetNewTagsAsync(IReadOnlyCollection<Guid> subjects, IEnumerable<FileEntry<T>> fileEntries);
     Task<IEnumerable<Tag>> SaveTagsAsync(IEnumerable<Tag> tag, Guid createdBy = default);

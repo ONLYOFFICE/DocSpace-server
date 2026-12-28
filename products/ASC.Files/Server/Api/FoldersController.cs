@@ -1062,6 +1062,10 @@ public class FoldersControllerCommon(
         // FolderDtoHelper.PrefetchRoomQuotaAsync says what that read takes from the request.
         await _folderDtoHelper.PrefetchRoomQuotaAsync();
 
+        // Each section reads its own root, the favorite mark on it and its "new" mark. The roots are known here, so
+        // these are read for all of them at once, and the sections find the answers where they look for them.
+        await folderContentDtoHelper.PrefetchListedFoldersAsync(sections.ConvertAll(s => s.Id));
+
         // A listing stores a valid sortBy as the account's default order. With a sort in the request the first section
         // is built alone, so that it does this write and the sections after it find the order stored.
         var sideBySideFrom = 0;

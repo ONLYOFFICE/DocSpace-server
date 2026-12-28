@@ -309,6 +309,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         await OnStartingAsync();
 
+        // Before the AppHost is built: it reads the session variables of the IDE from this process.
+        IdeSessions.Apply();
+
         // Start the Aspire AppHost with the suite's launch profile.
         // APP_HOSTING_STANDALONE=true makes the platform resolve the current tenant from the
         // Origin header first (see TenantManager.SetCurrentTenantAsync), which is how every test

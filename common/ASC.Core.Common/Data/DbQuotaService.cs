@@ -34,7 +34,7 @@
 namespace ASC.Core.Data;
 
 [Scope]
-internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager, TenantQuotaMapper tenantQuotaMapper) : IQuotaService
+internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager, TenantQuotaMapper tenantQuotaMapper, TenantQuotaRowCombiner combiner) : IQuotaService
 {
     public async Task<IEnumerable<TenantQuota>> GetTenantQuotasAsync()
     {
@@ -122,10 +122,16 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
         return rows.OrderBy(r => r.UserId == Guid.Empty);
     }
 
-    public async Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
+    public Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
+        // the additions of one portal that arrive while one is being written share the next write
+        return combiner.AddAsync(rows, WriteCountersAsync);
+    }
+
+    private async Task<List<TenantQuotaRow>> WriteCountersAsync(IReadOnlyList<TenantQuotaRow> rows)
+    {
         await using var coreDbContext = await dbContextManager.CreateDbContextAsync();
         var strategy = coreDbContext.Database.CreateExecutionStrategy();
 

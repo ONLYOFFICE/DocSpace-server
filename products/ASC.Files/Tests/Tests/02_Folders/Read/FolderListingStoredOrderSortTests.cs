@@ -151,7 +151,7 @@ public class FolderListingStoredOrderSortTests(
         {
             var folder = await CreateFolderInMy(title, Owner);
             var operation = (await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest(deleteAfter: false, immediately: false), TestContext.Current.CancellationToken)).Response;
-            await WaitLongOperation(operation.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(operation)?.Id);
         }
 
         var trashId = await GetTrashFolderIdAsync(Owner);

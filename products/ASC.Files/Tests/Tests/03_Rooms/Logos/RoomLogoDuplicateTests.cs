@@ -52,7 +52,7 @@ public class RoomLogoDuplicateTests(
         var result = await _filesOperationsApi.DuplicateBatchItemsAsync(
             new DuplicateRequestDto(folderIds: [new DuplicateRequestDtoAllOfFolderIds(room.Id)], fileIds: []) { ReturnSingleOperation = true },
             TestContext.Current.CancellationToken);
-        await WaitLongOperation(result.Response.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(result.Response)?.Id);
 
         // Assert
         var copy = await FindCopyAsync(room.Id, title);

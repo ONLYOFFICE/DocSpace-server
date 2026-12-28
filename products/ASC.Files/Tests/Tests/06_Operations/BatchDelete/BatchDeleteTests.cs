@@ -289,7 +289,7 @@ public class BatchDeleteTests(
                 FolderIds = [],
                 ReturnSingleOperation = true
             }, TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(moved.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(moved)?.Id);
 
         var restored = (await _foldersApi.GetFolderByFolderIdAsync(firstFolder.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
         restored.Files.OfType<FileDto>().Select(f => f.Id).Should().BeEquivalentTo(files.Select(f => f.Id));
@@ -356,7 +356,7 @@ public class BatchDeleteTests(
                 FolderIds = [],
                 ReturnSingleOperation = true
             }, TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(moved.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(moved)?.Id);
 
         var linkAfter = (await _filesApi.GetFilePrimaryExternalLinkAsync(linked.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
         linkAfter.SharedLink.Id.Should().Be(link.SharedLink.Id);

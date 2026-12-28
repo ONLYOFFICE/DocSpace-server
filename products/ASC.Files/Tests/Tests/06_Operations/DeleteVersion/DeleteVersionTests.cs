@@ -177,7 +177,7 @@ public class DeleteVersionTests(
         var deleteResults = (await _filesOperationsApi.DeleteBatchItemsAsync(
             new DeleteBatchRequestDto { FileIds = [new(file.Id)], Immediately = false, ReturnSingleOperation = true },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(deleteResults.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(deleteResults)?.Id);
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<ApiException>(

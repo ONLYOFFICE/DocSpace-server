@@ -487,6 +487,27 @@ internal class FileDao(
         return SaveFileAsync(file, fileStream, true, true, null, false, null, parentFolder: parentFolder);
     }
 
+    /// <summary>
+    /// Whether a new file can get a place in the order of a room: only a file saved in a room or under one can, as the
+    /// order belongs to a room with indexing on. <paramref name="roomId"/> is the room above the file, -1 when the file
+    /// is saved outside the room sections (<see cref="IFolderDao{T}.GetParentRoomInfoFromFileEntryAsync"/>).
+    /// </summary>
+    internal static bool MayHaveRoomOrder(int roomId)
+    {
+        return roomId != -1;
+    }
+
+    /// <summary>
+    /// Whether the folder is a form filling room of the Rooms root or lies inside one, told from the root of the folder
+    /// and the type of the room above it (<see cref="IFolderDao{T}.GetParentRoomInfoFromFileEntryAsync"/>): the answer
+    /// of the query <c>IsInsideFillingFormsRoomAsync</c> without the query. Rooms do not nest, and the room above a
+    /// folder of the Rooms root is the folder right under that root, which is what the query asks about.
+    /// </summary>
+    internal static bool IsInsideFillingFormsRoom(Folder<int> folder, FolderType roomType)
+    {
+        return folder.RootFolderType == FolderType.VirtualRooms && roomType == FolderType.FillingFormsRoom;
+    }
+
     public Task<File<int>> SaveThreadFileAsync(File<int> file, Stream fileStream, Guid threadId)
     {
         return SaveFileAsync(file, fileStream, true, true, null, false, threadId);
@@ -537,9 +558,18 @@ internal class FileDao(
         bool allowQuotaGrace,
         Guid? threadId,
         bool freeTitle = false,
-        Folder<int> parentFolder = null)
+        Folder<int> parentFolder = null,
+        FileSaveDestination<int> destination = null)
     {
         ArgumentNullException.ThrowIfNull(file);
+
+        // what a caller that saves several files into one folder has kept about it
+        if (destination != null && destination.Folder.Id != file.FolderIdDisplay)
+        {
+            destination = null;
+        }
+
+        parentFolder = destination?.Folder ?? parentFolder;
 
         var tenantId = _tenantManager.GetCurrentTenantId();
 
@@ -559,14 +589,25 @@ internal class FileDao(
             throw FileSizeComment.GetFileSizeException(vectorizationGlobalSettings.MaxContentLength);
         }
 
-        var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(currentFolder);
+        int roomId;
+        FolderType roomType;
+        if (destination?.RoomInfo is { } knownRoom)
+        {
+            (roomId, roomType) = knownRoom;
+        }
+        else
+        {
+            (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(currentFolder);
+            destination?.RoomInfo = (roomId, roomType);
+        }
 
         // A file saved straight into a room has that room as its folder; for a deeper one the room is read here once,
         // for the check of a private room and the quota settings. With a room quota it is read again inside the lock.
         Folder<int> currentRoom = null;
         if (roomId != -1)
         {
-            currentRoom = roomId == currentFolder.Id ? currentFolder : await folderDao.GetFolderAsync(roomId);
+            currentRoom = roomId == currentFolder.Id ? currentFolder : destination?.Room ?? await folderDao.GetFolderAsync(roomId);
+            destination?.Room = currentRoom;
         }
 
         DemandEncryptedInPrivateRoom(file, currentRoom);
@@ -617,8 +658,10 @@ internal class FileDao(
         {
             if (roomId != -1 && roomQuotaSettings is { EnableQuota: true })
             {
-                // re-read the room inside the lock so Counter reflects writes from previously serialized uploads
-                currentRoom = await folderDao.GetFolderAsync(roomId);
+                // re-read the room inside the lock so Counter reflects writes from previously serialized uploads;
+                // a room deleted since it was read above has no quota to check and no place for the file
+                currentRoom = await folderDao.GetFolderAsync(roomId)
+                    ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
 
                 var roomQuotaLimit = currentRoom.SettingsQuota == TenantEntityQuotaSettings.DefaultQuotaValue ? roomQuotaSettings.DefaultQuota : currentRoom.SettingsQuota;
                 if (roomQuotaLimit != TenantEntityQuotaSettings.NoQuota)
@@ -693,14 +736,10 @@ internal class FileDao(
 
             await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
             {
-                var parentFolders = await filesDbContext.DbFolderTreesAsync(file.ParentId).ToListAsync();
-
-                var parentFoldersIds = parentFolders.Select(r => r.ParentId).ToList();
-
                 // A folder of a form filling room keeps the separate write after the content is stored: a part of
                 // its size goes to the root of the Forms section, which that write creates when it is missing.
                 var sizeInTransaction = (fileStream != null || uploadSession != null) && file.ContentLength != 0
-                    && !await filesDbContext.IsInsideFillingFormsRoomAsync(tenantId, currentFolder.Id);
+                    && !IsInsideFillingFormsRoom(currentFolder, roomType);
 
                 // A copy takes its title here and keeps the lock of the choice until its row is written: no other copy
                 // finds the title free in between. The lock is released with the block, before the content is stored.
@@ -851,19 +890,26 @@ internal class FileDao(
                         }
 
                         // The date of the parent folders and their counter of files are written in the transaction of
-                        // the file. They are rows that the saves under these folders share, and a commit of its own for
-                        // each write made those saves wait for one another once more.
-                        if (parentFoldersIds.Count > 0)
+                        // the file, in one statement, and the size of the content with them when the file is shown in
+                        // its own parent folder. (For another display folder the size is a statement of its own below;
+                        // in a form filling room it is written outside the transaction.) They are rows that the saves under these
+                        // folders share: a save keeps them locked from its first write to them until its commit, so a
+                        // statement for each of the three made the other saves of the section wait that much longer.
+                        var sizeWithFolders = sizeInTransaction && currentFolder.Id == file.ParentId;
+
+                        var foldersAbove = await filesDbContext.TouchFoldersAboveFileAsync(tenantId, file.ParentId, _tenantUtil.DateTimeToUtc(file.ModifiedOn), file.ModifiedBy,
+                            isNew ? 1 : 0, sizeWithFolders ? file.ContentLength : 0);
+
+                        // A folder the caller read a moment ago and passed in can be deleted by now: the statement then
+                        // finds no folder above the file, and the row of the file is rolled back with the transaction.
+                        // What the save did before the transaction stays: the id taken for the file and, for a room
+                        // that went over its quota with this file, the notice and the audit record of that.
+                        if (destination != null && foldersAbove == 0)
                         {
-                            await filesDbContext.UpdateFoldersAsync(parentFoldersIds, _tenantUtil.DateTimeToUtc(file.ModifiedOn), file.ModifiedBy, tenantId);
+                            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
                         }
 
-                        if (isNew)
-                        {
-                            await IncrementCountAsync(filesDbContext, file.ParentId, tenantId, FileEntryType.File);
-                        }
-
-                        if (sizeInTransaction)
+                        if (sizeInTransaction && !sizeWithFolders)
                         {
                             await filesDbContext.UpdateTreeFolderCounterAsync(tenantId, currentFolder.Id, file.ContentLength);
                         }
@@ -888,7 +934,8 @@ internal class FileDao(
 
                     if (isNew)
                     {
-                        file.Order = await SetCustomOrder(filesDbContext, file.Id, file.ParentId);
+                        // outside a room there is no indexing to ask about: the read of that setting is left out
+                        file.Order = MayHaveRoomOrder(roomId) ? await SetCustomOrder(filesDbContext, file.Id, file.ParentId) : 0;
                     }
                 }
 
@@ -1293,7 +1340,7 @@ internal class FileDao(
 
             toDeleteFiles = await context.DbFilesByIdsAsync(tenantId, fileIds).ToListAsync();
 
-            await context.DeleteTagLinksByFileIdsAsync(tenantId, fileIdsStrings);
+            var removedTagLinks = await context.DeleteTagLinksByFileIdsAsync(tenantId, fileIdsStrings);
 
             // vectorization rows are marked deleted (not removed): the vector store cleanup is
             // asynchronous, the background service purges the vectors and then the rows themselves
@@ -1310,7 +1357,14 @@ internal class FileDao(
                 await context.DeleteSkillsAsync(tenantId, fileIds);
             }
 
-            await context.DeleteTagsAsync(tenantId);
+            // As in the delete of a folder (FolderDao): a tag is left without links here only when this delete removed
+            // links. The sweep reads every tag of the portal and takes each one that has no link, so a delete of files
+            // that had no tag does not run it.
+            if (removedTagLinks > 0)
+            {
+                await context.DeleteTagsAsync(tenantId);
+            }
+
             // The key material of the links of these files goes first: their share records tell which links they are.
             await context.DeleteShareLinkSecretWrapsOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
             await context.DeleteShareLinkKeysOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
@@ -2146,13 +2200,28 @@ internal class FileDao(
 
         if (toFolderId is int tId)
         {
-            return await CopyFileAsync(file, tId) as File<TTo>;
+            return await CopyFileCoreAsync(file, tId, null) as File<TTo>;
         }
 
         return await CopyFileAsync(file.Id, toFolderId);
     }
 
-    private async Task<File<int>> CopyFileAsync(File<int> file, int toFolderId)
+    public async Task<File<TTo>> CopyFileAsync<TTo>(File<int> file, FileSaveDestination<TTo> destination)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(destination);
+
+        if (destination is FileSaveDestination<int> known)
+        {
+            return await CopyFileCoreAsync(file, known.Folder.Id, known) as File<TTo>;
+        }
+
+        return await CopyFileAsync(file.Id, destination.Folder.Id);
+    }
+
+    // Not an overload of CopyFileAsync on purpose: a call with a file and an int folder id would bind to the generic
+    // public method instead of this one, and that method calls back here.
+    private async Task<File<int>> CopyFileCoreAsync(File<int> file, int toFolderId, FileSaveDestination<int> destination)
     {
         var fileState = await fileHelper.GetFileState(file);
 
@@ -2175,7 +2244,7 @@ internal class FileDao(
         {
             copy.ContentLength = stream.CanSeek ? stream.Length : file.ContentLength;
             // the first free title of the folder, chosen where the row is written
-            copy = await SaveFileAsync(copy, stream, true, true, null, false, null, freeTitle: true);
+            copy = await SaveFileAsync(copy, stream, true, true, null, false, null, freeTitle: true, destination: destination);
         }
 
         // the copy is saved: what follows completes it, and a failure of it is logged and leaves the copy to the caller,
@@ -2315,7 +2384,7 @@ internal class FileDao(
         var file = await GetFileAsync(fileId);
         if (file != null)
         {
-            return await CopyFileAsync(file, toFolderId);
+            return await CopyFileCoreAsync(file, toFolderId, null);
         }
 
         return null;

@@ -50,7 +50,8 @@ internal abstract class SecurityBaseDao<T>(
     AuthContext authContext,
     IServiceProvider serviceProvider,
     SecurityTreeRecordMapper mapper,
-    IDistributedLockProvider distributedLockProvider)
+    IDistributedLockProvider distributedLockProvider,
+    SubjectRecordsMemo listedRecords)
     : AbstractDao(dbContextFactory,
         userManager,
         tenantManager,
@@ -64,6 +65,8 @@ internal abstract class SecurityBaseDao<T>(
 {
     public async Task RemoveSecuritiesAsync(Guid subject, Guid ownerId, SubjectType subjectType)
     {
+        using var writing = listedRecords.Writing();
+
         var tenantId = _tenantManager.GetCurrentTenantId();
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
@@ -72,6 +75,8 @@ internal abstract class SecurityBaseDao<T>(
 
     public async Task RemoveAiProjectMemberAsync(Guid userId, int projectId)
     {
+        using var writing = listedRecords.Writing();
+
         var tenantId = _tenantManager.GetCurrentTenantId();
         var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
 
@@ -92,6 +97,8 @@ internal abstract class SecurityBaseDao<T>(
 
     public async Task RemoveFromAiProjectsAsync(Guid userId)
     {
+        using var writing = listedRecords.Writing();
+
         var tenantId = _tenantManager.GetCurrentTenantId();
         var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
 
@@ -130,6 +137,8 @@ internal abstract class SecurityBaseDao<T>(
 
     public async Task DeleteShareRecordsAsync(IEnumerable<FileShareRecord<T>> records)
     {
+        using var writing = listedRecords.Writing();
+
         var mapping = daoFactory.GetMapping<T>();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
@@ -147,6 +156,8 @@ internal abstract class SecurityBaseDao<T>(
 
     public async Task SetShareAsync(FileShareRecord<T> r)
     {
+        using var writing = listedRecords.Writing();
+
         var mapping = daoFactory.GetMapping<T>();
         if (r.Share == FileShare.None)
         {
@@ -1284,6 +1295,8 @@ internal abstract class SecurityBaseDao<T>(
 
     public async Task RemoveBySubjectAsync(Guid subject, bool withoutOwner)
     {
+        using var writing = listedRecords.Writing();
+
         var tenantId = _tenantManager.GetCurrentTenantId();
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
@@ -1302,6 +1315,8 @@ internal abstract class SecurityBaseDao<T>(
 
     public async Task<int> UpdateShareByFolderTypesAsync(Guid subject, IEnumerable<FolderType> folderTypes, FileShare share)
     {
+        using var writing = listedRecords.Writing();
+
         var tenantId = _tenantManager.GetCurrentTenantId();
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
@@ -1419,8 +1434,9 @@ internal class SecurityDao(
         AuthContext authContext,
         IServiceProvider serviceProvider,
         SecurityTreeRecordMapper mapper,
-        IDistributedLockProvider distributedLockProvider)
-    : SecurityBaseDao<int>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<int>
+        IDistributedLockProvider distributedLockProvider,
+        SubjectRecordsMemo listedRecords)
+    : SecurityBaseDao<int>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider, listedRecords), ISecurityDao<int>
 {
     public async Task SetFolderShareFlagsAsync(IReadOnlyCollection<Folder<int>> folders)
     {
@@ -1597,8 +1613,9 @@ internal class ThirdPartySecurityDao(
         IServiceProvider serviceProvider,
         SecurityTreeRecordMapper mapper,
         SelectorFactory selectorFactory,
-        IDistributedLockProvider distributedLockProvider)
-    : SecurityBaseDao<string>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<string>
+        IDistributedLockProvider distributedLockProvider,
+        SubjectRecordsMemo listedRecords)
+    : SecurityBaseDao<string>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider, listedRecords), ISecurityDao<string>
 {
     public Task SetFolderShareFlagsAsync(IReadOnlyCollection<Folder<string>> folders)
     {

@@ -64,7 +64,7 @@ public class FolderDeleteTests(
 
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -88,7 +88,7 @@ public class FolderDeleteTests(
 
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert - not permanently deleted, just moved
@@ -120,7 +120,7 @@ public class FolderDeleteTests(
 
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -143,7 +143,7 @@ public class FolderDeleteTests(
 
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -167,7 +167,7 @@ public class FolderDeleteTests(
 
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -193,7 +193,7 @@ public class FolderDeleteTests(
 
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -216,7 +216,7 @@ public class FolderDeleteTests(
 
         if (results.Any(r => !r.Finished))
         {
-            await WaitLongOperation(results.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         await Assert.ThrowsAsync<ApiException>(async () =>
@@ -445,7 +445,7 @@ public class FolderDeleteTests(
     private async Task DeleteFolderAndWaitForCompletion(FolderDto folder)
     {
         var results = (await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest { Immediately = false }, TestContext.Current.CancellationToken)).Response;
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         if (results.Any(r => !r.Finished))
         {

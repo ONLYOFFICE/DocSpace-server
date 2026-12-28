@@ -62,7 +62,8 @@ public class FileSecurity(
     AiAccessibility aiAccessibility,
     IServiceProvider serviceProvider,
     AiConfiguration aiConfiguration,
-    PrivateRoomsGate privateRoomsGate)
+    PrivateRoomsGate privateRoomsGate,
+    SubjectRecordsMemo listedRecords)
     : IFileSecurity
 {
     public readonly FileShare DefaultMyShare = FileShare.Restrict;
@@ -363,14 +364,6 @@ public class FileSecurity(
 
     private static readonly TagType[] _roomTagTypes = [TagType.Custom];
     private static readonly TagType[] _roomMarksOfTheAccount = [TagType.Pin, TagType.Favorite];
-
-    // The share records the listing of rooms has read for the subjects of the calling account. The DTO helper of that
-    // listing asks for the records of the account's subjects right after (GetUserRecordsAsync) and gets them from
-    // here, as the access checks of the request get the records of an entry from the cache above. They are kept with
-    // the portal and only while a request is served: a scope without one (a background task) reads them again.
-    private ListedRoomsRecords _listedRoomsRecords;
-
-    private sealed record ListedRoomsRecords(int TenantId, HashSet<Guid> Subjects, List<FileShareRecord<string>> Records);
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
     {
@@ -3020,6 +3013,27 @@ public class FileSecurity(
         await securityDao.SetShareAsync(r);
     }
 
+    /// <summary>
+    /// The share records of <paramref name="subjects"/>, the subjects of the calling account with or without the links
+    /// available to it. A listing of rooms and the listing of what is shared with the account read them, the DTO
+    /// helper of a rooms listing asks for them right after (<see cref="GetUserRecordsAsync"/>), and a start page makes
+    /// several such listings for one account: while a request is served, they come from the read one of its
+    /// listings has made when that read covers the subjects (<see cref="SubjectRecordsMemo"/>).
+    /// </summary>
+    private Task<List<FileShareRecord<string>>> GetListedRecordsAsync(HashSet<Guid> subjects)
+    {
+        _readListedRecords ??= ReadListedRecordsAsync;
+
+        return listedRecords.GetAsync(tenantManager.GetCurrentTenantId(), subjects, _readListedRecords);
+    }
+
+    private Func<HashSet<Guid>, Task<List<FileShareRecord<string>>>> _readListedRecords;
+
+    private async Task<List<FileShareRecord<string>>> ReadListedRecordsAsync(HashSet<Guid> subjects)
+    {
+        return await daoFactory.GetSecurityDao<string>().GetSharesAsync(subjects).ToListAsync();
+    }
+
     public async Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync<T>(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         return await daoFactory.GetSecurityDao<T>().GetSharesAsync(entry, subjects, includeAiProjectAccess);
@@ -3048,12 +3062,16 @@ public class FileSecurity(
     public async IAsyncEnumerable<FileEntry> GetSharesForMeAsync(FilterType filterType, bool subjectGroup, Guid subjectID, Guid sharedBy, string searchText = "", string[] extension = null, bool searchInContent = false, bool withSubfolders = false,
         MetadataFilter metadataFilter = null)
     {
-        var securityDao = daoFactory.GetSecurityDao<string>();
         var orderedSubjects = await GetUserOrderedSubjectsAsync(authContext.CurrentAccount.ID, true);
         List<FileShareRecord<int>> recordsInternal = [];
         List<FileShareRecord<string>> recordsThirdParty = [];
 
-        await foreach (var r in securityDao.GetSharesAsync(orderedSubjects.Select(s => s.Subject), sharedBy))
+        // without a sharer to select by, these are the records the listings of rooms read for the same subjects
+        var records = sharedBy == Guid.Empty
+            ? await GetListedRecordsAsync(orderedSubjects.Select(s => s.Subject).ToHashSet())
+            : await daoFactory.GetSecurityDao<string>().GetSharesAsync(orderedSubjects.Select(s => s.Subject), sharedBy).ToListAsync();
+
+        foreach (var r in records)
         {
             if (int.TryParse(r.EntryId, out _))
             {
@@ -3123,11 +3141,7 @@ public class FileSecurity(
         }
 
         var currentUserSubjects = currentUserOrderedSubjects.Select(x => x.Subject).ToHashSet();
-        var currentUsersAllRecords = await securityDao.GetSharesAsync(currentUserSubjects).ToListAsync();
-
-        _listedRoomsRecords = httpContextAccessor?.HttpContext != null
-            ? new ListedRoomsRecords(tenantManager.GetCurrentTenantId(), currentUserSubjects, currentUsersAllRecords)
-            : null;
+        var currentUsersAllRecords = await GetListedRecordsAsync(currentUserSubjects);
 
         var currentUsersRecords = currentUsersAllRecords.Where(x => x.EntryType == FileEntryType.Folder).ToList();
 
@@ -3736,9 +3750,8 @@ public class FileSecurity(
         {
             var entryType = failedEntry.FileEntryType;
 
+            // the record is only named for the delete, never changed: the callers of the request share it
             var failedRecord = records.First(x => x.EntryId.Equals(failedEntry.Id) && x.EntryType == entryType);
-
-            failedRecord.Share = FileShare.None;
 
             failedRecords.Add(failedRecord);
         }
@@ -3978,20 +3991,12 @@ public class FileSecurity(
 
         // The listing of rooms reads the records of these subjects and, for an account that is not an administrator,
         // of the links available to it as well: the records of these subjects are among the ones it has read.
-        var listed = _listedRoomsRecords;
-        if (listed != null &&
-            httpContextAccessor?.HttpContext != null &&
-            listed.TenantId == tenantManager.GetCurrentTenantId() &&
-            currentUserSubjects.TrueForAll(listed.Subjects.Contains))
+        var listed = listedRecords.Find(tenantManager.GetCurrentTenantId(), currentUserSubjects);
+        if (listed != null)
         {
-            var subjects = currentUserSubjects.ToHashSet();
-
-            foreach (var record in listed.Records)
+            foreach (var record in await listed)
             {
-                if (subjects.Contains(record.Subject))
-                {
-                    yield return record;
-                }
+                yield return record;
             }
 
             yield break;

@@ -51,7 +51,7 @@ public class FileDeleteTests(
         var createdFile = await CreateFileInMy("test.docx", Owner);
 
         var results = (await _filesApi.DeleteFileAsync(createdFile.Id, new DeleteFileRequest { Immediately = true }, true, TestContext.Current.CancellationToken)).Response;
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         // Assert
         if (results.Any(r => !r.Finished))
@@ -79,16 +79,16 @@ public class FileDeleteTests(
         var results = (await _filesApi.DeleteFileAsync(file.Id, new DeleteFileRequest { Immediately = immediately }, true, TestContext.Current.CancellationToken)).Response;
 
         results.Should().NotBeNullOrEmpty();
-        results[0].Operation.Should().Be(FileOperationType.Delete);
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Delete);
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results[0].Id);
+            results = await WaitLongOperation(StartedOperation(results)!.Id);
         }
 
         // Assert
         results.Should().NotBeNullOrEmpty();
-        var operation = results![0];
+        var operation = StartedOperation(results)!;
         operation.Finished.Should().BeTrue();
         operation.Progress.Should().Be(100);
         operation.Processed.Should().Be("1");
@@ -107,16 +107,16 @@ public class FileDeleteTests(
         var results = (await _filesApi.DeleteFileAsync(file.Id, new DeleteFileRequest { Immediately = true }, true, TestContext.Current.CancellationToken)).Response;
 
         results.Should().NotBeNullOrEmpty();
-        results[0].Operation.Should().Be(FileOperationType.Delete);
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Delete);
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results[0].Id);
+            results = await WaitLongOperation(StartedOperation(results)!.Id);
         }
 
         // Assert
         results.Should().NotBeNullOrEmpty();
-        var operation = results![0];
+        var operation = StartedOperation(results)!;
         operation.Finished.Should().BeTrue();
         operation.Progress.Should().Be(100);
         operation.Processed.Should().Be("1");
@@ -524,14 +524,14 @@ public class FileDeleteTests(
         {
             var results = (await _filesApi.DeleteFileAsync(file.Id, new DeleteFileRequest { Immediately = false }, true, TestContext.Current.CancellationToken)).Response;
 
-            await WaitOperation(results.FirstOrDefault()?.Id, $"delete file {file.Title}");
+            await WaitOperation(StartedOperation(results)?.Id, $"delete file {file.Title}");
         }
 
         foreach (var folder in folders)
         {
             var results = (await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest { Immediately = false }, TestContext.Current.CancellationToken)).Response;
 
-            await WaitOperation(results.FirstOrDefault()?.Id, $"delete folder {folder.Title}");
+            await WaitOperation(StartedOperation(results)?.Id, $"delete folder {folder.Title}");
         }
     }
 
@@ -550,7 +550,7 @@ public class FileDeleteTests(
             return;
         }
 
-        await WaitOperation(operations[0].Id, "empty trash");
+        await WaitOperation(StartedOperation(operations)!.Id, "empty trash");
     }
 
     /// <summary>
@@ -641,7 +641,7 @@ public class FileDeleteTests(
     private async Task DeleteFileAndWaitForCompletion(FileDto fileInMy)
     {
         var results = (await _filesApi.DeleteFileAsync(fileInMy.Id, new DeleteFileRequest { Immediately = false }, true, TestContext.Current.CancellationToken)).Response;
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         // Assert
         if (results.Any(r => !r.Finished))
@@ -655,7 +655,7 @@ public class FileDeleteTests(
     private async Task DeleteFolderAndWaitForCompletion(FolderDto folder)
     {
         var results = (await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest { Immediately = false }, TestContext.Current.CancellationToken)).Response;
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         // Assert
         if (results.Any(r => !r.Finished))

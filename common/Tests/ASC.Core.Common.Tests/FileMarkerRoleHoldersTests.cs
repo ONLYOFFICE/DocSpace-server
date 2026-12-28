@@ -123,7 +123,7 @@ public sealed class FileMarkerRoleHoldersTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             _cache,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<FileMarkerTask>>.Instance,
-            new InMemoryLockProvider())
+            new InMemoryLockProvider(), new())
         {
             Name = "marker-test"
         };

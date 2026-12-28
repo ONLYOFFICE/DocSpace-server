@@ -54,7 +54,7 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             _cache,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>>.Instance,
-            new InMemoryLockProvider())
+            new InMemoryLockProvider(), new())
         {
             Name = "enqueue-test"
         };
@@ -140,7 +140,7 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             cache,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTaskProgress>>.Instance,
-            locks ?? new InMemoryLockProvider())
+            locks ?? new InMemoryLockProvider(), new())
         {
             Name = "enqueue-test"
         };

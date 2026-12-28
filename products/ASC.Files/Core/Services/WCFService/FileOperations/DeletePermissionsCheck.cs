@@ -110,7 +110,7 @@ public class DeletePermissionsCheck<T>(
     // Batched analog of CheckFilePermissionsAsync: per-file verdicts with the same error precedence
     // (delete rights -> lock -> editing), but delete rights and lock tags are resolved for the whole
     // set at once instead of one query per file. Missing files are the caller's concern.
-    public async Task<Dictionary<T, string>> CheckFilesPermissionsAsync(IReadOnlyCollection<File<T>> files, bool checkPermissions)
+    public async Task<Dictionary<T, string>> CheckFilesPermissionsAsync(IReadOnlyCollection<File<T>> files, bool checkPermissions, bool folder = false)
     {
         var errors = new Dictionary<T, string>();
 
@@ -159,11 +159,58 @@ public class DeletePermissionsCheck<T>(
 
             if (await fileTracker.IsEditingAsync(file.Id, false))
             {
-                errors[file.Id] = FilesCommonResource.ErrorMessage_SecurityException_DeleteEditingFile;
+                errors[file.Id] = folder
+                    ? FilesCommonResource.ErrorMessage_SecurityException_DeleteEditingFolder
+                    : FilesCommonResource.ErrorMessage_SecurityException_DeleteEditingFile;
             }
         }
 
         return errors;
+    }
+
+    /// <summary>
+    /// The files of a folder that is deleted as a whole: the answer of <see cref="CheckFilePermissionsAsync"/> for a
+    /// folder, the error of the first refused file in the order of the list, with the delete rights and the locks read
+    /// for <see cref="CheckBatchSize"/> files at once instead of file by file.
+    /// </summary>
+    public async Task<string> CheckFolderFilesPermissionsAsync(IReadOnlyList<File<T>> files, bool checkPermissions)
+    {
+        if (files.Any(f => f == null))
+        {
+            // a missing file has no id to read rights by: the check of each file answers it
+            return await CheckFilePermissionsAsync(files, true, checkPermissions);
+        }
+
+        foreach (var batch in files.Chunk(CheckBatchSize))
+        {
+            var error = FirstRefusal(batch, await CheckFilesPermissionsAsync(batch, checkPermissions, folder: true));
+
+            if (error != null)
+            {
+                return error;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The error of the first file, in the order of the list, that has one; null when none has.</summary>
+    internal static string FirstRefusal(IEnumerable<File<T>> files, IReadOnlyDictionary<T, string> errors)
+    {
+        if (errors.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var file in files)
+        {
+            if (errors.TryGetValue(file.Id, out var error))
+            {
+                return error;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -115,7 +115,7 @@ public class PermissionCacheMoveCopyTests(AspireAppFixture fixture) : Permission
         // 2026-12-21 got an empty list twice), so the answer of the start stands for it then; the callers check where the
         // file ended up.
         started.Response.Should().NotBeEmpty("the start answers with its operation");
-        var statuses = await WaitLongOperation(started.Response[0].Id);
+        var statuses = await WaitLongOperation(StartedOperation(started.Response)!.Id);
 
         if (statuses is not { Count: > 0 })
         {

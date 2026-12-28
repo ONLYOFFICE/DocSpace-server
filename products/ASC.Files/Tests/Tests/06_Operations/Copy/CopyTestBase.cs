@@ -76,7 +76,7 @@ public abstract class CopyTestBase(
     protected async Task CopyAndWait(BatchRequestDto request)
     {
         var results = (await _filesOperationsApi.CopyBatchItemsAsync(request, TestContext.Current.CancellationToken)).Response;
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
         await WaitLongOperation(operationId);
     }
 

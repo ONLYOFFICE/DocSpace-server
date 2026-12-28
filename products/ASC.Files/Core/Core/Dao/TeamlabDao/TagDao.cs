@@ -46,7 +46,8 @@ internal abstract class BaseTagDao<T>(
     IServiceProvider serviceProvider,
     IDistributedLockProvider distributedLockProvider,
     GlobalFolder globalFolder,
-    SocketManager socketManager)
+    SocketManager socketManager,
+    NewTagOwnerMemo newTagOwnerMemo)
     : AbstractDao(dbContextManager,
         userManager,
         tenantManager,
@@ -204,6 +205,27 @@ internal abstract class BaseTagDao<T>(
 
     public abstract IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
 
+    public Task<bool> OwnsNewTagAsync(Guid subject, bool readNow = false)
+    {
+        _readOwnsNewTag ??= ReadOwnsNewTagAsync;
+
+        return newTagOwnerMemo.GetAsync(_tenantManager.GetCurrentTenantId(), subject, _readOwnsNewTag, readNow);
+    }
+
+    public void NoteNewTagOwner(Guid subject)
+    {
+        newTagOwnerMemo.Note(_tenantManager.GetCurrentTenantId(), subject);
+    }
+
+    private Func<int, Guid, Task<bool>> _readOwnsNewTag;
+
+    private async Task<bool> ReadOwnsNewTagAsync(int tenantId, Guid subject)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.AnyNewTagAsync(tenantId, subject);
+    }
+
     public async IAsyncEnumerable<TagInfo> GetTagsInfoAsync(string searchText, TagType tagType, bool byName, int from = 0, int count = 0)
     {
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
@@ -300,6 +322,9 @@ internal abstract class BaseTagDao<T>(
 
     public async Task<IEnumerable<Tag>> SaveTagsAsync(IEnumerable<Tag> tags, Guid createdBy = default)
     {
+        // a saved tag may be the first "new" one its owner has linked
+        using var linking = newTagOwnerMemo.Linking();
+
         var result = new List<Tag>();
 
         if (tags == null)
@@ -419,6 +444,9 @@ internal abstract class BaseTagDao<T>(
 
     public async Task<IEnumerable<Tag>> SaveTagsAsync(Tag tag, Guid createdBy = default)
     {
+        // a saved tag may be the first "new" one its owner has linked
+        using var linking = newTagOwnerMemo.Linking();
+
         var result = new List<Tag>();
 
         if (tag == null)
@@ -991,7 +1019,8 @@ internal class TagDao(
     IServiceProvider serviceProvider,
     IDistributedLockProvider distributedLockProvider,
     GlobalFolder globalFolder,
-    SocketManager socketManager)
+    SocketManager socketManager,
+    NewTagOwnerMemo newTagOwnerMemo)
     : BaseTagDao<int>(
         daoFactory,
         userManager,
@@ -1005,7 +1034,8 @@ internal class TagDao(
           serviceProvider,
           distributedLockProvider,
           globalFolder,
-          socketManager)
+          socketManager,
+          newTagOwnerMemo)
 {
     public override IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<int> parentFolder, bool deepSearch)
     {
@@ -1024,10 +1054,9 @@ internal class TagDao(
         if (subject != Guid.Empty)
         {
             // Every query below starts from the "new" tags the subject owns and from the links of those tags. A subject
-            // without a linked one gets nothing from any of them, which one lookup by the tag index tells.
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-            if (!await filesDbContext.AnyNewTagAsync(tenantId, subject))
+            // without a linked one gets nothing from any of them, which one lookup by the tag index tells. The answer
+            // is kept while the request is served and shared by its listings; NewTagOwnerMemo says when it is read again.
+            if (!await OwnsNewTagAsync(subject))
             {
                 yield break;
             }
@@ -1140,7 +1169,8 @@ internal class ThirdPartyTagDao(
         IThirdPartyTagDao thirdPartyTagDao,
         IDistributedLockProvider distributedLockProvider,
         GlobalFolder globalFolder,
-        SocketManager socketManager)
+        SocketManager socketManager,
+        NewTagOwnerMemo newTagOwnerMemo)
     : BaseTagDao<string>(
         daoFactory,
         userManager,
@@ -1154,7 +1184,8 @@ internal class ThirdPartyTagDao(
           serviceProvider,
           distributedLockProvider,
           globalFolder,
-          socketManager)
+          socketManager,
+          newTagOwnerMemo)
 {
     public override IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<string> parentFolder, bool deepSearch)
     {

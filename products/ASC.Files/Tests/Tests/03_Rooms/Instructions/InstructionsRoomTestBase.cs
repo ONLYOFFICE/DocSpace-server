@@ -164,7 +164,7 @@ public abstract class InstructionsRoomTestBase(AspireAppFixture fixture) : BaseT
     {
         if (!results.TrueForAll(r => r.Finished))
         {
-            await WaitLongOperation(results.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(results)?.Id);
         }
     }
 }

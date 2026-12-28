@@ -1354,9 +1354,10 @@ internal class FolderDao(
                 subfolders.Add(folderId); // chashed folder_tree
             }
 
-            var parent = await filesDbContext.ParentIdByIdAsync(tenantId, folderId);
-
             var folderToDelete = await filesDbContext.DbFoldersForDeleteAsync(tenantId, subfolders).ToListAsync();
+
+            // the rows read for the delete hold the parent of the folder: 0 when the folder is gone, as a read of its own gave
+            var parent = folderToDelete.Find(f => f.Id == folderId)?.ParentId ?? 0;
 
             deletedFolderIds = folderToDelete.Select(f => f.Id).ToList();
 
@@ -1366,9 +1367,13 @@ internal class FolderDao(
 
             var subfoldersStrings = subfolders.Select(r => r.ToString()).ToList();
 
-            await filesDbContext.DeleteTagLinksAsync(tenantId, subfoldersStrings);
-
-            await filesDbContext.DeleteTagsAsync(tenantId);
+            // A tag is left without links here only when this delete removed links. The sweep takes every tag of
+            // the portal that has no link, also one that another path left without links: when no link is removed
+            // here, such a tag waits for the sweep of the next delete of files or of a folder that removes links.
+            if (await filesDbContext.DeleteTagLinksAsync(tenantId, subfoldersStrings) > 0)
+            {
+                await filesDbContext.DeleteTagsAsync(tenantId);
+            }
 
             await filesDbContext.DeleteTagLinkByTagOriginAsync(tenantId, folderId.ToString(), subfoldersStrings);
 
@@ -1515,7 +1520,18 @@ internal class FolderDao(
                 foreach (var f in toInsert)
                 {
                     var newTree = new DbFolderTree { FolderId = subfolder.Key, ParentId = f.ParentId, Level = subfolder.Value + 1 + f.Level };
-                    await context.AddOrUpdateAsync(r => r.Tree, newTree);
+
+                    if (subfolders.ContainsKey(f.ParentId))
+                    {
+                        // the destination is inside the moved folder: such a row was not deleted above and may exist
+                        await context.AddOrUpdateAsync(r => r.Tree, newTree);
+                    }
+                    else
+                    {
+                        // every row that links a folder of the subtree to a folder outside it was deleted above, in this
+                        // transaction, so the row is new: no lookup of it
+                        context.Tree.Add(newTree);
+                    }
                 }
             }
 
@@ -1538,32 +1554,43 @@ internal class FolderDao(
             }
             else if (oldParentId == trashId || roomId != -1 || toFolderRoomId != -1)
             {
-                var archiveId = await GetFolderIDArchive(false);
-                var aiHubId = await GetFolderIDAiHubAsync(false);
-                var fromRoomTag = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.FromRoom).FirstOrDefaultAsync();
-                if (folder.ParentId != archiveId && toFolder.Id != archiveId && toFolder.Id != aiHubId &&
-                    toFolderRoomId == -1 &&
-                    ((oldParentId == trashId && fromRoomTag != null) || roomId != -1))
+                // The FromRoom tag is asked only about a folder that leaves the trash, and the Archive and AI rooms folders
+                // only when the move takes the folder out of a room's quota or into one: a move from a room to a room
+                // reads none of the three
+                var fromTrash = oldParentId == trashId;
+                var fromRoomTag = fromTrash
+                    ? await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.FromRoom).FirstOrDefaultAsync()
+                    : null;
+                var toUserQuota = toFolderRoomId == -1 && ((fromTrash && fromRoomTag != null) || roomId != -1);
+                var fromUserQuota = toFolderRoomId != -1 && ((fromTrash && fromRoomTag == null) || (!fromTrash && roomId == -1));
+
+                if (toUserQuota || fromUserQuota)
                 {
-                    await storageFactory.QuotaUsedAddAsync(
-                        _tenantManager.GetCurrentTenantId(),
-                        FileConstant.ModuleId, "",
-                        WebItemManager.DocumentsProductID.ToString(),
-                        folder.Counter, toFolder.RootCreateBy);
+                    var archiveId = await GetFolderIDArchive(false);
+
+                    if (folder.ParentId != archiveId && toFolder.Id != archiveId)
+                    {
+                        if (toUserQuota && toFolder.Id != await GetFolderIDAiHubAsync(false))
+                        {
+                            await storageFactory.QuotaUsedAddAsync(
+                                _tenantManager.GetCurrentTenantId(),
+                                FileConstant.ModuleId, "",
+                                WebItemManager.DocumentsProductID.ToString(),
+                                folder.Counter, toFolder.RootCreateBy);
+                        }
+
+                        if (fromUserQuota)
+                        {
+                            await storageFactory.QuotaUsedDeleteAsync(
+                                _tenantManager.GetCurrentTenantId(),
+                                FileConstant.ModuleId, "",
+                                WebItemManager.DocumentsProductID.ToString(),
+                                folder.Counter, toFolder.RootCreateBy);
+                        }
+                    }
                 }
 
-                if (folder.ParentId != archiveId && toFolder.Id != archiveId &&
-                    toFolderRoomId != -1 &&
-                    ((oldParentId == trashId && fromRoomTag == null) || (oldParentId != trashId && roomId == -1)))
-                {
-                    await storageFactory.QuotaUsedDeleteAsync(
-                        _tenantManager.GetCurrentTenantId(),
-                        FileConstant.ModuleId, "",
-                        WebItemManager.DocumentsProductID.ToString(),
-                        folder.Counter, toFolder.RootCreateBy);
-                }
-
-                if (oldParentId == trashId)
+                if (fromTrash)
                 {
                     await tagDao.RemoveTagLinksAsync(folderId, FileEntryType.Folder, TagType.Origin);
                     await tagDao.RemoveTagLinksAsync(folderId, FileEntryType.Folder, TagType.FromRoom);
@@ -1787,10 +1814,16 @@ internal class FolderDao(
     }
     public async Task<int> ChangeTreeFolderSizeAsync(int folderId, long size)
     {
+        if (size == 0)
+        {
+            // nothing to add: the statement would lock the row of every folder above for no change
+            return folderId;
+        }
+
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var insideFillingFormsRoom = size != 0 && await filesDbContext.IsInsideFillingFormsRoomAsync(tenantId, folderId);
+        var insideFillingFormsRoom = await filesDbContext.IsInsideFillingFormsRoomAsync(tenantId, folderId);
         // the Forms root is resolved before the counters are updated so that the counter transfer
         // performed on its lazy creation does not include this change
         var formsFolderId = insideFillingFormsRoom ? await GetFolderIDFormsAsync(true) : 0;
@@ -3232,21 +3265,41 @@ internal class CacheFolderDao(
         eventBus,
         logger), ICacheFolderDao<int>
 {
-    private readonly ConcurrentDictionary<int, Folder<int>> _cache = new();
+    private readonly FolderByIdMemo _folders = new();
     public override async Task<Folder<int>> GetFolderAsync(int folderId)
     {
-        if (!_cache.TryGetValue(folderId, out var result))
+        if (!_folders.TryGet(folderId, out var result))
         {
-            result = await base.GetFolderAsync(folderId);
-            _cache.TryAdd(folderId, result);
-
-            if (result is { ParentId: 0 })
-            {
-                _parentFoldersCache.KeepKnown(folderId, [AsReadInChain(result)]);
-            }
+            result = _folders.Keep(folderId, await base.GetFolderAsync(folderId));
+            KeepChainOfRoot(result);
         }
 
         return result;
+    }
+
+    private Func<IReadOnlyCollection<int>, IAsyncEnumerable<Folder<int>>> _readFolders;
+    public async Task PrefetchFoldersAsync(IEnumerable<int> folderIds)
+    {
+        _readFolders ??= ReadFoldersAsync;
+
+        foreach (var folder in await _folders.PrefetchAsync(folderIds, _readFolders))
+        {
+            KeepChainOfRoot(folder);
+        }
+    }
+
+    // the read of several folders has the projection of the read of one (FromQuery, DbFolderQueryWithSharedAsync)
+    private IAsyncEnumerable<Folder<int>> ReadFoldersAsync(IReadOnlyCollection<int> folderIds)
+    {
+        return base.GetFoldersAsync(folderIds);
+    }
+
+    private void KeepChainOfRoot(Folder<int> folder)
+    {
+        if (folder is { ParentId: 0 })
+        {
+            _parentFoldersCache.KeepKnown(folder.Id, [AsReadInChain(folder)]);
+        }
     }
 
     /// <summary>

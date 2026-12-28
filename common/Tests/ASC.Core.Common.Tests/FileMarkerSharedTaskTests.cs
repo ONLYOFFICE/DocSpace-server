@@ -1,0 +1,76 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// Which files of a copy or a move share one task of "new" marks (<see cref="FileMarker.MarkFilesAsNewAsync{T}"/>) and
+/// which keep the task of their own, where the recipients are taken from the file: a PDF of a room, an entry of a
+/// project, a file that is not in the internal storage.
+/// </summary>
+public class FileMarkerSharedTaskTests
+{
+    [Theory]
+    [InlineData("Report.docx", FolderType.VirtualRooms)]
+    [InlineData("Report.docx", FolderType.USER)]
+    [InlineData("Form.pdf", FolderType.USER)]
+    [InlineData("Form.pdf", FolderType.Archive)]
+    public void IsMarkedOnItsOwn_InternalFileWithReadersAsRecipients_SharesTheTask(string title, FolderType root)
+    {
+        FileMarker.IsMarkedOnItsOwn(new File<int>(null) { Id = 7, Title = title, RootFolderType = root }).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsMarkedOnItsOwn_PdfOfARoom_KeepsItsOwnTask()
+    {
+        FileMarker.IsMarkedOnItsOwn(new File<int>(null) { Id = 7, Title = "Form.pdf", RootFolderType = FolderType.VirtualRooms }).Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsMarkedOnItsOwn_EntryOfAProject_KeepsItsOwnTask()
+    {
+        FileMarker.IsMarkedOnItsOwn(new File<int>(null) { Id = 7, Title = "Report.docx", RootFolderType = FolderType.BUNCH }).Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsMarkedOnItsOwn_FileOfAThirdPartyAccount_KeepsItsOwnTask()
+    {
+        FileMarker.IsMarkedOnItsOwn(new File<int>(null) { Id = 7, Title = "Report.docx", RootFolderType = FolderType.USER, ProviderKey = "WebDav" }).Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsMarkedOnItsOwn_FileWithATextId_KeepsItsOwnTask()
+    {
+        FileMarker.IsMarkedOnItsOwn(new File<string>(null) { Id = "sbox-1-7", Title = "Report.docx", RootFolderType = FolderType.USER }).Should().BeTrue();
+    }
+}

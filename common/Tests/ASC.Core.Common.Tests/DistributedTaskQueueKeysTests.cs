@@ -264,7 +264,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             cache,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<FileDownloadOperation>>.Instance,
-            new InMemoryLockProvider()));
+            new InMemoryLockProvider(), new()));
         var provider = services.BuildServiceProvider();
 
         return new DefaultDistributedTaskQueueFactory(provider, provider.GetRequiredService<IOptionsMonitor<DistributedTaskQueueFactoryOptions>>());
@@ -299,7 +299,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
             notify ?? new MemoryCacheNotify<DistributedTaskCancelation>(),
             cache ?? _cache,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>>.Instance,
-            locks ?? new InMemoryLockProvider())
+            locks ?? new InMemoryLockProvider(), new())
         {
             Name = "keys-test"
         };

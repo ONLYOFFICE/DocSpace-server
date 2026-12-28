@@ -41,7 +41,8 @@ public class DistributedTaskQueue<T>(
     ICacheNotify<DistributedTaskCancelation> cancelTaskNotify,
     IFusionCache hybridCache,
     ILogger<DistributedTaskQueue<T>> logger,
-    IDistributedLockProvider distributedLockProvider) where T : DistributedTask
+    IDistributedLockProvider distributedLockProvider,
+    DistributedTaskWaitList<T> waitList) where T : DistributedTask
 {
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
     public static readonly int INSTANCE_ID = Environment.ProcessId;
@@ -100,6 +101,7 @@ public class DistributedTaskQueue<T>(
         }
         finally
         {
+            waitList.Add(distributedTask);
             await channelWriter.WriteAsync(distributedTask);
         }
 
@@ -204,6 +206,26 @@ public class DistributedTaskQueue<T>(
         return distributedTask.Id;
     }
 
+    /// <summary>
+    /// Renews the records of the tasks this process has put into its channel and no worker thread has taken yet, so
+    /// that the cleaner of no process takes such a task for an abandoned one and drops its record: a task that waits
+    /// for a thread publishes nothing by itself. A task whose record is gone (removed by <see cref="DequeueTask"/>)
+    /// gets none back here, and a task a thread has taken meanwhile publishes for itself.
+    /// </summary>
+    public async Task KeepWaitingTasksAsync()
+    {
+        foreach (var task in waitList.Snapshot())
+        {
+            if (await PeekTask(task.Id) == null || !waitList.Contains(task))
+            {
+                continue;
+            }
+
+            task.Publication ??= GetPublication();
+            await task.PublishChanges();
+        }
+    }
+
     private Func<DistributedTask, Task> GetPublication()
     {
         // One publication of a task object at a time. Two writes of its record can reach the distributed level in the
@@ -277,7 +299,8 @@ public class DistributedTaskQueueService<T>(
     ChannelReader<T> channelReader,
     IDistributedLockProvider distributedLockProvider,
     ICacheNotify<DistributedTaskCancelation> cancelTaskNotify,
-    ILogger<DistributedTaskQueueService<T>> logger
+    ILogger<DistributedTaskQueueService<T>> logger,
+    DistributedTaskWaitList<T> waitList
 ) : BackgroundService where T : DistributedTask
 {
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellations = new();
@@ -299,12 +322,17 @@ public class DistributedTaskQueueService<T>(
         var queue = queueFactory.CreateQueue<T>();
         var maxDegreeOfParallelism = queue.MaxThreadsCount;
 
-        var readers = maxDegreeOfParallelism == 0 ? [channelReader] : channelReader.Split(maxDegreeOfParallelism, cancellationToken: stoppingToken);
+        // Every thread of the queue reads the one channel, so a task starts on the first thread that gets free. With a
+        // channel per thread, filled in turn, a short task waited behind a long one while other threads stood idle.
+        var readers = Enumerable.Repeat(channelReader, Math.Max(1, maxDegreeOfParallelism));
 
         var tasks = readers.Select(reader1 => Task.Run(async () =>
         {
             await foreach (var distributedTask in reader1.ReadAllAsync(stoppingToken))
             {
+                // a thread has the task now: from here on the task publishes its own state
+                waitList.Remove(distributedTask);
+
                 // a failure of one task (including transient Redis/cache errors while publishing its
                 // status) must not fault the reader loop: that would stop the host process itself
                 try
@@ -344,43 +372,7 @@ public class DistributedTaskQueueService<T>(
                 // tick; letting it fault would take down the whole host process via StopHost
                 try
                 {
-                    var now = DateTime.UtcNow;
-                    var queueTasks = await queue.LoadKeysFromCache();
-                    var toRemove = new List<string>();
-
-                    foreach (var q in queueTasks)
-                    {
-                        var task = await queue.PeekTask(q);
-                        if (task == null)
-                        {
-                            toRemove.Add(q);
-                        }
-                        else if (task.LastModifiedOn.AddSeconds(queue.TimeUntilUnregisterInSeconds) < now)
-                        {
-                            toRemove.Add(q);
-                            await queue.DequeueTask(q);
-                        }
-                    }
-
-                    if (toRemove.Count > 0)
-                    {
-                        await using (await distributedLockProvider.TryAcquireFairLockAsync(queue.LockKey, cancellationToken: stoppingToken))
-                        {
-                            // a task that finished after the sweep looked at it (a cancelled one republishes its final
-                            // state) has a record again and keeps its key; under the lock, as OnCompleted adds keys under it
-                            var stillGone = new List<string>();
-                            foreach (var id in toRemove)
-                            {
-                                if (await queue.PeekTask(id) == null)
-                                {
-                                    stillGone.Add(id);
-                                }
-                            }
-
-                            var queueTasksFromCache = await queue.LoadKeysForUpdate();
-                            await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
-                        }
-                    }
+                    await SweepAsync(queue, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -396,6 +388,55 @@ public class DistributedTaskQueueService<T>(
         tasks.Add(cleanerTask);
 
         await Task.WhenAll(tasks);
+    }
+
+    /// <summary>
+    /// One pass of the cleaner over the queue: renews the records of the tasks that wait in the channel of this process
+    /// for a thread, then drops the keys that have no record and the records nothing has changed for
+    /// <see cref="DistributedTaskQueue{T}.TimeUntilUnregisterInSeconds"/>, telling the worker of each to stop.
+    /// </summary>
+    public async Task SweepAsync(DistributedTaskQueue<T> queue, CancellationToken stoppingToken)
+    {
+        // first, so that this pass does not take a task that only waits for a thread for an abandoned one
+        await queue.KeepWaitingTasksAsync();
+
+        var now = DateTime.UtcNow;
+        var queueTasks = await queue.LoadKeysFromCache();
+        var toRemove = new List<string>();
+
+        foreach (var q in queueTasks)
+        {
+            var task = await queue.PeekTask(q);
+            if (task == null)
+            {
+                toRemove.Add(q);
+            }
+            else if (task.LastModifiedOn.AddSeconds(queue.TimeUntilUnregisterInSeconds) < now)
+            {
+                toRemove.Add(q);
+                await queue.DequeueTask(q);
+            }
+        }
+
+        if (toRemove.Count > 0)
+        {
+            await using (await distributedLockProvider.TryAcquireFairLockAsync(queue.LockKey, cancellationToken: stoppingToken))
+            {
+                // a task that finished after the sweep looked at it (a cancelled one republishes its final
+                // state) has a record again and keeps its key; under the lock, as OnCompleted adds keys under it
+                var stillGone = new List<string>();
+                foreach (var id in toRemove)
+                {
+                    if (await queue.PeekTask(id) == null)
+                    {
+                        stillGone.Add(id);
+                    }
+                }
+
+                var queueTasksFromCache = await queue.LoadKeysForUpdate();
+                await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
+            }
+        }
     }
 
     private static async Task OnCompleted(Task task, DistributedTask distributedTask, DistributedTaskQueue<T> queue, CancellationToken token)

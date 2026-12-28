@@ -332,9 +332,42 @@ public abstract class BaseIndexer<T>(Client client,
 
         if (content != null && data is ISearchItemDocument item)
         {
-            var writer = DocumentContentWriter.Create(item, content, i => client.Instance.SourceSerializer.SerializeToBytes((T)i));
+            // a content the pipeline has parsed for another document is not parsed again
+            var memo = serviceProvider.GetService<ExtractedContentMemo>();
+            var hash = memo == null ? null : await ExtractedContentMemo.HashAsync(content);
+            var known = hash == null ? null : await memo.FindAsync(data.TenantId, data.IndexName, hash);
 
-            await RunAsync(() => SendContentAsync(data, writer, immediately));
+            if (known != null && await KnownExtractionAsync(memo, data, hash, known) is { } extraction)
+            {
+                var body = ExtractedContentMemo.WithExtraction(DocumentContentWriter.SerializeMarked(item, Serialize, out var mark), mark, extraction);
+
+                await RunAsync(() => SendExtractedAsync(data, body, immediately));
+
+                return;
+            }
+
+            var writer = DocumentContentWriter.Create(item, content, Serialize);
+            IndexResponse written = null;
+
+            await RunAsync(async () => written = await SendContentAsync(data, writer, immediately));
+
+            // a write that names no primary term cannot be told from a later write of the document
+            if (hash != null && written is { PrimaryTerm: > 0 })
+            {
+                var parsed = new KnownContent(data.Id.ToString(CultureInfo.InvariantCulture), written.SequenceNumber, written.PrimaryTerm, null, known is { TooLongToKeep: true });
+
+                // The content repeats, and the document remembered for it could not give the extraction: it was
+                // written since, as a document usually is soon after it is indexed. This document is asked at once,
+                // before its own next write. A content seen for the first time is not asked: most contents never repeat.
+                if (known is { TooLongToKeep: false })
+                {
+                    var own = await ReadExtractionAsync(data.IndexName, parsed);
+
+                    parsed = own == null ? parsed : own.Length <= ExtractedContentMemo.MaxKeptExtraction ? parsed with { Attachment = own } : parsed with { TooLongToKeep = true };
+                }
+
+                await memo.RememberAsync(data.TenantId, data.IndexName, hash, parsed);
+            }
 
             return;
         }
@@ -353,10 +386,71 @@ public abstract class BaseIndexer<T>(Client client,
         {
             return retry == null ? sendAsync() : retry.RunAsync(sendAsync);
         }
+
+        byte[] Serialize(ISearchItemDocument i)
+        {
+            return client.Instance.SourceSerializer.SerializeToBytes((T)i);
+        }
+    }
+
+    /// <summary>
+    /// The extraction of a content the pipeline has parsed before, as JSON, or null when the content has to be parsed:
+    /// the document it was parsed for cannot give the extraction (it is gone, it was written since, its content could
+    /// not be parsed, or OpenSearch did not answer).
+    /// </summary>
+    private async Task<byte[]> KnownExtractionAsync(ExtractedContentMemo memo, T data, string hash, KnownContent known)
+    {
+        if (known.Attachment != null)
+        {
+            return known.Attachment;
+        }
+
+        var extraction = await ReadExtractionAsync(data.IndexName, known);
+
+        if (extraction is { Length: <= ExtractedContentMemo.MaxKeptExtraction })
+        {
+            await memo.RememberAsync(data.TenantId, data.IndexName, hash, known with { Attachment = extraction });
+        }
+
+        return extraction;
+    }
+
+    /// <summary>
+    /// What the pipeline extracted for the document <paramref name="known"/> names, read from that document, or null
+    /// when the document cannot give it: a failed read is logged and costs one more parse, never the indexing.
+    /// </summary>
+    private async Task<byte[]> ReadExtractionAsync(string indexName, KnownContent known)
+    {
+        try
+        {
+            var answer = await client.Instance.LowLevel.GetAsync<BytesResponse>(indexName, known.Id,
+                new GetRequestParameters { SourceIncludes = ExtractedContentMemo.ExtractionFields });
+
+            return ExtractedContentMemo.ReadExtraction(answer.Body, known.SequenceNumber, known.PrimaryTerm);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.DebugReadExtraction(indexName, known.Id, e);
+
+            return null;
+        }
+    }
+
+    // The request of SendContentAsync without the pipeline: the body holds what the pipeline extracts from the content.
+    private Task<IndexResponse> SendExtractedAsync(T data, byte[] body, bool immediately)
+    {
+        var parameters = new IndexRequestParameters();
+
+        if (immediately)
+        {
+            parameters.Refresh = OpenSearch.Net.Refresh.True;
+        }
+
+        return client.Instance.LowLevel.IndexAsync<IndexResponse>(data.IndexName, data.Id.ToString(CultureInfo.InvariantCulture), PostData.Bytes(body), parameters);
     }
 
     // The same request as IndexAsync of the client with GetMeta, with the body written straight to the connection.
-    private Task SendContentAsync(T data, DocumentContentWriter writer, bool immediately)
+    private Task<IndexResponse> SendContentAsync(T data, DocumentContentWriter writer, bool immediately)
     {
         var parameters = new IndexRequestParameters { Pipeline = AttachmentPipeline.Name };
 

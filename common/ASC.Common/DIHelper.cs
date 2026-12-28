@@ -443,6 +443,7 @@ public class DIHelper
     {
         _serviceCollection.TryAddSingleton(Channel.CreateUnbounded<T>());
         _serviceCollection.TryAddSingleton(svc => svc.GetRequiredService<Channel<T>>().Writer);
+        _serviceCollection.TryAddSingleton<DistributedTaskWaitList<T>>();
         _serviceCollection.TryAddTransient<DistributedTaskQueue<T>>();
     }
 

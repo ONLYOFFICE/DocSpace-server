@@ -151,7 +151,7 @@ public class FavoritesPersonalTests(
                 ReturnSingleOperation = true
             },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(restored.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(restored)?.Id);
 
         (await IsFavorite(title, true)).Should().BeTrue("the mark survives the Trash");
         (await OperationFileBytes.DownloadAsync(_filesClient, file.Id, null, TestContext.Current.CancellationToken)).Should().Equal(content);

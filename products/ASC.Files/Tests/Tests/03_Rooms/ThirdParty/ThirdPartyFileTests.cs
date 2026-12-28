@@ -194,7 +194,7 @@ public class ThirdPartyFileTests(
         // Act
         var results = (await _filesApi.DeleteFileAsync(
             file.Id, new DeleteFileRequest(false, true), cancellationToken: TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         // Assert
         finished.Should().NotBeNull();
@@ -225,7 +225,7 @@ public class ThirdPartyFileTests(
             ConflictResolveType = FileConflictResolveType.Overwrite,
             DeleteAfter = false
         }, TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         // Assert
         finished.Should().NotBeNull();
@@ -258,7 +258,7 @@ public class ThirdPartyFileTests(
             ConflictResolveType = FileConflictResolveType.Overwrite,
             DeleteAfter = false
         }, TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         // Assert
         finished.Should().NotBeNull();
@@ -292,7 +292,7 @@ public class ThirdPartyFileTests(
             ConflictResolveType = FileConflictResolveType.Overwrite,
             DeleteAfter = false
         }, TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         // Assert
         finished.Should().NotBeNull();

@@ -421,7 +421,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                             await Task.WhenAll(tasks);
                         }
 
-                        errorMsg = await permissionsManager.CheckFilePermissionsAsync(files, true, checkPermissions);
+                        errorMsg = await permissionsManager.CheckFolderFilesPermissionsAsync(files, checkPermissions);
                         if (!_ignoreException && errorMsg != null)
                         {
                             Err = errorMsg;
@@ -627,6 +627,13 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
             }
 
             await DeleteFilesAsync(page, scope, checkPermissions: checkPermissions);
+
+            if (page.Count < DeleteBatchSize)
+            {
+                // a short page held every file the listing returns: a file that could not be deleted, or one that
+                // arrived meanwhile, is found by the count that decides below whether the cascade may run
+                break;
+            }
 
             var remaining = await FileDao.GetFilesCountAsync(folder.Id, FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true);
             if (remaining >= previousCount)

@@ -150,7 +150,7 @@ public class MoveBatchBugTests(
             var moved = (await _filesOperationsApi.MoveBatchItemsAsync(
                 BuildRequest(dest.Id, folderIds: [withOpenFile.Id, untouched.Id]),
                 TestContext.Current.CancellationToken)).Response;
-            await WaitLongOperation(moved.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(moved)?.Id);
         }
         catch (ApiException)
         {

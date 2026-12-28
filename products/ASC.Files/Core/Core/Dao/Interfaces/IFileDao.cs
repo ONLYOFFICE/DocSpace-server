@@ -386,6 +386,20 @@ public interface IFileDao<T>
 
         return CopyFileAsync(file.Id, toFolderId);
     }
+
+    /// <summary>
+    /// Copies a file into a folder that the caller copies several files into: the DAO that saves into it keeps what it
+    /// read about the folder in <paramref name="destination"/> and does not read it again for the next file. A DAO that
+    /// cannot use it copies as <see cref="CopyFileAsync{TTo}(File{T}, TTo)"/> does.
+    /// </summary>
+    /// <param name="file">The file as this DAO returned it</param>
+    /// <param name="destination">The destination, made with the folder as the caller has just read it</param>
+    Task<File<TTo>> CopyFileAsync<TTo>(File<T> file, FileSaveDestination<TTo> destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+
+        return CopyFileAsync(file, destination.Folder.Id);
+    }
     Task<File<string>> CopyFileAsync(T fileId, string toFolderId);
 
     /// <summary>

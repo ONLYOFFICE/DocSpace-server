@@ -274,7 +274,7 @@ public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture, SharedPort
 
         if (results.Any(r => !r.Finished))
         {
-            var statuses = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            var statuses = await WaitLongOperation(StartedOperation(results)?.Id);
             statuses.Should().AllSatisfy(s => s.Finished.Should().BeTrue("the move operation must finish"));
         }
     }
@@ -294,7 +294,7 @@ public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture, SharedPort
 
         if (results.Any(r => !r.Finished))
         {
-            var statuses = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            var statuses = await WaitLongOperation(StartedOperation(results)?.Id);
             statuses.Should().AllSatisfy(s => s.Finished.Should().BeTrue("the copy operation must finish"));
         }
     }

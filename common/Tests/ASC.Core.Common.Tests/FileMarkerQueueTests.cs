@@ -42,6 +42,7 @@ public sealed class FileMarkerQueueTests : IDisposable
     private readonly FusionCache _cache = ServiceHybridCache.Create();
     private readonly Channel<FileMarkerTask> _channel = Channel.CreateUnbounded<FileMarkerTask>();
     private readonly CountingLockProvider _locks = new();
+    private readonly ASC.Common.Threading.DistributedTaskWaitList<FileMarkerTask> _waiting = new();
 
     public void Dispose()
     {
@@ -70,7 +71,7 @@ public sealed class FileMarkerQueueTests : IDisposable
         var errors = new ErrorCounter();
         await using var provider = new ServiceCollection().AddSingleton<ASC.Common.Threading.IDistributedTaskQueueFactory>(new SingleQueueFactory(queue)).BuildServiceProvider();
         using var worker = new ASC.Common.Threading.DistributedTaskQueueService<FileMarkerTask>(
-            provider, _channel.Reader, _locks, new MemoryCacheNotify<DistributedTaskCancelation>(), errors);
+            provider, _channel.Reader, _locks, new MemoryCacheNotify<DistributedTaskCancelation>(), errors, _waiting);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
         await queue.EnqueueTask(first);
@@ -156,7 +157,7 @@ public sealed class FileMarkerQueueTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             _cache,
             NullLogger<ASC.Common.Threading.DistributedTaskQueue<FileMarkerTask>>.Instance,
-            _locks)
+            _locks, _waiting)
         {
             Name = "marker-queue-test"
         };
