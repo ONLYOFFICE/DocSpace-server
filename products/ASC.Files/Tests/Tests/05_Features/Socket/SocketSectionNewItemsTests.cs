@@ -69,6 +69,30 @@ public class SocketSectionNewItemsTests(AspireAppFixture fixture) : SocketTestBa
         await socket.WaitForAsync(MarkAsNewFolder, Badge(formsId, 0), cancellationToken: cancellationToken);
     }
 
+    /// <summary>
+    /// The member has not opened the room, so it is marked as new and <c>update-folder</c> tells the client to read it
+    /// again. An answer read before the new files are cleared would bring their old count back.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "76802")]
+    public async Task MarkAsReadOfANewRoom_ClearsItsNewFilesBeforeTheClientReadsItAgain()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (room, member) = await CreateFormRoomWithMember("Socket New Room Read");
+        await UploadFormAsync(room.Id, "Socket New Room Read.pdf");
+        await _filesClient.Authenticate(member);
+        (await PollRoomNewsCount(room.Id, count => count > 0)).Should().BeGreaterThan(0, "the upload has to be new for the member first");
+        await using var socket = await ConnectAndWatch(member, room.ParentId, room.Id);
+
+        await _filesOperationsApi.MarkAsReadAsync(
+            new BaseBatchRequestDto(folderIds: [new BaseBatchRequestDtoAllOfFolderIds(room.Id)]) { ReturnSingleOperation = true },
+            cancellationToken);
+
+        await WaitForModified(socket, "update", "folder", room.Id);
+        await socket.WaitForAsync(MarkAsNewFolder, Badge(room.Id, 0), cancellationToken: cancellationToken);
+        socket.IndexOf(MarkAsNewFolder, Badge(room.Id, 0)).Should().BeLessThan(socket.IndexOf(ModifyFolder, Modified("update", "folder", room.Id)));
+    }
+
     /// <summary>A form room with a content creator, who gets the marks of what the owner adds to it.</summary>
     private async Task<(FolderDto Room, User Member)> CreateFormRoomWithMember(string title)
     {

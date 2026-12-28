@@ -107,9 +107,10 @@ public class ChangeVersionHistoryHeldFileTests(
 
     /// <summary>
     /// A file open in someone else's editing session is "refused" by the SDK description, yet the call
-    /// answered 200 although nothing changed.
+    /// answers 200 although nothing changes.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84772")]
     public async Task ChangeVersionHistory_EditedByOwner_RefusedNotReportedAsSuccess()
     {

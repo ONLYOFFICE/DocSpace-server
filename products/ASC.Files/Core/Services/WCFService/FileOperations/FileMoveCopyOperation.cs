@@ -595,7 +595,8 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                                 {
                                     if (toFolder.FolderType == FolderType.Archive)
                                     {
-                                        var pins = await TagDao.GetTagsAsync(Guid.Empty, [TagType.Pin], new List<FileEntry<T>> { folder }).ToListAsync();
+                                        // An archived room is pinned by nobody and new to nobody, also once it is restored
+                                        var pins = await TagDao.GetTagsAsync(Guid.Empty, [TagType.Pin, TagType.NewRoom], new List<FileEntry<T>> { folder }).ToListAsync();
                                         if (pins.Count > 0)
                                         {
                                             await TagDao.RemoveTagsAsync(folder, pins.Select(r=> r.Id).ToList());

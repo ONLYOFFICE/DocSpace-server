@@ -48,7 +48,6 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// Defect PG-1 of the register: <c>displayName</c> came back HTML-encoded (<c>O&amp;#39;Hara</c>) while <c>firstName</c> and <c>lastName</c> did not, in the full profile and in the short one alike.
     /// </remarks>
     [Fact]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "PG-1")]
     public async Task UpdateMember_NameWithApostrophe_DisplayNameIsPlainText()
     {
@@ -372,7 +371,6 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Fact]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "79994")]
     public async Task UpdateMember_UserUpdatingOwnProfile_ShouldPersistNameChange()
     {
@@ -402,7 +400,6 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
 
     [Theory]
     [MemberData(nameof(ForbiddenOwnerUpdaters))]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "79724")]
     public async Task UpdateMember_UpdatingOwner_ShouldThrowAccessDeniedForEveryoneElse(EmployeeType actorType)
     {

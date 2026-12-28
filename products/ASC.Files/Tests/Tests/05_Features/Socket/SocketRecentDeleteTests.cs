@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._05_Features.Socket;
 public class SocketRecentDeleteTests(AspireAppFixture fixture) : SocketTestBase(fixture)
 {
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86021")]
     public async Task DeleteRecent_FolderId_SendsNoDeleteEventOfTheFolder()
     {

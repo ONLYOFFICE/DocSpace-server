@@ -128,6 +128,7 @@ public class ProfileAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
     // A DocSpace administrator may not delete another one (403, as DELETE /people/{id}); the refused call must neither
     // delete the account nor write a deletion by the refused caller, while the owner's real deletion is audited.
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85573")]
     public async Task RemoveUsers_DocSpaceAdminOnDisabledDocSpaceAdmin_IsRefusedAndOnlyTheOwnersDeletionIsAudited()
     {

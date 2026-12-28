@@ -120,6 +120,127 @@ public class RoomQuotaChangeTests(
         exception.ErrorCode.Should().Be(403);
     }
 
+    public enum NotARoomTarget
+    {
+        FolderInMyDocuments,
+        FolderInsideRoom,
+        MyDocumentsRoot
+    }
+
+    /// <summary>
+    /// While the user quota is off, the room-quota endpoint takes no folder that is not a room for one, whether the
+    /// folder lies in My documents, inside a room, or is the My documents root itself. It answers 403 today, which
+    /// comes from the user quota being off (see the test below, bug 86342); skipping the id is as good an answer.
+    /// </summary>
+    [Theory]
+    [InlineData(NotARoomTarget.FolderInMyDocuments)]
+    [InlineData(NotARoomTarget.FolderInsideRoom)]
+    [InlineData(NotARoomTarget.MyDocumentsRoot)]
+    public async Task UpdateRoomsQuota_FolderThatIsNotRoom_IsSkippedOrRefused(NotARoomTarget target)
+    {
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        await EnableRoomQuota();
+
+        var suffix = Guid.NewGuid().ToString()[..8];
+        int folderId;
+        switch (target)
+        {
+            case NotARoomTarget.FolderInMyDocuments:
+                folderId = (await CreateFolderInMy("Autotest Quota Plain Folder " + suffix, Owner)).Id;
+                break;
+            case NotARoomTarget.FolderInsideRoom:
+                var room = await CreateCustomRoom("Autotest Quota Folder Parent Room " + suffix);
+                folderId = (await CreateFolder("Autotest Quota Room Subfolder " + suffix, room.Id)).Id;
+                break;
+            default:
+                folderId = await GetUserFolderIdAsync(Owner);
+                break;
+        }
+
+        List<FolderDto>? listed = null;
+        int? refused = null;
+
+        try
+        {
+            listed = (await _quotaApi.UpdateRoomsQuotaAsync(
+                new UpdateRoomsQuotaRequestDto([new(folderId)], QuotaMinimalBytes),
+                TestContext.Current.CancellationToken)).Response;
+        }
+        catch (ApiException exception)
+        {
+            refused = exception.ErrorCode;
+        }
+
+        AssertSkippedOrRefused(folderId, listed, refused);
+    }
+
+    /// <summary>
+    /// The 403 of the test above comes from the user quota being off, not from a check that the id is a room.
+    /// With the user quota on, the call for a folder of My documents answers 200 and returns the folder, stores
+    /// no quota and leaves the audit event of a room quota with the folder's name; the reset call does the same.
+    /// The id of a folder is to be skipped as an unknown room or refused, with no audit event either way.
+    /// </summary>
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86342")]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateRoomsQuota_FolderThatIsNotRoomWithUserQuotaOn_IsSkippedOrRefusedWithoutAudit(bool reset)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        await EnableRoomQuota();
+        await EnableUserQuota(DefaultQuotaRoomBytes);
+
+        var suffix = Guid.NewGuid().ToString()[..8];
+        var folderTitle = "Autotest Quota Plain Folder " + suffix;
+        var folderId = (await CreateFolderInMy(folderTitle, Owner)).Id;
+        var markerRoom = await CreateCustomRoom("Autotest Quota Marker Room " + suffix);
+
+        // Act
+        List<FolderDto>? listed = null;
+        int? refused = null;
+
+        try
+        {
+            listed = reset
+                ? (await _quotaApi.ResetRoomQuotaAsync(new UpdateRoomsRoomIdsRequestDto([new(folderId)]), TestContext.Current.CancellationToken)).Response
+                : (await _quotaApi.UpdateRoomsQuotaAsync(new UpdateRoomsQuotaRequestDto([new(folderId)], QuotaMinimalBytes), TestContext.Current.CancellationToken)).Response;
+        }
+        catch (ApiException exception)
+        {
+            refused = exception.ErrorCode;
+        }
+
+        // the room quota of a real room as the marker, once for each writer of the audit
+        await WriteAuditMarkersAsync(
+            () => _quotaApi.UpdateRoomsQuotaAsync(new UpdateRoomsQuotaRequestDto([new(markerRoom.Id)], QuotaMinimalBytes), TestContext.Current.CancellationToken),
+            e => IsRoomQuotaEventOf(e, markerRoom.Title));
+        var events = await ReadAuditAsync();
+
+        // Assert: refused or skipped as an unknown room, and no audit event either way
+        using (new AssertionScope())
+        {
+            AssertSkippedOrRefused(folderId, listed, refused);
+            events.Should().NotContain(e => IsRoomQuotaEventOf(e, folderTitle), "the folder is not a room");
+        }
+    }
+
+    /// <summary>
+    /// Enables the portal's default user quota. <c>POST settings/userquotasettings</c> is hidden from the SDK
+    /// (<c>IgnoreApi</c>), so it goes over raw HTTP.
+    /// </summary>
+    private async Task EnableUserQuota(long defaultQuota)
+    {
+        var json = JsonSerializer.Serialize(new { enableQuota = true, defaultQuota });
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var response = await _webApiClient.PostAsync("api/2.0/settings/userquotasettings", content, TestContext.Current.CancellationToken);
+
+        response.EnsureSuccessStatusCode();
+    }
+
     [Theory]
     [InlineData(RoomType.PublicRoom)]
     [InlineData(RoomType.FillingFormsRoom)]
@@ -194,6 +315,7 @@ public class RoomQuotaChangeTests(
 
     /// <summary>A room quota above the portal's total storage is refused with 400, as it is for a user.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86106")]
     public async Task UpdateRoomsQuota_AboveTheTotalStorage_Returns400()
     {
@@ -212,4 +334,20 @@ public class RoomQuotaChangeTests(
         exception.ErrorCode.Should().Be(400);
         exception.ErrorContent!.ToString().Should().Contain("The entered value is greater than the total storage");
     }
+
+    private static void AssertSkippedOrRefused(int folderId, List<FolderDto>? listed, int? refused)
+    {
+        if (refused is not null)
+        {
+            refused.Should().BeOneOf([400, 403], "a refusal is about the id");
+        }
+        else
+        {
+            (listed ?? []).Should().NotContain(folder => folder.Id == folderId, "a skipped id is not returned");
+        }
+    }
+
+    private static bool IsRoomQuotaEventOf(AuditEventDto e, string title) =>
+        e.ActionId is MessageAction.CustomQuotaPerRoomChanged or MessageAction.CustomQuotaPerRoomDisabled or MessageAction.CustomQuotaPerRoomDefault &&
+        ((e.Action ?? "").Contains(title, StringComparison.Ordinal) || (e.Target ?? []).Any(t => t.Contains(title, StringComparison.Ordinal)));
 }

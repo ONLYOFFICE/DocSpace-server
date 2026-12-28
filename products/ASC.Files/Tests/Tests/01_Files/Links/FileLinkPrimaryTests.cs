@@ -187,8 +187,9 @@ public class FileLinkPrimaryTests(
     }
 
     /// <remarks>
-    /// BUG 81572: a user with no access to the file should get 403 Access Denied; the API
-    /// currently answers 200 with an empty link list instead of enforcing access here.
+    /// BUG 81572 (a duplicate of 81575): a user with no access to the file got 200 with an empty link list instead
+    /// of 403 Access Denied. Fixed by making <c>FileStorageService.GetPrimaryExternalLinkAsync</c> throw for a
+    /// caller who cannot set access, where it returned null.
     /// </remarks>
     [Fact]
     [Trait("Bug", "81572")]

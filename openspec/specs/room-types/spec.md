@@ -712,6 +712,80 @@ page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the ro
 - **WHEN** a room with an invited Editor is pinned and unpinned
 - **THEN** the room still exists and its member list is unchanged; unpinning a never-pinned room answers 200, and a second pin or unpin answers 200 with the room listed once
 
+### Requirement: New-room mark
+
+A room of the `Rooms`, `Forms` or private rooms section SHALL be reported with `newRoom: true` in the room list
+of an account that `setRoomSecurity`, `setFolderSecurityInfo` or `setSecurityInfo` added to it and that has not
+opened it since. The mark is personal and has no expiry. Opening the room SHALL end it and send `update-folder` to
+that account's clients. Losing the room, becoming its owner or its archiving SHALL end the mark as well.
+
+#### Scenario: An invited member finds the room marked
+
+- **WHEN** the Owner creates a room and invites a User into it
+- **THEN** the User's room list reports the room with `newRoom: true` and the Owner's reports `newRoom: false`
+
+#### Scenario: Opening the room ends the mark
+
+- **WHEN** the invited User reads the room (`getRoomInfo`), lists the first page of its contents (`getFolderByFolderId`, `searchFolder`) or marks it as read (`markAsRead`)
+- **THEN** the User's room list reports the room with `newRoom: false`, and so does the answer of `getRoomInfo` itself
+- **AND** another invited member who has not opened it still finds it marked, a later page of the contents keeps the mark, and `getFolderInfo` reports it without ending it
+
+#### Scenario: Losing the room ends the mark
+
+- **WHEN** a marked member leaves the room, is removed from it personally or with a group, loses it to `removeSecurityInfo`, leaves the private rooms on becoming a guest, or becomes the owner of the room
+- **THEN** the mark is gone, also when a later entry of the same request is refused, and a member who still holds the room through another record keeps it
+- **AND** a DocSpace admin who goes on listing the room, unless it is private, receives `update-folder` for it
+- **AND** an invitation into the room later marks it anew
+
+#### Scenario: A portal group of the room changes
+
+- **WHEN** a marked member holds the room through a portal group only, and the group is deleted or the member leaves it
+- **THEN** the mark is no longer reported and no event is sent
+- **AND** the mark is kept until somebody is removed from the room or it is archived: until then it is reported again once the account holds the room again, as long as it has not opened it
+
+#### Scenario: Clients of the members
+
+- **WHEN** `setRoomSecurity` removes a member or a group from a room or gives a group another role in it, or `setPublicSettings` closes a public template
+- **THEN** a removed account receives `delete-folder` when its room list no longer holds the room, and `update-folder` when the list still does
+- **AND** the list still holds the room for an account with another record on it, for one that joined it through an external link, and for a DocSpace admin unless the room is private, a template or a room of the AI rooms section
+- **AND** the visit of a removed member through a link of a private room does not count: that account receives `delete-folder`
+- **AND** an account whose role comes from a group or a link after the removal, a removed DocSpace admin, and the members of a group with another role who have no role of their own receive `change-access-rights-folder` with the role that applies now
+- **AND** removing a member or a group that had no access sends nothing
+
+#### Scenario: Role of a member who already held the room
+
+- **WHEN** a member who holds the room through a group is invited personally, or a second group with a higher role that holds them is invited
+- **THEN** they receive `change-access-rights-folder` with the new role
+- **AND** a personal or group invitation that leaves their role the same or gives a lower role of a group sends them no role event
+- **AND** one request that changes the roles of several groups of a member tells them once, with the role that applies after it
+
+#### Scenario: Clients of a room template
+
+- **WHEN** `setPublicSettings` opens or closes a template to everyone, or a template is shared with a group
+- **THEN** a Room admin who gets the template receives `create-folder`, one who loses it `delete-folder`, and a User or a Guest receives nothing
+- **AND** closing a template that was shared with nobody sends nothing
+
+#### Scenario: Groups and roles
+
+- **WHEN** a group is invited into a room
+- **THEN** its members receive `create-folder` and find the room marked, except the account that invites, the owner of the room and a member who already held it personally or through a group
+- **AND** a member that one request invites both personally and through a group receives `create-folder` once
+- **AND** the members added before a refused entry of the request find the room marked
+- **AND** the marks are set when the request ends, so a member who opens the room while it still runs finds it marked until opening it again
+- **AND** a change of a member's role does not mark the room again
+- **AND** a DocSpace admin who saw the room without being a member receives `create-folder` and finds it marked once invited
+
+#### Scenario: Access without an invitation
+
+- **WHEN** an account without a mark on the room joins it through a link, is added to a portal group that is already in the room, or gets the room from an import
+- **THEN** the room is listed with `newRoom: false`
+
+#### Scenario: Sections and settings
+
+- **WHEN** a User is invited into a Form filling room, into a room that is then archived, or turned the badges off
+- **THEN** the Form filling room is marked in the Forms section, the archived room is not marked, also once restored, and with the badges off no room is marked
+- **AND** a folder that is not a room never carries the mark, and Favorites report every room with `newRoom: false`
+
 ### Requirement: Archiving and restoring a room
 
 `archiveRoom` and `unarchiveRoom` SHALL move a room between its active section and the Archive as background

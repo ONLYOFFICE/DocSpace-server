@@ -76,7 +76,10 @@ public enum TagType
     CustomFilter = 2048,
 
     [Description("Primary link revoked")]
-    PrimaryLinkRevoked = 4096
+    PrimaryLinkRevoked = 4096,
+
+    [Description("New room")]
+    NewRoom = 8192
 }
 
 /// <summary>
@@ -174,6 +177,15 @@ public sealed class Tag
     public static Tag Pin<T>(Guid owner, FileEntry<T> entry)
     {
         return new Tag("pin", TagType.Pin, owner).AddEntry(entry);
+    }
+
+    /// <summary>
+    /// The mark of a room the owner was added to and has not opened since. The tag belongs to the member, the link is
+    /// made by whoever added them, so it is read by the owner of the tag, as a "new" mark is.
+    /// </summary>
+    public static Tag NewRoom<T>(Guid owner, FileEntry<T> entry)
+    {
+        return new Tag("newroom", TagType.NewRoom, owner).AddEntry(entry);
     }
 
     public static Tag FromRoom<T>(T entryId, FileEntryType type, Guid owner)
