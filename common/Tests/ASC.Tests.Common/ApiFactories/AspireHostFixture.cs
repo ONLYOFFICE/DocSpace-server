@@ -1180,6 +1180,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return await SocketHubRefusals.FindAsync(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt);
     }
 
+    /// <summary>The lines with the text that this run wrote to the main log of a service, named as its log is, such as <c>files</c>.</summary>
+    public Task<List<string>> FindLogLinesAsync(string service, string text)
+    {
+        return ServiceLogs.FindLinesAsync(service, _startedAt, text);
+    }
+
     /// <summary>Whether a log of the process that serves the hub (Web.Studio or the Monolith) holds the text in this run; its SQL and request logs are read too.</summary>
     public async Task<bool> WebStudioLogContainsAsync(string text)
     {
