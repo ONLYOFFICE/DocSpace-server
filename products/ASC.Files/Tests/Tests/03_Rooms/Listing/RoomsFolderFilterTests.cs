@@ -290,6 +290,110 @@ public class RoomsFolderFilterTests(
         ids.Should().NotContain(withNeither.Id);
     }
 
+    /// <remarks>
+    /// <c>matchAllTags</c> turns the tag filter from "any of the names" into "every name". The parameter is not in the SDK until the SDKs are regenerated, so the listing is read through <see cref="RawApiClient"/>.
+    /// </remarks>
+    [Fact]
+    public async Task GetRoomsFolder_MatchAllTags_ReturnsOnlyRoomsCarryingEveryTag()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var (tagA, tagB, withA, withB, withBoth) = await CreateRoomsWithTagsAsync();
+
+        // Act
+        var ids = await ListRoomIdsAsync(JsonSerializer.Serialize(new[] { tagA, tagB }), matchAllTags: true);
+
+        // Assert
+        ids.Should().Contain(withBoth);
+        ids.Should().NotContain(withA);
+        ids.Should().NotContain(withB);
+    }
+
+    /// <inheritdoc cref="GetRoomsFolder_MatchAllTags_ReturnsOnlyRoomsCarryingEveryTag"/>
+    [Fact]
+    public async Task GetRoomsFolder_MatchAllTagsWithRepeatedName_CountsTheNameOnce()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var (tagA, _, withA, withB, withBoth) = await CreateRoomsWithTagsAsync();
+
+        // Act
+        var ids = await ListRoomIdsAsync(JsonSerializer.Serialize(new[] { tagA, tagA }), matchAllTags: true);
+
+        // Assert
+        ids.Should().Contain(withA);
+        ids.Should().Contain(withBoth);
+        ids.Should().NotContain(withB);
+    }
+
+    /// <inheritdoc cref="GetRoomsFolder_MatchAllTags_ReturnsOnlyRoomsCarryingEveryTag"/>
+    [Fact]
+    public async Task GetRoomsFolder_MatchAllTagsFalse_ReturnsRoomsMatchingAny()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var (tagA, tagB, withA, withB, withBoth) = await CreateRoomsWithTagsAsync();
+
+        // Act
+        var ids = await ListRoomIdsAsync(JsonSerializer.Serialize(new[] { tagA, tagB }), matchAllTags: false);
+
+        // Assert
+        ids.Should().Contain([withA, withB, withBoth]);
+    }
+
+    /// <remarks>
+    /// A member who is not a DocSpace admin gets the rooms they hold records in through another query of the rooms; the filter has to narrow that one too.
+    /// </remarks>
+    [Fact]
+    public async Task GetRoomsFolder_MatchAllTagsAsRoomMember_ReturnsOnlyRoomsCarryingEveryTag()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var (tagA, tagB, withA, withB, withBoth) = await CreateRoomsWithTagsAsync();
+        var member = await InviteContact(EmployeeType.User);
+
+        foreach (var roomId in new[] { withA, withB, withBoth })
+        {
+            await _roomsApi.SetRoomSecurityAsync(
+                roomId,
+                new RoomInvitationRequest { Invitations = [new RoomInvitation { Id = member.Id, Access = FileShare.Read }], Notify = false },
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        await _filesClient.Authenticate(member);
+
+        // Act
+        var ids = await ListRoomIdsAsync(JsonSerializer.Serialize(new[] { tagA, tagB }), matchAllTags: true);
+
+        // Assert
+        ids.Should().Contain(withBoth);
+        ids.Should().NotContain(withA);
+        ids.Should().NotContain(withB);
+    }
+
+    private async Task<(string TagA, string TagB, int WithA, int WithB, int WithBoth)> CreateRoomsWithTagsAsync()
+    {
+        var tagA = "AutotestAllA" + Guid.NewGuid().ToString()[..8];
+        var tagB = "AutotestAllB" + Guid.NewGuid().ToString()[..8];
+
+        var withA = await CreateRoom(new CreateRoomRequestDto("Autotest A only", roomType: RoomType.CustomRoom, tags: [tagA]));
+        var withB = await CreateRoom(new CreateRoomRequestDto("Autotest B only", roomType: RoomType.CustomRoom, tags: [tagB]));
+        var withBoth = await CreateRoom(new CreateRoomRequestDto("Autotest A and B", roomType: RoomType.CustomRoom, tags: [tagA, tagB]));
+
+        return (tagA, tagB, withA.Id, withB.Id, withBoth.Id);
+    }
+
+    private async Task<List<int>> ListRoomIdsAsync(string tags, bool matchAllTags)
+    {
+        var raw = new RawApiClient(_filesClient);
+        var route = $"api/2.0/files/rooms?tags={Uri.EscapeDataString(tags)}&matchAllTags={(matchAllTags ? "true" : "false")}&count=100";
+        using var response = await raw.GetAsync(route, TestContext.Current.CancellationToken);
+
+        var content = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return content.GetProperty("folders").EnumerateArray().Select(f => f.GetProperty("id").GetInt32()).ToList();
+    }
+
     [Fact]
     public async Task GetRoomsFolder_WithoutTags_ExcludesRoomsWithAnyTag()
     {

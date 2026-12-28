@@ -248,6 +248,7 @@ export default function registerRoutes(app: Application): void {
     "/openai/:profileId/v1/images/generations",
     openaiPassthroughController.imagesGenerations,
   );
+  router.post("/openai/:profileId/v1/images/edits", openaiPassthroughController.imagesEdits);
 
   // DocSpace tools for the editor AI plugin: sanitized catalog of the same
   // composed adapter the chat engine uses, plus server-side execution with

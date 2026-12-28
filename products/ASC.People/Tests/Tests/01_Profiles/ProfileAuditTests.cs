@@ -110,6 +110,10 @@ public class ProfileAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
     [Fact]
     public async Task InviteUsers_Owner_RecordsASendJoinInviteEvent()
     {
+        // Arrange: the record names the inviting person, as plain text
+        await _profilesApi.UpdateMemberAsync(
+            Owner.Id.ToString(), new UpdateMemberRequestDto { FirstName = "Scarlett", LastName = "O'Hara" }, TestContext.Current.CancellationToken);
+
         // Act
         await _profilesApi.InviteUsersAsync(
             new InviteUsersRequestDto([new UserInvitationRequestDto { Type = EmployeeType.DocSpaceAdmin, Email = Initializer.FakerMember.Generate().Email }]),
@@ -118,6 +122,7 @@ public class ProfileAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
         // Assert
         var events = await PollAuditAsync(MessageAction.SendJoinInvite);
         events.Should().NotBeEmpty();
+        events.Should().OnlyContain(e => e.Action.Contains("O'Hara"));
     }
 
     // A DocSpace administrator may not delete another one (403, as DELETE /people/{id}); the refused call must neither

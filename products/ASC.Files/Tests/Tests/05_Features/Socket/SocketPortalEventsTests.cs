@@ -99,6 +99,24 @@ public class SocketPortalEventsTests(AspireAppFixture fixture) : SocketTestBase(
         updated.Payload.GetProperty("data").GetProperty("id").GetGuid().Should().Be(changed.Id, "the client re-reads the profile by this id");
     }
 
+    /// <summary>The names of another account whose activation status is <c>Pending</c>, changed by the owner, reach the users room as a change the account makes itself does.</summary>
+    [Fact]
+    public async Task RenamePendingUserByTheOwner_ReachesTheUsersRoom()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var pending = await InviteContact(EmployeeType.User);
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, cancellationToken, "users");
+
+        await _peopleClient.Authenticate(Owner);
+        await _profilesApi.UpdateMemberAsync(pending.Id.ToString(), new UpdateMemberRequestDto(firstName: "Autotest", lastName: "Renamed"), cancellationToken);
+
+        await socket.WaitForAsync(
+            "s:update-user",
+            payload => payload.GetProperty("id").GetGuid() == pending.Id,
+            cancellationToken: cancellationToken);
+    }
+
     /// <summary>
     /// A change of an account refreshes the groups it is in, and that event carried the group with the full profiles
     /// of its manager and of every member, for everybody listening to the groups of the portal. It carries the id of
@@ -151,13 +169,15 @@ public class SocketPortalEventsTests(AspireAppFixture fixture) : SocketTestBase(
         await using var socket = await ConnectSocket(user);
 
         await _peopleClient.Authenticate(Owner);
+        await _profilesApi.UpdateMemberAsync(Owner.Id.ToString(), new UpdateMemberRequestDto(firstName: "Scarlett", lastName: "O'Hara"), cancellationToken);
         var userTypeApi = new UserTypeApi(_peopleClient, new Configuration { BasePath = _peopleClient.BaseAddress!.ToString().TrimEnd('/') });
         await userTypeApi.UpdateUserTypeAsync(EmployeeType.RoomAdmin, new UpdateMembersRequestDto([user.Id], resendAll: false), cancellationToken);
 
-        await socket.WaitForAsync(
+        var changed = await socket.WaitForAsync(
             "s:change-my-type",
             payload => payload.GetProperty("id").GetGuid() == user.Id,
             cancellationToken: cancellationToken);
+        changed.Payload.GetProperty("admin").GetString().Should().Contain("O'Hara", "the name is plain text");
     }
 
     [Fact]

@@ -54,10 +54,10 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>
     /// Where the plugins `meet` and `chat` are built from without PLUGINS_REF, the first that has them: develop of
-    /// docspace-plugins, or their own branch until it is merged there. A build that fails for another reason does not
+    /// docspace-plugins, or the branch of the plugins for SDK 3.1.0 until it is merged there. A build that fails for another reason does not
     /// go on to the next one (<see cref="MeetChatPlugins.BuildFirst"/>).
     /// </summary>
-    private static readonly string[] _defaultPluginsRefs = ["develop", "feature/meet-chat"];
+    private static readonly string[] _defaultPluginsRefs = ["develop", "feature/plugins-sdk-3.1.0"];
 
     /// <summary>How long a build of a plugin may hold the start; the first one takes about a minute.</summary>
     private static readonly TimeSpan _pluginBuildLimit = TimeSpan.FromMinutes(10);

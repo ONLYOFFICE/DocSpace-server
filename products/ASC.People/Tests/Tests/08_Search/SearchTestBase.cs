@@ -44,18 +44,10 @@ public abstract class SearchTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     /// The invite helpers only return id/email; the search assertions also want the display name
     /// the index stores, so it is fetched once, right after invitation.
     /// </summary>
-    /// <remarks>
-    /// The decode is not cosmetic. The API returns <c>DisplayName</c> HTML-encoded while
-    /// <c>FirstName</c>, <c>LastName</c> and the stored values are not, so a name like
-    /// <c>O'Hara</c> comes back as <c>O&amp;#39;Hara</c>. Feeding that straight back as a search
-    /// term matches nothing — the search is a plain SQL <c>LIKE</c> over the raw columns
-    /// (<c>UserQueryHelper.FilterByText</c>) — which showed up as one arbitrary search test going
-    /// red per full run, whichever one the faker happened to give an apostrophe to.
-    /// </remarks>
     protected async Task<string> DisplayNameOf(User user)
     {
         var profile = await _profilesApi.GetProfileByEmailAsync(user.Email, cancellationToken: TestContext.Current.CancellationToken);
-        return WebUtility.HtmlDecode(profile.Response.DisplayName);
+        return profile.Response.DisplayName;
     }
 
     protected async Task<(int RoomId, int FileId)> CreateRoomWithFileAsync(string roomTitle, string fileTitle)

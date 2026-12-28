@@ -1254,7 +1254,7 @@ public class PaymentController(
             return null;
         }
 
-        var participantDisplayNames = await report.GetParticipantDisplayNamesAsync(displayUserSettingsHelper, true);
+        var participantDisplayNames = await report.GetParticipantDisplayNamesAsync(displayUserSettingsHelper, false);
 
         return new ReportDto(report, apiDateTimeHelper, participantDisplayNames);
     }

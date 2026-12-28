@@ -291,7 +291,7 @@ public class SecurityController(
                 if (info.Users.Count != 0)
                 {
                     messageService.Send(MessageAction.UsersOpenedProductAccess, productName,
-                        info.Users.Select(x => HttpUtility.HtmlDecode(x.DisplayName)));
+                        info.Users.Select(x => x.DisplayName));
                 }
             }
         }

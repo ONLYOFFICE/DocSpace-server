@@ -35,13 +35,18 @@
 // from it, while a body of a gigabyte from a provider or a gateway is cut off at the start.
 const MAX_ERROR_BODY_BYTES = 64 * 1024;
 
+// How long it is waited for. A provider that sends the headers of a refusal and then stalls would
+// otherwise hold the caller, whose answer is already decided.
+const ERROR_BODY_TIMEOUT_MS = 5_000;
+
 /**
  * The body of an answer that was refused, for the error object and the log, read up to
- * `MAX_ERROR_BODY_BYTES` (ts-ai-failure-paths.md §7). The status has already decided the outcome,
- * so a body that cannot be read is an empty text, not a second failure that would hide the first.
+ * `MAX_ERROR_BODY_BYTES` and for at most `ERROR_BODY_TIMEOUT_MS` (ts-ai-failure-paths.md §7). The
+ * status has already decided the outcome, so a body that cannot be read is an empty text, not a
+ * second failure that would hide the first; one that stalls is the part that came in time.
  */
 export async function errorBodyText(res: Response): Promise<string> {
-  const pending = readTextCapped(res, MAX_ERROR_BODY_BYTES);
+  const pending = readTextCapped(res, MAX_ERROR_BODY_BYTES, ERROR_BODY_TIMEOUT_MS);
   try {
     return await pending;
   } catch {
@@ -64,9 +69,14 @@ export async function refusalForLog(res: Response): Promise<string> {
 /**
  * The body decoded as UTF-8, at most `limit` bytes of it. The stream is
  * cancelled once the limit is reached, so a body far larger than the limit
- * costs neither the download nor the memory beyond that point.
+ * costs neither the download nor the memory beyond that point. With `timeoutMs`
+ * the read stops there too and answers what has come.
  */
-export async function readTextCapped(res: Response, limit: number): Promise<string> {
+export async function readTextCapped(
+  res: Response,
+  limit: number,
+  timeoutMs?: number,
+): Promise<string> {
   if (!res.body) {
     return "";
   }
@@ -74,6 +84,9 @@ export async function readTextCapped(res: Response, limit: number): Promise<stri
   const decoder = new TextDecoder("utf-8");
   let text = "";
   let received = 0;
+  // Cancelling the reader ends a pending `read()` as the end of the stream.
+  const timer =
+    timeoutMs === undefined ? undefined : setTimeout(() => void cancelReader(reader), timeoutMs);
   try {
     while (received < limit) {
       const { done, value } = await reader.read();
@@ -86,6 +99,7 @@ export async function readTextCapped(res: Response, limit: number): Promise<stri
       text += decoder.decode(chunk, { stream: true });
     }
   } finally {
+    clearTimeout(timer);
     // Past the limit, or on an error: drop the rest of the download.
     await cancelReader(reader);
   }

@@ -469,13 +469,13 @@ public class SharedSearchTests(AspireAppFixture fixture) : SearchTestBase(fixtur
         var entry = result.Response![0].ActualInstance as EmployeeFullDto;
         entry.Should().NotBeNull("the only matching account is the invited user, not a group");
         entry!.Id.Should().Be(expectedId);
-        WebUtility.HtmlDecode(entry.DisplayName).Should().Be(expectedName);
+        entry.DisplayName.Should().Be(expectedName);
     }
 
     private static void AssertSingleEmployee(List<EmployeeFullDto> result, Guid expectedId, string expectedName)
     {
         result.Should().HaveCount(1);
         result[0].Id.Should().Be(expectedId);
-        WebUtility.HtmlDecode(result[0].DisplayName).Should().Be(expectedName);
+        result[0].DisplayName.Should().Be(expectedName);
     }
 }

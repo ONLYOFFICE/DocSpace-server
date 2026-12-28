@@ -31,6 +31,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+extern alias ASCAi;
+
 global using System.Buffers.Binary;
 global using System.Collections.Concurrent;
 global using System.Collections.Frozen;
@@ -61,7 +63,6 @@ global using System.Threading.Channels;
 global using System.Web;
 global using System.Xml.Linq;
 
-global using ASC.AI.Service;
 global using ASC.AI.Worker.Extensions;
 global using ASC.AnyDoc;
 global using ASC.Api.Core.Auth;
@@ -195,6 +196,7 @@ global using AiAgentMigrationTitle = ASC.Files.Core.Core.AI.AiAgentMigrationTitl
 global using AiAgentsMigrationPlan = ASC.Core.Common.AI.AiAgentsMigrationPlan;
 global using AiAgentsMigrationPortalOutcome = ASC.Core.Common.AI.AiAgentsMigrationPortalOutcome;
 global using AiAgentsMigrationService = ASC.AI.Worker.BackgroundServices.AiAgentsMigrationService;
+global using AiGatewayProxyController = ASCAi::ASC.AI.Api.AiGatewayProxyController;
 global using AiHubRoomsInfoProvider = ASC.Files.Core.Core.AI.AiHubRoomsInfoProvider;
 global using AiProfile = ASC.AI.Integration.Profiles.Profile;
 global using AiProjectLinkedRoom = ASC.Files.Core.EF.AiProjectLinkedRoom;
@@ -203,6 +205,8 @@ global using ApiControllerAttribute = Microsoft.AspNetCore.Mvc.ApiControllerAttr
 global using ApiExplorerSettingsAttribute = Microsoft.AspNetCore.Mvc.ApiExplorerSettingsAttribute;
 global using ApiSystemHelper = ASC.Web.Core.Helpers.ApiSystemHelper;
 global using ApiSystemStartup = ASC.ApiSystem.Startup;
+global using ApiVersion = Asp.Versioning.ApiVersion;
+global using AttachmentsStorageService = ASCAi::ASC.AI.Service.AttachmentsStorageService;
 global using AuthenticateResult = Microsoft.AspNetCore.Authentication.AuthenticateResult;
 global using AuthenticationScheme = Microsoft.AspNetCore.Authentication.AuthenticationScheme;
 global using AuthenticationSchemeOptions = Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions;
@@ -214,8 +218,10 @@ global using ClaimsIdentity = System.Security.Claims.ClaimsIdentity;
 global using ClaimsPrincipal = System.Security.Claims.ClaimsPrincipal;
 global using CommonChunkedUploadSession = ASC.Core.ChunkedUploader.CommonChunkedUploadSession;
 global using CommonChunkedUploadSessionHolder = ASC.Core.ChunkedUploader.CommonChunkedUploadSessionHolder;
+global using ContentResult = Microsoft.AspNetCore.Mvc.ContentResult;
 global using Context = ASC.Notify.Context;
 global using ControllerBase = Microsoft.AspNetCore.Mvc.ControllerBase;
+global using ControllerContext = Microsoft.AspNetCore.Mvc.ControllerContext;
 global using CookieStorage = ASC.Core.Security.Authentication.CookieStorage;
 global using CorsOptions = Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions;
 global using CountedFolderSize = ASC.Files.Core.Data.CountedFolderSize;
@@ -271,6 +277,7 @@ global using FormRole = ASC.Files.Core.Core.Entries.FormRole;
 global using FormRoleQueue = ASC.Files.Core.Core.Entries.FormRoleQueue;
 global using FormRoleTurn = ASC.Files.Core.Core.Entries.FormRoleTurn;
 global using FormSubmissionClaim = ASC.Files.Core.Core.Entries.FormSubmissionClaim;
+global using FromRouteAttribute = Microsoft.AspNetCore.Mvc.FromRouteAttribute;
 global using GeolocationHelper = ASC.Geolocation.GeolocationHelper;
 global using GoogleApiException = Google.GoogleApiException;
 global using GoogleRequestError = Google.Apis.Requests.RequestError;
@@ -281,6 +288,7 @@ global using HashEntry = StackExchange.Redis.HashEntry;
 global using HostingEnvironment = Microsoft.Extensions.Hosting.Internal.HostingEnvironment;
 global using HttpConnectionFeature = Microsoft.AspNetCore.Http.Features.HttpConnectionFeature;
 global using HttpGetAttribute = Microsoft.AspNetCore.Mvc.HttpGetAttribute;
+global using HttpPostAttribute = Microsoft.AspNetCore.Mvc.HttpPostAttribute;
 global using IActionResult = Microsoft.AspNetCore.Mvc.IActionResult;
 global using IAuthorizationHandler = Microsoft.AspNetCore.Authorization.IAuthorizationHandler;
 global using IAuthorizationPolicyProvider = Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider;
@@ -399,6 +407,7 @@ global using UploadError = Dropbox.Api.Files.UploadError;
 global using UploadSessionFinishError = Dropbox.Api.Files.UploadSessionFinishError;
 global using UploadWriteFailed = Dropbox.Api.Files.UploadWriteFailed;
 global using UrlEncoder = System.Text.Encodings.Web.UrlEncoder;
+global using UrlSegmentApiVersionReader = Asp.Versioning.UrlSegmentApiVersionReader;
 global using VectorizationStatus = ASC.Files.Core.EF.VectorizationStatus;
 global using WarmupServicesStartupTask = ASC.Api.Core.Core.WarmupServicesStartupTask;
 global using WebhookExamples = ASC.Api.Documentation.WebhookExamples;

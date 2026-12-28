@@ -116,7 +116,7 @@ public sealed class UserManagerWrapper(
             var linkedUser = await userManager.GetUsersAsync(result.UserId);
             var pattern = await customNamingPeople.Substitute<Resource>("ErrorEmailLinked");
 
-            throw new ArgumentException(string.Format(pattern, linkedUser.DisplayUserName(displayUserSettingsHelper)));
+            throw new ArgumentException(string.Format(pattern, linkedUser.DisplayUserName(false, displayUserSettingsHelper)));
         }
 
         var currentUserId = securityContext.CurrentAccount.ID;

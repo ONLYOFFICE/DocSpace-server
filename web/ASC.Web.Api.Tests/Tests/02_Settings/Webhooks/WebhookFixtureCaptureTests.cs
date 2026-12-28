@@ -127,7 +127,7 @@ public class WebhookFixtureCaptureTests(
         targeted.TargetId = member.Id.ToString();
         await SetSecretAsync((await _webhooksApi.CreateWebhookAsync(targeted, cancellationToken)).Response.Id, secret);
 
-        // user.updated: only the member can rename themselves
+        // user.updated: the member renames themselves
         await _peopleClient.Authenticate(member);
         await _profilesApi.UpdateMemberAsync(
             member.Id.ToString(), new UpdateMemberRequestDto { FirstName = "Jane", LastName = "Doe" }, cancellationToken);

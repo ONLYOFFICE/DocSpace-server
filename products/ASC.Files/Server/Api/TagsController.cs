@@ -57,15 +57,15 @@ public abstract class TagsController<T>(FileStorageService fileStorageService,
     /// see the change, and the file itself stays unchanged. Requires read access to the file, including access
     /// through an external link. Other callers get 403. The call changes data. You can repeat it, and the file keeps
     /// one entry. The section keeps the 1000 newest entries of the account and deletes older ones. The call returns
-    /// an encrypted file of a private room but does not add it. To read the section, use `GET api/2.0/files/recent`.
-    /// To delete entries, use `DELETE api/2.0/files/recent`. To hide the section, use
+    /// an encrypted file of a private room but does not add it. The same holds for a file of an archived room that the
+    /// caller reads only through a link. To read the section, use `GET api/2.0/files/recent`. To delete entries, use `DELETE api/2.0/files/recent`. To hide the section, use
     /// `PUT api/2.0/files/displayrecent`. The call returns 404 for an unknown file or for a string id with an unknown
     /// storage type. If a string id points to a storage account that is not connected, the call returns 400.
     /// </remarks>
     /// <summary>Add a file to Recent</summary>
     /// <path>api/2.0/files/file/{fileId}/recent</path>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "The file as it stands after the entry was recorded", typeof(FileDto<int>))]
+    [SwaggerResponse(200, "The file as it stands after the call", typeof(FileDto<int>))]
     [SwaggerResponse(400, "A third-party file identifier refers to a storage account that is not connected")]
     [SwaggerResponse(403, "The calling account cannot read this file")]
     [SwaggerResponse(404, "No file answers to this identifier")]

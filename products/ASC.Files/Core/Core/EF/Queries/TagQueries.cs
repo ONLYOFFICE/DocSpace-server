@@ -41,6 +41,29 @@ public partial class FilesDbContext
         return TagQueries.NewTagsForFilesAsync(this, tenantId, subject, where);
     }
 
+    /// <summary>
+    /// The ids of the folders that carry a custom tag of each given name. The database compares each name on its own, so its collation decides what equals a name.
+    /// The names are counted in one grouped query: with a nested condition per name a request of 100 names ended in a 500 after 30 seconds.
+    /// </summary>
+    public IQueryable<string> FolderIdsCarryingAllTags(int tenantId, IEnumerable<string> names)
+    {
+        var distinctNames = names.Distinct(StringComparer.Ordinal).ToList();
+
+        // Not precompiled on purpose: one HAVING condition per requested name, composed into the room queries built per call
+        var folders = TagLink
+            .Where(l => l.TenantId == tenantId && l.EntryType == FileEntryType.Folder)
+            .Join(Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
+            .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom && distinctNames.Contains(r.tag.Name))
+            .GroupBy(r => r.EntryId, r => r.tag.Name);
+
+        foreach (var name in distinctNames)
+        {
+            folders = folders.Where(g => g.Count(n => n == name) > 0);
+        }
+
+        return folders.Select(g => g.Key);
+    }
+
     /// <summary>Whether the subject owns a "new" mark on any entry of the portal.</summary>
     [PreCompileQuery]
     public Task<bool> AnyNewTagAsync(int tenantId, Guid subject)
