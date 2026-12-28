@@ -670,6 +670,12 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 - **THEN** the call succeeds, the removal still runs and the room of the account passes to the Owner
 - **AND** if a removal from `startRemove` already waited, the deletion queues no other one, and a cancel in that window still drops it
 
+#### Scenario: Deletion of the account failed
+
+- **WHEN** the deletion of an account fails after it has queued the removal, for example with 503 while the queue is busy, and the account still exists
+- **THEN** `terminateRemove` succeeds and leaves the waiting removal, which deletes the data of the account and keeps the account
+- **AND** a repeated `deleteMember` finishes the deletion
+
 #### Scenario: Non-administrator
 
 - **WHEN** a Room admin, User or Guest calls either operation
