@@ -121,7 +121,7 @@ defaults to `Documents`, and every storage type has the `storageParams` it needs
 
 #### Scenario: Second start while the job is Running
 
-- **WHEN** `startBackup` passes its permission, body and folder checks while a backup job of the portal is Running, which a job also is while it waits for a thread of the worker that has queued it
+- **WHEN** `startBackup` passes its permission, body, folder and, for `Documents`, storage allowance checks while a backup job of the portal is Running, which a job also is while it waits for a thread of the worker that has queued it
 - **THEN** the job is returned without a check of the free allowance: no payment session is opened, the backup service is not switched on, and an empty wallet does not answer 402
 - **AND** while the job is still Created the start is judged as a new one: its request is sent to the worker again and, beyond the allowance, another payment session is opened
 
