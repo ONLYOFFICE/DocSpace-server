@@ -80,6 +80,7 @@ public class SocketSettingsTests(
     /// <c>socketUrl</c>; the TS suite expects it and marks the test as a known failure.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86124")]
     public async Task GetSocketSettings_Owner_ReturnsTheHubUrlThePortalSettingsGive()
     {

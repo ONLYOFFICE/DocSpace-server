@@ -993,8 +993,8 @@ empty text, a null message, one without content, a role other than `user` or an 
 
 #### Scenario: Too many attachments
 
-- **WHEN** a message carries more than five file or more than five image attachments
-- **THEN** `aiThreadsAppendUserMessage` and the send answer 200 and the message is stored with all of them: 11 attachments in the test (bug 82894)
+- **WHEN** a message carries more than five file or more than five image parts in its `content`
+- **THEN** `aiThreadsAppendUserMessage` and the send answer 400 and the message is not stored (bug 82894)
 
 #### Scenario: Reading one message
 
@@ -1101,7 +1101,7 @@ thread.
 
 - **WHEN** the owner of the project sends into a project thread naming another profile
 - **THEN** the reply runs on the project's model and the thread still reports that model
-- **AND** when a read member sends the same, the request does not reach the project's model (bug 82914)
+- **AND** a member of the project who sends the same gets the reply on the project's model too (bug 82914)
 
 #### Scenario: Picker switches the thread's model
 
@@ -1820,8 +1820,8 @@ background pass and be gone after it; a linked attachment SHALL stay.
 
 #### Scenario: Draft reaches the model
 
-- **WHEN** the owner sends a message carrying a draft by id only, and then one carrying the whole record inline
-- **THEN** the round ends healthy but no streamed request to the model carries the draft's text, either time (bug 82773)
+- **WHEN** the owner sends a message whose `content` carries the draft as a file part
+- **THEN** the streamed request to the model carries the draft's text; a draft named only in the message's `attachments` property is stored but not read
 
 #### Scenario: Unpaid portal
 

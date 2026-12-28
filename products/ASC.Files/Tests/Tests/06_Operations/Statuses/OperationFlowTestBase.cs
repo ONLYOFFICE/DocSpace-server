@@ -115,9 +115,9 @@ public abstract class OperationFlowTestBase(
     }
 
     /// <summary>Waits until the count reaches <paramref name="expected"/> or the deadline passes; returns the last count read.</summary>
-    protected async Task<int> WaitForCount(Func<Task<int>> read, int expected)
+    protected async Task<int> WaitForCount(Func<Task<int>> read, int expected, int timeoutSeconds = 30)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
 
         while (true)
         {
@@ -165,10 +165,12 @@ public abstract class OperationFlowTestBase(
         }
     }
 
-    /// <summary>The finished record of an operation; this read also hands it out.</summary>
-    protected async Task<FileOperationDto> FinishedRecord(string id)
+    /// <summary>
+    /// The finished record of an operation; this read also hands it out. After a terminate, pass its answer as <paramref name="terminated"/>: that answer lists the caller's operations too, so a record finished by then was handed out in it and no later read finds it.
+    /// </summary>
+    protected async Task<FileOperationDto> FinishedRecord(string id, List<FileOperationDto>? terminated = null)
     {
-        var record = await PollOperation(id, o => o.Finished);
+        var record = terminated?.Find(o => o.Id == id && o.Finished) ?? await PollOperation(id, o => o.Finished);
 
         record.Should().NotBeNull("the operation is still known");
         record!.Finished.Should().BeTrue();

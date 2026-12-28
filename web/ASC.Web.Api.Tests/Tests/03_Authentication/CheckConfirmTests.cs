@@ -43,13 +43,14 @@ public class CheckConfirmTests(
     : BaseTest(fixture)
 {
     /// <summary>
-    /// Bug 84502: type=EmpInvite without <c>emplType</c> answered 403 with the raw .NET message
+    /// Bug 84502: type=EmpInvite without <c>emplType</c> answers 403 with the raw .NET message
     /// "Nullable object must have a value." — <c>EmailValidationKeyModelHelper.ValidateAsync</c>
     /// cast the nullable employee type with no null check (the LinkInvite branch uses
     /// <c>emplType ?? default</c>). The correct status is not specified anywhere, so the test only
     /// asserts what is clearly wrong: an unhandled exception message in the body and a 403 for a
     /// request that is merely incomplete.
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84502")]
     [Fact]
     public async Task CheckConfirm_EmpInviteWithoutEmployeeType_DoesNotSurfaceInternalException()

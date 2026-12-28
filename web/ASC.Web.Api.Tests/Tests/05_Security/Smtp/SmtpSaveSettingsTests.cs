@@ -120,10 +120,11 @@ public class SmtpSaveSettingsTests(
     }
 
     /// <summary>
-    /// Bug 86198: the save action still carried "//TODO: Add validation check", so only the DTO attributes ran and a
-    /// malformed sender address or server name was stored and refused nowhere.
+    /// Bug 86198: the save action still carries "//TODO: Add validation check", so only the DTO attributes run and a
+    /// malformed sender address or server name is stored and refused nowhere.
     /// </summary>
     [Theory]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86198")]
     [InlineData("SenderAddress", "not-an-email")]
     [InlineData("Host", "not a host !!")]
