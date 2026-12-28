@@ -673,8 +673,9 @@ a whole (403).
 
 #### Scenario: Locked, editing and unsupported
 
-- **WHEN** a User copies a file the Owner locked, a file the Owner is editing, or the Owner copies a file whose extension is not vectorisable into the Knowledge folder of an AI room
+- **WHEN** a User who is not a member of the room copies a file the Owner locked or is editing there, or the Owner copies a file whose extension is not vectorisable into the Knowledge folder of an AI room
 - **THEN** the system rejects each request (403)
+- **AND** a Room manager's copy of a file another member locked, or of a folder that holds a locked file and one open for editing, arrives at the destination and leaves the originals in place
 
 #### Scenario: PDF form into a Form filling room
 
@@ -1091,8 +1092,8 @@ named file. Unknown file 404, no access 403, anonymous 401. Which roles may lock
 
 #### Scenario: Lock blocks others
 
-- **WHEN** another account tries to delete or copy a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
-- **THEN** the deletion, the copy, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
+- **WHEN** another account tries to delete a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
+- **THEN** the deletion, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
 
 ### Requirement: Where a file can be locked and who releases a lock
 

@@ -73,4 +73,72 @@ public class FileMarkerSharedTaskTests
     {
         FileMarker.IsMarkedOnItsOwn(new File<string>(null) { Id = "sbox-1-7", Title = "Report.docx", RootFolderType = FolderType.USER }).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task MarkInParts_ReadOfOnePartFails_TheFilesOfTheOtherPartsAreMarked()
+    {
+        List<int> marked = [];
+        List<Exception> failures = [];
+
+        await FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
+            part => part.Contains(3) ? throw new InvalidOperationException("the database does not answer") : Task.FromResult(part.ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                marked.Add(file.Id);
+
+                return Task.CompletedTask;
+            },
+            failures.Add);
+
+        marked.Should().Equal(1, 2, 5);
+        failures.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task MarkInParts_MarkOfOneFileFails_TheFilesAfterItAreMarked()
+    {
+        List<int> marked = [];
+        List<Exception> failures = [];
+
+        await FileMarker.MarkInPartsAsync<int>([1, 2, 3], 2,
+            part => Task.FromResult(part.ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                if (file.Id == 1)
+                {
+                    throw new InvalidOperationException("the recipients cannot be read");
+                }
+
+                marked.Add(file.Id);
+
+                return Task.CompletedTask;
+            },
+            failures.Add);
+
+        marked.Should().Equal(2, 3);
+        failures.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task MarkInParts_FileTheReadDoesNotReturn_GetsNoMark()
+    {
+        List<int> marked = [];
+
+        await FileMarker.MarkInPartsAsync<int>([1, 2, 3], 10,
+            part => Task.FromResult(part.Where(id => id != 2).ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                marked.Add(file.Id);
+
+                return Task.CompletedTask;
+            },
+            _ => { });
+
+        marked.Should().Equal(1, 3);
+    }
+
+    private static File<int> NewFile(int id)
+    {
+        return new File<int>(null) { Id = id, Title = "Report.docx", RootFolderType = FolderType.USER };
+    }
 }

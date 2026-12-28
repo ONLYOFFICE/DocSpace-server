@@ -47,8 +47,14 @@ public class DistributedTaskQueue<T>(
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
     public static readonly int INSTANCE_ID = Environment.ProcessId;
 
+    /// <summary>The seconds between two passes of the cleaner of a process (<see cref="DistributedTaskQueueService{T}"/>).</summary>
+    public const int CleanerPeriodInSeconds = 10;
+
     // how long the cache keeps the record of a task after its last change, and the mark of its cancel
     private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
+
+    // the cleaner of a process keeps one queue object, so this limits the warning per process and queue
+    private readonly WarningThrottle _renewalFailures = new();
 
     private string _name;
     public string LockKey => $"{Name}_lock";
@@ -208,22 +214,65 @@ public class DistributedTaskQueue<T>(
 
     /// <summary>
     /// Renews the records of the tasks this process has put into its channel and no worker thread has taken yet, so
-    /// that the cleaner of no process takes such a task for an abandoned one and drops its record: a task that waits
-    /// for a thread publishes nothing by itself. A task whose record is gone (removed by <see cref="DequeueTask"/>)
-    /// gets none back here, and a task a thread has taken meanwhile publishes for itself.
+    /// that the cleaner of no process takes such a task for an abandoned one and drops its record, as long as the
+    /// passes of this process come and the cache takes the write: a task that waits for a thread publishes nothing
+    /// by itself. A record is written again once <see cref="IsDueForRenewal"/> says so,
+    /// not on every pass. Left alone: a task whose record is gone (removed by <see cref="DequeueTask"/>), a record
+    /// something else has written since this task published last (an earlier task with the same id that still runs
+    /// keeps that record, and its final state is not replaced), and a task a thread has taken meanwhile, which
+    /// publishes for itself. The record is read right before the write, not together with it: one removed between
+    /// the two is written back, as it is when the task gets a thread and publishes its progress. A record that
+    /// cannot be renewed does not stop the pass: the failures of a pass are reported in one line after it, and a
+    /// cache that stays down is not reported on every pass (<see cref="WarningThrottle"/>).
     /// </summary>
     public async Task KeepWaitingTasksAsync()
     {
+        var now = DateTime.UtcNow;
+        var failed = 0;
+        Exception failure = null;
+
         foreach (var task in waitList.Snapshot())
         {
-            if (await PeekTask(task.Id) == null || !waitList.Contains(task))
+            if (!IsDueForRenewal(task.LastModifiedOn, now, TimeUntilUnregisterInSeconds))
             {
                 continue;
             }
 
-            task.Publication ??= GetPublication();
-            await task.PublishChanges();
+            try
+            {
+                var record = await PeekTask(task.Id);
+
+                if (record == null || record.LastModifiedOn > task.LastModifiedOn || !waitList.Contains(task))
+                {
+                    continue;
+                }
+
+                task.Publication ??= GetPublication();
+                await task.PublishChanges();
+            }
+            catch (Exception e)
+            {
+                // the cache did not answer for this record: the others are still renewed, and so is this one on the next pass
+                failure ??= e;
+                failed++;
+            }
         }
+
+        if (failure != null && _renewalFailures.ShouldLog())
+        {
+            logger.WarningKeepWaitingTasks(_name, failed, failure);
+        }
+    }
+
+    /// <summary>
+    /// Whether the record of a waiting task is written again on this pass of the cleaner: once it is older than half
+    /// of what a cleaner keeps an unchanged record for, less one pass (<see cref="CleanerPeriodInSeconds"/>). The
+    /// next pass comes one period later, so passes that come on time renew a record before it reaches half that age.
+    /// With a lifetime of two periods or less every pass renews.
+    /// </summary>
+    public static bool IsDueForRenewal(DateTime lastModifiedOn, DateTime now, int timeUntilUnregisterInSeconds)
+    {
+        return now - lastModifiedOn >= TimeSpan.FromSeconds(Math.Max(0, timeUntilUnregisterInSeconds / 2 - CleanerPeriodInSeconds));
     }
 
     private Func<DistributedTask, Task> GetPublication()
@@ -304,7 +353,7 @@ public class DistributedTaskQueueService<T>(
 ) : BackgroundService where T : DistributedTask
 {
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellations = new();
-    private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
+    private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(DistributedTaskQueue<T>.CleanerPeriodInSeconds));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

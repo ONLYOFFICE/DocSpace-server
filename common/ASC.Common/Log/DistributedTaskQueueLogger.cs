@@ -39,4 +39,7 @@ internal static partial class DistributedTaskQueueLogger
 
     [LoggerMessage(LogLevel.Trace, "Publication DistributedTask '{DistributedTaskId}' by instanse id '{instanceId}' ")]
     public static partial void TracePublicationDistributedTask(this ILogger logger, string DistributedTaskId, int instanceId);
+
+    [LoggerMessage(LogLevel.Warning, "The records of {count} waiting tasks of the queue '{queueName}' were not renewed on this pass")]
+    public static partial void WarningKeepWaitingTasks(this ILogger logger, string queueName, int count, Exception exception);
 }

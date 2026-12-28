@@ -107,6 +107,71 @@ public sealed class DistributedTaskWaitingRecordTests : IDisposable
     }
 
     [Fact]
+    public async Task KeepWaitingTasks_OneRecordCannotBeRenewed_TheOthersAreRenewedAndThePassEnds()
+    {
+        var queue = CreateQueue();
+        var broken = new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() };
+        var task = new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() };
+        await queue.EnqueueTask(broken);
+        await queue.EnqueueTask(task);
+        await MakeRecordOldAsync(queue, broken);
+        await MakeRecordOldAsync(queue, task);
+        broken.Publication = _ => throw new InvalidOperationException("the cache does not answer");
+
+        await queue.KeepWaitingTasksAsync();
+
+        (await queue.PeekTask(task.Id)).LastModifiedOn.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(Lifetime / 2));
+    }
+
+    [Fact]
+    public async Task KeepWaitingTasks_RecordIsYoungerThanTheRenewalAge_IsNotWritten()
+    {
+        var queue = CreateQueue();
+        var task = new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() };
+        await queue.EnqueueTask(task);
+        var written = DateTime.UtcNow.AddSeconds(-5);
+        task.LastModifiedOn = written;
+
+        await queue.KeepWaitingTasksAsync();
+
+        (await queue.PeekTask(task.Id)).LastModifiedOn.Should().Be(written);
+    }
+
+    [Fact]
+    public async Task KeepWaitingTasks_RecordWrittenSinceByAnEarlierTaskWithTheSameId_IsLeftAlone()
+    {
+        var queue = CreateQueue();
+        var waiting = new ASC.Common.Threading.DistributedTask { Id = "report" };
+        await queue.EnqueueTask(waiting);
+        waiting.LastModifiedOn = DateTime.UtcNow.AddSeconds(-(Lifetime + 1));
+
+        // the earlier task with that id ended after the later one was put into the queue: its final state is the record
+        var ended = new ASC.Common.Threading.DistributedTask { Id = "report", Status = DistributedTaskStatus.Completed, LastModifiedOn = DateTime.UtcNow.AddSeconds(-30) };
+        await _cache.SetAsync(ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>.QUEUE_DEFAULT_PREFIX + QueueName + ended.Id, ended, TimeSpan.FromDays(1), token: TestContext.Current.CancellationToken);
+
+        await queue.KeepWaitingTasksAsync();
+
+        var record = await queue.PeekTask("report");
+
+        record.Status.Should().Be(DistributedTaskStatus.Completed);
+        record.LastModifiedOn.Should().Be(ended.LastModifiedOn);
+    }
+
+    [Theory]
+    [InlineData(60, 19, false)]
+    [InlineData(60, 20, true)]
+    [InlineData(600, 289, false)]
+    [InlineData(600, 290, true)]
+    [InlineData(20, 0, true)]
+    [InlineData(0, 0, true)]
+    public void IsDueForRenewal_HalfTheLifetimeLessOnePassOfTheCleaner(int lifetimeInSeconds, int ageInSeconds, bool due)
+    {
+        var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+
+        ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>.IsDueForRenewal(now.AddSeconds(-ageInSeconds), now, lifetimeInSeconds).Should().Be(due);
+    }
+
+    [Fact]
     public async Task Worker_TakesTheTask_TheTaskNoLongerWaits()
     {
         var queue = CreateQueue();

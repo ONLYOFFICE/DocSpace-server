@@ -41,10 +41,14 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public sealed class TenantSettingsCacheRefreshTests
 {
-    private static readonly TimeSpan _duration = TimeSpan.FromSeconds(4);
-    private static readonly TimeSpan _pastThreshold = TimeSpan.FromMilliseconds(2400);
-    private static readonly TimeSpan _pastDuration = TimeSpan.FromMilliseconds(4400);
-    private static readonly TimeSpan _atOnce = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _duration = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan _pastThreshold = TimeSpan.FromMilliseconds(3300);
+    private static readonly TimeSpan _pastDuration = TimeSpan.FromMilliseconds(6400);
+
+    // a reader that does not wait ends long before this; one that waits is held by the test until it is let go
+    private static readonly TimeSpan _atOnce = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _stillWaiting = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _refreshed = TimeSpan.FromSeconds(10);
 
     [Fact]
     public void ApplySettingsOptions_KeepsASettingTwoMinutesAndRefreshesItFromTheMiddleOfThat()
@@ -60,7 +64,7 @@ public sealed class TenantSettingsCacheRefreshTests
     [Fact]
     public async Task FusionCache_EagerRefresh_SynchronousReadersGetTheKnownValueWhileTheFactoryRuns()
     {
-        using var cache = new FusionCache(new FusionCacheOptions());
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
         using var factoryMayEnd = new ManualResetEventSlim(false);
         using var factoryStarted = new ManualResetEventSlim(false);
 
@@ -85,7 +89,7 @@ public sealed class TenantSettingsCacheRefreshTests
         factoryStarted.Wait(_atOnce, TestContext.Current.CancellationToken).Should().BeTrue("the first reader past the threshold starts the refresh");
         factoryMayEnd.Set();
 
-        var deadline = DateTime.UtcNow + _atOnce;
+        var deadline = DateTime.UtcNow + _refreshed;
         string? value;
         do
         {
@@ -103,7 +107,7 @@ public sealed class TenantSettingsCacheRefreshTests
     public async Task FusionCache_AnEntryThatRanOut_ASynchronousReaderWaitsForTheFactory()
     {
         // what the refresh above keeps the readers of a setting from: without it every reader waits here
-        using var cache = new FusionCache(new FusionCacheOptions());
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
         using var factoryMayEnd = new ManualResetEventSlim(false);
 
         cache.GetOrSet<string>("setting", (_, _) => "known", Apply, token: TestContext.Current.CancellationToken);
@@ -116,10 +120,142 @@ public sealed class TenantSettingsCacheRefreshTests
             return "new";
         }, Apply), TestContext.Current.CancellationToken);
 
-        (await Task.WhenAny(read, Task.Delay(_atOnce, TestContext.Current.CancellationToken))).Should().NotBeSameAs(read);
+        (await Task.WhenAny(read, Task.Delay(_stillWaiting, TestContext.Current.CancellationToken))).Should().NotBeSameAs(read);
 
         factoryMayEnd.Set();
         (await read).Should().Be("new");
+    }
+
+    /// <summary>
+    /// A setting saved while a read of it runs. The read took the row before the save; the save drops the entry by
+    /// its tag (<c>CachedTenantService.SetTenantSettingsAsync</c>), and the read ends after that. A reader that comes
+    /// after the save waits for the read that runs. When that read is the refresh of an entry in use, the cache
+    /// keeps what it took: the reader gets the value from before the save, and the entry holds it until it is
+    /// refreshed again or runs out. When it is the first read of a setting that has no entry, its value is not
+    /// kept: the reader reads again and gets the saved value. The save of a setting answers the first case
+    /// (<c>CachedTenantService.DropSavedSettingAsync</c>, the tests below).
+    /// </summary>
+    [Theory]
+    [InlineData(true, "read before the save")]
+    [InlineData(false, "read after the save")]
+    public async Task FusionCache_ARemoveByTagWhileAFactoryRuns_OnlyTheRefreshOfAnEntryInUseKeepsWhatItRead(bool refreshOfAnEntryInUse, string kept)
+    {
+        const string tag = "settings-tag";
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
+        using var factoryMayEnd = new ManualResetEventSlim(false);
+        using var factoryStarted = new ManualResetEventSlim(false);
+
+        string ReadBeforeTheSave()
+        {
+            return cache.GetOrSet<string>("setting", (_, _) =>
+            {
+                factoryStarted.Set();
+                factoryMayEnd.Wait(TestContext.Current.CancellationToken);
+
+                return "read before the save";
+            }, Apply, [tag]);
+        }
+
+        if (refreshOfAnEntryInUse)
+        {
+            cache.GetOrSet<string>("setting", (_, _) => "known", Apply, [tag], TestContext.Current.CancellationToken);
+            await Task.Delay(_pastThreshold, TestContext.Current.CancellationToken);
+
+            ReadBeforeTheSave().Should().Be("known");
+        }
+        else
+        {
+            _ = Task.Run(ReadBeforeTheSave, TestContext.Current.CancellationToken);
+        }
+
+        factoryStarted.Wait(_atOnce, TestContext.Current.CancellationToken).Should().BeTrue("the read of the setting has begun");
+
+        await cache.RemoveByTagAndNotifyAsync(tag, TestContext.Current.CancellationToken);
+
+        var read = Task.Run(() => cache.GetOrSet<string>("setting", (_, _) => "read after the save", Apply, [tag]), TestContext.Current.CancellationToken);
+        (await Task.WhenAny(read, Task.Delay(_stillWaiting, TestContext.Current.CancellationToken))).Should().NotBeSameAs(read, "the reader after the removal waits for the read that runs");
+        factoryMayEnd.Set();
+
+        (await read).Should().Be(kept);
+        cache.GetOrDefault<string>("setting", token: TestContext.Current.CancellationToken).Should().Be(kept);
+    }
+
+    /// <summary>
+    /// The save of a setting against the case above: a background read that took the row before the save and ends
+    /// after the removal does not leave its value in the cache of the process that saved.
+    /// </summary>
+    [Fact]
+    public async Task DropSavedSetting_ABackgroundReadFromBeforeTheSaveEndsAfterIt_TheNextReaderReadsTheSavedValue()
+    {
+        const string tag = "settings-tag";
+        byte[] before = [1];
+        byte[] saved = [2];
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
+        using var factoryMayEnd = new ManualResetEventSlim(false);
+        using var factoryStarted = new ManualResetEventSlim(false);
+
+        cache.GetOrSet<byte[]>("setting", (_, _) => before, Apply, [tag], TestContext.Current.CancellationToken);
+        await Task.Delay(_pastThreshold, TestContext.Current.CancellationToken);
+
+        // the reader that starts the background read, which takes the row as it was before the save
+        cache.GetOrSet<byte[]>("setting", (_, _) =>
+        {
+            factoryStarted.Set();
+            factoryMayEnd.Wait(TestContext.Current.CancellationToken);
+
+            return before;
+        }, Apply, [tag], TestContext.Current.CancellationToken).Should().Equal(before);
+        factoryStarted.Wait(_atOnce, TestContext.Current.CancellationToken).Should().BeTrue("the background read of the setting has begun");
+
+        var readsAfterTheSave = 0;
+        var drop = Task.Run(() => CachedTenantService.DropSavedSettingAsync(cache, "setting", tag, () =>
+        {
+            Interlocked.Increment(ref readsAfterTheSave);
+
+            return Task.FromResult(saved);
+        }), TestContext.Current.CancellationToken);
+        (await Task.WhenAny(drop, Task.Delay(_stillWaiting, TestContext.Current.CancellationToken))).Should().NotBeSameAs(drop, "the save waits for the background read that runs");
+
+        factoryMayEnd.Set();
+        await drop;
+
+        cache.GetOrSet<byte[]>("setting", (_, _) => saved, Apply, [tag], TestContext.Current.CancellationToken).Should().Equal(saved);
+        readsAfterTheSave.Should().Be(0, "the save got the value of the background read and dropped it");
+    }
+
+    [Fact]
+    public async Task DropSavedSetting_NoReadOfTheSettingRuns_TheEntryHoldsTheRowReadAfterTheSave()
+    {
+        const string tag = "settings-tag";
+        byte[] before = [1];
+        byte[] saved = [2];
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
+        cache.GetOrSet<byte[]>("setting", (_, _) => before, Apply, [tag], TestContext.Current.CancellationToken);
+
+        var readsAfterTheSave = 0;
+        await CachedTenantService.DropSavedSettingAsync(cache, "setting", tag, () =>
+        {
+            Interlocked.Increment(ref readsAfterTheSave);
+
+            return Task.FromResult(saved);
+        });
+
+        readsAfterTheSave.Should().Be(1);
+        cache.GetOrSet<byte[]>("setting", (_, _) => before, Apply, [tag], TestContext.Current.CancellationToken).Should().Equal(saved, "the reader after the save takes the entry the save left");
+    }
+
+    [Fact]
+    public async Task DropSavedSetting_TheReadAfterTheSaveFails_TheSaveGoesOnAndTheNextReaderReads()
+    {
+        const string tag = "settings-tag";
+        byte[] before = [1];
+        byte[] saved = [2];
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
+        cache.GetOrSet<byte[]>("setting", (_, _) => before, Apply, [tag], TestContext.Current.CancellationToken);
+
+        await CachedTenantService.DropSavedSettingAsync(cache, "setting", tag, () => throw new InvalidOperationException("the database does not answer"));
+
+        cache.GetOrSet<byte[]>("setting", (_, _) => saved, Apply, [tag], TestContext.Current.CancellationToken).Should().Equal(saved);
     }
 
     private static void Apply(FusionCacheEntryOptions options)

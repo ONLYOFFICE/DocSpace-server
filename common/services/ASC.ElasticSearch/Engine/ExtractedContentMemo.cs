@@ -44,7 +44,9 @@ namespace ASC.ElasticSearch;
 /// </summary>
 /// <remarks>
 /// The entries live in the memory cache of the process: each process learns them for itself, and losing one costs
-/// one more parse. The key holds the tenant and the index, so a content is never taken from another portal.
+/// one more parse. The key holds the tenant and the index, so a content is never taken from another portal, and
+/// how many times the process has seen the index cleared: an index created in place of a cleared one numbers its
+/// writes from the start, so a document there can repeat the write an entry names while it holds another content.
 /// </remarks>
 [Singleton]
 public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
@@ -54,6 +56,13 @@ public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
 
     /// <summary>A longer extraction is not kept in memory: it is read from the document it was made for.</summary>
     internal const int MaxKeptExtraction = 2 * 1024;
+
+    /// <summary>
+    /// The answer to a read of an extraction is read no further than this many bytes: the text extracted from a
+    /// content has no limit of its own (a packed document of <see cref="MaxContentLength"/> can hold far more text),
+    /// and the answer is held in memory whole. A content with a longer one goes to the pipeline each time.
+    /// </summary>
+    internal const int MaxReadExtraction = MaxContentLength;
 
     /// <summary>How long a content is remembered after it was last parsed or first taken from its document.</summary>
     internal static readonly TimeSpan Duration = TimeSpan.FromMinutes(5);
@@ -69,9 +78,10 @@ public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
 
     private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
 
-    internal static string GetExtractedContentCacheKey(int tenantId, string indexName, string hash)
+    /// <param name="cleared">How many times the process has seen the index cleared (<see cref="BaseIndexerHelper.ClearedCount"/>).</param>
+    internal static string GetExtractedContentCacheKey(int tenantId, string indexName, int cleared, string hash)
     {
-        return tenantId + "extractedcontent" + indexName + hash;
+        return $"{tenantId}extractedcontent{indexName}:{cleared.ToString(CultureInfo.InvariantCulture)}:{hash}";
     }
 
     /// <summary>
@@ -91,16 +101,16 @@ public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
         return Convert.ToHexString(hash);
     }
 
-    internal async Task<KnownContent> FindAsync(int tenantId, string indexName, string hash)
+    internal async Task<KnownContent> FindAsync(int tenantId, string indexName, int cleared, string hash)
     {
-        var known = await _cache.TryGetAsync<KnownContent>(GetExtractedContentCacheKey(tenantId, indexName, hash));
+        var known = await _cache.TryGetAsync<KnownContent>(GetExtractedContentCacheKey(tenantId, indexName, cleared, hash));
 
         return known.HasValue ? known.Value : null;
     }
 
-    internal async Task RememberAsync(int tenantId, string indexName, string hash, KnownContent known)
+    internal async Task RememberAsync(int tenantId, string indexName, int cleared, string hash, KnownContent known)
     {
-        await _cache.SetAsync(GetExtractedContentCacheKey(tenantId, indexName, hash), known, Duration);
+        await _cache.SetAsync(GetExtractedContentCacheKey(tenantId, indexName, cleared, hash), known, Duration);
     }
 
     /// <summary>
@@ -110,6 +120,7 @@ public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
     /// </summary>
     internal static byte[] ReadExtraction(ReadOnlyMemory<byte> answer, long sequenceNumber, long primaryTerm)
     {
+        // walked as a document, not read into a type: the extraction is passed on as the JSON the index gave
         using var json = JsonDocument.Parse(answer);
         var root = json.RootElement;
 
@@ -149,4 +160,88 @@ public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
 /// <param name="PrimaryTerm">The primary term of that write.</param>
 /// <param name="Attachment">The extraction as JSON, once it was read from the document and is short enough to keep.</param>
 /// <param name="TooLongToKeep">The extraction of this content was read once and is longer than what is kept: a document parsed for it is not asked for its extraction again.</param>
-internal sealed record KnownContent(string Id, long SequenceNumber, long PrimaryTerm, byte[] Attachment, bool TooLongToKeep = false);
+/// <param name="TooLongToRead">The answer with the extraction of this content was longer than <see cref="ExtractedContentMemo.MaxReadExtraction"/>: the content is parsed for each document, and no document is asked for its extraction.</param>
+internal sealed record KnownContent(string Id, long SequenceNumber, long PrimaryTerm, byte[] Attachment, bool TooLongToKeep = false, bool TooLongToRead = false);
+
+/// <summary>What a read of an extraction gave.</summary>
+/// <param name="Extraction">The extraction as JSON, or null when the document cannot give it.</param>
+/// <param name="TooLong">The answer was longer than <see cref="ExtractedContentMemo.MaxReadExtraction"/> and was not read to its end.</param>
+internal readonly record struct ExtractionRead(byte[] Extraction, bool TooLong);
+
+/// <summary>The answer of OpenSearch as bytes, read no further than a limit.</summary>
+public sealed class BoundedBytesResponse : OpenSearchResponseBase
+{
+    /// <summary>The body, or null when there was none or it is longer than the limit.</summary>
+    public byte[] Body { get; init; }
+
+    /// <summary>The body is longer than the limit: the rest of it was not read.</summary>
+    public bool TooLong { get; init; }
+}
+
+/// <summary>
+/// Reads an answer into a <see cref="BoundedBytesResponse"/> from the stream the client hands over, and stops at the
+/// limit. With trace logging of the client on (<see cref="Client"/> sets DisableDirectStreaming then) the client
+/// itself has read the whole answer into memory before this.
+/// </summary>
+internal sealed class BoundedBytesResponseBuilder(int limit) : CustomResponseBuilderBase
+{
+    private const int BufferSize = 16 * 1024;
+
+    // whether the bytes just read still belong to an answer no longer than the limit
+    private bool Fits(long kept, int read)
+    {
+        return kept + read <= limit;
+    }
+
+    public override object DeserializeResponse(IOpenSearchSerializer serializer, IApiCallDetails response, Stream stream)
+    {
+        using var body = new MemoryStream();
+        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+
+        try
+        {
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (!Fits(body.Length, read))
+                {
+                    return new BoundedBytesResponse { TooLong = true };
+                }
+
+                body.Write(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return new BoundedBytesResponse { Body = body.ToArray() };
+    }
+
+    public override async Task<object> DeserializeResponseAsync(IOpenSearchSerializer serializer, IApiCallDetails response, Stream stream, CancellationToken ctx = default)
+    {
+        using var body = new MemoryStream();
+        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(buffer, ctx)) > 0)
+            {
+                if (!Fits(body.Length, read))
+                {
+                    return new BoundedBytesResponse { TooLong = true };
+                }
+
+                body.Write(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return new BoundedBytesResponse { Body = body.ToArray() };
+    }
+}

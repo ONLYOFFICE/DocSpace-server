@@ -277,7 +277,7 @@ public class FolderTreeOperationsTests(AspireAppFixture fixture) : BaseTest(fixt
             results = await WaitLongOperation(StartedOperation(results)?.Id) ?? [];
         }
 
-        results.Should().OnlyContain(r => r.Finished && string.IsNullOrEmpty(r.Error));
+        results.Should().NotBeEmpty().And.OnlyContain(r => r.Finished && string.IsNullOrEmpty(r.Error));
     }
 
     private async Task<FolderDto> FolderAsync(int folderId)

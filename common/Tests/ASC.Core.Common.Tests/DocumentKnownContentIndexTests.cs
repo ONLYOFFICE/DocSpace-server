@@ -52,9 +52,9 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(6, Content(1));
 
         index.Requests.Should().HaveCount(3);
-        index.Requests[0].Should().StartWith("PUT /probe_document/_doc/5 pipeline=attachments&refresh=true ");
+        Route(index.Requests[0]).Should().Be("PUT /probe_document/_doc/5 pipeline=attachments&refresh=true");
         index.Requests[1].Should().Be("GET /probe_document/_doc/5 _source_includes=document.attachment%2Cdocument.attachmentError ");
-        index.Requests[2].Should().StartWith("PUT /probe_document/_doc/6 refresh=true ");
+        Route(index.Requests[2]).Should().Be("PUT /probe_document/_doc/6 refresh=true");
 
         var sent = JsonNode.Parse(index.Requests[2][index.Requests[2].IndexOf('{')..])!;
         sent["document"]!.ToJsonString().Should().Be(JsonNode.Parse($$"""{"attachment":{{Attachment}}}""")!.ToJsonString());
@@ -73,7 +73,7 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(7, Content(1));
 
         index.Requests.Should().HaveCount(4);
-        index.Requests[3].Should().StartWith("PUT /probe_document/_doc/7 refresh=true ");
+        Route(index.Requests[3]).Should().Be("PUT /probe_document/_doc/7 refresh=true");
         JsonNode.Parse(index.Requests[3][index.Requests[3].IndexOf('{')..])!["document"]!["attachment"]!["content_length"]!.GetValue<int>().Should().Be(15);
     }
 
@@ -90,7 +90,94 @@ public class DocumentKnownContentIndexTests
 
         index.Requests.Select(r => r[..r.IndexOf(' ', 4)]).Should().Equal(
             "PUT /probe_document/_doc/5", "GET /probe_document/_doc/5", "PUT /probe_document/_doc/6", "GET /probe_document/_doc/5", "PUT /probe_document/_doc/7");
-        index.Requests[4].Should().StartWith("PUT /probe_document/_doc/7 refresh=true ");
+        Route(index.Requests[4]).Should().Be("PUT /probe_document/_doc/7 refresh=true");
+    }
+
+    [Fact]
+    public async Task ExtractionWhoseAnswerIsLongerThanIsRead_IsParsedForEachDocument_AndNoDocumentIsAskedAgain()
+    {
+        var text = new string('a', ASC.ElasticSearch.ExtractedContentMemo.MaxReadExtraction);
+        using var index = new IndexStub { Source = "{\"document\":{\"attachment\":{\"content\":\"" + text + "\"}}}" };
+        var indexer = index.Indexer();
+
+        await indexer.IndexAsync(5, Content(1));
+        await indexer.IndexAsync(6, Content(1));
+        await indexer.IndexAsync(7, Content(1));
+
+        index.Requests.Select(r => r[..r.IndexOf(' ', r.IndexOf(' ', 4) + 1)]).Should().Equal(
+            "PUT /probe_document/_doc/5 pipeline=attachments&refresh=true",
+            "GET /probe_document/_doc/5 _source_includes=document.attachment%2Cdocument.attachmentError",
+            "PUT /probe_document/_doc/6 pipeline=attachments&refresh=true",
+            "PUT /probe_document/_doc/7 pipeline=attachments&refresh=true");
+    }
+
+    [Fact]
+    public async Task IndexClearedSinceTheContentWasParsed_TheContentIsParsedAgain_AndItsOldDocumentIsNotAsked()
+    {
+        using var index = new IndexStub();
+        var indexer = index.Indexer();
+
+        await indexer.IndexAsync(5, Content(1));
+        await index.Helper.ClearAsync(new DocumentContentIndexTests.ProbeDocument());
+        await indexer.IndexAsync(6, Content(1));
+
+        index.Requests.Select(r => r[..r.IndexOf(' ', r.IndexOf(' ', 4) + 1)]).Should().Equal(
+            "PUT /probe_document/_doc/5 pipeline=attachments&refresh=true",
+            "PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(11, true)]
+    public async Task BoundedBytesResponseBuilder_ReadsAnAnswerUpToItsLimit_AndNoFurther(int length, bool tooLong)
+    {
+        var builder = new ASC.ElasticSearch.BoundedBytesResponseBuilder(10);
+
+        var read = (ASC.ElasticSearch.BoundedBytesResponse)await builder.DeserializeResponseAsync(null!, null!, new MemoryStream(new byte[length]), TestContext.Current.CancellationToken);
+        var readSynchronously = (ASC.ElasticSearch.BoundedBytesResponse)builder.DeserializeResponse(null!, null!, new MemoryStream(new byte[length]));
+
+        read.TooLong.Should().Be(tooLong);
+        read.Body?.Length.Should().Be(tooLong ? null : length);
+        readSynchronously.TooLong.Should().Be(tooLong);
+        readSynchronously.Body?.Length.Should().Be(tooLong ? null : length);
+    }
+
+    /// <summary>
+    /// What the bound of <c>BoundedBytesResponseBuilder</c> rests on: the client gives a custom response builder the
+    /// stream of the answer itself, not a copy it has read into memory first.
+    /// </summary>
+    [Fact]
+    public async Task OpenSearchClient_CustomResponseBuilder_IsGivenTheStreamOfTheAnswer_NotACopyInMemory()
+    {
+        using var index = new IndexStub();
+        var builder = new StreamProbe();
+
+        await index.Client().Instance.LowLevel.GetAsync<ASC.ElasticSearch.BoundedBytesResponse>("probe_document", "5",
+            new OpenSearch.Net.GetRequestParameters { CustomResponseBuilder = builder }, TestContext.Current.CancellationToken);
+
+        builder.Stream.Should().NotBeNull();
+        builder.Stream.Should().NotBeAssignableTo<MemoryStream>();
+        builder.CouldSeek.Should().BeFalse();
+    }
+
+    private sealed class StreamProbe : OpenSearch.Net.CustomResponseBuilderBase
+    {
+        public Stream? Stream { get; private set; }
+
+        public bool CouldSeek { get; private set; }
+
+        public override object DeserializeResponse(OpenSearch.Net.IOpenSearchSerializer serializer, OpenSearch.Net.IApiCallDetails response, Stream stream)
+        {
+            Stream = stream;
+            CouldSeek = stream.CanSeek;
+
+            return new ASC.ElasticSearch.BoundedBytesResponse();
+        }
+
+        public override Task<object> DeserializeResponseAsync(OpenSearch.Net.IOpenSearchSerializer serializer, OpenSearch.Net.IApiCallDetails response, Stream stream, CancellationToken ctx = default)
+        {
+            return Task.FromResult(DeserializeResponse(serializer, response, stream));
+        }
     }
 
     [Fact]
@@ -128,14 +215,14 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(6, Content(1));
 
         index.Requests.Should().HaveCount(4);
-        index.Requests[2].Should().StartWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ");
-        index.Requests[3].Should().StartWith("GET /probe_document/_doc/6 ");
+        Route(index.Requests[2]).Should().Be("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
+        index.Requests[3].Should().Be("GET /probe_document/_doc/6 _source_includes=document.attachment%2Cdocument.attachmentError ");
 
         index.ReadSequenceNumber = id => IndexStub.WrittenSequenceNumber(id);
         await indexer.IndexAsync(7, Content(1));
 
-        index.Requests[4].Should().StartWith("GET /probe_document/_doc/6 ");
-        index.Requests[5].Should().StartWith("PUT /probe_document/_doc/7 refresh=true ");
+        index.Requests[4].Should().Be("GET /probe_document/_doc/6 _source_includes=document.attachment%2Cdocument.attachmentError ");
+        Route(index.Requests[5]).Should().Be("PUT /probe_document/_doc/7 refresh=true");
     }
 
     [Fact]
@@ -174,15 +261,15 @@ public class DocumentKnownContentIndexTests
 
         // the content repeats, so the second document is asked for its own extraction once it is parsed
         index.Requests.Should().HaveCount(4);
-        index.Requests[2].Should().StartWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ");
-        index.Requests[3].Should().StartWith("GET /probe_document/_doc/6 ");
+        Route(index.Requests[2]).Should().Be("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
+        index.Requests[3].Should().Be("GET /probe_document/_doc/6 _source_includes=document.attachment%2Cdocument.attachmentError ");
 
         await indexer.IndexAsync(7, Content(1));
 
         // and so is the third: a read that gave nothing says nothing about the next document
         index.Requests.Should().HaveCount(7);
-        index.Requests[5].Should().StartWith("PUT /probe_document/_doc/7 pipeline=attachments&refresh=true ");
-        index.Requests[6].Should().StartWith("GET /probe_document/_doc/7 ");
+        Route(index.Requests[5]).Should().Be("PUT /probe_document/_doc/7 pipeline=attachments&refresh=true");
+        index.Requests[6].Should().Be("GET /probe_document/_doc/7 _source_includes=document.attachment%2Cdocument.attachmentError ");
     }
 
     [Theory]
@@ -198,8 +285,8 @@ public class DocumentKnownContentIndexTests
 
         // neither the read of the first document nor the read of the second one after its parse stops the indexing
         index.Requests.Should().HaveCount(4);
-        index.Requests[2].Should().StartWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ");
-        index.Requests[3].Should().StartWith("GET /probe_document/_doc/6 ");
+        Route(index.Requests[2]).Should().Be("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
+        index.Requests[3].Should().Be("GET /probe_document/_doc/6 _source_includes=document.attachment%2Cdocument.attachmentError ");
     }
 
     [Fact]
@@ -212,7 +299,7 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(6, Content(2));
 
         index.Requests.Should().HaveCount(2);
-        index.Requests[1].Should().StartWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ");
+        Route(index.Requests[1]).Should().Be("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
     }
 
     [Fact]
@@ -225,7 +312,7 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(6, Content(1), tenantId: 2);
 
         index.Requests.Should().HaveCount(2);
-        index.Requests[1].Should().StartWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ");
+        Route(index.Requests[1]).Should().Be("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
     }
 
     [Theory]
@@ -241,7 +328,7 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(6, content);
 
         index.Requests.Should().HaveCount(requests);
-        index.Requests.Last().StartsWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ", StringComparison.Ordinal).Should().Be(requests == 2);
+        (Route(index.Requests.Last()) == "PUT /probe_document/_doc/6 pipeline=attachments&refresh=true").Should().Be(requests == 2);
     }
 
     [Fact]
@@ -254,7 +341,13 @@ public class DocumentKnownContentIndexTests
         await indexer.IndexAsync(6, Content(1));
 
         index.Requests.Should().HaveCount(2);
-        index.Requests[1].Should().StartWith("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true ");
+        Route(index.Requests[1]).Should().Be("PUT /probe_document/_doc/6 pipeline=attachments&refresh=true");
+    }
+
+    // the method, the path and the query of a recorded request, without its body
+    private static string Route(string request)
+    {
+        return request[..request.IndexOf(' ', request.IndexOf(' ', 4) + 1)];
     }
 
     private static byte[] Content(int seed)
@@ -279,6 +372,8 @@ public class DocumentKnownContentIndexTests
         public Func<string, long>? ReadSequenceNumber { get; set; }
 
         public List<string> Requests => [.. _requests];
+
+        public ASC.ElasticSearch.BaseIndexerHelper Helper { get; } = new(new MemoryCacheNotify<ASC.ElasticSearch.ClearIndexAction>());
 
         public IndexStub()
         {
@@ -327,7 +422,12 @@ public class DocumentKnownContentIndexTests
             return _writtenAgain.ContainsKey(id) ? 1000 + WrittenSequenceNumber(id) : WrittenSequenceNumber(id);
         }
 
-        public ProbeIndexer Indexer(bool withMemo = true)
+        public ElasticClient Client()
+        {
+            return new ElasticClient(NullLogger<ElasticClient>.Instance, Settings());
+        }
+
+        private ElasticSettings Settings()
         {
             var url = new Uri(_openSearch.Url);
             var configuration = new ConfigurationBuilder()
@@ -339,7 +439,13 @@ public class DocumentKnownContentIndexTests
                     ["elastic:Port"] = url.Port.ToString(CultureInfo.InvariantCulture)
                 })
                 .Build();
-            var settings = new ElasticSettings(new ConfigurationExtension(configuration));
+
+            return new ElasticSettings(new ConfigurationExtension(configuration));
+        }
+
+        public ProbeIndexer Indexer(bool withMemo = true)
+        {
+            var settings = Settings();
             var services = new ServiceCollection().AddTransient<DocumentContentIndexTests.ProbeDocument>();
 
             if (withMemo)
@@ -350,8 +456,7 @@ public class DocumentKnownContentIndexTests
                 services.AddSingleton<ASC.ElasticSearch.ExtractedContentMemo>();
             }
 
-            return new ProbeIndexer(new ElasticClient(NullLogger<ElasticClient>.Instance, settings),
-                new ASC.ElasticSearch.BaseIndexerHelper(new MemoryCacheNotify<ASC.ElasticSearch.ClearIndexAction>()), settings, services.BuildServiceProvider());
+            return new ProbeIndexer(new ElasticClient(NullLogger<ElasticClient>.Instance, settings), Helper, settings, services.BuildServiceProvider());
         }
 
         public void Dispose()

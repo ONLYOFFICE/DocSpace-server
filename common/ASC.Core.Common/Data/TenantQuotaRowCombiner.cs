@@ -154,7 +154,9 @@ public class TenantQuotaRowCombiner
     /// The rows of several calls as one write: one row per owner and path with the sum of its counters, the rows of
     /// owners first and the portal's rows last, each group ordered by path and owner. The portal's row is the one
     /// every write of the portal needs, so it is locked last, for the commit only; the fixed order of the owners keeps
-    /// two processes from locking the same two rows in opposite orders.
+    /// two processes of this version from locking the same two rows in opposite orders. A process of the version
+    /// before it wrote the rows as its caller gave them, the portal's row first: while both versions run next to each
+    /// other during an update, the two orders can meet.
     /// </summary>
     internal static List<TenantQuotaRow> Sum(IEnumerable<IReadOnlyList<TenantQuotaRow>> calls)
     {

@@ -169,9 +169,9 @@ public class DeletePermissionsCheck<T>(
     }
 
     /// <summary>
-    /// The files of a folder that is deleted as a whole: the answer of <see cref="CheckFilePermissionsAsync"/> for a
-    /// folder, the error of the first refused file in the order of the list, with the delete rights and the locks read
-    /// for <see cref="CheckBatchSize"/> files at once instead of file by file.
+    /// The files of a folder that is deleted as a whole: the error of the first file, in the order of the list, that
+    /// <see cref="CheckFilesPermissionsAsync"/> refuses, with the delete rights and the locks read for
+    /// <see cref="CheckBatchSize"/> files at once instead of file by file.
     /// </summary>
     public async Task<string> CheckFolderFilesPermissionsAsync(IReadOnlyList<File<T>> files, bool checkPermissions)
     {

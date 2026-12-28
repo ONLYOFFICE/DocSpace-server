@@ -656,7 +656,10 @@ public class EntryManager(IDaoFactory daoFactory,
                 total = readable.Count;
                 entries.AddRange(Paginate(readable, from, count));
 
-                await entryStatusManager.SetFileStatusAsync(entries.OfType<File<T>>().ToList());
+                var listed = entries.OfType<File<T>>().ToList();
+
+                await Task.WhenAll(entryStatusManager.SetFileStatusAsync(listed), entryStatusManager.SetFormInfoAsync(listed));
+
                 return (entries, total);
             }
 
@@ -1134,13 +1137,19 @@ public class EntryManager(IDaoFactory daoFactory,
     }
 
     /// <summary>
-    /// Sets the status of the entries of a virtual folder, which holds the internal and the third-party entries at the same time.
+    /// Sets the status of the entries of a virtual folder, which holds the internal and the third-party entries at the same time,
+    /// and reads what the responses of its forms and spreadsheets ask for, as the listing of a folder does.
     /// </summary>
     private async Task SetStatusAsync(List<FileEntry> entries)
     {
+        List<File<int>> internalFiles = [.. entries.OfType<File<int>>()];
+        List<File<string>> thirdPartyFiles = [.. entries.OfType<File<string>>()];
+
         await Task.WhenAll(
-            entryStatusManager.SetStatusAsync<int>([.. entries.OfType<File<int>>()], [.. entries.OfType<Folder<int>>()]),
-            entryStatusManager.SetStatusAsync<string>([.. entries.OfType<File<string>>()], [.. entries.OfType<Folder<string>>()]));
+            entryStatusManager.SetStatusAsync<int>(internalFiles, [.. entries.OfType<Folder<int>>()]),
+            entryStatusManager.SetStatusAsync<string>(thirdPartyFiles, [.. entries.OfType<Folder<string>>()]),
+            entryStatusManager.SetFormInfoAsync(internalFiles),
+            entryStatusManager.SetFormInfoAsync(thirdPartyFiles));
     }
 
     private static IEnumerable<FileEntry> Paginate(IEnumerable<FileEntry> entries, int from, int count)

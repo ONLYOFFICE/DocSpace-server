@@ -837,6 +837,16 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return _app.CreateHttpClient(resourceName, endpointName);
     }
 
+    /// <summary>
+    /// A client of the OpenSearch of the stack, for a test of how the engine itself behaves under what the index code
+    /// rests on (sequence numbers, the attachment pipeline). What the API answers from the index is asserted through
+    /// the API, not through this client.
+    /// </summary>
+    public HttpClient CreateSearchEngineClient()
+    {
+        return CreateHttpClient(AppHostConstants.OpensearchContainer, "http");
+    }
+
     /// <summary>The router (OpenResty) of this run, the address a browser of the stand opens.</summary>
     public static Uri RouterAddress => new($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/");
 

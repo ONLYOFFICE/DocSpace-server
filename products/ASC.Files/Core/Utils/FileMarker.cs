@@ -133,19 +133,53 @@ public class FileMarker(
     /// its own, as the task of one file does it. A file is marked as it was read: one deleted or moved after its part
     /// was read and before its turn is still marked from that state.
     /// </summary>
-    private async Task ExecMarkFilesAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
+    private Task ExecMarkFilesAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
     {
         var folderDao = daoFactory.GetFolderDao<T>();
         var fileDao = daoFactory.GetFileDao<T>();
         var chains = new Dictionary<T, List<Folder<T>>>();
 
-        foreach (var part in obj.FileEntryIds.Chunk(MarkFilesReadSize))
+        return MarkInPartsAsync(obj.FileEntryIds, MarkFilesReadSize,
+            async part => await fileDao.GetFilesAsync(part).ToDictionaryAsync(f => f.Id),
+            async file =>
+            {
+                if (!chains.TryGetValue(file.ParentId, out var chain))
+                {
+                    chain = await folderDao.GetParentFoldersAsync(file.ParentId).Reverse().ToListAsync();
+                    chains.Add(file.ParentId, chain);
+                }
+
+                // the lists are the file's own: the marking adds to both of them
+                await ExecMarkAsNewAsync(file, [.. chain], [], obj.CurrentAccountId, socketManager);
+            },
+            e => logger.ErrorExecMarkFileAsNew(e));
+    }
+
+    /// <summary>
+    /// Walks the files of a shared task part by part. A part that cannot be read costs the marks of its own files, and
+    /// a file that cannot be marked costs its own mark: either failure is reported and the walk goes on. A file that
+    /// the read of its part does not return (deleted before the read) gets no mark.
+    /// </summary>
+    internal static async Task MarkInPartsAsync<T>(IReadOnlyList<T> fileIds, int partSize, Func<T[], Task<Dictionary<T, File<T>>>> readAsync,
+        Func<File<T>, Task> markAsync, Action<Exception> failed)
+    {
+        foreach (var part in fileIds.Chunk(partSize))
         {
-            var files = await fileDao.GetFilesAsync(part).ToDictionaryAsync(f => f.Id);
+            Dictionary<T, File<T>> files;
+
+            try
+            {
+                files = await readAsync(part);
+            }
+            catch (Exception e)
+            {
+                failed(e);
+
+                continue;
+            }
 
             foreach (var fileId in part)
             {
-                // a file deleted before its part was read gets no mark
                 if (!files.TryGetValue(fileId, out var file))
                 {
                     continue;
@@ -153,19 +187,11 @@ public class FileMarker(
 
                 try
                 {
-                    if (!chains.TryGetValue(file.ParentId, out var chain))
-                    {
-                        chain = await folderDao.GetParentFoldersAsync(file.ParentId).Reverse().ToListAsync();
-                        chains.Add(file.ParentId, chain);
-                    }
-
-                    // the lists are the file's own: the marking adds to both of them
-                    await ExecMarkAsNewAsync(file, [.. chain], [], obj.CurrentAccountId, socketManager);
+                    await markAsync(file);
                 }
                 catch (Exception e)
                 {
-                    // the mark of one file does not take away the marks of the files after it
-                    logger.ErrorExecMarkFileAsNew(e);
+                    failed(e);
                 }
             }
         }

@@ -603,10 +603,12 @@ internal class FileDao(
 
         // A file saved straight into a room has that room as its folder; for a deeper one the room is read here once,
         // for the check of a private room and the quota settings. With a room quota it is read again inside the lock.
+        // A room deleted since its id was read has no place for the file, here as inside the lock.
         Folder<int> currentRoom = null;
         if (roomId != -1)
         {
-            currentRoom = roomId == currentFolder.Id ? currentFolder : destination?.Room ?? await folderDao.GetFolderAsync(roomId);
+            currentRoom = (roomId == currentFolder.Id ? currentFolder : destination?.Room ?? await folderDao.GetFolderAsync(roomId))
+                ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
             destination?.Room = currentRoom;
         }
 

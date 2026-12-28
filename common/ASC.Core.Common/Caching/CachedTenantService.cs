@@ -177,6 +177,7 @@ internal class CachedTenantService : ITenantService
     /// connection pool is busy that read waits for a connection, and the requests that hold the connections cannot go
     /// on, because no thread is free for them. So an entry that is in use is read again in the background once
     /// <see cref="SettingsEagerRefreshThreshold"/> of its life has passed, and its readers keep the value they have.
+    /// A save drops the entry through <see cref="DropSavedSettingAsync"/>, which such a background read cannot undo.
     /// </summary>
     internal static void ApplySettingsOptions(FusionCacheEntryOptions options)
     {
@@ -186,8 +187,44 @@ internal class CachedTenantService : ITenantService
     public async Task SetTenantSettingsAsync(int tenant, string key, byte[] data)
     {
         await _service.SetTenantSettingsAsync(tenant, key, data);
-        var tag = CacheExtention.GetTenantSettingsTag(tenant, key);
-        await _fusionCache.RemoveByTagAndNotifyAsync(tag);
+
+        await DropSavedSettingAsync(_fusionCache, GetCacheKey(tenant, key), CacheExtention.GetTenantSettingsTag(tenant, key), () => _service.GetTenantSettingsAsync(tenant, key));
+    }
+
+    /// <summary>
+    /// Drops the cached copies of a setting that has just been saved. The background read of an entry in use
+    /// (<see cref="ApplySettingsOptions"/>) can have taken the row before the save and end after the removal, and
+    /// the cache keeps what such a read took. So the setting is read once more here: that read waits for a
+    /// background read that runs, and when the value it gets is not the one it has read itself after the save, the
+    /// entry is dropped again. Only one read of a key runs at a time, so none that began before the save is left
+    /// then. A failure of that read is left to the next reader. This holds for the process that saves; in another
+    /// process a background read that runs while the notification of the removal arrives can still keep the value
+    /// from before the save until its entry is read again in the background or runs out.
+    /// </summary>
+    internal static async Task DropSavedSettingAsync(IFusionCache cache, string cacheKey, string tag, Func<Task<byte[]>> readAfterTheSave)
+    {
+        await cache.RemoveByTagAndNotifyAsync(tag);
+
+        var readHere = false;
+        try
+        {
+            await cache.GetOrSetAsync<byte[]>(cacheKey, async (ctx, _) =>
+            {
+                readHere = true;
+
+                return ctx.Modified(await readAfterTheSave());
+            }, ApplySettingsOptions, [tag]);
+        }
+        catch (Exception)
+        {
+            // The setting is saved and its entry dropped, so the save does not fail on this read: the next reader
+            // reads the row itself and reports what it gets.
+        }
+
+        if (!readHere)
+        {
+            await cache.RemoveByTagAndNotifyAsync(tag);
+        }
     }
 
     private string GetCacheKey(int tenant, string key)

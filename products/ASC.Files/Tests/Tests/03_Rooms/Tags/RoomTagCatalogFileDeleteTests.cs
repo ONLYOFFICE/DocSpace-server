@@ -56,7 +56,7 @@ public class RoomTagCatalogFileDeleteTests(
         }
 
         // Assert
-        results.Should().OnlyContain(r => r.Finished && string.IsNullOrEmpty(r.Error));
+        results.Should().NotBeEmpty().And.OnlyContain(r => r.Finished && string.IsNullOrEmpty(r.Error));
 
         var list = (await _roomsApi.GetRoomTagsInfoAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
         list.Should().Contain(tagName);

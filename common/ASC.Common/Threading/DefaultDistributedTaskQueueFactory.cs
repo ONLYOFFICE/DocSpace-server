@@ -89,9 +89,10 @@ public static class DefaultDistributedTaskQueueFactoryExtension
                 // How long a task stays in the queue after its last change, in seconds: 30 to 86400 (a day), e.g. 60. The
                 // queue then drops its record: a finished task is no longer readable; a running task that has published
                 // nothing for that long is cancelled, so the value must outlast the longest step of a job between two
-                // publications; a task still waiting for a thread is not cancelled and keeps its record: the process that
-                // holds it renews the record on each pass of its cleaner. Without the key the value of the registration
-                // stays as it is.
+                // publications; a task still waiting for a thread is not cancelled and keeps its record while the process that
+                // holds it runs and the cache takes its writes: the cleaner of that process writes the record again
+                // before half that time has passed, when its passes come on time. Without the key the value of the
+                // registration stays as it is.
                 var lifetimeKey = $"core:queue:{typeof(T).Name}:timeUntilUnregisterInSeconds";
                 if (configuration[lifetimeKey] != null)
                 {
