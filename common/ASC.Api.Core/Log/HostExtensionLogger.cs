@@ -44,6 +44,12 @@ internal static partial class HostExtensionLogger
     [LoggerMessage(LogLevel.Information, "All startup tasks completed in {ElapsedMs:F1} ms")]
     public static partial void InfoAllStartupTasksCompleted(this ILogger logger, double elapsedMs);
 
+    [LoggerMessage(LogLevel.Information, "Warm-up completed in {ElapsedMs:F1} ms: the service reports ready")]
+    public static partial void InfoWarmupCompleted(this ILogger logger, double elapsedMs);
+
+    [LoggerMessage(LogLevel.Warning, "The service reports ready after {Limit} although the warm-up has not completed: {TaskNames}")]
+    public static partial void WarnWarmupLimitReached(this ILogger logger, TimeSpan limit, string taskNames);
+
     [LoggerMessage(LogLevel.Critical, "The host stopped because background services failed: {services}")]
     public static partial void CriticalBackgroundServiceStoppedHost(this ILogger logger, string services);
 

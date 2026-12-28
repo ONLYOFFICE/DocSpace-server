@@ -428,14 +428,17 @@ public abstract class FoldersController<T>(
     /// Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in
     /// `files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access
     /// to the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The
-    /// call changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`
-    /// and `sortOrder` as the default order of the account. The `CustomOrder` value is not saved. It sorts by title
-    /// outside a room with indexing. You can repeat the call.
+    /// call changes data of the caller only. It clears the new-item marks of the folder. The first page of a room also
+    /// clears the new-room mark of the caller, `newRoom`. It also saves a valid `sortBy` and `sortOrder` as the default
+    /// order of the account. The `CustomOrder` value is not saved. It sorts by title outside a room with indexing. You
+    /// can repeat the call.
     /// With a filter, the call searches the whole subtree by default. The AI rooms root, and the rooms root with
     /// `searchArea` AiHub, list rooms only. An AI project lists no files or folders, with a `total` of 0. The text
     /// filter also searches indexed document content. Indexing runs in the background, so a new file can be missing
     /// from the results at first. Use `count` and `startIndex` to page through the result. The `total` field counts all
-    /// matching entries. To filter by metadata with a typed body, use `POST api/2.0/files/{folderId}/search`. The call
+    /// matching entries. In a knowledge base, the response also has its websites in `websites`, ahead of the files.
+    /// The `filterValue` parameter matches their address or page title.
+    /// The `count`, `startIndex`, and `total` fields include them. A file type, extension, or metadata filter leaves them out. To filter by metadata with a typed body, use `POST api/2.0/files/{folderId}/search`. The call
     /// returns 400 for a wrong parameter type, a `count` out of range, or a negative `startIndex`. An invalid metadata
     /// filter also returns 400. It also returns 400 if `roomId` is not a number but the folder ID is. It also returns
     /// 403 for a folder in the trash. If the folder does not exist, the call returns 404. For an anonymous caller, it
@@ -482,11 +485,13 @@ public abstract class FoldersController<T>(
     /// <remarks>
     /// Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for
     /// `GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes
-    /// data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the
-    /// default order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You
+    /// data of the caller only. It clears the new-item marks of the folder. The first page of a room also clears the
+    /// new-room mark of the caller, `newRoom`. It also saves a valid `sortBy` as the default order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You
     /// can repeat it. All conditions of `metadataFilters` must match. Without a template, conditions, and
     /// `filterValue`, the call lists the folder unfiltered. By default, the search covers the whole subtree. The AI
-    /// rooms root lists rooms only. Use `count` and `startIndex` to page through the result. The `total` field counts
+    /// rooms root lists rooms only. In a knowledge base, the response also has its websites in `websites`, ahead of the
+    /// files. The `filterValue` field matches their address or page title. A file type, template, or metadata condition
+    /// leaves them out. Use `count` and `startIndex` to page through the result. The `total` field counts
     /// all matches. Take the template and field IDs from `GET api/2.0/files/metadata/templates`. A folder of a
     /// connected storage has no metadata, so a filter there returns an empty page. The call returns 400 for an unknown
     /// template or field, or a field outside the named template. It also returns 400 for more than 20 conditions or a
@@ -595,9 +600,9 @@ public abstract class FoldersController<T>(
 
         await _folderDtoHelper.PrefetchIsFavoriteAsync(breadCrumbs);
 
-        foreach (var e in breadCrumbs)
+        await foreach (var dto in GetFileEntryWrappersAsync(breadCrumbs))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 
@@ -621,9 +626,10 @@ public abstract class FoldersController<T>(
     public async IAsyncEnumerable<FileEntryBaseDto> GetFolders(FolderIdRequestDto<T> inDto)
     {
         var folders = await fileStorageService.GetFoldersAsync(inDto.FolderId);
-        foreach (var folder in folders)
+
+        await foreach (var folder in _folderDtoHelper.GetListAsync([.. folders]))
         {
-            yield return await GetFileEntryWrapperAsync(folder);
+            yield return folder;
         }
     }
 
@@ -650,9 +656,9 @@ public abstract class FoldersController<T>(
     {
         var newItems = await fileStorageService.GetNewItemsAsync(inDto.FolderId);
 
-        foreach (var e in newItems)
+        await foreach (var dto in GetFileEntryWrappersAsync(newItems))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 

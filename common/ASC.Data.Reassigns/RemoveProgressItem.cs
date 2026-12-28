@@ -169,6 +169,8 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             await fileStorageService.ReassignRoomsFilesAsync(UserId);
 
+            await fileStorageService.ReassignRoomsWebsitesAsync(UserId);
+
             Percentage = 95;
             await PublishChanges();
 

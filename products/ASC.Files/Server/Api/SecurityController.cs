@@ -429,9 +429,12 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
         data = data.Concat(fileStorageService.ChangeOwnerAsync(folderIntIds, fileIntIds, inDto.UserId, demandFileKeys: true));
         data = data.Concat(fileStorageService.ChangeOwnerAsync(folderStringIds, fileStringIds, inDto.UserId, demandFileKeys: true));
 
-        await foreach (var e in data)
+        // every owner is changed before the first entry is mapped, so that what the folders share is read once
+        var changed = await data.ToListAsync();
+
+        await foreach (var dto in GetFileEntryWrappersAsync(changed))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 
@@ -475,7 +478,8 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// For a room member, this means leaving the room. On an AI project, every member the call removes also loses the
     /// chat threads they created there. The call changes data, and you can repeat it. It stops at the
     /// first entry it may not change, and earlier entries stay changed. In both modes, it clears the caller's
-    /// favorite, recent, and new marks on the entry. In a private room, every account
+    /// favorite, recent, and new marks on the entry. Losing a room also ends its new-room mark, `newRoom`. In a
+    /// private room, every account
     /// that loses access also loses its file keys. The call always returns `true` and skips IDs that match nothing.
     /// To check the result, use `POST api/2.0/files/share`. To delete the rights of one account, use
     /// `PUT api/2.0/files/share` with the access `None`. If a number in `folderIds` or `fileIds` is not a 32-bit

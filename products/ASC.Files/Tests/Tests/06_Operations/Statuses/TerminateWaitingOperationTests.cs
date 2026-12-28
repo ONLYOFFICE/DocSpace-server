@@ -66,9 +66,10 @@ public class TerminateWaitingOperationTests(
     /// <remarks>
     /// The queue used to cancel only a task one of its threads had taken: the cancel of a waiting copy was dropped, and
     /// the copy ran whole once a thread was free. The queue now ends a waiting operation itself, with a cancelled token
-    /// and outside its threads. No bug number was filed (F16 of the file-operations spec).
+    /// and outside its threads. Bug 86174 (F16 of the file-operations spec).
     /// </remarks>
     [Fact]
+    [Trait("Bug", "86174")]
     public async Task TerminateTasks_CopyWaitsForAThread_EndsCanceledWhileTheThreadsAreTakenAndCopiesNothing()
     {
         // Arrange

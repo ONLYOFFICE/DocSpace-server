@@ -1861,6 +1861,24 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Website with ID {1} added to knowledge base {0}.
+        /// </summary>
+        public static string KnowledgeWebsiteAdded {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteAdded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Website with ID {1} deleted from knowledge base {0}.
+        /// </summary>
+        public static string KnowledgeWebsiteDeleted {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Language Settings Updated.
         /// </summary>
         public static string LanguageSettingsUpdated {

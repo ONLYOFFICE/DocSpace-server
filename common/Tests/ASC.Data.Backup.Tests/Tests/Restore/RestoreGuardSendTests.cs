@@ -126,4 +126,26 @@ public class RestoreGuardSendTests
         // Assert
         sent.Should().Be(2);
     }
+
+    [Fact]
+    public async Task SendAllZeroBackupIdAsync_HandsOnlyTheAllZeroIdWithNoSourceAndNoDump()
+    {
+        // Arrange
+        StartBackupRestoreRequestDto? sent = null;
+
+        // Act
+        await RestoreGuard.SendAllZeroBackupIdAsync(dto =>
+        {
+            sent = dto;
+
+            return Task.FromResult(0);
+        });
+
+        // Assert - this body is sent without the check, so nothing in it may name a source or the whole server
+        sent.Should().NotBeNull();
+        sent!.BackupId.Should().Be("00000000-0000-0000-0000-000000000000");
+        sent.StorageType.Should().BeNull();
+        sent.StorageParams.Should().BeNullOrEmpty();
+        sent.Dump.Should().BeFalse();
+    }
 }

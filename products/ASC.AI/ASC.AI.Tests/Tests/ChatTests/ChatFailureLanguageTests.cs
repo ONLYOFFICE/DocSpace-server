@@ -77,6 +77,7 @@ public class ChatFailureLanguageTests(AspireAppFixture fixture) : ChatPart3TestB
     [InlineData("ru")]
     [InlineData("de")]
     [InlineData("fr")]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "83046")]
     public async Task SendWithStream_ProfileLanguageChanged_TheFailureMessageIsTranslated(string language)
     {

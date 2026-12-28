@@ -96,6 +96,8 @@ public static class HostExtension
             warmupState?.StartWarmup();
             var totalStart = TimeProvider.System.GetTimestamp();
 
+            var warmupTasks = new List<(string Name, Task Task)>();
+
             // Load all tasks from DI
             var startupTasks = webHost.Services.GetServices<IStartupTask>();
 
@@ -114,6 +116,11 @@ public static class HostExtension
                         _ = t.ContinueWith(
                             faulted => logger.ErrorStartupTaskFailed(taskName, faulted.Exception!),
                             TaskContinuationOptions.OnlyOnFaulted);
+
+                        if (startupTask is IWarmupStartupTask)
+                        {
+                            warmupTasks.Add((taskName, t));
+                        }
                     }
                     else
                     {
@@ -121,7 +128,7 @@ public static class HostExtension
                         logger.InfoStartupTaskCompleted(taskName, TimeProvider.System.GetElapsedTime(taskStart).TotalMilliseconds);
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     logger.ErrorStartupTaskFailed(taskName, ex);
                 }
@@ -129,7 +136,40 @@ public static class HostExtension
 
             logger.InfoAllStartupTasksCompleted(TimeProvider.System.GetElapsedTime(totalStart).TotalMilliseconds);
 
-            webHost.Services.GetService<WarmupState>()?.MarkReady();
+            if (warmupState != null)
+            {
+                _ = MarkReadyAfterWarmupAsync(warmupState, warmupTasks, totalStart, logger, webHost.Lifetime, cancellationToken);
+            }
         }
+    }
+
+    private static async Task MarkReadyAfterWarmupAsync(
+        WarmupState warmupState,
+        List<(string Name, Task Task)> warmupTasks,
+        long start,
+        ILogger logger,
+        IHostApplicationLifetime lifetime,
+        CancellationToken cancellationToken)
+    {
+        // a failed task is logged where it was started and leaves the service cold, not unready
+        var warmup = Task.WhenAll(warmupTasks.Select(warmupTask => warmupTask.Task));
+        await warmup.WaitAsync(warmupState.Limit, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        // a warm-up task may end early because the service stops: that must not report it ready
+        if (cancellationToken.IsCancellationRequested || lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (warmup.IsCompleted)
+        {
+            logger.InfoWarmupCompleted(TimeProvider.System.GetElapsedTime(start).TotalMilliseconds);
+        }
+        else
+        {
+            logger.WarnWarmupLimitReached(warmupState.Limit, string.Join(", ", warmupTasks.Where(warmupTask => !warmupTask.Task.IsCompleted).Select(warmupTask => warmupTask.Name)));
+        }
+
+        warmupState.MarkReady();
     }
 }

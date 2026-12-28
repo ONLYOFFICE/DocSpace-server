@@ -71,6 +71,14 @@ public static class CustomHealthCheck
                     name: "redis",
                     tags: ["redis", "services"],
                     timeout: new TimeSpan(0, 0, 15));
+
+                // without Redis the check itself goes on after the limit above, until its client gives up
+                hcBuilder.Services.Configure<HealthCheckServiceOptions>(options =>
+                {
+                    var registration = options.Registrations.Single(r => r.Name == "redis");
+                    var factory = registration.Factory;
+                    registration.Factory = provider => new TimeLimitedHealthCheck(factory(provider));
+                });
             }
 
             return hcBuilder;

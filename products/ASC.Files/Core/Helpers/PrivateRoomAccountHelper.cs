@@ -171,6 +171,7 @@ public class PrivateRoomAccountHelper(
             }
 
             await fileSecurity.ShareAsync(room.Id, FileEntryType.Folder, userId, FileShare.None);
+            await fileSharingAceHelper.RemoveNewRoomMarksOfFormerMembersAsync(room);
 
             // The same record as the removal of a member through the room's access, through the overload that records
             // outside a request too: the type change runs as a background job. The access is gone either way.

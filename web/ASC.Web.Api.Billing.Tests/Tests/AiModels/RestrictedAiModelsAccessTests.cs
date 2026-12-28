@@ -39,8 +39,8 @@ namespace ASC.Web.Api.Billing.Tests.Tests.AiModels;
 /// the operation is for DocSpace administrators, so the roles below are refused whatever the portal has switched on.
 /// </summary>
 /// <remarks>
-/// Suspected defect W2 of the billing spec: while AI tools is off the stack answers an empty set to every member before
-/// any role check, and 403 to the same members once it is on.
+/// Bug 86419: while AI tools is off the stack answers an empty set to every member before any role check, and 403 to
+/// the same members once it is on.
 /// </remarks>
 public class RestrictedAiModelsAccessTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
@@ -56,6 +56,7 @@ public class RestrictedAiModelsAccessTests(AspireAppFixture fixture) : BaseTest(
 
     [Theory]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86419")]
     [MemberData(nameof(NonAdministratorRoles))]
     public async Task GetRestrictedAiModels_NonAdministratorWhileAiToolsIsOff_ThrowsForbidden(EmployeeType employeeType)
     {

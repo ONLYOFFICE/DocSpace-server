@@ -435,11 +435,12 @@ public abstract class VirtualRoomsController<T>(
     /// Returns one room with its settings and the access level of the caller. Requires read access to the room. Other
     /// callers get 403. A DocSpace admin can read any room without an invitation, except a private room. An anonymous
     /// caller needs a valid external link to the room. Without one, the call returns 401. The call is read-only, except
-    /// for the new-item marks. It clears the marks of the caller in this room, so `newForMe` becomes 0. To read the new
-    /// items first, use `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section
-    /// shows that they are archived; there is no separate flag. The call returns 404 for a deleted or unknown room, or
-    /// a room in a section the caller cannot see. If a string `id` points to a storage account that is not connected,
-    /// the call returns 400. To find room IDs, use `GET api/2.0/files/rooms`.
+    /// for two kinds of marks of the caller. It clears the new-item marks in this room, so `newForMe` becomes 0. It
+    /// also clears the new-room mark, so `newRoom` is always false here. To read the new items first, use
+    /// `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section shows that they
+    /// are archived; there is no separate flag. The call returns 404 for a deleted or unknown room, or a room in a
+    /// section the caller cannot see. If a string `id` points to a storage account that is not connected, the call
+    /// returns 400. To find room IDs, use `GET api/2.0/files/rooms`.
     /// </remarks>
     /// <summary>Get room information</summary>
     /// <path>api/2.0/files/rooms/{id}</path>
@@ -527,6 +528,7 @@ public abstract class VirtualRoomsController<T>(
     {
         var (folderIntIds, _) = FileOperationsManager.GetIds(inDto.RoomIds);
 
+        var rooms = new List<Folder<int>>();
         var roomTitles = new List<string>();
         var aiHubRoomTitles = new List<string>();
 
@@ -538,12 +540,17 @@ public abstract class VirtualRoomsController<T>(
                 continue;
             }
 
+            rooms.Add(room);
             (room.FolderType.IsAiHubRoom() ? aiHubRoomTitles : roomTitles).Add(NotifyConstants.GetRoomTitle(room));
-            yield return await _folderDtoHelper.GetAsync(room);
         }
 
         SendQuotaChanged(roomTitles, MessageAction.CustomQuotaPerRoomChanged, MessageAction.CustomQuotaPerRoomDisabled);
         SendQuotaChanged(aiHubRoomTitles, MessageAction.CustomQuotaPerAiAgentChanged, MessageAction.CustomQuotaPerAiAgentDisabled);
+
+        await foreach (var room in _folderDtoHelper.GetListAsync(rooms))
+        {
+            yield return (FolderDto<int>)room;
+        }
 
         void SendQuotaChanged(List<string> titles, MessageAction changed, MessageAction disabled)
         {
@@ -592,6 +599,7 @@ public abstract class VirtualRoomsController<T>(
     public async IAsyncEnumerable<FolderDto<int>> ResetRoomQuota(UpdateRoomsRoomIdsRequestDto<T> inDto)
     {
         var (folderIntIds, _) = FileOperationsManager.GetIds(inDto.RoomIds);
+        var rooms = new List<Folder<int>>();
         var roomTitles = new List<string>();
         var aiHubRoomTitles = new List<string>();
 
@@ -603,9 +611,8 @@ public abstract class VirtualRoomsController<T>(
                 continue;
             }
 
+            rooms.Add(room);
             (room.FolderType.IsAiHubRoom() ? aiHubRoomTitles : roomTitles).Add(NotifyConstants.GetRoomTitle(room));
-
-            yield return await _folderDtoHelper.GetAsync(room);
         }
 
         if (roomTitles.Count > 0)
@@ -618,6 +625,11 @@ public abstract class VirtualRoomsController<T>(
         {
             var quotaAiAgentSettings = await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>();
             filesMessageService.Send(MessageAction.CustomQuotaPerAiAgentDefault, quotaAiAgentSettings.DefaultQuota.ToString(), aiHubRoomTitles.ToArray());
+        }
+
+        await foreach (var room in _folderDtoHelper.GetListAsync(rooms))
+        {
+            yield return (FolderDto<int>)room;
         }
     }
 
@@ -739,19 +751,21 @@ public abstract class VirtualRoomsController<T>(
     /// Changes the members of a room in one call, and returns the access of the listed subjects. The call can add,
     /// change, and remove members. Each entry names an account, a group, or the email of a person without an account.
     /// An `access` of `None` removes the subject from the room. A member removed from an AI project also loses the chat
-    /// threads they created there, with their files. Requires the room manager role in the room. Other
-    /// callers get 403. The call changes data, and you can repeat it with the same body. It skips a subject that
-    /// already has the listed access, so a repeat sends no email. If `notify` is true, the portal emails the invitation
-    /// with `message`. A person who got the same invitation or access email for this room recently gets no new one. A
-    /// new `message` does not change this. The call ignores an entry without an access level. If a subject is listed
-    /// twice, the last level wins. An empty list changes nothing. The call skips subjects that the caller cannot see,
-    /// except current members that the room owner changes. So compare the answer with the request. Without `force`, the
-    /// call does not remove a member who has a form role. It reports this in `error` instead. The answer can also carry
-    /// a `warning`. The call returns 400 for an invalid or too long `email`, too many email invitations, or an invalid
-    /// `culture`. It returns 403 if an entry has an email and the portal forbids guest invitations. It also returns 403
-    /// if a subject cannot get the access, such as a user or guest as room manager. In a private room, a new member
-    /// without encryption keys also returns 403. A group also returns 403 there, but removing a group works. Such a
-    /// refusal changes nothing. If the room does not exist, the call returns 404.
+    /// threads they created there, with their files. The room is marked as new, `newRoom`, for a new member until they
+    /// open it. Only the `Rooms`, `Forms` and private rooms sections use this mark. Losing the room ends the mark.
+    /// Requires the room manager role in the room. Other callers get 403. The call changes data, and you can repeat it
+    /// with the same body. It skips a subject that already has the listed access, so a repeat sends no email. If
+    /// `notify` is true, the portal emails the invitation with `message`. A person who got the same invitation or
+    /// access email for this room recently gets no new one. A new `message` does not change this. The call ignores an
+    /// entry without an access level. If a subject is listed twice, the last level wins. An empty list changes nothing.
+    /// The call skips subjects that the caller cannot see, except current members that the room owner changes. So
+    /// compare the answer with the request. Without `force`, the call does not remove a member who has a form role. It
+    /// reports this in `error` instead. The answer can also carry a `warning`. The call returns 400 for an invalid or
+    /// too long `email`, too many email invitations, or an invalid `culture`. It returns 403 if an entry has an email
+    /// and the portal forbids guest invitations. It also returns 403 if a subject cannot get the access, such as a user
+    /// or guest as room manager. In a private room, a new member without encryption keys also returns 403. A group also
+    /// returns 403 there, but removing a group works. Such a refusal changes nothing. If the room does not exist, the
+    /// call returns 404.
     /// </remarks>
     /// <summary>Set the room access rights</summary>
     /// <path>api/2.0/files/rooms/{id}/share</path>

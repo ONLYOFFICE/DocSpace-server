@@ -57,7 +57,7 @@ public sealed class DistributedTaskQueueCancelTests
 
         waiting.TokensAtStart.Should().BeEmpty();
         (await running.Queue.PeekTask(waiting.Task.Id)).Should().BeNull();
-        logger.Informations.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
+        logger.Information.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
     }
 
     [Fact]
@@ -612,7 +612,7 @@ public sealed class DistributedTaskQueueCancelTests
         await ReleaseAndPassTheChannelAsync(running, holder);
 
         waiting.TokensAtStart.Should().BeEmpty();
-        logger.Informations.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
+        logger.Information.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
         logger.Warnings.Should().ContainSingle("the repeats within a minute are not logged");
     }
 

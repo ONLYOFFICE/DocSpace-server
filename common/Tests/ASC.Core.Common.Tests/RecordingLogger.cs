@@ -39,7 +39,7 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 internal class RecordingLogger : ILogger
 {
-    public List<string> Informations { get; } = [];
+    public List<string> Information { get; } = [];
 
     public List<string> Warnings { get; } = [];
 
@@ -55,7 +55,7 @@ internal class RecordingLogger : ILogger
     {
         if (logLevel == LogLevel.Information)
         {
-            Informations.Add(formatter(state, exception));
+            Information.Add(formatter(state, exception));
         }
         else if (logLevel == LogLevel.Warning)
         {
@@ -77,3 +77,34 @@ internal class RecordingLogger : ILogger
 /// A <see cref="RecordingLogger"/> for a service that asks for a typed logger.
 /// </summary>
 internal sealed class RecordingLogger<T> : RecordingLogger, ILogger<T>;
+
+/// <summary>
+/// A logger provider that keeps every entry of every category with its level.
+/// </summary>
+internal sealed class RecordingLoggerProvider : ILoggerProvider
+{
+    private readonly ConcurrentQueue<(LogLevel Level, string Message, string Category)> _entries = new();
+
+    public IReadOnlyCollection<(LogLevel Level, string Message, string Category)> Entries => _entries.ToArray();
+
+    public ILogger CreateLogger(string categoryName)
+    {
+        return new Logger(_entries, categoryName);
+    }
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Logger(ConcurrentQueue<(LogLevel Level, string Message, string Category)> entries, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            entries.Enqueue((logLevel, formatter(state, exception), category));
+        }
+    }
+}
