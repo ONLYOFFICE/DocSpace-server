@@ -83,6 +83,47 @@ public sealed class EventBusRabbitMQFailedStartTests
     }
 
     [Fact]
+    public async Task RepeatedStart_BrokerStaysDown_WarnsOnce()
+    {
+        var connection = new LateBrokerConnection();
+        var logger = new WarningCounter<EventBusRabbitMQ>();
+        await using var bus = CreateBus(connection, logger);
+
+        // the third attempt begins after two failed ones, a second and two seconds apart
+        var deadline = DateTime.UtcNow + _patience;
+        while (connection.Attempts < 3 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        connection.Attempts.Should().BeGreaterThanOrEqualTo(3);
+        logger.Warnings.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TryConnectAsync_BrokerRefusesEveryAttempt_WarnsOnce()
+    {
+        var attempts = 0;
+        var factory = StubProxy<IConnectionFactory>.Create(new()
+        {
+            [nameof(IConnectionFactory.CreateConnectionAsync)] = _ =>
+            {
+                attempts++;
+
+                return Task.FromException<IConnection>(new BrokerUnreachableException(new SocketException((int)SocketError.ConnectionRefused)));
+            }
+        });
+        var logger = new WarningCounter<DefaultRabbitMQPersistentConnection>();
+        var connection = new DefaultRabbitMQPersistentConnection(factory, logger, retryCount: 2);
+
+        var connect = connection.TryConnectAsync;
+
+        await connect.Should().ThrowAsync<BrokerUnreachableException>();
+        attempts.Should().Be(3);
+        logger.Warnings.Should().Be(1);
+    }
+
+    [Fact]
     public async Task SubscribeAsync_ConsumerCouldNotBeStarted_RepeatedCallStartsIt()
     {
         var consumeCalls = 0;
@@ -142,11 +183,11 @@ public sealed class EventBusRabbitMQFailedStartTests
         dispose.Should().NotThrow();
     }
 
-    private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection)
+    private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection, ILogger<EventBusRabbitMQ>? logger = null)
     {
         return new EventBusRabbitMQ(
             connection,
-            NullLogger<EventBusRabbitMQ>.Instance,
+            logger ?? NullLogger<EventBusRabbitMQ>.Instance,
             new ServiceCollection().BuildServiceProvider(),
             new ASC.EventBus.InMemoryEventBusSubscriptionsManager(),
             // the real one would freeze the process-wide protobuf model that ProtoContractSubTypesTests still has to extend
@@ -162,6 +203,31 @@ public sealed class EventBusRabbitMQFailedStartTests
         public Task Handle(TestEvent @event)
         {
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class WarningCounter<T> : ILogger<T>
+    {
+        private int _warnings;
+
+        public int Warnings => Volatile.Read(ref _warnings);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return true;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                Interlocked.Increment(ref _warnings);
+            }
         }
     }
 
