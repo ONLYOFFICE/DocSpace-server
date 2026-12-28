@@ -80,6 +80,7 @@ public class SupportedCulturesTests(
     /// Bug 86009: the ETag of every answer was the MD5 of empty data (<c>D41D8CD98F00B204E9800998ECF8427E</c>).
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86009")]
     public async Task GetSupportedCultures_ETag_IsNotTheMd5OfEmptyData()
     {

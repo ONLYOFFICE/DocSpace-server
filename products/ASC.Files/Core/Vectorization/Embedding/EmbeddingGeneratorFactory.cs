@@ -66,7 +66,7 @@ public class EmbeddingGeneratorFactory(
     InstanceCrypto instanceCrypto,
     VectorizationGlobalSettings vectorizationGlobalSettings)
 {
-    public async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateAsync(Folder<int> agent)
+    public async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateAsync(Folder<int> folder)
     {
         var providerType = EmbeddingProviderType.None;
         var key = string.Empty;
@@ -95,11 +95,7 @@ public class EmbeddingGeneratorFactory(
                 var generationOptions = new EmbeddingGenerationOptions { RawRepresentationFactory = _ =>
                     {
                         var rawOptions = new OpenAI.Embeddings.EmbeddingGenerationOptions();
-                        var metadata = new Dictionary<string, string>
-                        {
-                            { "agent_title", agent.Title },
-                            { "agent_id", agent.Id.ToString() }
-                        };
+                        var metadata = GetSourceMetadata(folder);
 
 #pragma warning disable SCME0001
                         rawOptions.Patch.Set("$.metadata"u8, JsonSerializer.SerializeToUtf8Bytes(metadata));
@@ -121,6 +117,25 @@ public class EmbeddingGeneratorFactory(
             default:
                 throw new ArgumentOutOfRangeException();
         }
+    }
+
+    internal static Dictionary<string, string> GetSourceMetadata(Folder<int> folder)
+    {
+        if (folder.FolderType == FolderType.KnowledgeRoom)
+        {
+            return new Dictionary<string, string>
+            {
+                { BillingClient.MetadataSourceId, folder.Id.ToString() },
+                { BillingClient.MetadataSourceType, BillingClient.KnowledgeBaseSourceType },
+                { BillingClient.MetadataSourceTitle, folder.Title }
+            };
+        }
+
+        return new Dictionary<string, string>
+        {
+            { BillingClient.MetadataAgentId, folder.Id.ToString() },
+            { BillingClient.MetadataAgentTitle, folder.Title }
+        };
     }
 
     private IEmbeddingGenerator<string, Embedding<float>> MakeGenerator(string key, string url, string modelId)

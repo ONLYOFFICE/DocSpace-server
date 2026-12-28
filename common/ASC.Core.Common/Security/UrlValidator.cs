@@ -188,17 +188,25 @@ public class UrlValidator(
         IPAddress[] addresses;
         try
         {
-            addresses = await Dns.GetHostAddressesAsync(parsedUri.Host, cts.Token);
+            addresses = await Dns.GetHostAddressesAsync(parsedUri.IdnHost, cts.Token);
         }
         catch (Exception ex)
         {
-            logger.ErrorDnsResolutionFailed(parsedUri.Host, ex);
+            if (IsHostNotFound(ex))
+            {
+                logger.WarningHostNotFound(parsedUri.Host, ex);
+            }
+            else
+            {
+                logger.ErrorDnsResolutionFailed(parsedUri.Host, ex);
+            }
+
             return new UrlValidationResult(false, $"DNS resolution failed for {parsedUri.Host}", Transient: true);
         }
 
         if (addresses.Length == 0)
         {
-            logger.ErrorDnsResolutionFailed(parsedUri.Host, new InvalidOperationException("No addresses returned"));
+            logger.WarningHostNotFound(parsedUri.Host, null);
             return new UrlValidationResult(false, $"DNS resolution returned no addresses for {parsedUri.Host}", Transient: true);
         }
 
@@ -210,6 +218,15 @@ public class UrlValidator(
         }
 
         return new UrlValidationResult(true, ParsedUri: parsedUri, ResolvedAddresses: addresses);
+    }
+
+    /// <summary>
+    /// Whether an exception of the DNS lookup is the answer that the host does not exist (<see cref="SocketError.HostNotFound"/>)
+    /// or has no addresses (<see cref="SocketError.NoData"/>). Any other failure, a timeout included, is not an answer about the host.
+    /// </summary>
+    public static bool IsHostNotFound(Exception exception)
+    {
+        return exception is SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData };
     }
 
     private bool IsBlacklisted(IPAddress[] addresses, string[] customBlacklist, out IPAddress blockedAddress)

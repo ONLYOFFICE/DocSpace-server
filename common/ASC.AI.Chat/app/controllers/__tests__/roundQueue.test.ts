@@ -49,7 +49,7 @@ import * as h from "./aiController.harness.js";
 
 // The same boundary as the other aiController suites: the engine class, the storage (the
 // access gate reads the tool preferences through it), the chat-context aggregate, the project
-// binding, the context folders, the source, the custom MCP servers, the tools prompt and the
+// binding, the location, the source, the custom MCP servers, the tools prompt and the
 // thread gate.
 vi.mock("@onlyoffice/ai-chat/core", async (original) => ({
   ...(await original<typeof import("@onlyoffice/ai-chat/core")>()),
@@ -74,11 +74,10 @@ vi.mock("../../storage/chatContext.js", async () => {
 vi.mock("../../storage/aiProjectChatContext.js", async () => ({
   applyAiProjectChatContext: (await import("./aiController.harness.js")).applyAiProjectChatContext,
 }));
-vi.mock("../../storage/contextFolders.js", async (original) => {
+vi.mock("../../storage/chatLocation.js", async (original) => {
   const h = await import("./aiController.harness.js");
   return {
-    ...(await original<typeof import("../../storage/contextFolders.js")>()),
-    resolveContextFolders: h.resolveContextFolders,
+    ...(await original<typeof import("../../storage/chatLocation.js")>()),
     resolveLocation: h.resolveLocation,
   };
 });

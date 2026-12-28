@@ -94,7 +94,7 @@ public partial class SettingsController(
     /// <path>api/2.0/settings</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Settings / Common settings")]
-    [SwaggerResponse(200, "Current portal settings, tailored to the caller's authentication state", typeof(SettingsDto))]
+    [SwaggerResponse(200, "Current portal settings; the fields depend on the caller", typeof(SettingsDto))]
     [HttpGet("")]
     [AllowNotPayment, AllowSuspended, AllowBlocked, AllowAnonymous]
     public async Task<SettingsDto> GetPortalSettings(PortalSettingsRequestDto inDto)
@@ -224,8 +224,8 @@ public partial class SettingsController(
 
     /// <remarks>
     /// Changes the trusted mail domains of the portal. People with an email address in these domains can join the
-    /// portal without an invitation. The `type` value picks the mode: no trusted domains, the domains of `domains`,
-    /// or any domain. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.
+    /// portal without an invitation. The `type` value picks whether no domain, the domains listed in `domains`, or any
+    /// domain is trusted. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.
     /// Other callers get 403. The call changes data. You can repeat it with the same body. For the `Custom` mode, the
     /// call trims and lowercases each domain. For other modes, it ignores `domains`. It returns a confirmation text,
     /// not the saved settings. To read them, use `GET api/2.0/settings`. The call returns 400 for a missing field, an
@@ -666,7 +666,7 @@ public partial class SettingsController(
     /// <path>api/2.0/settings/timezones</path>
     /// <collection>list</collection>
     [Tags("Settings / Common settings")]
-    [SwaggerResponse(200, "Every time zone known to the host, with its IANA ID and display name", typeof(List<TimezoneDto>))]
+    [SwaggerResponse(200, "Every time zone of the server, with its IANA ID and display name", typeof(List<TimezoneDto>))]
     [SwaggerResponse(401, "The caller is not signed in and sent no setup wizard token, or the token is invalid or expired")]
     [SwaggerResponse(403, "The caller is signed in but is not a DocSpace admin and sent no setup wizard token")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "Wizard,Administrators")]
@@ -718,13 +718,12 @@ public partial class SettingsController(
     }
 
     /// <remarks>
-    /// Sets a custom domain for the portal on a Standalone installation, or removes it. The portal address then
-    /// changes to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On
-    /// SaaS, the call returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace
-    /// admins have. Other callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat
-    /// a removal. After the change, CSP settings that named the old domain name the new one. The call returns 400 if
-    /// `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the name of another
-    /// portal also returns 400. If the installation hides this section, the call returns 402.
+    /// Sets a custom domain for the portal on a Standalone installation, or removes it. The portal address then changes
+    /// to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On SaaS, the call
+    /// returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other
+    /// callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat a removal. The
+    /// call returns 400 if `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the
+    /// name of another portal also returns 400. If the installation hides this section, the call returns 402.
     /// </remarks>
     /// <summary>Save the DNS settings</summary>
     /// <path>api/2.0/settings/dns</path>
@@ -761,10 +760,10 @@ public partial class SettingsController(
     }
 
     /// <remarks>
-    /// Returns whether a recalculation of user storage runs on the portal. Requires the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have. Other callers are refused. This is the call to
-    /// poll. Repeat it until it returns false. It returns true while the recalculation runs, and false when it is
-    /// complete or never started.
+    /// Returns whether a recalculation of user storage runs on the portal. Requires the EditPortalSettings permission,
+    /// which the portal owner and DocSpace admins have. Other callers are refused. This is the call to poll. Repeat it
+    /// until it returns false. It returns true while the recalculation runs, and false when it is complete or never
+    /// started.
     /// </remarks>
     /// <summary>
     /// Check the quota recalculation
@@ -772,7 +771,7 @@ public partial class SettingsController(
     /// <path>api/2.0/settings/checkrecalculatequota</path>
     [ApiExplorerSettings(IgnoreApi = true)]
     [Tags("Settings / Quota")]
-    [SwaggerResponse(200, "Boolean value: true - quota recalculation process is enabled, false - quota recalculation process is disabled", typeof(bool))]
+    [SwaggerResponse(200, "True while a quota recalculation runs, false otherwise", typeof(bool))]
     [HttpGet("checkrecalculatequota")]
     public async Task<bool> CheckRecalculateQuota()
     {
@@ -809,23 +808,24 @@ public partial class SettingsController(
     /// license file while its editing service runs a trial. Then the call puts the portal's trial in force instead.
     /// That trial ends by the day the editing service's trial ends. The license then counts as accepted. If the
     /// portal's own trial already ended, a license file is still required. A license file activated later replaces the
-    /// trial.
-    /// If the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a
+    /// trial. If the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a
     /// license file is still required if that trial is not in force or already ended. It is also required if the
-    /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns 400
-    /// and does not complete the wizard. Sign the request with the confirmation token of the setup wizard, whose account
-    /// also needs the EditPortalSettings permission. Other callers get 403. Take the token from `wizardToken` of
-    /// `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call returns 409. If the
-    /// email changes, the owner must confirm the new address. It returns the wizard settings with `completed` set. The
-    /// call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It also returns 400 if the
-    /// new password is the owner's current password. A license that is invalid or starts later also returns 400.
+    /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns
+    /// 400 and does not complete the wizard. Requires the confirmation token of the setup wizard, issued for an account
+    /// with the EditPortalSettings permission. Other signed-in users get 403. An invalid or expired token returns 401.
+    /// Take the token from `wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. A
+    /// repeated call returns 409. If the email changes, the owner must confirm the new address. It returns the wizard
+    /// settings with `completed` set. The call returns 400 if `email` or `passwordHash` is missing, or the email is
+    /// malformed. It also returns 400 if the new password is the owner's current password. A license that is invalid or
+    /// starts later also returns 400.
     /// </remarks>
     /// <summary>Complete the Wizard settings</summary>
     /// <path>api/2.0/settings/wizard/complete</path>
     [Tags("Settings / Common settings")]
     [SwaggerResponse(200, "Resulting wizard settings, including the completed flag", typeof(WizardSettingsDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `email` or `passwordHash`, the email address is empty or malformed, the new password is the current password of the owner, or the license is missing, invalid or starts in the future")]
-    [SwaggerResponse(403, "The account the confirmation link was issued for has no portal-settings right")]
+    [SwaggerResponse(401, "The caller is not signed in and sent no setup wizard token, or the token is invalid or expired")]
+    [SwaggerResponse(403, "The caller is signed in but sent no setup wizard token, or the account has no portal-settings right")]
     [SwaggerResponse(409, "The setup wizard has already been completed")]
     [AllowNotPayment]
     [HttpPut("wizard/complete")]
@@ -1036,7 +1036,7 @@ public partial class SettingsController(
     /// <path>api/2.0/settings/timeandlanguage</path>
     [ApiExplorerSettings(IgnoreApi = true)]
     [Tags("Settings / Common settings")]
-    [SwaggerResponse(200, "Message about saving settings successfully", typeof(object))]
+    [SwaggerResponse(200, "Confirmation that the settings were saved", typeof(object))]
     [HttpPut("timeandlanguage")]
     public async Task<string> SetTimeAndLanguage(TimeZoneRequestDto inDto)
     {
@@ -1239,7 +1239,7 @@ public partial class SettingsController(
     /// except on a Standalone installation. The call changes data. You can repeat it with the same body. It returns
     /// true if any key changed, and false if all keys were the same. Clearing the keys always returns true. If the
     /// provider rejects the keys, the call clears all its keys and returns 400. It also returns 400 if `name` or
-    /// `props` is missing. A key with no name, no value, or a too long value also returns 400.
+    /// `props` is missing. A key with no name, no value, or a value that is too long also returns 400.
     /// </remarks>
     /// <summary>Save the authorization keys</summary>
     /// <path>api/2.0/settings/authservice</path>

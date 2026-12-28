@@ -1,0 +1,23 @@
+=== #hero
+[label] Billing
+[heading] How The Wallet Works
+[lead] The wallet pays for storage and seats. Its balance is in ⟦Payments⟧.
+[label] 3 roles
+[label] 1 wallet
+
+=== #payer
+[heading] Who pays?
+[label] 1
+[p] The payer is the portal owner by default. The owner can hand the role over in ⟦Payer settings⟧.
+[p] A second paragraph sits loose in this section, which the template forbids!
+[callout] Who becomes the payer. Only the owner can choose. The choice applies to the next charge. The previous payer keeps the receipts. The new payer sees 25% of the history.
+[alt] Payer settings
+[caption] The payer settings. The buttons are active 🙂
+
+=== #topup
+[heading] Top-ups
+[label] 2
+[panel-intro] A top-up adds money to the wallet. The minimum is 10.50 USD. Press ⟦Top up⟧ to start.
+[li] The payer tops up the wallet.
+[li] The owner sees every top-up.
+[li] A user sees nothing.

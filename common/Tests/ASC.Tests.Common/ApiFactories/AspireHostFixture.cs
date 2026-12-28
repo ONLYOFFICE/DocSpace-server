@@ -684,6 +684,33 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Stops a service of the stack and waits until it has ended, for a test of what happens while the service is away.
+    /// The test starts it again (<see cref="StartResourceAsync"/>) in a <c>finally</c>.
+    /// </summary>
+    public async Task StopResourceAsync(string resourceName, CancellationToken cancellationToken = default)
+    {
+        await RunCommandAsync(resourceName, KnownResourceCommands.StopCommand, cancellationToken);
+        await _app.ResourceNotifications.WaitForResourceAsync(resourceName, KnownResourceStates.TerminalStates, cancellationToken);
+    }
+
+    /// <summary>Starts a service <see cref="StopResourceAsync"/> has stopped and waits until it is healthy.</summary>
+    public async Task StartResourceAsync(string resourceName, CancellationToken cancellationToken = default)
+    {
+        await RunCommandAsync(resourceName, KnownResourceCommands.StartCommand, cancellationToken);
+        await _app.ResourceNotifications.WaitForResourceHealthyAsync(resourceName, cancellationToken);
+    }
+
+    private async Task RunCommandAsync(string resourceName, string command, CancellationToken cancellationToken)
+    {
+        var result = await _app.ResourceCommands.ExecuteCommandAsync(resourceName, command, cancellationToken);
+
+        if (!result.Success)
+        {
+            throw new InvalidOperationException($"The command '{command}' of '{resourceName}' failed.");
+        }
+    }
+
+    /// <summary>
     /// The connection string Aspire published for a resource — for a suite that talks to a container
     /// directly instead of through a service.
     /// </summary>
@@ -788,7 +815,23 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
     /// settings of the portal, since that answer is cached.
     /// </summary>
-    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    public Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        return PlantSettingsAsync(tenantId, "b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83", """{"ProviderType":1,"Key":"test","IsConfigured":true}""", cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the web-search configuration of the portal straight into <c>webstudio_settings</c>: the stack of a suite
+    /// may have no AI service to save it through, and without it the portal refuses to add a website to a Knowledge
+    /// room. The AI chat service has no request for this provider, so no page is requested from the Internet. Call it
+    /// before anything reads the settings of the portal, since that answer is cached.
+    /// </summary>
+    public Task PlantWebSearchSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        return PlantSettingsAsync(tenantId, "586c6a45-e13c-4d8a-a442-d5ea27e96d3e", """{"Provider":"stub-search"}""", cancellationToken);
+    }
+
+    private async Task PlantSettingsAsync(int tenantId, string settingsId, string data, CancellationToken cancellationToken)
     {
         await using var connection = await OpenDatabaseAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -796,11 +839,13 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         command.CommandText =
             """
             INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
-            VALUES (@tenantId, 'b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83', @userId, '{"ProviderType":1,"Key":"test","IsConfigured":true}', UTC_TIMESTAMP());
+            VALUES (@tenantId, @id, @userId, @data, UTC_TIMESTAMP());
             """;
 
         command.Parameters.AddWithValue("@tenantId", tenantId);
+        command.Parameters.AddWithValue("@id", settingsId);
         command.Parameters.AddWithValue("@userId", Guid.Empty.ToString());
+        command.Parameters.AddWithValue("@data", data);
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1128,6 +1173,32 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
     }
 
+    /// <summary>
+    /// Waits until a service of this run, one of the <see cref="Resources"/>, answers <c>/ready</c> with 200: its warm-up
+    /// has ended then. A run starts without waiting for that, because <c>/health</c> answers 200 during the warm-up.
+    /// </summary>
+    public async Task WaitUntilReadyAsync(string resourceName, CancellationToken cancellationToken)
+    {
+        using var client = CreateRawClient(_baseAddresses[resourceName], origin: null);
+        var deadline = DateTime.UtcNow.Add(_startUpBudget);
+
+        while (true)
+        {
+            using var response = await client.GetAsync("ready", cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException($"{resourceName} still answered /ready with {(int)response.StatusCode} after {_startUpBudget.TotalMinutes} minutes: {await response.Content.ReadAsStringAsync(cancellationToken)}");
+            }
+
+            await Task.Delay(500, cancellationToken);
+        }
+    }
+
     private async Task WaitForHealthyAsync(List<string> resources)
     {
         using var startUp = new CancellationTokenSource(_startUpBudget);
@@ -1241,6 +1312,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         await WaitForSocketHubAsync();
 
         return await SocketHubRefusals.FindAsync(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt);
+    }
+
+    /// <summary>The lines with the text that this run wrote to the main log of a service, named as its log is, such as <c>files</c>.</summary>
+    public Task<List<string>> FindLogLinesAsync(string service, string text)
+    {
+        return ServiceLogs.FindLinesAsync(service, _startedAt, text);
     }
 
     /// <summary>Whether a log of the process that serves the hub (Web.Studio or the Monolith) holds the text in this run; its SQL and request logs are read too.</summary>

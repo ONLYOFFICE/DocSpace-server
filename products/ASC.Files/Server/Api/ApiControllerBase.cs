@@ -45,6 +45,25 @@ public abstract class ApiControllerBase(FolderDtoHelper folderDtoHelper, FileDto
     protected readonly FolderDtoHelper _folderDtoHelper = folderDtoHelper;
     protected readonly FileDtoHelper _fileDtoHelper = fileDtoHelper;
 
+    /// <summary>
+    /// Maps the entries of a list in their order. What the folders among them share is read once for the whole list
+    /// (<see cref="FolderDtoHelper.ReadListDataAsync"/>), not once per folder.
+    /// </summary>
+    protected async IAsyncEnumerable<FileEntryBaseDto> GetFileEntryWrappersAsync(IReadOnlyCollection<FileEntry> entries)
+    {
+        var listData = await _folderDtoHelper.ReadListDataAsync(entries);
+
+        foreach (var entry in entries)
+        {
+            yield return entry switch
+            {
+                Folder<int> folder => await _folderDtoHelper.GetAsync(folder, listData),
+                Folder<string> folder => await _folderDtoHelper.GetAsync(folder, listData),
+                _ => await GetFileEntryWrapperAsync(entry)
+            };
+        }
+    }
+
     protected async Task<FileEntryBaseDto> GetFileEntryWrapperAsync(FileEntry r, IFolder contextFolder = null)
     {
         return r.FileEntryType == FileEntryType.Folder

@@ -133,8 +133,6 @@ public class KnowledgeBaseFromRoomController(
     /// If the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.
     /// If the worker stops before the job ends, the job deletes nothing. Its record is gone within about 11 minutes.
     /// The record is kept for about 11 minutes after the job ends.
-    /// A job that waits in the queue for more than 11 minutes is missing from the list until it ends.
-    /// Read with its `id`, it is shown again once it starts.
     /// If you have no job, or none with this `id`, the list is empty.
     /// It returns 403 if AI features are turned off on the portal.
     /// It also returns 402 if the tariff of the portal is restricted.

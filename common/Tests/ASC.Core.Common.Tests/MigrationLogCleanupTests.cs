@@ -74,7 +74,7 @@ public sealed class MigrationLogCleanupTests
 
     /// <summary>
     /// A clear or a cancel used to fail, and to leave the log and the upload of its portal, while a parse of another
-    /// portal waited in the queue: that one has no operation yet.
+    /// portal waited in the queue: the previous version queued a parse without an operation.
     /// </summary>
     [Fact]
     public void GetJobs_ParseOfAnotherPortalIsQueued_HoldTheJobsOfThisPortal()
@@ -85,6 +85,42 @@ public sealed class MigrationLogCleanupTests
 
         MigrationWorker.GetJobs([queued, parse, import], 1, "parse").Should().Equal(parse);
         MigrationWorker.GetJobs([queued, parse, import], 1, "migration").Should().Equal(import);
+    }
+
+    /// <summary>
+    /// The cancel of the data import while the parse of the portal itself still waits for a thread: such a parse has its
+    /// operation before it is queued, and it is the job the cancel is for.
+    /// </summary>
+    [Fact]
+    public void GetJobs_ParseOfThisPortalIsQueued_HoldIt()
+    {
+        var queued = new MigrationOperation();
+        queued.InitParse(1, Guid.Empty, "GoogleWorkspace");
+
+        MigrationWorker.GetJobs([queued], 1, "parse").Should().Equal(queued);
+    }
+
+    /// <summary>
+    /// The record of a parse of the portal itself that the previous version queued and did not start: it has no
+    /// operation, and the cancel failed on it.
+    /// </summary>
+    [Fact]
+    public void GetJobs_RecordOfThePreviousVersionHasNoOperation_IsAParse()
+    {
+        var queued = new MigrationOperation { TenantId = 1 };
+
+        MigrationWorker.GetJobs([queued], 1, "parse").Should().Equal(queued);
+        MigrationWorker.GetJobs([queued], 1, "migration").Should().BeEmpty();
+    }
+
+    /// <summary>A clear is for a finished import, so a parse of the portal that still waits for a thread is not one.</summary>
+    [Fact]
+    public void GetJobs_ParseOfThisPortalIsQueued_IsNoImport()
+    {
+        var queued = new MigrationOperation();
+        queued.InitParse(1, Guid.Empty, "GoogleWorkspace");
+
+        MigrationWorker.GetJobs([queued], 1, "migration").Should().BeEmpty();
     }
 
     /// <summary>

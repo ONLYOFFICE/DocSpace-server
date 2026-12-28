@@ -48,7 +48,8 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 
     protected override bool Standalone => false;
 
-    protected override IEnumerable<string> Resources => [ResourceNames.People, ResourceNames.WebStudio];
+    protected override IEnumerable<string> Resources =>
+        [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.Backup, ResourceNames.BackupWorker];
 
     protected override PortalClients CreateClients(PortalContext context)
     {

@@ -67,8 +67,9 @@ public class ScheduleDto
     public int? BackupsStored { get; init; }
 
     /// <summary>
-    /// The date and time the schedule last ran at. A run skipped because the paid backup service is not sold
-    /// counts too. It is `0001-01-01T00:00:00` until the schedule has run for the first time.
+    /// The date and time the schedule last ran at. A run skipped because the paid backup service is not sold, or
+    /// because another backup was running, counts too. It is `0001-01-01T00:00:00` until the schedule has run for
+    /// the first time.
     /// </summary>
     /// <example>2026-01-01T00:00:00Z</example>
     public required DateTime LastBackupTime { get; set; }

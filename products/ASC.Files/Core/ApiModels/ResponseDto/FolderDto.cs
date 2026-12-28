@@ -62,6 +62,14 @@ public class FolderDto<T> : FileEntryDto<T>
     public int FoldersCount { get; set; }
 
     /// <summary>
+    /// How many websites a Knowledge room holds, whatever the state of their indexing. Like `filesCount` it is the number
+    /// of the whole room, so the filters and the page of a listing do not change it. 0 means that the room holds no
+    /// website. Null for every other room type and for a folder that is not a room.
+    /// </summary>
+    /// <example>3</example>
+    public int? WebsitesCount { get; set; }
+
+    /// <summary>
     /// Whether the caller may hand out access to the folder. It is filled in only for the folder a folder-contents
     /// answer is about, and is null in every other answer, so null says nothing about the sharing rights.
     /// </summary>
@@ -107,6 +115,17 @@ public class FolderDto<T> : FileEntryDto<T>
     /// </summary>
     /// <example>false</example>
     public bool Pinned { get; set; }
+
+    /// <summary>
+    /// Whether an invitation added the caller to the room and the caller has not opened it since, the state the room
+    /// list marks as new. Filled in the room lists of the `Rooms`, `Forms` and private rooms sections and by
+    /// `GET api/2.0/files/folder/{folderId}`; false in every other response, such as Favorites, the answer of a change
+    /// to the room, or `GET api/2.0/files/rooms/{id}`, which opens the room. Also false for the owner of the room, for a
+    /// member who already held it personally or through a group, for an account that joined through a link, for a room
+    /// in another section, for a folder that is not a room, and for an account that turned the badges off.
+    /// </summary>
+    /// <example>true</example>
+    public bool NewRoom { get; set; }
 
     /// <summary>
     /// The kind of the room, which decides the default access rules of its members. Null for a folder that is not a
@@ -261,11 +280,12 @@ public class FolderDto<T> : FileEntryDto<T>
     public int? LinkedProjectsCount { get; set; }
 
     /// <summary>
-    /// How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when
-    /// the indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise
-    /// `Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`
-    /// returns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge
-    /// room that holds no file queued for indexing, for every other room type and for a folder that is not a room.
+    /// How far the indexing of a Knowledge room's files and websites for AI search has got, taken over all of them:
+    /// `Failed` when the indexing of any of them failed, otherwise `InProgress` while any is still being indexed,
+    /// otherwise `Completed`. It is the `vectorizationStatus` of the files and websites in the room as
+    /// `GET api/2.0/files/{folderId}` returns them, so one whose indexing stopped without an answer counts as
+    /// `InProgress`. Null for a Knowledge room that holds no website and no file queued for indexing, for every other
+    /// room type and for a folder that is not a room.
     /// </summary>
     /// <example>2</example>
     public VectorizationStatus? VectorizationStatus { get; set; }
@@ -276,6 +296,16 @@ public class FolderDto<T> : FileEntryDto<T>
     /// </summary>
     public AiSummaryDto AiSummary { get; set; }
 }
+
+/// <summary>
+/// What <see cref="FolderDtoHelper.ReadListDataAsync"/> read for the folders of one list. A member is null when no entry
+/// of the list asks for it.
+/// </summary>
+public sealed record FolderListData(
+    IReadOnlyDictionary<int, int> LinkedProjectsCounts,
+    IReadOnlyDictionary<int, AiSummaryDto> AiSummaries,
+    IReadOnlyDictionary<int, KnowledgeRoomInfo> KnowledgeRoomsInfo,
+    List<FileShareRecord<string>> CurrentUserRecords);
 
 [Scope]
 public class FolderDtoHelper(
@@ -365,6 +395,70 @@ public class FolderDtoHelper(
         return info;
     }
 
+    /// <summary>
+    /// Reads what mapping the folders among the entries needs and can be read for all of them at once: the fields of the
+    /// rooms of the AI rooms section and, when one of the entries is a room that asks for them, the access records of the
+    /// calling account. The result goes to <see cref="GetAsync{T}(Folder{T}, FolderListData, IFolder)"/> of each folder.
+    /// </summary>
+    public async Task<FolderListData> ReadListDataAsync(IReadOnlyCollection<FileEntry> entries)
+    {
+        var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(entries);
+        var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(entries);
+        var knowledgeRoomsInfo = await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync(entries);
+
+        var currentUserId = authContext.CurrentAccount.ID;
+        var currentUserRecords = entries.Any(e => NeedsCurrentUserRecords(e, currentUserId))
+            ? await _fileSecurity.GetUserRecordsAsync().ToListAsync()
+            : null;
+
+        return new FolderListData(linkedProjectsCounts, aiSummaries, knowledgeRoomsInfo, currentUserRecords);
+    }
+
+    /// <summary>
+    /// Whether <c>inRoom</c> of the entry is decided by the access records of the account: it is a room the account did
+    /// not create and reached otherwise than through a group.
+    /// </summary>
+    public static bool NeedsCurrentUserRecords(FileEntry entry, Guid currentUserId)
+    {
+        return entry switch
+        {
+            Folder<int> folder => NeedsCurrentUserRecords(folder, currentUserId),
+            Folder<string> folder => NeedsCurrentUserRecords(folder, currentUserId),
+            _ => false
+        };
+    }
+
+    private static bool NeedsCurrentUserRecords<T>(Folder<T> folder, Guid currentUserId)
+    {
+        return folder.IsRoom && folder.CreateBy != currentUserId && folder.ShareRecord is not { SubjectType: SubjectType.Group };
+    }
+
+    public async IAsyncEnumerable<FileEntryBaseDto> GetListAsync(IReadOnlyCollection<FileEntry> folders)
+    {
+        var listData = await ReadListDataAsync(folders);
+
+        foreach (var folder in folders)
+        {
+            yield return folder switch
+            {
+                Folder<int> internalFolder => await GetAsync(internalFolder, listData),
+                Folder<string> thirdPartyFolder => await GetAsync(thirdPartyFolder, listData),
+                _ => throw new ArgumentException(@"Only folders can be mapped", nameof(folders))
+            };
+        }
+    }
+
+    public Task<FolderDto<T>> GetAsync<T>(Folder<T> folder, FolderListData listData, IFolder contextFolder = null)
+    {
+        return GetAsync(
+            folder,
+            listData.CurrentUserRecords,
+            contextFolder: contextFolder,
+            linkedProjectsCounts: listData.LinkedProjectsCounts,
+            aiSummaries: listData.AiSummaries,
+            knowledgeRoomsInfo: listData.KnowledgeRoomsInfo);
+    }
+
     public async Task<FolderDto<T>> GetAsync<T>(
         Folder<T> folder,
         List<FileShareRecord<string>> currentUserRecords = null,
@@ -372,7 +466,7 @@ public class FolderDtoHelper(
         IFolder contextFolder = null,
         IReadOnlyDictionary<int, int> linkedProjectsCounts = null,
         IReadOnlyDictionary<int, AiSummaryDto> aiSummaries = null,
-        IReadOnlyDictionary<int, VectorizationStatus> vectorizationStatuses = null)
+        IReadOnlyDictionary<int, KnowledgeRoomInfo> knowledgeRoomsInfo = null)
     {
         var result = await GetFolderWrapperAsync(folder);
         result.ParentId = folder.ParentId;
@@ -400,8 +494,10 @@ public class FolderDtoHelper(
 
             if (folder is Folder<int> knowledgeRoom && AiHubRoomsInfoProvider.CarriesVectorizationStatus(knowledgeRoom))
             {
-                vectorizationStatuses ??= await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync([knowledgeRoom]);
-                result.VectorizationStatus = vectorizationStatuses.TryGetValue(knowledgeRoom.Id, out var status) ? status : null;
+                knowledgeRoomsInfo ??= await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync([knowledgeRoom]);
+                var info = knowledgeRoomsInfo.GetValueOrDefault(knowledgeRoom.Id);
+                result.VectorizationStatus = info.VectorizationStatus;
+                result.WebsitesCount = info.WebsitesCount;
             }
 
             if (folder is Folder<int> { FolderType: FolderType.AiProjectRoom } project)
@@ -689,6 +785,7 @@ public class FolderDtoHelper(
     private async Task<FolderDto<T>> GetFolderWrapperAsync<T>(Folder<T> folder)
     {
         var newBadges = folder.NewForMe;
+        var newRoom = folder is { NewRoom: true, IsRoom: true, RootFolderType: FolderType.VirtualRooms };
 
         if (folder.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.DefaultTemplates)
         {
@@ -697,6 +794,7 @@ public class FolderDtoHelper(
             if (!isEnabledBadges)
             {
                 newBadges = 0;
+                newRoom = false;
             }
         }
 
@@ -718,6 +816,7 @@ public class FolderDtoHelper(
         result.IsFavorite = folder.IsFavorite;
         result.New = newBadges;
         result.Pinned = folder.Pinned;
+        result.NewRoom = newRoom;
         result.Private = folder.SettingsPrivate;
         result.Indexing = folder.SettingsIndexing;
         result.DenyDownload = folder.SettingsDenyDownload;

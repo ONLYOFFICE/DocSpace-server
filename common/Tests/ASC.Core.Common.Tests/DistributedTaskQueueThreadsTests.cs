@@ -40,7 +40,6 @@ public sealed class DistributedTaskQueueThreadsTests : IDisposable
 {
     private readonly FusionCache _cache = ServiceHybridCache.Create();
     private readonly Channel<ASC.Common.Threading.DistributedTask> _channel = Channel.CreateUnbounded<ASC.Common.Threading.DistributedTask>();
-    private readonly ASC.Common.Threading.DistributedTaskWaitList<ASC.Common.Threading.DistributedTask> _waiting = new();
     private readonly InMemoryLockProvider _locks = new();
 
     public void Dispose()
@@ -58,7 +57,7 @@ public sealed class DistributedTaskQueueThreadsTests : IDisposable
         await using var provider = new ServiceCollection().AddSingleton<ASC.Common.Threading.IDistributedTaskQueueFactory>(new SingleQueueFactory(queue)).BuildServiceProvider();
         using var worker = new ASC.Common.Threading.DistributedTaskQueueService<ASC.Common.Threading.DistributedTask>(
             provider, _channel.Reader, _locks, new MemoryCacheNotify<DistributedTaskCancelation>(),
-            NullLogger<ASC.Common.Threading.DistributedTaskQueueService<ASC.Common.Threading.DistributedTask>>.Instance, _waiting);
+            NullLogger<ASC.Common.Threading.DistributedTaskQueueService<ASC.Common.Threading.DistributedTask>>.Instance);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
 
@@ -95,7 +94,7 @@ public sealed class DistributedTaskQueueThreadsTests : IDisposable
         await using var provider = new ServiceCollection().AddSingleton<ASC.Common.Threading.IDistributedTaskQueueFactory>(new SingleQueueFactory(queue)).BuildServiceProvider();
         using var worker = new ASC.Common.Threading.DistributedTaskQueueService<ASC.Common.Threading.DistributedTask>(
             provider, _channel.Reader, _locks, new MemoryCacheNotify<DistributedTaskCancelation>(),
-            NullLogger<ASC.Common.Threading.DistributedTaskQueueService<ASC.Common.Threading.DistributedTask>>.Instance, _waiting);
+            NullLogger<ASC.Common.Threading.DistributedTaskQueueService<ASC.Common.Threading.DistributedTask>>.Instance);
 
         foreach (var task in tasks)
         {
@@ -122,8 +121,7 @@ public sealed class DistributedTaskQueueThreadsTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             _cache,
             NullLogger<ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>>.Instance,
-            _locks,
-            _waiting)
+            _locks)
         {
             Name = "queue-threads-test",
             MaxThreadsCount = threads,

@@ -70,6 +70,12 @@ internal static partial class RestorePortalTaskLogger
     [LoggerMessage(LogLevel.Warning, "can't unschedule the webhook deliveries after the dump restore")]
     public static partial void WarningCantClearWebhookSchedule(this ILogger<RestorePortalTask> logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Debug, "knowledge websites marked as failed after the dump restore: {count}")]
+    public static partial void DebugFailKnowledgeWebsites(this ILogger<RestorePortalTask> logger, int count);
+
+    [LoggerMessage(LogLevel.Warning, "can't mark the knowledge websites as failed after the dump restore")]
+    public static partial void WarningCantFailKnowledgeWebsites(this ILogger<RestorePortalTask> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "can't restore file ({module}:{path})")]
     public static partial void WarningCantRestoreFile(this ILogger<RestorePortalTask> logger, string module, string path, Exception exception);
 

@@ -1509,6 +1509,9 @@
   <data name="AccountingCustomerOperationSourceType_Room" xml:space="preserve">
     <value>Phòng</value>
   </data>
+  <data name="AccountingCustomerOperationSourceType_KnowledgeBase" xml:space="preserve">
+    <value>Cơ sở kiến thức</value>
+  </data>
   <data name="AccountingCustomerOperationSourceType_Form" xml:space="preserve">
     <value>Biểu mẫu</value>
   </data>

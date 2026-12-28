@@ -334,7 +334,7 @@ public class WhitelabelController(
     /// <collection>list</collection>
     [Tags("Settings / Rebranding")]
     [SwaggerResponse(200, "One entry per logo slot, telling whether the slot still holds the built-in image", typeof(IAsyncEnumerable<IsDefaultWhiteLabelLogosDto>))]
-    [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(403, "The caller does not have the EditPortalSettings permission")]
     [AllowNotPayment]
     [HttpGet("whitelabel/logos/isdefault")]
     public async IAsyncEnumerable<IsDefaultWhiteLabelLogosDto> GetIsDefaultWhiteLabelLogos([FromQuery] WhiteLabelQueryRequestsDto inQueryDto)
@@ -485,8 +485,8 @@ public class WhitelabelController(
     /// <summary>Get the white label logo text</summary>
     /// <path>api/2.0/settings/whitelabel/logotext</path>
     [Tags("Settings / Rebranding")]
-    [SwaggerResponse(200, "The wordmark stored for the portal, or the built-in `ONLYOFFICE` when none is set", typeof(string))]
-    [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(200, "The logo text stored for the portal, or the built-in `ONLYOFFICE` when none is set", typeof(string))]
+    [SwaggerResponse(403, "The caller does not have the EditPortalSettings permission")]
     [AllowNotPayment]
     [HttpGet("whitelabel/logotext")]
     public async Task<string> GetWhiteLabelLogoText([FromQuery] WhiteLabelQueryRequestsDto inQueryDto)
@@ -512,8 +512,8 @@ public class WhitelabelController(
     /// <summary>Check the default logo text</summary>
     /// <path>api/2.0/settings/whitelabel/logotext/isdefault</path>
     [Tags("Settings / Rebranding")]
-    [SwaggerResponse(200, "A single `logotext` entry telling whether the portal still uses the built-in wordmark", typeof(IsDefaultWhiteLabelLogosDto))]
-    [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(200, "A single `logotext` entry telling whether the portal still uses the built-in logo text", typeof(IsDefaultWhiteLabelLogosDto))]
+    [SwaggerResponse(403, "The caller does not have the EditPortalSettings permission")]
     [HttpGet("whitelabel/logotext/isdefault")]
     public async Task<IsDefaultWhiteLabelLogosDto> GetIsDefaultWhiteLabelLogoText([FromQuery] WhiteLabelQueryRequestsDto inQueryDto)
     {
@@ -542,7 +542,7 @@ public class WhitelabelController(
     /// <summary>Restore the white label logo text</summary>
     /// <path>api/2.0/settings/whitelabel/logotext/restore</path>
     [Tags("Settings / Rebranding")]
-    [SwaggerResponse(200, "Always `true` once the portal prints the built-in wordmark again", typeof(bool))]
+    [SwaggerResponse(200, "Always `true` once the portal shows the built-in logo text again", typeof(bool))]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the installation does not allow default branding to be edited")]
     [HttpPut("whitelabel/logotext/restore")]
     public async Task<bool> RestoreWhiteLabelLogoText([FromQuery] WhiteLabelQueryRequestsDto inQueryDto)
@@ -767,7 +767,7 @@ public class WhitelabelController(
     /// <summary>Get the additional white label settings</summary>
     /// <path>api/2.0/settings/rebranding/additional</path>
     [Tags("Settings / Rebranding")]
-    [SwaggerResponse(200, "The help and community resources the interface may offer, with the default flag", typeof(AdditionalWhiteLabelSettingsDto))]
+    [SwaggerResponse(200, "The help and community resources the interface may offer, and whether the flags are the built-in set", typeof(AdditionalWhiteLabelSettingsDto))]
     [AllowNotPayment]
     [HttpGet("rebranding/additional")]
     public async Task<AdditionalWhiteLabelSettingsDto> GetAdditionalWhiteLabelSettings()
@@ -896,7 +896,7 @@ public class WhitelabelController(
     /// <path>api/2.0/settings/enablewhitelabel</path>
     [Tags("Settings / Rebranding")]
     [SwaggerResponse(200, "`true` when branding is enabled in this installation and included in the portal's plan", typeof(bool))]
-    [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(403, "The caller does not have the EditPortalSettings permission")]
     [HttpGet("enablewhitelabel")]
     public async Task<bool> GetEnableWhitelabel()
     {

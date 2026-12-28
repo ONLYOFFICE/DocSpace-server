@@ -48,9 +48,9 @@ public class GreetingSettingsController(
     /// Returns the greeting title of the current portal as a plain string. The portal shows it as the welcome heading
     /// on the sign-in page and keeps it as the portal name. Any signed-in user can call it, including a guest. The
     /// call is read-only. The answer is never empty. If the portal has no title, the call returns the built-in
-    /// default caption in the language of the caller. So the answer cannot tell a saved title from the
-    /// default one. To check that, use `GET api/2.0/settings/greetingsettings/isdefault`. The `greetingSettings`
-    /// field of `GET api/2.0/settings` has the same string. The title is not the portal address or the white-label
+    /// default caption in the language of the caller. The answer therefore doesn't show whether the title is saved or
+    /// default. To check that, use `GET api/2.0/settings/greetingsettings/isdefault`. The `greetingSettings`
+    /// field of `GET api/2.0/settings` has the same string. The title isn't the portal address or the white-label
     /// logo text. To read the logo text, use `GET api/2.0/settings/whitelabel/logotext`.
     /// </remarks>
     /// <summary>Get greeting settings</summary>
@@ -91,16 +91,16 @@ public class GreetingSettingsController(
     /// `GET api/2.0/settings/greetingsettings/isdefault` returns `true`. Requires the EditPortalSettings permission,
     /// which the portal owner and DocSpace admins have. Other callers get 403. The call changes data, and the new
     /// title applies immediately to every user of the portal. You can repeat it with the same body. On a free or
-    /// trial cloud plan, the call checks the title against the character rule of the installation. A paid cloud plan
-    /// and a server installation skip this check. The call returns a localized confirmation message, not the stored
-    /// title. To read the title, use `GET api/2.0/settings/greetingsettings`. The call returns 400 if `title` is
-    /// missing, too long, or breaks the character rule.
+    /// trial cloud plan, the call checks that the title has only the characters the installation allows. A paid
+    /// cloud plan and a server installation skip this check. The call returns a localized confirmation message, not
+    /// the stored title. To read the title, use `GET api/2.0/settings/greetingsettings`. The call returns 400 if
+    /// `title` is missing, too long, or has characters the installation doesn't allow.
     /// </remarks>
     /// <summary>Save the greeting settings</summary>
     /// <path>api/2.0/settings/greetingsettings</path>
     [Tags("Settings / Greeting settings")]
     [SwaggerResponse(200, "A localized message confirming that the greeting title has been saved", typeof(string))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the `title` is longer than 255 characters, or on a free or trial cloud plan it breaks the character rule of the installation")]
+    [SwaggerResponse(400, "The request body can't be read or has no `title`, the `title` is longer than 255 characters, or on a free or trial cloud plan it breaks the character rule of the installation")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPost("")]
     public async Task<string> SaveGreetingSettings(GreetingSettingsRequestsDto inDto)
@@ -139,7 +139,7 @@ public class GreetingSettingsController(
     /// which the portal owner and DocSpace admins have. Other callers get 403. The call changes data, and the change
     /// applies immediately to every user of the portal. You can repeat it, and a second call changes nothing. It
     /// returns the title in force after the reset. For an empty title, it returns the localized default caption.
-    /// Then `GET api/2.0/settings/greetingsettings/isdefault` returns `true`. The call does not reset the portal
+    /// Then `GET api/2.0/settings/greetingsettings/isdefault` returns `true`. The call doesn't reset the portal
     /// logos or the white-label logo text. To reset them, use `PUT api/2.0/settings/whitelabel/logos/restore` and
     /// `PUT api/2.0/settings/whitelabel/logotext/restore`. To set a custom title, use
     /// `POST api/2.0/settings/greetingsettings`.

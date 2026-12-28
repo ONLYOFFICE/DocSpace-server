@@ -39,9 +39,8 @@ import {
   HttpResponse,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
-import { fileDto, folderDto, inRequest } from "../../__tests__/fixtures/filesApi.js";
+import { fileDto, inRequest } from "../../__tests__/fixtures/filesApi.js";
 import { HttpAttachmentsStorage } from "../attachmentsStorage.js";
-import { resolveContextFolders } from "../contextFolders.js";
 import { aiServiceBaseUrl, proxyBaseUrl } from "../httpClient.js";
 import { UPSTREAM_CONCURRENCY } from "../pooled.js";
 import { copyManyIntoProject } from "../projectAttachments.js";
@@ -119,21 +118,6 @@ describe("the calls of one request, a few at a time", () => {
     await new HttpPromptsStorage().deleteByFolder("f");
 
     expect(calls.total).toBe(12);
-    expect(calls.most).toBe(UPSTREAM_CONCURRENCY);
-  });
-
-  it("reads the context folders", async () => {
-    const calls = meter();
-    // FoldersController.GetFolderInfo: `GET api/2.0/files/folder/{id}`.
-    upstream.use(
-      http.get(`${FILES}/folder/:id`, ({ params }) =>
-        calls.hold(() => HttpResponse.json(folderDto({ id: Number(params["id"]) }))),
-      ),
-    );
-
-    const folders = await inRequest(() => resolveContextFolders(ids(20)));
-
-    expect(folders.map((f) => f.id)).toEqual(ids(20));
     expect(calls.most).toBe(UPSTREAM_CONCURRENCY);
   });
 

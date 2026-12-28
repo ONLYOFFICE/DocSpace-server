@@ -68,8 +68,10 @@ public class PreferenceAiDisabledTests(AspireAppFixture fixture) : PreferenceTes
     }
 
     /// <summary>
-    /// The tool permission mode decides whether AI tool calls need approval, and with AI off there are none, so its
-    /// routes are refused like the other preferences — ahead of validation.
+    /// The tool permission mode decides whether AI tool calls need approval, and with AI off there are none. Its
+    /// routes stayed open while AI was off (bug 84302); fixed by refusing them like the other preferences. An invalid
+    /// value is still a 400: the body is validated on the request model, before the AI-access check (decided in bug
+    /// 84303).
     /// </summary>
     [Fact]
     [Trait("Bug", "84302")]
@@ -101,6 +103,6 @@ public class PreferenceAiDisabledTests(AspireAppFixture fixture) : PreferenceTes
         control.Status.Should().Be(HttpStatusCode.Forbidden, control.Body);
         read.Status.Should().Be(HttpStatusCode.Forbidden, "GET: " + read.Body);
         write.Status.Should().Be(HttpStatusCode.Forbidden, "PUT with a valid value: " + write.Body);
-        invalid.Status.Should().Be(HttpStatusCode.Forbidden, "PUT with an invalid value, the AI-access check comes before validation: " + invalid.Body);
+        invalid.Status.Should().Be(HttpStatusCode.BadRequest, "PUT with an invalid value, validation of the body comes before the AI-access check: " + invalid.Body);
     }
 }

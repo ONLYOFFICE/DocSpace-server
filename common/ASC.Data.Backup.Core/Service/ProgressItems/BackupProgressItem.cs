@@ -159,6 +159,8 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
 
         try
         {
+            CancellationToken.ThrowIfCancellationRequested();
+
             SaveAuditEvent(messageService, _isScheduled ? MessageAction.ScheduledBackupStarted : MessageAction.BackupStarted);
 
             var backupStorage = await backupStorageFactory.GetBackupStorageAsync(_storageType, TenantId, _storageParams);
@@ -349,7 +351,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
             }
             try
             {
-                if (!(storagePath == tempFile && _storageType == BackupStorageType.Local))
+                if (!string.IsNullOrEmpty(tempFile) && !(storagePath == tempFile && _storageType == BackupStorageType.Local))
                 {
                     File.Delete(tempFile);
                 }

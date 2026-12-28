@@ -113,6 +113,7 @@ public class AiRoomVectorizationStatus
 {
     public int RoomId { get; init; }
     public VectorizationStatus Status { get; init; }
+    public int WebsitesCount { get; init; }
 }
 
 public class AiProjectLinkedRoom

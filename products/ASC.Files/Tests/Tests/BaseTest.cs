@@ -77,6 +77,7 @@ public class BaseTest(
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
     protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
     protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.NotificationsApi _notificationsApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
     protected QuotaApi _quotaApi = null!;
@@ -150,6 +151,7 @@ public class BaseTest(
         _auditTrailDataApi = _clients.AuditTrailDataApi;
         _cspApi = _clients.CspApi;
         _webhooksApi = _clients.WebhooksApi;
+        _notificationsApi = _clients.NotificationsApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
         _quotaApi = _clients.QuotaApi;
@@ -251,7 +253,27 @@ public class BaseTest(
         command.Parameters.AddWithValue("@tenant", TenantId);
         command.Parameters.AddWithValue("@link", linkId.ToString());
 
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the link has one record");
+        (await ExecuteWithDeadlockRetryAsync(command)).Should().Be(1, "the link has one record");
+    }
+
+    private const int DeadlockAttempts = 5;
+
+    /// <summary>
+    /// Runs one statement outside a transaction and returns the rows it changed. The classes that run in parallel write to the same tables, and a statement that loses a deadlock to one of them is rolled back whole, so it is run again, up to <see cref="DeadlockAttempts"/> times in all.
+    /// </summary>
+    protected static async Task<int> ExecuteWithDeadlockRetryAsync(MySqlConnector.MySqlCommand command)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            }
+            catch (MySqlConnector.MySqlException exception) when (exception.ErrorCode == MySqlConnector.MySqlErrorCode.LockDeadlock && attempt < DeadlockAttempts)
+            {
+                await Task.Delay(100 * attempt, TestContext.Current.CancellationToken);
+            }
+        }
     }
 
     /// <summary>
@@ -791,6 +813,61 @@ public class BaseTest(
         return entries;
     }
 
+    /// <summary>
+    /// Polls the report of <paramref name="folderId"/> until the task has stopped (finished, cancelled or
+    /// failed) and returns the last observed state, <c>null</c> when the server reported no task. The loop
+    /// ends on a deadline instead of throwing so a timed-out assertion shows what was actually there.
+    /// </summary>
+    protected async Task<DocumentBuilderTaskDto?> WaitForReportAsync(int folderId, int timeoutSeconds = 60)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+        DocumentBuilderTaskDto? report;
+
+        while (true)
+        {
+            report = (await _foldersApi.GetReportFolderHistoryAsync(folderId, TestContext.Current.CancellationToken)).Response;
+
+            var stopped = report is not null
+                && (report.Status == DistributedTaskStatus.Failted
+                    || (report.IsCompleted
+                        && report.Status is not DistributedTaskStatus.Created and not DistributedTaskStatus.Running));
+
+            if (stopped || DateTime.UtcNow >= deadline)
+            {
+                return report;
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>Starts a CSV report of <paramref name="folderId"/> and waits until it has stopped.</summary>
+    protected async Task<DocumentBuilderTaskDto?> RunCsvReportAsync(int folderId)
+    {
+        await _foldersApi.CreateReportFolderHistoryAsync(folderId, AuditReportFormat.Csv, cancellationToken: TestContext.Current.CancellationToken);
+
+        return await WaitForReportAsync(folderId);
+    }
+
+    /// <summary>The result file id of a report; the model types it as a bare object holding a JSON number.</summary>
+    protected static int ResultFileIdOf(DocumentBuilderTaskDto report)
+    {
+        return int.Parse(report.ResultFileId.ToString()!, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Reads a saved file through the file handler: the SDK exposes no operation that returns a file's content.
+    /// </summary>
+    protected async Task<byte[]> DownloadFileAsync(int fileId)
+    {
+        using var response = await _filesClient.GetAsync($"filehandler.ashx?action=download&fileid={fileId}", TestContext.Current.CancellationToken);
+        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+
+        response.IsSuccessStatusCode.Should().BeTrue($"the file {fileId} should be downloadable");
+
+        return bytes;
+    }
+
     /// <summary>The file entries of a .tar.gz archive with their bytes; its folder entries are left out.</summary>
     protected static async Task<List<(string Name, byte[] Bytes)>> ReadTarGzEntries(byte[] bytes)
     {
@@ -816,4 +893,40 @@ public class BaseTest(
 
         return entries;
     }
+
+    /// <summary>
+    /// The writers of the audit: the readers <c>MessageSenderService</c> hands events to in turn, 7 for a paid portal and
+    /// 3 for the others at the default <c>messaging:maxDegreeOfParallelism</c> of 10. Each writes its share in order.
+    /// </summary>
+    protected const int AuditWriters = 7;
+
+    /// <summary>
+    /// Sends <see cref="AuditWriters"/> marked actions in a row and waits for all of them in the audit. Markers in a row
+    /// reach every writer unless events of other portals come between them; once all are written, so is every event
+    /// handed to the writers before them. The event of the call under test is sent without waiting
+    /// (<c>MessageService</c>), so one that reaches the bus after the first marker is not covered.
+    /// </summary>
+    protected async Task WriteAuditMarkersAsync(Func<Task> send, Func<AuditEventDto, bool> isMarker)
+    {
+        var before = (await ReadAuditAsync()).Count(isMarker);
+
+        for (var i = 0; i < AuditWriters; i++)
+        {
+            await send();
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        int written;
+
+        while ((written = (await ReadAuditAsync()).Count(isMarker) - before) < AuditWriters && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        written.Should().BeGreaterThanOrEqualTo(AuditWriters, "every marker has to be written before the audit is read");
+    }
+
+    /// <summary>The latest 100 audit events of the portal.</summary>
+    protected async Task<List<AuditEventDto>> ReadAuditAsync() =>
+        (await _auditTrailDataApi.GetAuditEventsByFilterAsync(count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [];
 }

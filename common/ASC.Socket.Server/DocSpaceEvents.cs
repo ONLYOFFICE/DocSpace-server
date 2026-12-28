@@ -53,6 +53,9 @@ public sealed partial class DocSpaceEvents
             ["stop-edit"] = b => Emit(Room(b), "s:stop-edit-file", w => JsValue.WriteElement(w, Get(b, "fileId"))),
             ["create-file"] = b => ModifyFolder(b, "create", "file"),
             ["create-thread-file"] = CreateThreadFile,
+            ["create-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "create", false),
+            ["update-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "update", true),
+            ["delete-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "delete", false),
             ["create-form"] = CreateForm,
             ["create-folder"] = b => ModifyFolder(b, "create", "folder"),
             ["update-file"] = b => ModifyFolder(b, "update", "file"),
@@ -346,6 +349,29 @@ public sealed partial class DocSpaceEvents
             JsValue.WriteProperty(w, "id", Get(body, "id"));
             JsValue.WriteProperty(w, "threadId", Get(body, "threadId"));
             JsValue.WriteProperty(w, "kind", Get(body, "kind"));
+            w.WriteEndObject();
+        }));
+    }
+
+    /// <summary>
+    /// A website of a Knowledge room was created or deleted, or the state of its indexing changed: to
+    /// <c>{room}-{userId}</c> of each user, nothing without userIds. The payload holds the ids of the website and the room, and the state of the indexing and
+    /// the title only for an update.
+    /// </summary>
+    private void ModifyKnowledgeWebsite(JsonElement body, string cmd, bool withState)
+    {
+        var room = Str(body, "room");
+        ForEach(Get(body, "userIds"), userId => Emit($"{room}-{JsValue.ToJsString(userId)}", "s:modify-knowledge-website", w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("cmd", cmd);
+            JsValue.WriteProperty(w, "id", Get(body, "id"));
+            JsValue.WriteProperty(w, "roomId", Get(body, "roomId"));
+            if (withState)
+            {
+                JsValue.WriteProperty(w, "vectorizationStatus", Get(body, "vectorizationStatus"));
+                JsValue.WriteProperty(w, "title", Get(body, "title"));
+            }
             w.WriteEndObject();
         }));
     }

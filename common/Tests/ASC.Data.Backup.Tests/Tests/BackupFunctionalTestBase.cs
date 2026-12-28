@@ -123,9 +123,10 @@ public abstract class BackupFunctionalTestBase(AspireAppFixture fixture) : Backu
     /// <summary>
     /// Waits until the job is seen stopped in the queue, or its record is in the history: the queue may
     /// drop a finished job before the first poll sees it. A job that reports an error, or stops in any
-    /// state but Completed, fails the test at once.
+    /// state but Completed, fails the test at once. <paramref name="readHistory"/> false asks the queue
+    /// only: a history read caches what a third-party documents storage answers (ProviderInfoHelper).
     /// </summary>
-    protected async Task WaitForBackupToFinishAsync(string taskId)
+    protected async Task WaitForBackupToFinishAsync(string taskId, bool readHistory = true)
     {
         var ct = TestContext.Current.CancellationToken;
         var deadline = DateTime.UtcNow + _finishTimeout;
@@ -152,7 +153,7 @@ public abstract class BackupFunctionalTestBase(AspireAppFixture fixture) : Backu
                 lastJob = $"status={job.Status} progress={job.Progress}";
             }
 
-            var history = (await _backupApi.GetBackupHistoryAsync(cancellationToken: ct)).Response ?? [];
+            var history = readHistory ? (await _backupApi.GetBackupHistoryAsync(cancellationToken: ct)).Response ?? [] : [];
 
             if (history.Any(record => string.Equals(record.Id.ToString(), taskId, StringComparison.OrdinalIgnoreCase)))
             {
@@ -161,7 +162,7 @@ public abstract class BackupFunctionalTestBase(AspireAppFixture fixture) : Backu
 
             if (DateTime.UtcNow >= deadline)
             {
-                Assert.Fail($"backup {taskId} did not finish in {_finishTimeout.TotalSeconds:0} s: queue {lastJob}; history [{string.Join(", ", history.Select(record => record.Id))}]");
+                Assert.Fail($"backup {taskId} did not finish in {_finishTimeout.TotalSeconds:0} s: queue {lastJob}{(readHistory ? $"; history [{string.Join(", ", history.Select(record => record.Id))}]" : "")}");
             }
 
             await Task.Delay(Math.Min(500 * (poll + 1), 2_000), ct);

@@ -390,6 +390,13 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                                 await MoveOrCopyFilesAsync(scope, await FileDao.GetFilesAsync(folder.Id).ToListAsync(), newFolder, copy, toNewFolderParents, checkPermissions);
                                 await MoveOrCopyFoldersAsync(scope, foldersForCopyIds, newFolder, copy, toNewFolderParents, checkPermissions);
 
+                                if (copy && folder is Folder<int> { FolderType: FolderType.KnowledgeRoom } original && newFolder is Folder<int> { FolderType: FolderType.KnowledgeRoom } duplicate)
+                                {
+                                    CancellationToken.ThrowIfCancellationRequested();
+
+                                    await scope.ServiceProvider.GetRequiredService<KnowledgeWebsiteManager>().CopyAsync(original, duplicate, _headers);
+                                }
+
                                 if (!copy)
                                 {
                                     if (checkPermissions && !await FilesSecurity.CanMoveAsync(folder))
@@ -605,7 +612,8 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                                 {
                                     if (toFolder.FolderType == FolderType.Archive)
                                     {
-                                        var pins = await TagDao.GetTagsAsync(Guid.Empty, [TagType.Pin], new List<FileEntry<T>> { folder }).ToListAsync();
+                                        // An archived room is pinned by nobody and new to nobody, also once it is restored
+                                        var pins = await TagDao.GetTagsAsync(Guid.Empty, [TagType.Pin, TagType.NewRoom], new List<FileEntry<T>> { folder }).ToListAsync();
                                         if (pins.Count > 0)
                                         {
                                             await TagDao.RemoveTagsAsync(folder, pins.Select(r=> r.Id).ToList());

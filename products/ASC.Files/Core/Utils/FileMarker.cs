@@ -953,6 +953,97 @@ public class FileMarker(
         }
     }
 
+    /// <summary>
+    /// Marks the room as new for the accounts just added to it, so that each of them finds it marked in the room list
+    /// until they open it. Best effort: the members are already in the room, so a failure is logged and the room is
+    /// left unmarked rather than failing the invitation.
+    /// </summary>
+    public async Task MarkRoomAsNewAsync<T>(Folder<T> room, IReadOnlyCollection<Guid> userIds)
+    {
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await daoFactory.GetTagDao<T>().SaveNewRoomMarksAsync(room, userIds);
+        }
+        catch (Exception e)
+        {
+            logger.WarningMarkRoomAsNew(room.Id.ToString(), e);
+        }
+    }
+
+    /// <summary>
+    /// Clears the new-room mark the account holds on the room once the account opens the room, and sends
+    /// <c>update-folder</c> for the room to every open client of the account, which reads it again without the mark.
+    /// Best effort: the room was read anyway, so a failure is logged and the mark stays.
+    /// </summary>
+    public async Task RemoveNewRoomMarkAsync<T>(Folder<T> room, Guid userId = default)
+    {
+        userId = userId == Guid.Empty ? authContext.CurrentAccount.ID : userId;
+
+        try
+        {
+            var tagDao = daoFactory.GetTagDao<T>();
+            var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom, userId).ToListAsync();
+
+            if (marks.Count == 0)
+            {
+                return;
+            }
+
+            await tagDao.RemoveTagLinksAsync(marks);
+
+            room.NewRoom = false;
+
+            var socketManager = serviceProvider.GetRequiredService<SocketManager>();
+            await socketManager.UpdateFolderAsync(room, [userId]);
+        }
+        catch (Exception e)
+        {
+            logger.WarningRemoveNewRoomMark(room.Id.ToString(), e);
+        }
+    }
+
+    /// <summary>
+    /// The same as <see cref="RemoveNewRoomMarkAsync{T}"/> for a list of rooms: the marks are read and cleared together.
+    /// </summary>
+    public async Task RemoveNewRoomMarksAsync<T>(IReadOnlyCollection<Folder<T>> rooms, Guid userId)
+    {
+        if (rooms.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var tagDao = daoFactory.GetTagDao<T>();
+            var marks = await tagDao.GetMarksAsync(userId, [], [], [TagType.NewRoom], rooms).ToListAsync();
+
+            if (marks.Count == 0)
+            {
+                return;
+            }
+
+            await tagDao.RemoveTagLinksAsync(marks);
+
+            var marked = marks.Select(mark => mark.EntryId).ToHashSet();
+            var socketManager = serviceProvider.GetRequiredService<SocketManager>();
+
+            foreach (var room in rooms.Where(room => marked.Contains(room.Id)))
+            {
+                room.NewRoom = false;
+                await socketManager.UpdateFolderAsync(room, [userId]);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningRemoveNewRoomMark(string.Join(", ", rooms.Select(room => room.Id)), e);
+        }
+    }
+
     public async Task RemoveMarkAsNewForAllAsync<T>(FileEntry<T> fileEntry)
     {
         var tagDao = daoFactory.GetTagDao<T>();

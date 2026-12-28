@@ -41,8 +41,7 @@
 // call, checked under the caller's rights in that request.
 //
 // That folder is where the user is only outside an AI project. A round of a project is given
-// the first context folder picked in the project, or My documents (`applyAiProjectChatContext`);
-// were that folder an Instructions room, the skill would be saved into a room the user has not
+// My documents (`applyAiProjectChatContext`); were that folder an Instructions room, the skill would be saved into a room the user has not
 // open and the approval card does not name. So a project round has no `create_skill`.
 
 import type { TMCPItem, ToolCallOptions, ToolsAdapter } from "@onlyoffice/ai-chat/core";

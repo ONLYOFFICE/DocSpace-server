@@ -110,6 +110,15 @@ public sealed class BackupSchedulerService(
                 {
                     lockHandle = await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetFreeBackupsCountCheckKey(schedule.TenantId), cancellationToken: stoppingToken);
 
+                    if (await backupService.GetRunningBackupAsync(schedule.TenantId, schedule.Dump) != null)
+                    {
+                        logger.DebugBackupIsRunning(schedule.TenantId);
+
+                        await StampRunAsync();
+
+                        continue;
+                    }
+
                     var pipeline = resiliencePipelineProvider.GetPipeline<Session>(ResiliencePipelineName);
 
                     var billingSession = await pipeline.ExecuteAsync(async _ =>

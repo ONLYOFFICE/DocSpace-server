@@ -104,7 +104,7 @@ public sealed class DistributedTaskStartWhileRunningTests : IDisposable
             new MemoryCacheNotify<DistributedTaskCancelation>(),
             cache,
             NullLogger<ASC.Common.Threading.DistributedTaskQueue<T>>.Instance,
-            new InMemoryLockProvider(), new()));
+            new InMemoryLockProvider()));
         var provider = services.BuildServiceProvider();
 
         return new DefaultDistributedTaskQueueFactory(provider, provider.GetRequiredService<IOptionsMonitor<DistributedTaskQueueFactoryOptions>>());

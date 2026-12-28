@@ -54,6 +54,14 @@ public class FolderContentDto<T>
     public List<FileEntryBaseDto> Folders { get; set; }
 
     /// <summary>
+    /// The websites of this page, present only when the folder is a knowledge base: they come before its files, in
+    /// their own order. It is empty when the knowledge base holds no websites, when the filters matched none of them,
+    /// and on a page past them; every other folder and section leaves the field out.
+    /// </summary>
+    /// <example>[{"id": 42, "url": "https://partner-portal.example.com/help"}]</example>
+    public List<KnowledgeWebsiteDto> Websites { get; set; }
+
+    /// <summary>
     /// The folder or section the page was read from, with its own title, type and access rights. It describes the
     /// container, not the entries, and is filled in even when the page is empty.
     /// </summary>
@@ -76,15 +84,15 @@ public class FolderContentDto<T>
     public int StartIndex { get; set; }
 
     /// <summary>
-    /// How many entries this page carries, files and folders together. A page shorter than the requested size means
-    /// the result is exhausted.
+    /// How many entries this page carries, files, folders and websites together. A page shorter than the requested
+    /// size means the result is exhausted.
     /// </summary>
     /// <example>4</example>
     public int Count { get; set; }
 
     /// <summary>
-    /// How many entries matched before paging was applied, across the whole folder. Page until the start index plus
-    /// the entries received reaches it.
+    /// How many entries matched before paging was applied, across the whole folder, websites included. Page until the
+    /// start index plus the entries received reaches it.
     /// </summary>
     /// <example>4</example>
     public required int Total { get; set; }
@@ -116,7 +124,8 @@ public class FolderContentDtoHelper(
     AiAccessibility accessibility,
     AiHubRoomsInfoProvider aiHubRoomsInfoProvider,
     IDaoFactory daoFactory,
-    FolderContentDtoHelperSettings settings)
+    FolderContentDtoHelperSettings settings,
+    KnowledgeWebsiteDtoMapper knowledgeWebsiteDtoMapper)
 {
     public async Task<FolderContentDto<T>> GetAsync<T>(T folderId, Guid? userIdOrGroupId, Guid? sharedBy, FilterType? filterType, T roomId, bool? searchInContent, bool? withSubFolders, bool? excludeSubject, ApplyFilterOption? applyFilterOption, SearchArea? searchArea, string sortByFilter, SortOrder sortOrder, int startIndex, int limit, string text, string[] extension = null, FormsItemDto formsItemDto = null, Location? location = null, List<FolderType> folderType = null, MetadataFilter metadataFilter = null, bool aiHubRootProjects = false)
     {
@@ -163,7 +172,7 @@ public class FolderContentDtoHelper(
             PathParts = folderItems.FolderPathParts,
             StartIndex = startIndex,
             Total = folderItems.Total,
-            Count = folderItems.Entries.Count
+            Count = folderItems.Entries.Count + (folderItems.Websites?.Count ?? 0)
         };
 
         var expiration = TimeSpan.MaxValue;
@@ -189,7 +198,7 @@ public class FolderContentDtoHelper(
         var pageFolders = folderItems.Entries.Append(folderItems.FolderInfo);
         var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(pageFolders);
         var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(pageFolders);
-        var vectorizationStatuses = await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync(pageFolders);
+        var knowledgeRoomsInfo = await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync(pageFolders);
 
         await folderWrapperHelper.PrefetchPrivateLinksCountsAsync(folderItems.Entries, currentUsersRecords);
 
@@ -264,6 +273,11 @@ public class FolderContentDtoHelper(
         result.New = isEnableBadges.Result ? folderItems.New : 0;
         result.Current = (FolderDto<T>)currentTask.Result;
 
+        if (folderItems.Websites != null)
+        {
+            result.Websites = await knowledgeWebsiteDtoMapper.MapAsync(folderItems.FolderInfo, folderItems.Websites);
+        }
+
         if (folderItems.ParentRoom is { FolderType: FolderType.AiRoom })
         {
             result.Current.RootRoomType = DocSpaceHelper.MapToRoomType(folderItems.ParentRoom.FolderType);
@@ -326,7 +340,7 @@ public class FolderContentDtoHelper(
         {
             return folderEntry switch
             {
-                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts, aiSummaries, vectorizationStatuses),
+                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts, aiSummaries, knowledgeRoomsInfo),
                 Folder<string> fol2 => await folderWrapperHelper.GetAsync(fol2, currentUsersRecords, entriesOrder, contextFolder),
                 _ => null,
             };

@@ -143,6 +143,7 @@ public class EditHistoryPermissionsTests(
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86409")]
     public async Task GetEditHistory_Unauthenticated_Returns401()
     {
         // Arrange

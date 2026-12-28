@@ -80,6 +80,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
     public DocSpace.API.SDK.Api.Security.CSPApi CspApi { get; }
     public DocSpace.API.SDK.Api.Settings.WebhooksApi WebhooksApi { get; }
+    public DocSpace.API.SDK.Api.Settings.NotificationsApi NotificationsApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -119,6 +120,7 @@ public sealed class PortalClients : PortalClientsBase
         AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
         CspApi = new DocSpace.API.SDK.Api.Security.CSPApi(WebApiHttpClient, webApiConfig);
         WebhooksApi = new DocSpace.API.SDK.Api.Settings.WebhooksApi(WebApiHttpClient, webApiConfig);
+        NotificationsApi = new DocSpace.API.SDK.Api.Settings.NotificationsApi(WebApiHttpClient, webApiConfig);
     }
 
     /// <summary>

@@ -40,6 +40,15 @@ internal static partial class DistributedTaskQueueLogger
     [LoggerMessage(LogLevel.Trace, "Publication DistributedTask '{DistributedTaskId}' by instanse id '{instanceId}' ")]
     public static partial void TracePublicationDistributedTask(this ILogger logger, string DistributedTaskId, int instanceId);
 
-    [LoggerMessage(LogLevel.Warning, "The records of {count} waiting tasks of the queue '{queueName}' were not renewed on this pass")]
-    public static partial void WarningKeepWaitingTasks(this ILogger logger, string queueName, int count, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "The record of the task '{distributedTaskId}', which waits for a thread, was not refreshed; the next tick tries again")]
+    public static partial void WarningRefreshWaitingTask(this ILogger logger, string distributedTaskId, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "The task '{distributedTaskId}' was cancelled while it waited for a thread; its job is not run")]
+    public static partial void InformationWaitingTaskDequeued(this ILogger logger, string distributedTaskId);
+
+    [LoggerMessage(LogLevel.Warning, "The cancel mark of the task '{distributedTaskId}' was not read; the task is handled as one without the mark")]
+    public static partial void WarningCancelMarkNotRead(this ILogger logger, string distributedTaskId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The record of the task '{distributedTaskId}' was not written when a thread took the task; the job runs, and the record keeps the time of its last refresh")]
+    public static partial void WarningTakenTaskNotPublished(this ILogger logger, string distributedTaskId, Exception exception);
 }

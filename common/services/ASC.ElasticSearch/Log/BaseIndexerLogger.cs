@@ -55,6 +55,9 @@ internal static partial class BaseIndexerLogger
     [LoggerMessage(LogLevel.Warning, "Reindex {indexName} skipped: OpenSearch does not answer")]
     public static partial void WarningReindexSkipped(this ILogger logger, string indexName);
 
+    [LoggerMessage(LogLevel.Warning, "Select ids from {indexName}: {count} of {total} hits carry no id in the doc values, the ids are not returned")]
+    public static partial void WarningHitsWithoutId(this ILogger logger, string indexName, int count, int total);
+
     [LoggerMessage(LogLevel.Error, "Ping before reindex {indexName}")]
     public static partial void ErrorPing(this ILogger logger, string indexName, Exception exception);
 
