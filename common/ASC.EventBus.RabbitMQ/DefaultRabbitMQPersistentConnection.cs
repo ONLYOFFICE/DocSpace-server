@@ -39,6 +39,7 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
 {
     private readonly IConnectionFactory _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
     private readonly ILogger<DefaultRabbitMQPersistentConnection> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly WarningThrottle _connectThrottle = new();
     private IConnection _connection;
     private bool _disposed;
     // running from the first connection attempt or the first shutdown until a connection is acquired or recovered,
@@ -142,7 +143,11 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
             ShouldHandle = new PredicateBuilder().Handle<BrokerUnreachableException>().Handle<SocketException>(),
             OnRetry = args =>
             {
-                _logger.WarningRabbitMQCouldNotConnect(args.Duration.TotalSeconds, args.Outcome.Exception);
+                if (_connectThrottle.ShouldLog())
+                {
+                    _logger.WarningRabbitMQCouldNotConnect(args.Duration.TotalSeconds, args.Outcome.Exception);
+                }
+
                 return ValueTask.CompletedTask;
             }
         }).Build();
