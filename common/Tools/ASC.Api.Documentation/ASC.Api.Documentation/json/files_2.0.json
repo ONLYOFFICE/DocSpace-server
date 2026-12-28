@@ -37476,13 +37476,13 @@
           "Rooms / Privacy room"
         ],
         "summary": "Replace the recovery key",
-        "description": "Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`. The\r\nwraps for the former key stay stored under its `id`, and the new key has none yet. File keys issued with the\r\nformer key still open their files. But their files need recovery for the user again. Set `phraseMayBeKnown` to\r\ntrue if somebody who should not know the recovery phrase of the replaced key may know it. The mark then stays\r\nwith the replaced key in `formerKeys`. Only the portal owner or a recovery administrator can call it. Other\r\ncallers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an\r\ninstallation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey` equals the\r\ncurrent one, the call changes nothing and returns the current key. So you can repeat it with the same body. If\r\nthe last change of the key is not finished, the call returns 409. The portal owner finishes it with `DELETE\r\napi/2.0/privacyroom/recoveryKey/former`. The call also returns 409 while the key is disabled. A portal without a\r\nrecovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.\r\nA point of small order also returns 400. The field `passwordHash` holds the caller's own password, hashed as for\r\nthe sign-in. A missing or empty one returns 400. A wrong one returns 403, including the owner's password sent by\r\nan administrator. Wrong attempts are limited per caller, whatever address they come from. While they are blocked,\r\nthe call returns 403. Each of these two refusals has its own `error.type`. If the new key cannot be saved, the\r\ncall returns 500, and you can repeat it. The portal emails the owner and the listed recovery administrators about\r\nthe change, except the caller. To store wraps for the new key, use `PUT\r\napi/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. To create the first key, use `POST\r\napi/2.0/privacyroom/recoveryKey`.",
+        "description": "Replaces the recovery key `id` of the portal with a new key made from `publicKey`. The answer holds the new\r\n`id`. The wraps for the former key stay stored under its `id`, and the new key has none yet. File keys issued\r\nwith the former key still open their files. But their files need recovery for the user again. Set\r\n`phraseMayBeKnown` to true if somebody who should not know the recovery phrase of the replaced key may know it.\r\nThe mark then stays with the replaced key in `formerKeys`. Only the portal owner or a recovery administrator can\r\ncall it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets\r\n403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`\r\nequals the current one, the call changes nothing and returns the current key, whatever `id` you send. So you can\r\nrepeat it with the same body. If `id` is not the current key, the call returns 409. Then read the current one\r\nfrom `GET api/2.0/files/settings`. If the last change of the key is not finished, the call also returns 409. The\r\nportal owner finishes it with `DELETE api/2.0/privacyroom/recoveryKey/former`. The call also returns 409 while\r\nthe key is disabled. A portal without a recovery key returns 404. A missing `id` or one of zeros returns 400.\r\nThe call also returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small\r\norder also returns 400. The field `passwordHash` holds the caller's own password, hashed as for the sign-in. A\r\nmissing or empty one returns 400. A wrong one returns 403, including the owner's password sent by an\r\nadministrator. Wrong attempts are limited per caller, whatever address they come from. While they are blocked,\r\nthe call returns 403. Each of these two refusals has its own `error.type`. If the new key cannot be saved, the\r\ncall returns 500, and you can repeat it. The portal emails the owner and the listed recovery administrators\r\nabout the change, except the caller. To store wraps for the new key, use `PUT\r\napi/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. To create the first key, use `POST\r\napi/2.0/privacyroom/recoveryKey`.",
         "operationId": "replaceRecoveryKey",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "description": "The public half of the key that replaces the recovery key of the portal.",
+                "description": "The recovery key to replace and the public half of the new one.",
                 "$ref": "#/components/schemas/ReplaceRecoveryKeyRequestDto"
               }
             }
@@ -37511,7 +37511,7 @@
             }
           },
           "400": {
-            "description": "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty"
+            "description": "`id` is missing or is one of zeros; `publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty"
           },
           "403": {
             "description": "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, or the request is signed in with an API key, an OAuth token, or basic authentication; or the password is not the caller's own or wrong attempts are blocked, each with an `error.type` of its own"
@@ -37520,7 +37520,7 @@
             "description": "The portal has no recovery key"
           },
           "409": {
-            "description": "The last change of the key is not finished: a wrap of the former key is still stored; or the key is disabled"
+            "description": "`id` is not the id of the current key; the last change of the key is not finished: a wrap of the former key is still stored; or the key is disabled"
           },
           "500": {
             "description": "The new key could not be saved; repeat the call"
@@ -61711,6 +61711,17 @@
       "ReplaceRecoveryKeyRequestDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "examples": [
+              "3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The recovery key to replace: the `id` of `recoveryKey` of `GET api/2.0/files/settings`.",
+            "format": "uuid"
+          },
           "publicKey": {
             "examples": [
               "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA="
@@ -61739,7 +61750,7 @@
             "description": "The caller's own password, hashed the way the client hashes it for `POST api/2.0/authentication`, sent as\r\n`passwordHash` there."
           }
         },
-        "description": "The public half of the key that replaces the recovery key of the portal."
+        "description": "The recovery key to replace and the public half of the new one."
       },
       "RequestLocation": {
         "oneOf": [

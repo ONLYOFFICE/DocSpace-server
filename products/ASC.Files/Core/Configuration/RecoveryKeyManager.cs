@@ -120,7 +120,9 @@ public class RecoveryKeyManager(
 
     public async Task<RecoveryKeySettings> CreateAsync(string publicKey, string passwordHash)
     {
-        await DemandManagerWithPasswordAsync(publicKey, passwordHash);
+        await DemandManagerAsync();
+        DemandPublicKey(publicKey);
+        await DemandPasswordAsync(passwordHash);
 
         return await RunLockedAsync(async () =>
         {
@@ -144,16 +146,27 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Replaces the key with one made from <paramref name="publicKey"/> under a new id. The wraps of the current key stay
+    /// Replaces the key <paramref name="keyId"/> with one made from <paramref name="publicKey"/> under a new id. No
+    /// <paramref name="keyId"/> is 400 before the password. One that is not the key stored under the lock is 409, so a caller
+    /// who saw an older key does not replace the one that came after it. The wraps of the current key stay
     /// under its id until <see cref="DeleteFormerWrapsAsync"/>; while one is stored for the key replaced before, the call is
-    /// refused with 409, so at most two keys have wraps. The same public key returns the current key and changes nothing. A
+    /// refused with 409, so at most two keys have wraps. The same public key returns the current key and changes nothing,
+    /// whatever key <paramref name="keyId"/> names: in a repeated call it is the former one. A
     /// disabled key is never replaced. The check and the save hold the lock under which
     /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so none is stored under the former id afterwards.
     /// <paramref name="phraseMayBeKnown"/> is kept with the former key.
     /// </summary>
-    public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey, string passwordHash, bool phraseMayBeKnown)
+    public async Task<RecoveryKeySettings> ReplaceAsync(Guid? keyId, string publicKey, string passwordHash, bool phraseMayBeKnown)
     {
-        await DemandManagerWithPasswordAsync(publicKey, passwordHash);
+        await DemandManagerAsync();
+
+        if (keyId is not { } id || id == Guid.Empty)
+        {
+            throw new ArgumentException(null, nameof(keyId));
+        }
+
+        DemandPublicKey(publicKey);
+        await DemandPasswordAsync(passwordHash);
 
         RecoveryKeySettings former = null;
 
@@ -172,6 +185,11 @@ public class RecoveryKeyManager(
             if (current.PublicKey == publicKey)
             {
                 return (current, false);
+            }
+
+            if (current.Id != id)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
             }
 
             await DemandNoOpenChangeAsync(current);
@@ -853,7 +871,8 @@ public class RecoveryKeyManager(
     {
         var id = deleted.Key.Id;
         await RecordAsync(MessageAction.RecoveryKeyDeleted, MessageTarget.Create(id), [id.ToString(), deleted.Wraps.ToString(CultureInfo.InvariantCulture)], initiator);
-        await AnnounceAsync(deleted.Key);
+        // Not a state of the key: a client that reads the settings afterwards finds no key there.
+        await AnnounceAsync(id, "deleted");
     }
 
     /// <summary>
@@ -1680,21 +1699,12 @@ public class RecoveryKeyManager(
         }
     }
 
-    /// <summary>
-    /// The checks of a creation and a replacement before the store is read, in this order: the portal owner or a
-    /// recovery administrator as stored (403), a usable key (400), then the caller's own password (see
-    /// <see cref="DemandPasswordAsync"/>).
-    /// </summary>
-    private async Task DemandManagerWithPasswordAsync(string publicKey, string passwordHash)
+    private static void DemandPublicKey(string publicKey)
     {
-        await DemandManagerAsync();
-
         if (!CanonicalBase64.Is(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
         {
             throw new ArgumentException(null, nameof(publicKey));
         }
-
-        await DemandPasswordAsync(passwordHash);
     }
 
     /// <summary>
@@ -1753,11 +1763,13 @@ public class RecoveryKeyManager(
         }
     }
 
-    private async Task AnnounceAsync(RecoveryKeySettings key)
+    private Task AnnounceAsync(RecoveryKeySettings key) => AnnounceAsync(key.Id, JsonSerializer.Serialize(key.State).Trim('"'));
+
+    private async Task AnnounceAsync(Guid keyId, string state)
     {
         try
         {
-            await quotaSocketManager.ChangeRecoveryKeyAsync(key.Id, JsonSerializer.Serialize(key.State).Trim('"'));
+            await quotaSocketManager.ChangeRecoveryKeyAsync(keyId, state);
         }
         catch (Exception exception)
         {

@@ -89,7 +89,8 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
         var former = await Arrange(replace);
         var value = passwordHash switch { "absent" => "", "empty" => ",\"passwordHash\":\"\"", _ => ",\"passwordHash\":null" };
 
-        var (status, _) = await Send(replace, $$"""{"publicKey":"{{NewPublicKey()}}"{{value}}}""");
+        var id = replace ? $"\"id\":\"{former}\"," : "";
+        var (status, _) = await Send(replace, $$"""{{{id}}"publicKey":"{{NewPublicKey()}}"{{value}}}""");
 
         status.Should().Be(400);
         (await CurrentKeyId()).Should().Be(former);
@@ -222,8 +223,9 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     /// <summary>
-    /// A call refused for its key or for a missing password does not reach the password and is not counted: after two
-    /// of them, one wrong attempt less than the limit still leaves room for the right password.
+    /// A call refused for its key, for a missing password, or for the missing id of a replacement does not reach the
+    /// password and is not counted: after them, one wrong attempt less than the limit still leaves room for the right
+    /// password.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -233,6 +235,11 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
         await Arrange(replace);
         (await Send(replace, new { publicKey = NewPublicKey(31), passwordHash = WrongPassword })).Status.Should().Be(400);
         (await Send(replace, new { publicKey = NewPublicKey(), passwordHash = "" })).Status.Should().Be(400);
+        if (replace)
+        {
+            (await ReplaceRecoveryKey(new { id = Guid.Empty, publicKey = NewPublicKey(), passwordHash = WrongPassword })).Status.Should().Be(400);
+        }
+
         var attempts = await AttemptCount();
         for (var i = 0; i < attempts - 1; i++)
         {

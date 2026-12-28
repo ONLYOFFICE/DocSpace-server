@@ -36,6 +36,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// <summary>
 /// <c>PUT privacyroom/recoveryKey</c> (replaceRecoveryKey): the portal owner replaces the key under a new id, the wraps of
 /// the former one stay, and no other replacement runs while one of them is stored; the same public key changes nothing.
+/// The call names the key it replaces, and replaces no other one.
 /// The route goes over raw HTTP: the SDK has no method for it yet.
 /// </summary>
 [Trait("Category", "Permissions")]
@@ -139,6 +140,85 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
         (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(0);
     }
 
+    /// <summary>
+    /// Another administrator replaced the key: the owner's call that names the former key, and one that names a key the
+    /// portal never had, leave the new key and give the former one no mark. The accepted replacement at the end is the
+    /// marker: an event or a record of a refused call would be in before its own.
+    /// </summary>
+    [Fact]
+    public async Task TheIdOfAnotherKey_Is409_AndNothingIsStored_Sent_OrRecorded()
+    {
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        await ListedAdmin();
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
+        (await PollUntil(() => AuditRecordsOf(RecoveryKeyReplacedAction), count => count > 0)).Should().Be(1);
+        await _filesClient.Authenticate(Owner);
+        RecoveryCaller = null;
+        var stored = await StoredRecord();
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
+
+        foreach (var id in new[] { former, Guid.NewGuid() })
+        {
+            (await ReplaceRecoveryKey(new { id, publicKey = NewPublicKey(), phraseMayBeKnown = true })).Status.Should().Be(409);
+        }
+
+        (await StoredRecord()).Should().Be(stored);
+        await OnlyTheNextReplacementFollows(socket);
+    }
+
+    /// <summary>
+    /// The caller did not get the answer and sends the same body: the <c>id</c> in it is the one of the former key by now.
+    /// </summary>
+    [Fact]
+    public async Task TheSameBodyAgain_Is200WithTheIdOfTheFirstAnswer_AndChangesNothing()
+    {
+        var body = new { id = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid(), publicKey = NewPublicKey() };
+        var first = await ReplaceRecoveryKey(body);
+        first.Status.Should().Be(200);
+        (await PollUntil(() => AuditRecordsOf(RecoveryKeyReplacedAction), count => count > 0)).Should().Be(1);
+        var stored = await StoredRecord();
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
+
+        var (status, response) = await ReplaceRecoveryKey(body);
+
+        status.Should().Be(200, response.ToString());
+        response.GetProperty("id").GetGuid().Should().Be(first.Response.GetProperty("id").GetGuid());
+        (await StoredRecord()).Should().Be(stored);
+        await OnlyTheNextReplacementFollows(socket);
+    }
+
+    /// <summary>
+    /// Replaces the key once more, after one recorded replacement, and waits for the event and the record of that call:
+    /// they are the only ones since <paramref name="socket"/> subscribed.
+    /// </summary>
+    private async Task OnlyTheNextReplacementFollows(PortalSocket socket)
+    {
+        var (status, response) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200);
+        var id = response.GetProperty("id").GetGuid();
+
+        await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == id, cancellationToken: TestContext.Current.CancellationToken);
+        socket.CountOf("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() != id).Should().Be(0);
+        (await PollUntil(() => AuditRecordsOf(RecoveryKeyReplacedAction), count => count > 1)).Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"id\":null,")]
+    [InlineData("\"id\":\"00000000-0000-0000-0000-000000000000\",")]
+    public async Task NoId_Is400_AndTheKeyIsKept(string id)
+    {
+        await CreateRecoveryKeyAsOwner();
+        var stored = await StoredRecord();
+
+        var (status, _) = await ReplaceRecoveryKey($$"""{{{id}}"publicKey":"{{NewPublicKey()}}","passwordHash":"{{Initializer.GetClientPassword(Owner.Password)}}"}""");
+
+        status.Should().Be(400);
+        (await StoredRecord()).Should().Be(stored);
+    }
+
     public static TheoryData<string> RefusedBodies => new()
     {
         { $$"""{"publicKey":"{{NewPublicKey(31)}}"}""" },
@@ -155,7 +235,7 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
     {
         var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
 
-        // as an object, so that the owner's password goes with it and the key alone is what is refused
+        // as an object, so that the id and the owner's password go with it and the key alone is what is refused
         var (status, _) = await ReplaceRecoveryKey(JsonNode.Parse(body)!);
 
         status.Should().Be(400);

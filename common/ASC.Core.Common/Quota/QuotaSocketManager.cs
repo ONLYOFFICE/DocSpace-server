@@ -164,8 +164,9 @@ public class QuotaSocketManager(
     }
 
     /// <summary>
-    /// Tells the clients of the portal that its recovery key was created or changed its state. The payload carries ids
-    /// only: a client reads the key itself from the file settings.
+    /// Tells the clients of the portal that its recovery key was created, changed its state or was deleted. The payload
+    /// carries the id and the state only: a client reads the key itself from the file settings, where a key with the state
+    /// <c>deleted</c> is no longer reported.
     /// </summary>
     public async Task ChangeRecoveryKeyAsync(Guid id, string state)
     {

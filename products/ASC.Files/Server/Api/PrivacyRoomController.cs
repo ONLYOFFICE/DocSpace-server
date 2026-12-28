@@ -84,23 +84,25 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`. The
-    /// wraps for the former key stay stored under its `id`, and the new key has none yet. File keys issued with the
-    /// former key still open their files. But their files need recovery for the user again. Set `phraseMayBeKnown` to
-    /// true if somebody who should not know the recovery phrase of the replaced key may know it. The mark then stays
-    /// with the replaced key in `formerKeys`. Only the portal owner or a recovery administrator can call it. Other
-    /// callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
-    /// installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey` equals the
-    /// current one, the call changes nothing and returns the current key. So you can repeat it with the same body. If
-    /// the last change of the key is not finished, the call returns 409. The portal owner finishes it with `DELETE
-    /// api/2.0/privacyroom/recoveryKey/former`. The call also returns 409 while the key is disabled. A portal without a
-    /// recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
-    /// A point of small order also returns 400. The field `passwordHash` holds the caller's own password, hashed as for
-    /// the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the owner's password sent by
-    /// an administrator. Wrong attempts are limited per caller, whatever address they come from. While they are blocked,
+    /// Replaces the recovery key `id` of the portal with a new key made from `publicKey`. The answer holds the new
+    /// `id`. The wraps for the former key stay stored under its `id`, and the new key has none yet. File keys issued
+    /// with the former key still open their files. But their files need recovery for the user again. Set
+    /// `phraseMayBeKnown` to true if somebody who should not know the recovery phrase of the replaced key may know it.
+    /// The mark then stays with the replaced key in `formerKeys`. Only the portal owner or a recovery administrator can
+    /// call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
+    /// 403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`
+    /// equals the current one, the call changes nothing and returns the current key, whatever `id` you send. So you can
+    /// repeat it with the same body. If `id` is not the current key, the call returns 409. Then read the current one
+    /// from `GET api/2.0/files/settings`. If the last change of the key is not finished, the call also returns 409. The
+    /// portal owner finishes it with `DELETE api/2.0/privacyroom/recoveryKey/former`. The call also returns 409 while
+    /// the key is disabled. A portal without a recovery key returns 404. A missing `id` or one of zeros returns 400.
+    /// The call also returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small
+    /// order also returns 400. The field `passwordHash` holds the caller's own password, hashed as for the sign-in. A
+    /// missing or empty one returns 400. A wrong one returns 403, including the owner's password sent by an
+    /// administrator. Wrong attempts are limited per caller, whatever address they come from. While they are blocked,
     /// the call returns 403. Each of these two refusals has its own `error.type`. If the new key cannot be saved, the
-    /// call returns 500, and you can repeat it. The portal emails the owner and the listed recovery administrators about
-    /// the change, except the caller. To store wraps for the new key, use `PUT
+    /// call returns 500, and you can repeat it. The portal emails the owner and the listed recovery administrators
+    /// about the change, except the caller. To store wraps for the new key, use `PUT
     /// api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. To create the first key, use `POST
     /// api/2.0/privacyroom/recoveryKey`.
     /// </remarks>
@@ -109,16 +111,16 @@ public class PrivacyRoomControllerCommon(
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey</path>
     [SwaggerResponse(200, "The recovery key is replaced and has a new id, or the current key when `publicKey` is unchanged", typeof(RecoveryKeyDto))]
-    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
+    [SwaggerResponse(400, "`id` is missing or is one of zeros; `publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
     [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, or the request is signed in with an API key, an OAuth token, or basic authentication; or the password is not the caller's own or wrong attempts are blocked, each with an `error.type` of its own")]
     [SwaggerResponse(404, "The portal has no recovery key")]
-    [SwaggerResponse(409, "The last change of the key is not finished: a wrap of the former key is still stored; or the key is disabled")]
+    [SwaggerResponse(409, "`id` is not the id of the current key; the last change of the key is not finished: a wrap of the former key is still stored; or the key is disabled")]
     [SwaggerResponse(500, "The new key could not be saved; repeat the call")]
     [SessionOnly]
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
-        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash, inDto?.PhraseMayBeKnown ?? false), isRecoveryAdmin: true);
+        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.ReplaceAsync(inDto?.Id, inDto?.PublicKey, inDto?.PasswordHash, inDto?.PhraseMayBeKnown ?? false), isRecoveryAdmin: true);
     }
 
     /// <remarks>

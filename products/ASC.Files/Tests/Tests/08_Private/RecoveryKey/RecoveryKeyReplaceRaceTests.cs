@@ -36,6 +36,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// <summary>
 /// No wrap is stored under the id of a replaced recovery key: a write after the replacement skips the former id, and a
 /// write that comes while the key is being replaced waits for it and skips the former id too. A wrap stored first stays.
+/// Of two replacements of one key at once, the first alone replaces it.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -154,8 +155,33 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         }
     }
 
-    private async Task<Guid> StoredKeyId() =>
-        Guid.Parse(await Scalar($"SELECT JSON_UNQUOTE(JSON_EXTRACT(Data, '$.Id')) FROM webstudio_settings WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';"));
+    /// <summary>
+    /// The portal owner replaces the key while the replacement of a listed administrator saves its new key (see
+    /// <see cref="AWriteWhileTheKeyIsReplaced_WaitsForIt_AndSkipsTheFormerId"/>). Both name the same key: the second call
+    /// waits and is then refused, since that key is the former one by now.
+    /// </summary>
+    [Fact]
+    public async Task TwoReplacementsOfOneKeyAtOnce_TheFirstReplacesIt_AndTheOtherIs409()
+    {
+        var id = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        await ListedAdmin();
+        var publicKey = NewPublicKey();
+
+        await WhileTheKeySaveIsHeld(async saveStarted =>
+        {
+            var first = ReplaceRecoveryKey(new { id, publicKey });
+            await saveStarted();
+
+            await _filesClient.Authenticate(Owner);
+            RecoveryCaller = null;
+            var (status, _) = await ReplaceRecoveryKey(new { id, publicKey = NewPublicKey() });
+
+            (await first).Status.Should().Be(200);
+            status.Should().Be(409);
+        });
+
+        (await RecoveryKeyInSettings())!.Value.GetProperty("publicKey").GetString().Should().Be(publicKey);
+    }
 
     /// <summary>
     /// The deletion of a room's wraps comes while the replacement saves the new key (see

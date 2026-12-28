@@ -807,8 +807,6 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return admin;
     }
 
-    protected const string RecoveryKeySettingsId = "2ce5ddbb-26c8-455b-9af3-d63f26a8e02a";
-
     protected const string RecoveryKeyAdminsSettingsId = "f2374c64-6b8c-48d8-b8ca-13936f959d13";
 
     /// <summary><c>deleteRecoveryKey</c> as the current caller, with the password of <see cref="PrivacyRoomTestBase.RecoveryCaller"/>.</summary>

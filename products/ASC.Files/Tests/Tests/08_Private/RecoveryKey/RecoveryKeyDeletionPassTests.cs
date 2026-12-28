@@ -68,7 +68,7 @@ public class RecoveryKeyDeletionPassTests(AspireAppFixture fixture) : RecoveryKe
         await SetDeletesOn(DateTime.UtcNow.AddSeconds(-1));
 
         await KeyIsGone();
-        await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == scene.RecoveryKeyId, cancellationToken: TestContext.Current.CancellationToken);
+        await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == scene.RecoveryKeyId && payload.GetProperty("state").GetString() == "deleted", cancellationToken: TestContext.Current.CancellationToken);
         (await RowsUnder(scene.RecoveryKeyId)).Should().Be(0);
         (await StoredKeys(keyed, scene.Member.Id)).Should().Equal("member-key");
         (await RowsElsewhere(elsewhere, scene.RecoveryKeyId)).Should().Be(1);

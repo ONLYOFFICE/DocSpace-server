@@ -77,8 +77,39 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     /// <summary>Sends <c>createRecoveryKey</c> as the current caller and returns the status and the response.</summary>
     protected Task<(int Status, JsonElement Response)> CreateRecoveryKey(object? body) => SendRecoveryKey(HttpMethod.Post, body);
 
-    /// <summary>Sends <c>replaceRecoveryKey</c> as the current caller and returns the status and the response.</summary>
-    protected Task<(int Status, JsonElement Response)> ReplaceRecoveryKey(object? body) => SendRecoveryKey(HttpMethod.Put, body);
+    /// <summary>
+    /// Sends <c>replaceRecoveryKey</c> as the current caller and returns the status and the response. A body that names no
+    /// <c>id</c> gets the one of the stored key, so the tests of other refusals name the key they replace. A body that names
+    /// it, null included, is sent as it is; a raw string is never changed.
+    /// </summary>
+    protected async Task<(int Status, JsonElement Response)> ReplaceRecoveryKey(object? body)
+    {
+        if (body is null or string)
+        {
+            return await SendRecoveryKey(HttpMethod.Put, body);
+        }
+
+        var json = JsonSerializer.SerializeToNode(body)!.AsObject();
+        if (!json.ContainsKey("id"))
+        {
+            // a portal without a key gets an id no key has
+            json["id"] = await StoredKeyId() ?? Guid.NewGuid();
+        }
+
+        return await SendRecoveryKey(HttpMethod.Put, json);
+    }
+
+    protected const string RecoveryKeySettingsId = "2ce5ddbb-26c8-455b-9af3-d63f26a8e02a";
+
+    /// <summary>The id of the recovery key in the store, whoever the current caller is; null when the portal has none.</summary>
+    protected async Task<Guid?> StoredKeyId()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT JSON_UNQUOTE(JSON_EXTRACT(Data, '$.Id')) FROM webstudio_settings WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';";
+
+        return Guid.TryParse(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken) as string, out var id) && id != Guid.Empty ? id : null;
+    }
 
     /// <summary>
     /// A route that changes the state of the key, <c>disable</c> or <c>enable</c>, as the current caller, with the password

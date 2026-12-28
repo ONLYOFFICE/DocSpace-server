@@ -68,6 +68,7 @@ public class RecoveryKeyDeleteTests(AspireAppFixture fixture) : RecoveryKeyTestB
         next.Should().NotBe(scene.RecoveryKeyId);
         await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == next, cancellationToken: TestContext.Current.CancellationToken);
         socket.CountOf("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == scene.RecoveryKeyId).Should().Be(2, "it was disabled and deleted");
+        socket.CountOf("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == scene.RecoveryKeyId && payload.GetProperty("state").GetString() == "deleted").Should().Be(1);
     }
 
     [Fact]

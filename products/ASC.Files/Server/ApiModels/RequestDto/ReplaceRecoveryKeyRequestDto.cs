@@ -33,10 +33,16 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// The public half of the key that replaces the recovery key of the portal.
+/// The recovery key to replace and the public half of the new one.
 /// </summary>
 public class ReplaceRecoveryKeyRequestDto
 {
+    /// <summary>
+    /// The recovery key to replace: the `id` of `recoveryKey` of `GET api/2.0/files/settings`.
+    /// </summary>
+    /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
+    public Guid? Id { get; set; }
+
     /// <summary>
     /// The public X25519 key of the new recovery key, exactly 32 bytes in canonical base64, not a point of small order.
     /// The private half never leaves the browser that made it.

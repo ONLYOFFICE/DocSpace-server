@@ -198,8 +198,8 @@ public class RecoveryKeyLettersTests
         var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
         await WithListedAdministratorsAsync(scope, async (caller, other) =>
         {
-            await manager.CreateAsync(PublicKey(), Password);
-            var key = await manager.ReplaceAsync(PublicKey(), Password, phraseMayBeKnown: false);
+            var created = await manager.CreateAsync(PublicKey(), Password);
+            var key = await manager.ReplaceAsync(created.Id, PublicKey(), Password, phraseMayBeKnown: false);
             await manager.SetAdminsAsync([caller.Id], Password);
             await manager.SetAdminsAsync([caller.Id, other.Id], Password);
             await manager.DisableAsync(key.Id, Password);
@@ -231,10 +231,10 @@ public class RecoveryKeyLettersTests
             await security.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, scope.Tenant.OwnerId);
 
             var publicKey = PublicKey();
-            await manager.CreateAsync(PublicKey(), Password);
-            await manager.ReplaceAsync(publicKey, Password, phraseMayBeKnown: false);
+            var created = await manager.CreateAsync(PublicKey(), Password);
+            await manager.ReplaceAsync(created.Id, publicKey, Password, phraseMayBeKnown: false);
             // The same key and the same list again change nothing, so they tell nobody.
-            await manager.ReplaceAsync(publicKey, Password, phraseMayBeKnown: false);
+            await manager.ReplaceAsync(created.Id, publicKey, Password, phraseMayBeKnown: false);
             await manager.SetAdminsAsync([first.Id, second.Id], Password);
             await settings.SaveAsync(new RecoveryKeyAdminsSettings { UserIds = [first.Id] });
             await manager.SetAdminsAsync([second.Id], Password);
