@@ -6269,26 +6269,29 @@ public class FileStorageService //: IFileStorageService
         var managesRoom = storedKeyIds.Keys.Any(id => id != callerId) && plan.RoomsTheCallerManages.Contains(plan.RoomOfFile[file.Id].Id);
         var currentKeyIds = managesRoom ? [] : plan.CurrentKeyIds(file.Id, accepted.Select(k => k.UserId).Where(id => id != callerId && storedKeyIds.ContainsKey(id)));
 
-        var replacing = new List<FileKeyData>();
-        var replacingFormer = new List<(FileKeyData Entry, Guid StoredKeyId, List<Guid> CurrentKeyIds)>();
+        var ownKeys = new List<FileKeyData>();
+        var replacing = new List<(FileKeyData Entry, Guid StoredKeyId, List<Guid> CurrentKeyIds)>();
         var firstKeys = new List<FileKeyData>();
 
         foreach (var entry in accepted)
         {
-            var replacesAnyway = entry.UserId == callerId || managesRoom;
-            if (!storedKeyIds.TryGetValue(entry.UserId, out var storedKeyId))
+            if (entry.UserId == callerId)
             {
-                (replacesAnyway ? replacing : firstKeys).Add(entry);
+                ownKeys.Add(entry);
                 continue;
             }
 
-            if (replacesAnyway)
+            if (!storedKeyIds.TryGetValue(entry.UserId, out var storedKeyId))
             {
-                replacing.Add(entry);
+                firstKeys.Add(entry);
+                continue;
             }
-            else if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, currentKeyIds[entry.UserId], managesRoom))
+
+            // No key ids are read for a caller who manages the room: the rule lets them replace a current key too.
+            var keyIds = currentKeyIds.GetValueOrDefault(entry.UserId);
+            if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, keyIds, managesRoom))
             {
-                replacingFormer.Add((entry, storedKeyId, currentKeyIds[entry.UserId]));
+                replacing.Add((entry, storedKeyId, keyIds ?? []));
             }
             else
             {
@@ -6298,14 +6301,14 @@ public class FileStorageService //: IFileStorageService
 
         try
         {
-            if (replacing.Count != 0)
+            if (ownKeys.Count != 0)
             {
-                await StoreFileKeysAsync(() => fileDao.SetFileKey(file.Id, replacing));
-                stored.AddRange(replacing.Select(k => k.UserId));
+                await StoreFileKeysAsync(() => fileDao.SetFileKey(file.Id, ownKeys));
+                stored.AddRange(ownKeys.Select(k => k.UserId));
             }
 
-            // A key over one made for a former pair is replaced only while the stored key is still the one read.
-            foreach (var (entry, storedKeyId, keyIds) in replacingFormer)
+            // Another recipient's key is replaced only while the stored key is for the key pair read before.
+            foreach (var (entry, storedKeyId, keyIds) in replacing)
             {
                 if (await FileKeysStoreException.RunAsync(() => fileDao.ReplaceFileKeyUnlessCurrentAsync(file.Id, entry, storedKeyId, keyIds, [])))
                 {

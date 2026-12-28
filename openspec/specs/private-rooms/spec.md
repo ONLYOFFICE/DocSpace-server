@@ -2603,6 +2603,11 @@ returned in `refusedUserIds`; the other entries are handled. A caller's own key 
   key pair and a key of that file made for it
 - **THEN** that item names the member in `refusedUserIds`, and the key made for the new pair stays
 
+#### Scenario: Room owner and a new pair while the call runs
+
+- **WHEN** the owner of the room runs such a call, and the member held a key of the next file for a former pair, or none
+- **THEN** that item names the member in `refusedUserIds`, and the key made for the new pair stays
+
 #### Scenario: Own key
 
 - **WHEN** a Content creator sends a key for themselves for a file they hold a key for

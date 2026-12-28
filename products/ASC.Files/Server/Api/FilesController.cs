@@ -1347,8 +1347,9 @@ public abstract class FilesController<T>(
     /// keys. Your own stored key is always replaced. A caller who may change the room's access replaces the stored key
     /// of any account or link. The room owner and room managers have this right. Anyone else replaces it only when it
     /// was made for a key pair the recipient no longer holds. Otherwise the call keeps the stored key. It returns the
-    /// recipient in `refusedUserIds`. A stored key is also kept if the recipient's key pairs cannot be read. A first
-    /// key that another call stored meanwhile is kept too, with its recipient in `refusedUserIds`. For a link, the
+    /// recipient in `refusedUserIds`. A stored key is also kept if the recipient's key pairs cannot be read.
+    /// Another call may store a first key or a key for another key pair meanwhile. That key is kept too, with its
+    /// recipient in `refusedUserIds`. For a link, the
     /// current key is the one made for the link's own `id`. Requires read access to the file and the right to create
     /// content in the room. Other callers get 403. The
     /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also

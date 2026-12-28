@@ -90,6 +90,54 @@ public class FileKeysNewPairRaceTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     /// <summary>
+    /// The same for a caller who manages the room and may replace any stored key: a key of the second file that another call
+    /// stored for the new pair, over one of the former pair or as the first one, is kept. The call still replaces the current
+    /// key of the other member it names for that file.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AKeyForANewPair_StoredWhileTheCallOfTheRoomOwnerRuns_IsNotReplacedByIt(bool heldAKeyBefore)
+    {
+        var (creator, member) = (await KeyedMember(EmployeeType.User), await KeyedMember(EmployeeType.User));
+        var roomId = await OwnerRoom();
+        await InviteToRoom(roomId, creator, FileShare.ContentCreator);
+        await InviteToRoom(roomId, member, FileShare.Read);
+        var first = await UploadEncryptedFile(roomId, "first.docx");
+        var later = await UploadEncryptedFile(roomId, "later.docx");
+        var formerPair = Guid.NewGuid();
+        await _filesClient.Authenticate(creator);
+        (await WriteFileKeys(first, (member.Id, formerPair, "former"))).Refused.Should().BeEmpty();
+        (await WriteFileKeys(later, (creator.Id, Guid.Empty, "creator"))).Refused.Should().BeEmpty();
+        if (heldAKeyBefore)
+        {
+            (await WriteFileKeys(later, (member.Id, formerPair, "former"))).Refused.Should().BeEmpty();
+        }
+
+        var newPair = Guid.NewGuid();
+
+        await _filesClient.Authenticate(Owner);
+        var (status, items) = await WhileAFileKeyIsBeingStored(first,
+            () => WriteBatch(new[] { Item(first, member.Id), Item(later, member.Id, creator.Id) }),
+            async () =>
+            {
+                await _filesClient.Authenticate(member);
+                await SetFakeKeys(newPair);
+                await _filesClient.Authenticate(creator);
+                (await WriteFileKeys(later, (member.Id, newPair, "new-pair"))).Refused.Should().BeEmpty();
+            });
+
+        status.Should().Be(200);
+        Ids(items[0], "refusedUserIds").Should().BeEmpty();
+        Ids(items[1], "refusedUserIds").Should().Equal(member.Id);
+        (await StoredKeys(first, member.Id)).Should().Equal("batch");
+        (await StoredKeys(later, member.Id)).Should().Equal("new-pair");
+        (await StoredKeys(later, creator.Id)).Should().Equal("batch");
+
+        static object Item(int fileId, params Guid[] userIds) => new { fileId, keys = userIds.Select(userId => new { userId, publicKeyId = Guid.Empty, privateKeyEnc = "batch" }) };
+    }
+
+    /// <summary>
     /// The call has read the pairs of the user and is still storing the first file when the user gets a new pair and a key
     /// of the second file made for it.
     /// </summary>
