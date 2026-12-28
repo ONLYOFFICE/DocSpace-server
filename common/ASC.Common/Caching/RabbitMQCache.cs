@@ -36,21 +36,33 @@ namespace ASC.Common.Caching;
 [Singleton]
 public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
 {
-    private IConnection _connection;
-    private readonly ConnectionFactory _factory;
+    private static readonly TimeSpan _initialRetryDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromSeconds(30);
 
-    private IChannel _consumerChannel;
+    private volatile IConnection _connection;
+    private readonly IConnectionFactory _factory;
+
+    private volatile IChannel _consumerChannel;
     private readonly string _exchangeName;
     private readonly string _queueName;
 
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, List<Action<T>>> _actions;
     private readonly ConcurrentDictionary<string, List<Func<T, Task>>> _funcs = new();
-    private bool _disposed;
+    private volatile bool _disposed;
 
-    private readonly Task _initializeTask;
+    // the last finished attempt, or the first one after the start or a failed subscriber while it runs
+    private volatile Task _initializeTask;
+    private readonly WarningThrottle _initializeThrottle = new();
+    private readonly Channel<bool> _subscriberFailed = Channel.CreateBounded<bool>(1);
+    private readonly CancellationTokenSource _disposeCts = new();
 
     public RabbitMQCache(IConfiguration configuration, ILogger<RabbitMQCache<T>> logger)
+        : this(configuration.GetSection("rabbitmq").Get<RabbitMQSettings>().GetConnectionFactory(), logger)
+    {
+    }
+
+    internal RabbitMQCache(IConnectionFactory factory, ILogger<RabbitMQCache<T>> logger)
     {
         _logger = logger;
         var instanceId = Guid.NewGuid();
@@ -58,31 +70,97 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
         _queueName = $"asc:cache_notify:queue:{typeof(T).FullName}:{instanceId}";
         _actions = new ConcurrentDictionary<string, List<Action<T>>>();
 
-        var rabbitMQConfiguration = configuration.GetSection("rabbitmq").Get<RabbitMQSettings>();
-        _factory = rabbitMQConfiguration.GetConnectionFactory();
+        _factory = factory;
         _initializeTask = InitializeAsync();
+
+        _ = KeepConsumerAsync();
+    }
+
+    // the only one that opens anything after the first attempt: repeats a failed one and replaces the channel after a failed subscriber
+    private async Task KeepConsumerAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                await RetryUntilOpenAsync();
+                await _subscriberFailed.Reader.ReadAsync(_disposeCts.Token);
+
+                _initializeTask = InitializeAsync();
+            }
+        }
+        catch (Exception) when (_disposed)
+        {
+            // there is nothing to open it for
+        }
+    }
+
+    private async Task RetryUntilOpenAsync()
+    {
+        var delay = _initialRetryDelay;
+
+        while (true)
+        {
+            try
+            {
+                await _initializeTask;
+
+                return;
+            }
+            catch (Exception ex) when (!_disposed)
+            {
+                if (_initializeThrottle.ShouldLog())
+                {
+                    _logger.WarningCouldNotInitializeRabbitMQ(typeof(T).Name, delay.TotalSeconds, ex);
+                }
+            }
+
+            await Task.Delay(delay, _disposeCts.Token);
+
+            delay = delay * 2 < _maxRetryDelay ? delay * 2 : _maxRetryDelay;
+
+            // published only once it is over: until then the publishers fail at once with the last error instead of waiting
+            var attempt = InitializeAsync();
+            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            _initializeTask = attempt;
+        }
     }
 
     private async Task InitializeAsync()
     {
-        if (_connection is not null)
+        // the failures up to now are answered by this attempt
+        _subscriberFailed.Reader.TryRead(out _);
+
+        try
         {
-            return;
+            _consumerChannel?.Dispose();
+
+            await ConnectAsync();
+
+            _consumerChannel = await CreateConsumerChannelAsync();
+
+            await StartBasicConsumeAsync();
+
+            //diligently initializing
+            await Task.Delay(100);
+        }
+        catch
+        {
+            // the next attempt opens everything anew
+            CloseConnection();
+
+            throw;
         }
 
-        _connection = await _factory.CreateConnectionAsync();
-        _consumerChannel = await CreateConsumerChannelAsync();
-
-        await StartBasicConsumeAsync();
-
-        //diligently initializing
-        await Task.Delay(100);
+        if (_disposed)
+        {
+            // Dispose has closed only what it saw
+            CloseConnection();
+        }
     }
 
     private async Task<IChannel> CreateConsumerChannelAsync()
     {
-        await TryConnect();
-
         _logger.TraceCreatingRabbitMQ();
 
         var channel = await _connection.CreateChannelAsync();
@@ -96,15 +174,13 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
 
         await channel.QueueBindAsync(_queueName, _exchangeName, string.Empty);
 
-        channel.CallbackExceptionAsync += async (_, ea) =>
+        channel.CallbackExceptionAsync += (_, ea) =>
         {
             _logger.WarningRecreatingRabbitMQ(ea.Exception);
 
-            _consumerChannel.Dispose();
-            _consumerChannel = await CreateConsumerChannelAsync();
+            _subscriberFailed.Writer.TryWrite(true);
 
-            await StartBasicConsumeAsync();
-
+            return Task.CompletedTask;
         };
 
         return channel;
@@ -114,34 +190,35 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
     {
         _logger.TraceStartingRabbitMQ();
 
-        if (_consumerChannel != null)
-        {
-            var consumer = new AsyncEventingBasicConsumer(_consumerChannel);
+        var consumer = new AsyncEventingBasicConsumer(_consumerChannel);
 
-            consumer.ReceivedAsync += AsyncConsumerOnReceived;
+        consumer.ReceivedAsync += AsyncConsumerOnReceived;
 
-            await _consumerChannel.BasicConsumeAsync(queue: _queueName, autoAck: true, consumer: consumer);
-        }
-        else
-        {
-            _logger.ErrorStartBasicConsumeCanNotCall();
-        }
+        await _consumerChannel.BasicConsumeAsync(queue: _queueName, autoAck: true, consumer: consumer);
     }
 
-    private async Task TryConnect()
+    // only for an attempt: a connection lost later is left to the client, as before
+    private async Task ConnectAsync()
     {
         if (IsConnected)
         {
             return;
         }
 
-        _connection = await _factory.CreateConnectionAsync();
-        _connection.ConnectionShutdownAsync += async (_, _) => await TryConnect();
-        _connection.CallbackExceptionAsync += async (_, _) => await TryConnect();
-        _connection.ConnectionBlockedAsync += async (_, _) => await TryConnect();
+        CloseConnection();
 
+        _connection = await _factory.CreateConnectionAsync(_disposeCts.Token);
     }
 
+    private void CloseConnection()
+    {
+        // the closed channel stays in place: a publish running now gets the error of the client
+        _consumerChannel?.Dispose();
+
+        var connection = _connection;
+        _connection = null;
+        connection?.Dispose();
+    }
 
     public bool IsConnected => _connection is { IsOpen: true } && !_disposed;
 
@@ -217,9 +294,11 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
             return;
         }
 
-        _consumerChannel?.Dispose();
-        _connection.Dispose();
-
         _disposed = true;
+
+        // ends the attempts to connect
+        _disposeCts.Cancel();
+
+        CloseConnection();
     }
 }
