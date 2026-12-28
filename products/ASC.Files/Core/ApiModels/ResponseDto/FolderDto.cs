@@ -109,6 +109,17 @@ public class FolderDto<T> : FileEntryDto<T>
     public bool Pinned { get; set; }
 
     /// <summary>
+    /// Whether an invitation added the caller to the room and the caller has not opened it since, the state the room
+    /// list marks as new. Filled in the room lists of the `Rooms`, `Forms` and private rooms sections and by
+    /// `GET api/2.0/files/folder/{folderId}`; false in every other response, such as Favorites, the answer of a change
+    /// to the room, or `GET api/2.0/files/rooms/{id}`, which opens the room. Also false for the owner of the room, for a
+    /// member who already held it personally or through a group, for an account that joined through a link, for a room
+    /// in another section, for a folder that is not a room, and for an account that turned the badges off.
+    /// </summary>
+    /// <example>true</example>
+    public bool NewRoom { get; set; }
+
+    /// <summary>
     /// The kind of the room, which decides the default access rules of its members. Null for a folder that is not a
     /// room.
     /// </summary>
@@ -689,6 +700,7 @@ public class FolderDtoHelper(
     private async Task<FolderDto<T>> GetFolderWrapperAsync<T>(Folder<T> folder)
     {
         var newBadges = folder.NewForMe;
+        var newRoom = folder is { NewRoom: true, IsRoom: true, RootFolderType: FolderType.VirtualRooms };
 
         if (folder.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.DefaultTemplates)
         {
@@ -697,6 +709,7 @@ public class FolderDtoHelper(
             if (!isEnabledBadges)
             {
                 newBadges = 0;
+                newRoom = false;
             }
         }
 
@@ -718,6 +731,7 @@ public class FolderDtoHelper(
         result.IsFavorite = folder.IsFavorite;
         result.New = newBadges;
         result.Pinned = folder.Pinned;
+        result.NewRoom = newRoom;
         result.Private = folder.SettingsPrivate;
         result.Indexing = folder.SettingsIndexing;
         result.DenyDownload = folder.SettingsDenyDownload;
