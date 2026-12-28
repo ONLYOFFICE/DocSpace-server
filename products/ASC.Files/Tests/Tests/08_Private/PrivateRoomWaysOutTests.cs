@@ -46,6 +46,7 @@ public class PrivateRoomWaysOutTests(AspireAppFixture fixture) : PrivateRoomCont
         [.. (await _foldersApi.GetFolderByFolderIdAsync(myDocuments, cancellationToken: TestContext.Current.CancellationToken)).Response.Files.OfType<FileDto>().Select(f => f.Id).Order()];
 
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85723")]
     public async Task AReadMember_CannotCopyAFileOfAPrivateRoomIntoMyDocuments_ByNamingItAsTheTemplate()
     {
@@ -109,6 +110,7 @@ public class PrivateRoomWaysOutTests(AspireAppFixture fixture) : PrivateRoomCont
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85726")]
     public async Task AnEditor_CannotMarkAnotherUsersFileOfAnOrdinaryRoomAsEncrypted()
     {

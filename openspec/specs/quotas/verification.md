@@ -206,3 +206,5 @@ owner's `isCustomQuota` turns true after a DocSpace admin's move); Q3 reproduced
 Q4 reproduced in its current form (`QuotaEnforcementTests.cs::UpdateRoomsQuota_AbovePortalQuota_Returns400`: above the Standalone cap answers 403 with the "greater than the
 total storage" message; the second, "folder not found" refusal is gone — a missing folder now returns null). Q5 is unreachable on the
 stands (no `maxTotalSize` on Standalone, no Files service in the billing suite); it is reached on a new free cloud portal (bug 86381). Q6 is a documentation finding. All STILL OPEN.
+
+2026-12-28: Q1 and Q6 are fixed, Q3 is not a defect (see the table); Q2, Q4 and Q5 stay open.

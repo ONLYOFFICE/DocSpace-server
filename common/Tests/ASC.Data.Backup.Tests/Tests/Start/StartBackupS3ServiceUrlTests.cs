@@ -49,6 +49,7 @@ public class StartBackupS3ServiceUrlTests(
     /// host and port back (<c>Connection refused (127.0.0.1:1)</c>).
     /// </summary>
     [Theory]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86280")]
     [InlineData("http://127.0.0.1:1/")]
     [InlineData("http://127.0.0.1:2/")]
