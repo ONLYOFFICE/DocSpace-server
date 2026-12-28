@@ -40,8 +40,13 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
     private readonly IConnectionFactory _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
     private readonly ILogger<DefaultRabbitMQPersistentConnection> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly WarningThrottle _connectThrottle = new();
+    private readonly WarningThrottle _shutdownThrottle = new();
+    private readonly WarningThrottle _recoveryThrottle = new();
+    private readonly CancellationTokenSource _disposeCts = new();
+    // a connection made while the service stops is either seen by Dispose or closed by the attempt that made it
+    private readonly Lock _connectionLock = new();
     private IConnection _connection;
-    private bool _disposed;
+    private volatile bool _disposed;
     // running from the first connection attempt or the first shutdown until a connection is acquired or recovered,
     // null while the connection is up. Only the connection code writes it, the health check just reads: a reader
     // that started the clock could race the acquisition and leave it running on a live connection. A reference
@@ -49,6 +54,8 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
     private volatile Stopwatch _outage;
 
     public bool IsConnected => _connection is { IsOpen: true } && !_disposed;
+
+    private bool IsStopping => _disposed || applicationStopping.IsCancellationRequested;
 
     public TimeSpan? GetDisconnectedTime()
     {
@@ -80,12 +87,18 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_connectionLock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
         }
 
-        _disposed = true;
+        // ends the attempts to connect
+        _disposeCts.Cancel();
 
         // the broker has never answered
         if (_connection is null)
@@ -117,7 +130,7 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
         {
             while (!IsConnected) // waiting automatic recovery connection
             {
-                if (_disposed || applicationStopping.IsCancellationRequested)
+                if (IsStopping)
                 {
                     return false;
                 }
@@ -128,6 +141,11 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
             _logger.InformationRabbitMQAcquiredPersistentConnection(_connection.Endpoint.HostName);
 
             return true;
+        }
+
+        if (IsStopping)
+        {
+            return false;
         }
 
         // no connection yet: the clock runs from here, and a failed attempt leaves it running
@@ -152,31 +170,70 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
             }
         }).Build();
 
-        await pipeline.ExecuteAsync(async _ =>
-        {
-            _connection = await _connectionFactory.CreateConnectionAsync();
-        });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, applicationStopping);
+        IConnection connection;
 
-        // also for a connection that is lost already: its recovery has to stop the outage clock
-        _connection.ConnectionShutdownAsync += OnConnectionShutdownAsync;
-        _connection.CallbackExceptionAsync += OnCallbackExceptionAsync;
-        _connection.ConnectionBlockedAsync += OnConnectionBlockedAsync;
-        _connection.RecoverySucceededAsync += OnRecoverySucceededAsync;
-        _connection.ConnectionRecoveryErrorAsync += OnConnectionRecoveryErrorAsync;
+        try
+        {
+            connection = await pipeline.ExecuteAsync(async token => await _connectionFactory.CreateConnectionAsync(token), stopping.Token);
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            // the service stops, there is nothing to connect for
+            return false;
+        }
+
+        if (!TryKeepConnection(connection))
+        {
+            await connection.DisposeAsync();
+
+            return false;
+        }
 
         if (IsConnected)
         {
             MarkConnected();
 
-            _logger.InformationRabbitMQAcquiredPersistentConnection(_connection.Endpoint.HostName);
+            if (!IsConnected)
+            {
+                // lost in between: the line above has stopped the clock that the shutdown handler left running
+                MarkDisconnected();
+            }
+
+            _logger.InformationRabbitMQAcquiredPersistentConnection(connection.Endpoint.HostName);
 
             return true;
         }
 
-        _logger.CriticalRabbitMQCouldNotBeCreated();
+        if (!IsStopping)
+        {
+            _logger.CriticalRabbitMQCouldNotBeCreated();
+        }
 
         return false;
+    }
 
+    // false when Dispose came first and nobody would close the connection
+    private bool TryKeepConnection(IConnection connection)
+    {
+        lock (_connectionLock)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            _connection = connection;
+
+            // also for a connection that is lost already: its recovery has to stop the outage clock
+            _connection.ConnectionShutdownAsync += OnConnectionShutdownAsync;
+            _connection.CallbackExceptionAsync += OnCallbackExceptionAsync;
+            _connection.ConnectionBlockedAsync += OnConnectionBlockedAsync;
+            _connection.RecoverySucceededAsync += OnRecoverySucceededAsync;
+            _connection.ConnectionRecoveryErrorAsync += OnConnectionRecoveryErrorAsync;
+
+            return true;
+        }
     }
 
     // The handlers below only log. Automatic recovery reconnects on its own and keeps retrying on connectivity
@@ -212,7 +269,10 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
         {
             MarkDisconnected();
 
-            _logger.WarningRabbitMQConnectionIsOnShutDown(reason.ReplyCode, reason.ReplyText);
+            if (_shutdownThrottle.ShouldLog())
+            {
+                _logger.WarningRabbitMQConnectionIsOnShutDown(reason.ReplyCode, reason.ReplyText);
+            }
         }
 
         return Task.CompletedTask;
@@ -236,7 +296,7 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
 
     private Task OnConnectionRecoveryErrorAsync(object sender, ConnectionRecoveryErrorEventArgs e)
     {
-        if (!_disposed)
+        if (!_disposed && _recoveryThrottle.ShouldLog())
         {
             _logger.WarningRabbitMQConnectionRecoveryFailed(e.Exception);
         }

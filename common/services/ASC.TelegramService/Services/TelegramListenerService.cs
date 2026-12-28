@@ -78,7 +78,7 @@ public class TelegramListenerService(
         return Task.CompletedTask;
     }
 
-    // the event bus connects by itself to a broker that came up later than the service, but does not repeat a failed subscription
+    // the RabbitMQ event bus connects by itself to a broker that came up later than the service, but does not repeat a failed subscription; the ActiveMQ one never connects again
     private async Task SubscribeToMessagesAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)

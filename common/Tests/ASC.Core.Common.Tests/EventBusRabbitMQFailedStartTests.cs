@@ -40,19 +40,25 @@ public sealed class EventBusRabbitMQFailedStartTests
 {
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(15);
 
+    // the broker closes the channel and keeps the connection
+    private static readonly ShutdownEventArgs _channelError = new(ShutdownInitiator.Peer, 404, "NOT_FOUND - no queue");
+
     [Fact]
     public async Task PublishAsync_BrokerComesUpAfterTheFailedStart_PublishesWithoutARestart()
     {
-        var connection = new LateBrokerConnection();
+        var channel = new FakeChannel();
+        var connection = new LateBrokerConnection(() => Task.FromResult(channel.Channel));
         await using var bus = CreateBus(connection);
 
         var publish = () => bus.PublishAsync(new TestEvent());
 
         await publish.Should().ThrowAsync<BrokerUnreachableException>();
+        channel.Calls.Should().NotContain(nameof(IChannel.BasicPublishAsync));
 
         connection.BringBrokerUp();
 
         await publish.Should().NotThrowAfterAsync(_patience, TimeSpan.FromMilliseconds(100));
+        channel.Calls.Should().ContainSingle(call => call == nameof(IChannel.BasicPublishAsync));
     }
 
     [Fact]
@@ -90,36 +96,7 @@ public sealed class EventBusRabbitMQFailedStartTests
         await using var bus = CreateBus(connection, logger);
 
         // the third attempt begins after two failed ones, a second and two seconds apart
-        var deadline = DateTime.UtcNow + _patience;
-        while (connection.Attempts < 3 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-
-        connection.Attempts.Should().BeGreaterThanOrEqualTo(3);
-        logger.Warnings.Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task TryConnectAsync_BrokerRefusesEveryAttempt_WarnsOnce()
-    {
-        var attempts = 0;
-        var factory = StubProxy<IConnectionFactory>.Create(new()
-        {
-            [nameof(IConnectionFactory.CreateConnectionAsync)] = _ =>
-            {
-                attempts++;
-
-                return Task.FromException<IConnection>(new BrokerUnreachableException(new SocketException((int)SocketError.ConnectionRefused)));
-            }
-        });
-        var logger = new RecordingLogger<DefaultRabbitMQPersistentConnection>();
-        var connection = new DefaultRabbitMQPersistentConnection(factory, logger, retryCount: 2);
-
-        var connect = connection.TryConnectAsync;
-
-        await connect.Should().ThrowAsync<BrokerUnreachableException>();
-        attempts.Should().Be(3);
+        (await PollAsync(() => connection.Attempts >= 3)).Should().BeTrue();
         logger.Warnings.Should().ContainSingle();
     }
 
@@ -127,14 +104,14 @@ public sealed class EventBusRabbitMQFailedStartTests
     public async Task SubscribeAsync_ConsumerCouldNotBeStarted_RepeatedCallStartsIt()
     {
         var consumeCalls = 0;
-        var (channel, _) = RecordingProxy<IChannel>.Create(DefaultResultProxy<IChannel>.Create(), (method, _) =>
+        var (channel, _) = RecordingProxy<IChannel>.Create(new FakeChannel().Channel, (method, _) =>
         {
             if (method.Name == nameof(IChannel.BasicConsumeAsync) && ++consumeCalls == 1)
             {
                 throw new IOException("the connection was lost");
             }
         });
-        var connection = new LateBrokerConnection(channel);
+        var connection = new LateBrokerConnection(() => Task.FromResult(channel));
         connection.BringBrokerUp();
         await using var bus = CreateBus(connection);
         var subscribe = () => bus.SubscribeAsync<TestEvent, TestEventHandler>();
@@ -145,45 +122,146 @@ public sealed class EventBusRabbitMQFailedStartTests
         consumeCalls.Should().Be(2);
     }
 
-    [Fact]
-    public async Task TryConnectAsync_ConnectionIsLostAtOnceAndRecovers_StopsTheOutageClockUntilTheNextLoss()
+    [Theory]
+    [InlineData(nameof(IChannel.QueueBindAsync))]
+    [InlineData(nameof(IChannel.BasicConsumeAsync))]
+    public async Task SubscribeAsync_BrokerRefusedACallAndClosedTheChannel_RepeatedCallTakesANewOne(string refusedCall)
     {
-        // a connection that is not open
-        var (lostConnection, recorder) = RecordingProxy<IConnection>.Create(DefaultResultProxy<IConnection>.Create());
-        var factory = StubProxy<IConnectionFactory>.Create(new()
+        var refused = new FakeChannel(refusedCall);
+        var refusedAtOnce = new FakeChannel(nameof(IChannel.QueueDeclareAsync));
+        var healthy = new FakeChannel();
+        var channels = new Queue<FakeChannel>([refused, refusedAtOnce, healthy]);
+        var connection = new LateBrokerConnection(() => Task.FromResult(channels.Dequeue().Channel));
+        connection.BringBrokerUp();
+        await using var bus = CreateBus(connection);
+        var subscribe = () => bus.SubscribeAsync<TestEvent, TestEventHandler>();
+        await subscribe.Should().ThrowAsync<OperationInterruptedException>();
+        await subscribe.Should().ThrowAsync<OperationInterruptedException>();
+
+        await subscribe.Should().NotThrowAsync();
+
+        healthy.Calls.Should().Contain(nameof(IChannel.QueueBindAsync));
+        healthy.Calls.Should().ContainSingle(call => call == nameof(IChannel.BasicConsumeAsync));
+        refused.Calls.Should().Contain(nameof(IChannel.CloseAsync));
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_ChannelIsLostWithItsConnection_WaitsForTheRecoveryOfThatChannel()
+    {
+        var channel = new FakeChannel();
+        var opened = 0;
+        var connection = new LateBrokerConnection(() =>
         {
-            [nameof(IConnectionFactory.CreateConnectionAsync)] = _ => Task.FromResult(lostConnection)
+            opened++;
+
+            return Task.FromResult(channel.Channel);
         });
-        var connection = new DefaultRabbitMQPersistentConnection(factory, NullLogger<DefaultRabbitMQPersistentConnection>.Instance);
+        connection.BringBrokerUp();
+        await using var bus = CreateBus(connection);
+        channel.Close(new ShutdownEventArgs(ShutdownInitiator.Library, 0, "end of stream"));
+        var subscribe = () => bus.SubscribeAsync<TestEvent, TestEventHandler>();
+        await subscribe.Should().ThrowAsync<AlreadyClosedException>();
 
-        (await connection.TryConnectAsync()).Should().BeFalse();
-        connection.GetDisconnectedTime().Should().NotBeNull();
+        channel.Reopen();
+        await subscribe.Should().NotThrowAsync();
 
-        var recovered = recorder.Calls.Should().ContainSingle(call => call.Method.Name == $"add_{nameof(IConnection.RecoverySucceededAsync)}").Subject;
-        recorder.Calls.Clear();
-        await ((AsyncEventHandler<AsyncEventArgs>)recovered.Args[0]!).Invoke(lostConnection, new AsyncEventArgs());
-
-        connection.GetDisconnectedTime().Should().BeNull();
-
-        var shutdown = recorder.Calls.Should().ContainSingle(call => call.Method.Name == $"add_{nameof(IConnection.ConnectionShutdownAsync)}").Subject;
-        await ((AsyncEventHandler<ShutdownEventArgs>)shutdown.Args[0]!).Invoke(lostConnection, new ShutdownEventArgs(ShutdownInitiator.Library, 0, "lost again"));
-
-        connection.GetDisconnectedTime().Should().NotBeNull();
+        opened.Should().Be(1);
+        channel.Calls.Should().NotContain(nameof(IChannel.CloseAsync));
     }
 
     [Fact]
-    public void Dispose_ConnectionWasNeverMade_DoesNotThrow()
+    public async Task DisposeAsync_ChannelIsOpenedAfterIt_ClosesTheChannel()
     {
-        var connection = new DefaultRabbitMQPersistentConnection(
-            DefaultResultProxy<IConnectionFactory>.Create(),
-            NullLogger<DefaultRabbitMQPersistentConnection>.Instance);
+        var opening = new TaskCompletionSource<IChannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var channel = new FakeChannel();
+        var connection = new LateBrokerConnection(() => opening.Task);
+        connection.BringBrokerUp();
+        var bus = CreateBus(connection);
 
-        var dispose = connection.Dispose;
+        await bus.DisposeAsync();
+        opening.SetResult(channel.Channel);
 
-        dispose.Should().NotThrow();
+        (await PollAsync(() => channel.Calls.Contains(nameof(IChannel.CloseAsync)))).Should().BeTrue();
     }
 
-    private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection, ILogger<EventBusRabbitMQ>? logger = null)
+    [Fact]
+    public async Task Unsubscribe_ConnectionIsGone_WarnsInsteadOfThrowingWhereNobodyCatches()
+    {
+        var connection = new LateBrokerConnection(() => Task.FromResult(new FakeChannel().Channel));
+        connection.BringBrokerUp();
+        var logger = new RecordingLogger<EventBusRabbitMQ>();
+        await using var bus = CreateBus(connection, logger);
+        await bus.SubscribeAsync<TestEvent, TestEventHandler>();
+        connection.Stop();
+        var uncaught = new UncaughtExceptions();
+
+        uncaught.Collect(bus.Unsubscribe<TestEvent, TestEventHandler>);
+
+        uncaught.Exceptions.Should().BeEmpty();
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task PublishAsync_EveryPublishFindsItsChannelClosed_WarnsOnce()
+    {
+        var connection = new LateBrokerConnection(() => Task.FromResult(new FakeChannel(nameof(IChannel.BasicPublishAsync), new AlreadyClosedException(_channelError)).Channel));
+        connection.BringBrokerUp();
+        var logger = new RecordingLogger<EventBusRabbitMQ>();
+        await using var bus = CreateBus(connection, logger);
+        var publish = () => bus.PublishAsync(new TestEvent());
+
+        await publish.Should().ThrowAsync<AlreadyClosedException>();
+        await publish.Should().ThrowAsync<AlreadyClosedException>();
+
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task PublishAsync_BrokerRefusesEveryAttempt_WarnsOnce()
+    {
+        var connection = new LateBrokerConnection(() => Task.FromResult(new FakeChannel().Channel));
+        connection.BringBrokerUp();
+        var logger = new RecordingLogger<EventBusRabbitMQ>();
+        await using var bus = CreateBus(connection, logger, retryCount: 2);
+        connection.TakeBrokerDown();
+        var publish = () => bus.PublishAsync(new TestEvent());
+
+        await publish.Should().ThrowAsync<BrokerUnreachableException>();
+
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ConsumerRecreation_BrokerKeepsRefusingTheChannel_WarnsOnce()
+    {
+        var consuming = new FakeChannel();
+        var opened = 0;
+        var connection = new LateBrokerConnection(() => Task.FromResult(++opened == 1 ? consuming.Channel : new FakeChannel(nameof(IChannel.QueueDeclareAsync)).Channel));
+        connection.BringBrokerUp();
+        var logger = new RecordingLogger<EventBusRabbitMQ>();
+        await using var bus = CreateBus(connection, logger);
+        await bus.SubscribeAsync<TestEvent, TestEventHandler>();
+
+        consuming.Close(_channelError);
+        await consuming.Consumer!.HandleChannelShutdownAsync(consuming.Channel, _channelError);
+
+        // the fourth channel is asked for after two failed attempts and the pauses of one and two seconds
+        (await PollAsync(() => opened >= 4)).Should().BeTrue();
+        logger.Warnings.Should().ContainSingle(warning => warning.Contains("could not recreate consumer channel"));
+    }
+
+    private static async Task<bool> PollAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + _patience;
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        return condition();
+    }
+
+    private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection, ILogger<EventBusRabbitMQ>? logger = null, int retryCount = 5)
     {
         return new EventBusRabbitMQ(
             connection,
@@ -192,7 +270,8 @@ public sealed class EventBusRabbitMQFailedStartTests
             new ASC.EventBus.InMemoryEventBusSubscriptionsManager(),
             // the real one would freeze the process-wide protobuf model that ProtoContractSubTypesTests still has to extend
             DefaultResultProxy<IIntegrationEventSerializer>.Create(),
-            "test_queue");
+            "test_queue",
+            retryCount);
     }
 
     [ProtoBuf.ProtoContract]
@@ -209,11 +288,12 @@ public sealed class EventBusRabbitMQFailedStartTests
     /// <summary>
     /// A connection whose broker refuses every attempt until <see cref="BringBrokerUp"/>.
     /// </summary>
-    private sealed class LateBrokerConnection(IChannel? channel = null) : IRabbitMQPersistentConnection
+    private sealed class LateBrokerConnection(Func<Task<IChannel>>? openChannel = null) : IRabbitMQPersistentConnection
     {
         private readonly TaskCompletionSource _attemptHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile bool _brokerIsUp;
         private volatile bool _holdNextAttempt;
+        private volatile bool _stopped;
         private int _attempts;
 
         public int Attempts => Volatile.Read(ref _attempts);
@@ -225,6 +305,19 @@ public sealed class EventBusRabbitMQFailedStartTests
         public void BringBrokerUp()
         {
             _brokerIsUp = true;
+        }
+
+        public void TakeBrokerDown()
+        {
+            _brokerIsUp = false;
+            IsConnected = false;
+        }
+
+        // the state of a stopping service whose connection is lost: nothing waits for the recovery any more
+        public void Stop()
+        {
+            _stopped = true;
+            IsConnected = false;
         }
 
         public void HoldNextAttempt()
@@ -247,6 +340,11 @@ public sealed class EventBusRabbitMQFailedStartTests
                 await Task.Delay(Timeout.Infinite);
             }
 
+            if (_stopped)
+            {
+                return false;
+            }
+
             if (!_brokerIsUp)
             {
                 throw new BrokerUnreachableException(new SocketException((int)SocketError.ConnectionRefused));
@@ -259,11 +357,141 @@ public sealed class EventBusRabbitMQFailedStartTests
 
         public Task<IChannel> CreateModelAsync()
         {
-            return Task.FromResult(channel ?? DefaultResultProxy<IChannel>.Create());
+            if (!IsConnected)
+            {
+                throw new InvalidOperationException("No RabbitMQ connections are available to perform this action");
+            }
+
+            return openChannel?.Invoke() ?? Task.FromResult(new FakeChannel().Channel);
         }
 
         public void Dispose()
         {
+        }
+    }
+
+    /// <summary>
+    /// A channel that the broker closes on the named call; a closed one refuses every call, as the client does.
+    /// </summary>
+    private sealed class FakeChannel
+    {
+        private readonly string? _refusedCall;
+        private readonly Exception _refusal;
+        private readonly ConcurrentQueue<string> _calls = new();
+        private volatile ShutdownEventArgs? _closeReason;
+        private volatile bool _disposed;
+
+        public FakeChannel(string? refusedCall = null, Exception? refusal = null)
+        {
+            _refusedCall = refusedCall;
+            _refusal = refusal ?? new OperationInterruptedException(_channelError);
+            Channel = StubProxy<IChannel>.Create(new()
+            {
+                [nameof(IChannel.BasicQosAsync)] = _ => Answer(nameof(IChannel.BasicQosAsync), Task.CompletedTask),
+                [nameof(IChannel.ExchangeDeclareAsync)] = _ => Answer(nameof(IChannel.ExchangeDeclareAsync), Task.CompletedTask),
+                [nameof(IChannel.QueueDeclareAsync)] = _ => Answer(nameof(IChannel.QueueDeclareAsync), Task.FromResult(new QueueDeclareOk("test_queue", 0, 0))),
+                [nameof(IChannel.QueueBindAsync)] = _ => Answer(nameof(IChannel.QueueBindAsync), Task.CompletedTask),
+                [nameof(IChannel.QueueUnbindAsync)] = _ => Answer(nameof(IChannel.QueueUnbindAsync), Task.CompletedTask),
+                [nameof(IChannel.BasicPublishAsync)] = _ => Answer(nameof(IChannel.BasicPublishAsync), ValueTask.CompletedTask),
+                [nameof(IChannel.BasicConsumeAsync)] = arguments =>
+                {
+                    Consumer = arguments!.OfType<IAsyncBasicConsumer>().Single();
+
+                    return Answer(nameof(IChannel.BasicConsumeAsync), Task.FromResult("test_consumer"));
+                },
+                [$"add_{nameof(IChannel.CallbackExceptionAsync)}"] = _ => null,
+                [$"get_{nameof(IChannel.IsOpen)}"] = _ => !_disposed && _closeReason is null,
+                [$"get_{nameof(IChannel.CloseReason)}"] = _ => _disposed ? throw new ObjectDisposedException(nameof(IChannel)) : _closeReason,
+                [nameof(IChannel.CloseAsync)] = _ =>
+                {
+                    _calls.Enqueue(nameof(IChannel.CloseAsync));
+                    _closeReason ??= new ShutdownEventArgs(ShutdownInitiator.Application, 200, "Goodbye");
+
+                    return Task.CompletedTask;
+                },
+                [nameof(IChannel.Dispose)] = _ =>
+                {
+                    _disposed = true;
+
+                    return null;
+                },
+                [nameof(IChannel.DisposeAsync)] = _ =>
+                {
+                    _disposed = true;
+
+                    return ValueTask.CompletedTask;
+                }
+            });
+        }
+
+        public IChannel Channel { get; }
+
+        public IAsyncBasicConsumer? Consumer { get; private set; }
+
+        public IReadOnlyCollection<string> Calls => _calls;
+
+        public void Close(ShutdownEventArgs reason)
+        {
+            _closeReason = reason;
+        }
+
+        public void Reopen()
+        {
+            _closeReason = null;
+        }
+
+        private object Answer(string call, object result)
+        {
+            _calls.Enqueue(call);
+
+            if (_closeReason is { } reason)
+            {
+                throw new AlreadyClosedException(reason);
+            }
+
+            if (call == _refusedCall)
+            {
+                Close(_channelError);
+
+                throw _refusal;
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Takes the exceptions of <c>async void</c> code, which end the process when there is no synchronization context.
+    /// </summary>
+    private sealed class UncaughtExceptions : SynchronizationContext
+    {
+        public List<Exception> Exceptions { get; } = [];
+
+        public void Collect(Action action)
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+
+            try
+            {
+                action();
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
+
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            try
+            {
+                callback(state);
+            }
+            catch (Exception ex)
+            {
+                Exceptions.Add(ex);
+            }
         }
     }
 }

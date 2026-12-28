@@ -34,8 +34,9 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// What the real RabbitMQ client does with a shutdown handler added to a connection that is already lost, against an AMQP
-/// peer on loopback. <c>DefaultRabbitMQPersistentConnection.OnRecoverySucceededAsync</c> rests on it: the handler is added again.
+/// What the real RabbitMQ client does with handlers added to a connection that is already lost, against an AMQP peer on
+/// loopback. <c>DefaultRabbitMQPersistentConnection</c> rests on it: the recovery handler it adds is called, and it adds the
+/// shutdown handler again.
 /// </summary>
 public sealed class RabbitMQClientCharacterizationTests
 {
@@ -44,7 +45,7 @@ public sealed class RabbitMQClientCharacterizationTests
     private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(30);
 
     [Fact]
-    public async Task ConnectionShutdownAsync_HandlerAddedToALostConnection_IsCalledOnceAndNotKeptAfterTheRecovery()
+    public async Task LostConnection_HandlersAreAddedToIt_KeepsTheRecoveryHandlerAndNotTheShutdownOne()
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(_deadline);
@@ -62,12 +63,12 @@ public sealed class RabbitMQClientCharacterizationTests
         await using var connection = await opening;
         using var lost = new SemaphoreSlim(0);
         connection.ConnectionShutdownAsync += (_, _) => Signal(lost);
-        using var recovered = new SemaphoreSlim(0);
-        connection.RecoverySucceededAsync += (_, _) => Signal(recovered);
 
         peer.Dispose();
         await lost.WaitAsync(deadline.Token);
 
+        using var recovered = new SemaphoreSlim(0);
+        connection.RecoverySucceededAsync += (_, _) => Signal(recovered);
         var lateHandlerCalls = 0;
         connection.ConnectionShutdownAsync += (_, _) =>
         {
@@ -79,7 +80,7 @@ public sealed class RabbitMQClientCharacterizationTests
         lateHandlerCalls.Should().Be(1);
 
         peer = await AcceptConnectionAsync(listener, deadline.Token);
-        await recovered.WaitAsync(deadline.Token);
+        (await recovered.WaitAsync(_deadline, deadline.Token)).Should().BeTrue();
         // the handlers run in the order they were added, so this one runs after the late one
         using var lostAgain = new SemaphoreSlim(0);
         connection.ConnectionShutdownAsync += (_, _) => Signal(lostAgain);

@@ -62,6 +62,9 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     // the last finished attempt, or the first one while it still runs
     private volatile Task _initializeTask;
     private readonly WarningThrottle _initializeThrottle = new();
+    private readonly WarningThrottle _recreateThrottle = new();
+    private readonly WarningThrottle _publishUnreachableThrottle = new();
+    private readonly WarningThrottle _publishClosedChannelThrottle = new();
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
     private readonly SemaphoreSlim _recreateSemaphore = new(1, 1);
     private static readonly TimeSpan _initialRecreateDelay = TimeSpan.FromSeconds(1);
@@ -99,7 +102,15 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         _prefetchCount = prefetchCount;
         _subsManager.OnEventRemoved += async (s, e) =>
                                                     {
-                                                        await SubsManager_OnEventRemovedAsync(s, e);
+                                                        try
+                                                        {
+                                                            await SubsManager_OnEventRemovedAsync(s, e);
+                                                        }
+                                                        catch (Exception ex)
+                                                        {
+                                                            // nobody awaits this handler: an exception leaving it would end the process
+                                                            _logger.WarningCouldNotUnbindEvent(e, ex);
+                                                        }
                                                     };
 
         _serializer = serializer;
@@ -114,13 +125,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                 ShouldHandle = new PredicateBuilder()
                     .Handle<BrokerUnreachableException>()
                     .Handle<SocketException>(),
-                OnRetry = args =>
-                {
-                    args.Context.Properties.TryGetValue(_eventIdPropertyKey, out var eventId);
-                    _logger.WarningCouldNotPublishEvent(eventId, args.Duration.TotalSeconds, args.Outcome.Exception);
-
-                    return ValueTask.CompletedTask;
-                }
+                OnRetry = args => WarnAboutPublishAsync(_publishUnreachableThrottle, args)
             })
             .AddRetry(new RetryStrategyOptions
             {
@@ -128,19 +133,24 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                 MaxRetryAttempts = 1,
                 Delay = TimeSpan.Zero,
                 ShouldHandle = new PredicateBuilder().Handle<AlreadyClosedException>(),
-                OnRetry = args =>
-                {
-                    args.Context.Properties.TryGetValue(_eventIdPropertyKey, out var eventId);
-                    _logger.WarningCouldNotPublishEvent(eventId, args.Duration.TotalSeconds, args.Outcome.Exception);
-
-                    return ValueTask.CompletedTask;
-                }
+                OnRetry = args => WarnAboutPublishAsync(_publishClosedChannelThrottle, args)
             })
             .Build();
 
         _initializeTask = InitializeAsync();
 
         _ = RetryInitializationAsync();
+    }
+
+    private ValueTask WarnAboutPublishAsync(WarningThrottle throttle, OnRetryArguments<object> args)
+    {
+        if (throttle.ShouldLog())
+        {
+            args.Context.Properties.TryGetValue(_eventIdPropertyKey, out var eventId);
+            _logger.WarningCouldNotPublishEvent(eventId, args.Duration.TotalSeconds, args.Outcome.Exception);
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     private async Task InitializeAsync()
@@ -150,7 +160,20 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
             return;
         }
 
-        _consumerChannel = await CreateConsumerChannelAsync();
+        await OpenConsumerChannelAsync();
+    }
+
+    private async Task OpenConsumerChannelAsync()
+    {
+        var channel = await CreateConsumerChannelAsync();
+
+        _consumerChannel = channel;
+
+        if (_disposing)
+        {
+            // DisposeAsync has already closed the channel it saw
+            await CloseChannelAsync(channel);
+        }
     }
 
     // repeats a failed start: a service that only publishes keeps running after it, and nothing else would connect it later
@@ -355,6 +378,8 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     {
         await _initializeTask;
 
+        await ReplaceRefusedChannelAsync();
+
         var containsKey = _subsManager.HasSubscriptionsForEvent(eventName);
 
         if (!containsKey)
@@ -373,6 +398,35 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                                 routingKey: eventName);
 
             _boundEvents.TryAdd(eventName, 0);
+        }
+    }
+
+    // a refused binding or consume closes the channel before there is a consumer to bring it back; a channel lost with its connection is left to automatic recovery
+    private async Task ReplaceRefusedChannelAsync()
+    {
+        await _recreateSemaphore.WaitAsync(_disposeCts.Token);
+
+        try
+        {
+            var refusedChannel = _consumerChannel;
+
+            if (_disposing
+                || !string.IsNullOrEmpty(_consumerTag)
+                || refusedChannel is not { IsOpen: false, CloseReason: { } reason }
+                || !IsChannelLevelError(reason))
+            {
+                return;
+            }
+
+            // the refused one is closed only after it is replaced: when that fails, the next call starts from it again
+            await OpenConsumerChannelAsync();
+
+            // until then it stays registered for automatic recovery
+            await CloseChannelAsync(refusedChannel);
+        }
+        finally
+        {
+            _recreateSemaphore.Release();
         }
     }
 
@@ -831,7 +885,10 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                 }
                 catch (Exception ex)
                 {
-                    _logger.WarningCouldNotRecreateChannel(delay.TotalSeconds, ex);
+                    if (_recreateThrottle.ShouldLog())
+                    {
+                        _logger.WarningCouldNotRecreateChannel(delay.TotalSeconds, ex);
+                    }
 
                     await CloseChannelAsync(channel);
 

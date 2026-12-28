@@ -46,6 +46,9 @@ internal static partial class EventBusRabbitMQLogger
     [LoggerMessage(LogLevel.Information, "Unsubscribing from event {eventName}")]
     public static partial void InformationUnsubscribing(this ILogger<EventBusRabbitMQ> logger, string eventName);
 
+    [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not unbind event {eventName} from the queue")]
+    public static partial void WarningCouldNotUnbindEvent(this ILogger<EventBusRabbitMQ> logger, string eventName, Exception exception);
+
     [LoggerMessage(LogLevel.Trace, "Starting RabbitMQ basic consume")]
     public static partial void TraceStartingBasicConsume(this ILogger<EventBusRabbitMQ> logger);
 
