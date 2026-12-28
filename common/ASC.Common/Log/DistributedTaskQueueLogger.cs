@@ -48,4 +48,7 @@ internal static partial class DistributedTaskQueueLogger
 
     [LoggerMessage(LogLevel.Warning, "The cancel mark of the task '{distributedTaskId}' was not read; the task is handled as one without the mark")]
     public static partial void WarningCancelMarkNotRead(this ILogger logger, string distributedTaskId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The record of the task '{distributedTaskId}' was not written when a thread took the task; the job runs, and the record keeps the time of its last refresh")]
+    public static partial void WarningTakenTaskNotPublished(this ILogger logger, string distributedTaskId, Exception exception);
 }

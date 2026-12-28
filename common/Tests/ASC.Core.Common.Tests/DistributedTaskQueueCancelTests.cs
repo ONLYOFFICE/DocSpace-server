@@ -142,26 +142,56 @@ public sealed class DistributedTaskQueueCancelTests
     public async Task RemoveExpiredRecords_OfAnotherProcess_TheRecordOfATakenTaskIsKeptFromTheTakeAndASilentTaskIsCancelled()
     {
         var cluster = new ServiceCacheCluster(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
-        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, cache: cluster.CreateDefaultCache(), timeUntilUnregisterInSeconds: 2);
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, cache: cluster.CreateDefaultCache(), timeUntilUnregisterInSeconds: 3);
         using var cacheOfAnotherProcess = cluster.CreateDefaultCache();
         var another = running.CreateAnotherProcess(cacheOfAnotherProcess);
         running.Queue.TimeUntilUnregisterInSeconds = 60;
         await using var holder = await HoldThreadAsync(running);
         await using var taken = new Holder(publishesItsEnd: false);
         await running.Queue.EnqueueTask(taken.Task);
-        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(2800), TestContext.Current.CancellationToken);
         holder.Release();
         await taken.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
         await another.RemoveExpiredRecordsAsync();
-        (await another.HasRecordAsync(taken.Task.Id)).Should().BeTrue("a thread took the task 1.2 seconds ago and a record is kept for 2");
+        (await another.HasRecordAsync(taken.Task.Id)).Should().BeTrue("a thread took the task half a second ago and a record is kept for 3");
 
-        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(2800), TestContext.Current.CancellationToken);
         await another.RemoveExpiredRecordsAsync();
         (await another.HasRecordAsync(taken.Task.Id)).Should().BeFalse("the job has been silent for longer than a record is kept");
         taken.Release();
         (await running.WaitForEndAsync(taken.Task)).Should().Equal(DistributedTaskStatus.Canceled);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_TheDistributedLevelIsDownWhenAThreadTakesTheTask_TheCacheLogsTheFailedWriteAndTheTaskRunsAsUsual()
+    {
+        var level = new SwitchableDistributedCache();
+        var cacheLogger = new RecordingLogger<FusionCache>();
+        var workerLogger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
+        var cache = new FusionCache(ServiceCollectionExtension.CreateHybridCacheOptions(), logger: cacheLogger);
+        cache.SetupDistributedCache(level, new FusionCacheSystemTextJsonSerializer(ServiceCollectionExtension.CreateHybridCacheJsonOptions()));
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: workerLogger, cache: cache);
+        await using var holder = await HoldThreadAsync(running);
+        var id = Guid.NewGuid().ToString();
+        var atStart = new TaskCompletionSource<(bool Cancelled, int FailedWrites, int Warnings)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new DelegateTask(token =>
+        {
+            atStart.SetResult((token.IsCancellationRequested, level.FailedWrites.Count(key => key.EndsWith(id)), cacheLogger.Warnings.Count(message => message.Contains(id) && !message.Contains("cancelrequested"))));
+
+            return Task.CompletedTask;
+        })
+        { Id = id };
+        await running.Queue.EnqueueTask(waiting);
+        level.IsDown = true;
+
+        holder.Release();
+
+        (await atStart.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken)).Should().Be((false, 1, 1), "the write at the take has failed before the job starts");
+        (await running.WaitForEndAsync(waiting)).Should().Equal(DistributedTaskStatus.Completed);
+        workerLogger.Warnings.Should().BeEmpty("the cache keeps the failure to itself");
+        workerLogger.Errors.Should().BeEmpty();
     }
 
     [Fact]
@@ -767,6 +797,47 @@ public sealed class DistributedTaskQueueCancelTests
 
             return ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>A distributed level that can be switched off, as a Redis that stopped answering.</summary>
+    private sealed class SwitchableDistributedCache : IDistributedCache
+    {
+        private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
+        private volatile bool _isDown;
+
+        public bool IsDown
+        {
+            get => _isDown;
+            set => _isDown = value;
+        }
+
+        public ConcurrentQueue<string> FailedWrites { get; } = new();
+
+        private MemoryDistributedCache Inner => IsDown ? throw new InvalidOperationException("the distributed level does not answer") : _inner;
+
+        public byte[]? Get(string key) => Inner.Get(key);
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => Inner.GetAsync(key, token);
+
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) => Inner.Set(key, value, options);
+
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
+        {
+            if (IsDown)
+            {
+                FailedWrites.Enqueue(key);
+            }
+
+            return Inner.SetAsync(key, value, options, token);
+        }
+
+        public void Refresh(string key) => Inner.Refresh(key);
+
+        public Task RefreshAsync(string key, CancellationToken token = default) => Inner.RefreshAsync(key, token);
+
+        public void Remove(string key) => Inner.Remove(key);
+
+        public Task RemoveAsync(string key, CancellationToken token = default) => Inner.RemoveAsync(key, token);
     }
 
     /// <summary>The cache of the services; a delegate that throws fails the read of a mark or the write.</summary>

@@ -553,7 +553,8 @@ public class DistributedTaskQueueService<T>(
     /// is older, so the cleaner of another process could remove the record while its message is still left out here.
     /// Called after the read of the cancel mark, and does nothing for a task cancelled by then: its record may have been
     /// removed. A removal whose message is still on its way is not seen here; the record is then back until the job ends,
-    /// and its final state would have put it back anyway. A failed write is logged, and the job runs.
+    /// and its final state would have put it back anyway. The job runs when the write fails: a distributed level that
+    /// does not answer is logged by the cache, which does not pass that failure on, any other exception is logged here.
     /// </summary>
     private async Task PublishTakenTask(T distributedTask)
     {
