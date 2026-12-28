@@ -276,6 +276,15 @@ async function unknownProviderType(type: unknown): Promise<string | null> {
   return `Unknown provider type: ${String(type)}`;
 }
 
+// The library marks a profile it copied from a connected portal, and its engine
+// then skips the name check and the credential check. This service connects no
+// portal and stores no such mark, so a caller cannot use it to skip them.
+function withoutCloudMark<T extends { fromConnectedCloud?: boolean }>(input: T): T {
+  const kept = { ...input };
+  delete kept.fromConnectedCloud;
+  return kept;
+}
+
 export const profilesController = {
   create: asyncHandler<CreateProfileInput>(async (req, res) => {
     // The access gate before the body (ts-ai-failure-paths.md §3): with AI off, or for a caller
@@ -298,7 +307,7 @@ export const profilesController = {
       sendKeyRefusal(res, keyError);
       return;
     }
-    sendProfileMutation(res, await engine.create(req.body));
+    sendProfileMutation(res, await engine.create(withoutCloudMark(req.body)));
   }),
 
   update: asyncHandler<Profile>(async (req, res) => {
@@ -322,7 +331,7 @@ export const profilesController = {
       sendKeyRefusal(res, keyError);
       return;
     }
-    sendProfileMutation(res, await engine.update(req.body));
+    sendProfileMutation(res, await engine.update(withoutCloudMark(req.body)));
   }),
 
   delete: asyncHandler(async (req, res) => {

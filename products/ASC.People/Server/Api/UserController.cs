@@ -63,6 +63,7 @@ public class UserController(
     DisplayUserSettingsHelper displayUserSettingsHelper,
     UserInvitationLimitHelper userInvitationLimitHelper,
     SecurityContext securityContext,
+    AuthManager authManager,
     StudioNotifyService studioNotifyService,
     MessageService messageService,
     AuthContext authContext,
@@ -436,15 +437,16 @@ public class UserController(
     /// invite a room admin, and only the portal owner can invite a DocSpace admin. The `Guest` type and a portal that
     /// does not allow inviting members also return 403. For an address that already has an account, the call sends no
     /// email. It links that account to the caller and raises its type if needed. The call changes data. A repeated call
-    /// sends no new emails, since the accounts then exist. Its seat check still counts each room admin and DocSpace
-    /// admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation to its
-    /// address soon after the first sends no email. The first link still works. If the invitations need more paid seats
-    /// than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if the tariff is
-    /// restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a malformed or
-    /// punycode address, or for the address of a disabled account. An address linked to a third-party profile of
-    /// another account also returns 400. The call handles the addresses in order. So a 400 or 403 in the middle leaves
-    /// the earlier invitations sent. The call returns every pending account that the caller can see, not only the new
-    /// ones. The portal limits the rate of these calls. To send an invitation again, use `PUT api/2.0/people/invite`.
+    /// sends no new emails, since the accounts then exist. The seat check of the repeated call still counts each room
+    /// admin and DocSpace admin in the body. So a repeat can return 402. If the pending account was deleted, a new
+    /// invitation to its address soon after the first sends no email. The first link still works. If the invitations
+    /// need more paid seats than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if
+    /// the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a
+    /// malformed or punycode address, or for the address of a disabled account. An address linked to a third-party
+    /// profile of another account also returns 400. The call handles the addresses in order. So a 400 or 403 in the
+    /// middle leaves the earlier invitations sent. The call returns every pending account that the caller can see, not
+    /// only the new ones. The portal limits the rate of these calls. To send an invitation again, use `PUT
+    /// api/2.0/people/invite`.
     /// </remarks>
     /// <summary>
     /// Invite users
@@ -542,7 +544,7 @@ public class UserController(
                 var shortenLink = await urlShortener.GetShortenLinkAsync(link);
 
                 await studioNotifyService.SendDocSpaceInviteAsync(user.Email, shortenLink, invite.Type, inDto.Culture, true, acceptance);
-                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(displayUserSettingsHelper), user.Email);
+                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(false, displayUserSettingsHelper), user.Email);
             }
 
             await socketManager.AddUserAsync(user);
@@ -734,12 +736,12 @@ public class UserController(
     /// and OAuth apps. A queued job then deletes its data, including its chat threads in AI projects with their files.
     /// To track the job, use `GET api/2.0/people/remove/progress/{userId}`. If the account shared files from its own
     /// section, the job moves them to a new folder of the caller. A private room stays with the account if neither the
-    /// caller nor the portal owner holds an encryption key. Then `keptPrivateRoomIds` of the progress names it. To move
-    /// rooms and shared files to another user first, use `POST api/2.0/people/reassign/start`. While a reassignment of
-    /// the account's data runs, the call returns 409. If the OAuth service does not answer or fails, the call returns
-    /// 502 and deletes nothing. If the data deletion queue is busy, the call returns 503 and keeps the account. The
-    /// call returns the profile as it was before the deletion. To delete several accounts, use `PUT
-    /// api/2.0/people/delete`.
+    /// caller nor the portal owner holds an encryption key. Then `keptPrivateRoomIds` in the job progress lists it. To
+    /// move rooms and shared files to another user first, use `POST api/2.0/people/reassign/start`. While a
+    /// reassignment of the account's data runs, the call returns 409. If the OAuth service does not answer or fails,
+    /// the call returns 502 and deletes nothing. If the data deletion queue is busy, the call returns 503 and keeps the
+    /// account. The call returns the profile as it was before the deletion. To delete several accounts, use
+    /// `PUT api/2.0/people/delete`.
     /// </remarks>
     /// <summary>
     /// Delete a user
@@ -749,7 +751,7 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.FolderCreated, When = "once the data deletion job creates a folder for the files that the account shared")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it was just before it was deleted", typeof(EmployeeFullDto))]
-    [SwaggerResponse(403, "The account is not disabled, is a system or an LDAP account, the caller may not delete a DocSpace administrator, or the OAuth service refused to remove the OAuth clients of the account")]
+    [SwaggerResponse(403, "The account is not disabled, is a system or an LDAP account, the caller may not delete a DocSpace admin, or the OAuth service refused to remove the OAuth clients of the account")]
     [SwaggerResponse(404, "No user has the specified ID")]
     [SwaggerResponse(409, "Data of the user is still being reassigned to another user")]
     [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of the user were deleted; the user is not deleted")]
@@ -1514,11 +1516,11 @@ public class UserController(
     /// Deletes several accounts and queues the deletion of their data. First disable each account with the `Terminated`
     /// status of `PUT api/2.0/people/status/{status}`. If any listed account is still active, the call returns 403 and
     /// deletes nothing. Requires a DocSpace admin. Other callers get 403. Only the portal owner can delete a DocSpace
-    /// admin. The call skips the others without an error. It ignores system and LDAP accounts and leaves them out of
-    /// the response. It does the same with the IDs of deleted and unknown accounts. The call cannot be undone. A repeat
-    /// deletes nothing more and returns only the listed accounts that still exist. The call returns the listed
-    /// accounts, including the skipped DocSpace admins. To check a deletion, read the account with `GET
-    /// api/2.0/people/{userId}`. A queued job deletes the data of each account, including its chat threads in AI
+    /// admin. For other callers, it skips DocSpace admins without an error. It ignores system and LDAP accounts and
+    /// leaves them out of the response. It does the same with the IDs of deleted and unknown accounts. The call cannot
+    /// be undone. A repeat deletes nothing more and returns only the listed accounts that still exist. The call returns
+    /// the listed accounts, including the skipped DocSpace admins. To check a deletion, read the account with
+    /// `GET api/2.0/people/{userId}`. A queued job deletes the data of each account, including its chat threads in AI
     /// projects. To track it, use `GET api/2.0/people/remove/progress/{userId}`. If an account shared files from its
     /// own section, the job moves them to a new folder of the caller. A private room stays with the account if neither
     /// the caller nor the portal owner holds an encryption key. Then `keptPrivateRoomIds` of the progress names it. To
@@ -1742,7 +1744,7 @@ public class UserController(
                 var culture = user.GetCulture()?.Name;
                 var link = commonLinkUtility.GetInvitationLink(user.Email, type, authContext.CurrentAccount.ID, culture);
                 var shortenLink = await urlShortener.GetShortenLinkAsync(link);
-                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(displayUserSettingsHelper), user.Email);
+                messageService.Send(MessageAction.SendJoinInvite, MessageTarget.Create(user.Id), currentUser.DisplayUserName(false, displayUserSettingsHelper), user.Email);
                 await studioNotifyService.SendDocSpaceInviteAsync(user.Email, shortenLink, type, culture);
                 acceptance.Complete();
                 sent.Add(user);
@@ -1916,9 +1918,9 @@ public class UserController(
 
     /// <remarks>
     /// Changes the email address of an account, or sends a link that confirms the change. If the caller is not a
-    /// DocSpace admin, the call emails a link to the new address. The address changes only when they follow the link
-    /// to `PUT api/2.0/people/{userId}/email`. A DocSpace admin changes the address of any account immediately. The
-    /// call then marks the account not activated, ends its sessions, and emails it activation instructions. If a
+    /// DocSpace admin, the call emails a link to the new address. The address changes only when the user follows the
+    /// link to `PUT api/2.0/people/{userId}/email`. A DocSpace admin changes the address of any account immediately.
+    /// The call then marks the account not activated, ends its sessions, and emails it activation instructions. If a
     /// DocSpace admin changes the address back to one that recently got activation instructions, the call sends
     /// nothing. The link of that email still works. Any signed-in user can call it for their own account. Another
     /// account requires a DocSpace admin, and other callers get 403. Only the portal owner can change the address of
@@ -2039,7 +2041,7 @@ public class UserController(
     /// email never contains a password.
     /// </remarks>
     /// <summary>
-    /// Remind a user password
+    /// Send a password recovery link
     /// </summary>
     /// <path>api/2.0/people/password</path>
     /// <requiresAuthorization>false</requiresAuthorization>
@@ -2217,23 +2219,24 @@ public class UserController(
     /// <remarks>
     /// Updates an account. The fields it applies depend on whose account it is. On their own account, a caller can
     /// change the names, location, comment, `spam`, contacts, groups, and avatar. The call then ignores `disable` and
-    /// `isUser`. On another account, the call applies only `disable` and `isUser` and ignores all other fields. Any
-    /// signed-in user can call it for their own account. For another account, it requires a DocSpace admin, and other
-    /// callers get 403. Only the portal owner can edit another DocSpace admin, and nobody else can edit the portal
-    /// owner. The call changes groups only if the caller can edit groups. For an LDAP or SSO account, it keeps the
-    /// names and location. If the names are not valid, the call returns 400. With `disable` set to true, the account
-    /// gets the `Terminated` status, and its sessions end. The portal also deletes its file keys of private rooms. If
-    /// the account owns a private room, the call returns 403 and saves nothing. Deletion with
-    /// `DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true, the account becomes a guest,
-    /// and false makes it a user again. A new guest leaves every private room and loses its file keys and key pair. If
-    /// the account owns a private room, `isUser` returns 403. To make such an owner a guest, use
-    /// `POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the call returns
-    /// 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The
-    /// call ignores a request to make the portal owner, a DocSpace admin, or a module admin a guest. If the portal
-    /// refuses the `files` URL or its server returns an error, the call returns 403. If no account has the ID, the call
-    /// returns 404. The call changes data. You can repeat it with the same body. It returns the profile after the
-    /// update. To change the language, use `PUT api/2.0/people/{userId}/culture`. To change the type, use
-    /// `PUT api/2.0/people/type/{type}`.
+    /// `isUser`. On another account, the call applies `disable` and `isUser`. If the `activationStatus` of that account
+    /// is `Pending`, the call also applies new `firstName` and `lastName`. A `Pending` account may already sign in. The
+    /// call ignores all other fields of another account. Any signed-in user can call it for their own account. For
+    /// another account, it requires a DocSpace admin, and other callers get 403. Only the portal owner can edit another
+    /// DocSpace admin, and nobody else can edit the portal owner. The call changes groups only if the caller can edit
+    /// groups. For an LDAP or SSO account, it keeps the names and location. If the names are not valid, the call
+    /// returns 400. With `disable` set to true, the account gets the `Terminated` status, and its sessions end. The
+    /// portal also deletes its file keys of private rooms. If the account owns a private room, the call returns 403 and
+    /// saves nothing. Deletion with `DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true,
+    /// the account becomes a guest, and false makes it a user again. A new guest leaves every private room and loses
+    /// its file keys and key pair. If the account owns a private room, `isUser` returns 403. To make such an owner a
+    /// guest, use `POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the
+    /// call returns 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET
+    /// api/2.0/portal/tariff` shows. The call ignores a request to make the portal owner, a DocSpace admin, or a module
+    /// admin a guest. If the portal refuses the `files` URL or its server returns an error, the call returns 403. If no
+    /// account has the ID, the call returns 404. The call changes data. You can repeat it with the same body. It
+    /// returns the profile after the update. To change the language, use `PUT api/2.0/people/{userId}/culture`. To
+    /// change the type, use `PUT api/2.0/people/type/{type}`.
     /// </remarks>
     /// <summary>
     /// Update a user
@@ -2241,6 +2244,7 @@ public class UserController(
     /// <path>api/2.0/people/{userId}</path>
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "on every call for the caller's own account, even one that changes nothing")]
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent or `isUser` changes the type")]
+    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account with the `Pending` activation status when its names change")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it is after the update", typeof(EmployeeFullDto))]
     [SwaggerResponse(400, "The first and last name pair is not a valid user name, or the image at `files` is empty, too large or not an image")]
@@ -2251,7 +2255,8 @@ public class UserController(
     [HttpPut("{userId}", Order = 1)]
     public async Task<EmployeeFullDto> UpdateMember(UpdateMemberByIdRequestDto inDto)
     {
-        var user = await GetUserInfoAsync(inDto.UserId);
+        // A copy: the instance GetUserInfoAsync answers is the one the user cache holds, so a value written to it before a refused call would be answered to later reads though it was never saved.
+        var user = (UserInfo)(await GetUserInfoAsync(inDto.UserId)).Clone();
 
         if (_userManager.IsSystemUser(user.Id))
         {
@@ -2282,6 +2287,26 @@ public class UserController(
         }
 
         var changed = false;
+
+        // Another account keeps its names unless its activation status is Pending (an invitation, or a profile created through the API): then an admin may still correct them. A name equal to the stored one is no change, so a client that sends the whole profile with `disable` or `isUser` is not refused for the empty names of an invitation.
+        if (!self && user.NamesMayBeSetByAnother())
+        {
+            var firstName = inDto.UpdateMember.FirstName ?? user.FirstName ?? "";
+            var lastName = inDto.UpdateMember.LastName ?? user.LastName ?? "";
+
+            if (!string.Equals(firstName, user.FirstName ?? "", StringComparison.Ordinal) || !string.Equals(lastName, user.LastName ?? "", StringComparison.Ordinal))
+            {
+                if (!userFormatter.IsValidUserName(firstName, lastName))
+                {
+                    throw new ArgumentException(Resource.ErrorIncorrectUserName);
+                }
+
+                user.FirstName = firstName;
+                user.LastName = lastName;
+                changed = true;
+            }
+        }
+
         var statusChanged = false;
 
         if (self)
@@ -2449,8 +2474,8 @@ public class UserController(
     /// 403 and changes nothing. Enabling takes a seat again. If the tariff or quota has no free seat, the call returns
     /// 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The
     /// call enables the accounts one by one, so a 402 leaves the earlier ones enabled. Enabling changes only disabled
-    /// accounts. An account with no name and an unused invitation becomes `Pending`, not `Active`. So check `status` in
-    /// the response. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.
+    /// accounts. An invited account that has no password yet becomes `Pending`, not `Active`. So check `status` in the
+    /// response. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.
     /// </remarks>
     /// <summary>
     /// Change a user status
@@ -2528,7 +2553,9 @@ public class UserController(
                             }
 
 
-                            if (user.Status == EmployeeStatus.Terminated && string.IsNullOrEmpty(user.FirstName) && string.IsNullOrEmpty(user.LastName))
+                            // An invitation nobody accepted has no names, or the ones an administrator gave it (UpdateMember), and no password. A profile created through the API is Pending too, but always has a password.
+                            var withoutNames = string.IsNullOrEmpty(user.FirstName) && string.IsNullOrEmpty(user.LastName);
+                            if (withoutNames || user.ActivationStatus == EmployeeActivationStatus.Pending && await authManager.GetUserPasswordStampAsync(user.Id) == DateTime.MinValue)
                             {
                                 var emailChangeEvent = (await auditEventsRepository.GetByFilterWithActionsAsync(actions: [MessageAction.SendJoinInvite, MessageAction.RoomInviteLinkUsed, MessageAction.RoomCreateUser], entry: EntryType.User, target: MessageTarget.Create(user.Id).ToString(), limit: 1)).FirstOrDefault() ??
                                                        (await auditEventsRepository.GetByFilterWithActionsAsync(actions: [MessageAction.RoomCreateUser], limit: 1, description: user.Email)).FirstOrDefault();
@@ -2690,20 +2717,20 @@ public class UserController(
     /// <remarks>
     /// Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the
     /// account to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes
-    /// its chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type
-    /// returns 400. Requires a room admin or a DocSpace admin. Other callers get 403. A room admin also gets 403 for a
-    /// guest they are not related to, such as one another member invited. The `Guest` type also returns 403 if the
-    /// portal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call
-    /// returns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The
-    /// recipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,
-    /// other than the account. Otherwise the call returns 400. A new guest leaves every private room. The recipient
-    /// gets its own private rooms. Its file keys and key pair are deleted, and a later type change restores none of
-    /// it. If the recipient lacks an encryption key or a key of an encrypted file there, the call returns 403. The
-    /// call queues work. While the job runs, a repeated call returns its state and starts nothing. After the job ends,
-    /// a repeat starts a new job, which emails the caller again. Poll `GET api/2.0/people/type/progress/{userId}`
-    /// until `isCompleted` is true. To cancel the job, use `PUT api/2.0/people/type/terminate`. A failure inside the
-    /// job shows in `error` of the progress, not as a status code. Terminating the job after it took a user out of
-    /// private rooms brings back no room, key, or key pair.
+    /// its chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. A type other
+    /// than `Guest` or `User` returns 400. Requires a room admin or a DocSpace admin. Other callers get 403. A room
+    /// admin also gets 403 for a guest they are not related to, such as one another member invited. The `Guest` type
+    /// also returns 403 if the portal does not allow inviting guests. Only the portal owner can change a DocSpace
+    /// admin. For another caller, the call returns 400. The call also returns 400 for a system or disabled account, or
+    /// for the account of the caller. The recipient is `reassignUserId`, or the caller if it is empty. It must be an
+    /// active room admin or DocSpace admin, other than the account. Otherwise the call returns 400. A new guest leaves
+    /// every private room. The recipient gets its own private rooms. Its file keys and key pair are deleted, and a
+    /// later type change restores none of it. If the recipient lacks an encryption key or a key of an encrypted file
+    /// there, the call returns 403. The call queues work. While the job runs, a repeated call returns its state and
+    /// starts nothing. After the job ends, a repeat starts a new job, which emails the caller again. Poll `GET
+    /// api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job, use `PUT
+    /// api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a status code.
+    /// Terminating the job after it took a user out of private rooms brings back no room, key, or key pair.
     /// </remarks>
     /// <summary>Start updating user type</summary>
     /// <path>api/2.0/people/type</path>
@@ -2809,12 +2836,12 @@ public class UserController(
 
     /// <remarks>
     /// Cancels the type change job of an account. Requires a DocSpace admin. Other callers get 403. Only the portal
-    /// owner can cancel the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403
-    /// for it. The call changes
-    /// data, and you can repeat it. If no job exists for the account, the call returns 200 with an empty body.
-    /// Cancelling does not undo the type change or the moves that the job already made. You cannot resume a cancelled
-    /// job. To try again, start a new job with `POST api/2.0/people/type`. The response has `status` set to `Canceled`
-    /// and `isCompleted` set to true. If `userId` is missing, the call returns 400.
+    /// owner can cancel the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403 for
+    /// it. The call changes data, and you can repeat it. If no job exists for the account, the call returns 200 with an
+    /// empty body. A job that has not started yet ignores the call and still runs. Cancelling does not undo the type
+    /// change or the moves that the job already made. You cannot resume a cancelled job. To try again, start a new job
+    /// with `POST api/2.0/people/type`. The response has `status` set to `Canceled` and `isCompleted` set to true. If
+    /// `userId` is missing, the call returns 400.
     /// </remarks>
     /// <summary>Terminate updating user type</summary>
     /// <path>api/2.0/people/type/terminate</path>
@@ -2844,7 +2871,7 @@ public class UserController(
     }
 
     ///<remarks>
-    /// Starts the process of recalculating a quota.
+    /// Starts recalculating a quota.
     /// </remarks>
     /// <summary>
     /// Recalculate a quota
@@ -2860,7 +2887,7 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Checks the process of recalculating a quota.
+    /// Returns the progress of the quota recalculation.
     /// </remarks>
     /// <summary>
     /// Check the quota recalculation
@@ -3060,7 +3087,7 @@ public class UserController(
                 continue;
             }
 
-            var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(displayUserSettingsHelper);
+            var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(false, displayUserSettingsHelper);
 
             // A reassignment still running is a state the caller waits out, not a server fault: 409, as for a
             // webhook retry or a migration in progress. A plain Exception, which nothing maps, came back as 500.
@@ -3239,11 +3266,11 @@ public class UserControllerAdditional<T>(
     /// `total` counts all matches. A caller who is not a DocSpace admin sees only the guests related to them. With `area`
     /// set to `All`, they also see guests with access. The `shared` field is also true for the owner and for an account
     /// with a record that denies access. A user sees only the accounts they work with. These are the owners and members
-    /// of the user's rooms, directly or through a group. Accounts with their own record on the room that gives access
-    /// also count. For another account, a user gets only the id, names, email, avatars, type flags, status, and `shared`.
-    /// Only a DocSpace admin can filter by the `inviterId` of another account. For other callers, the call ignores such
-    /// an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups together, use `GET
-    /// api/2.0/accounts/room/{id}/search`.
+    /// of the user's rooms, directly or through a group. The user also sees accounts with their own record on the room
+    /// that gives them access. For another account, a user gets only the id, names, email, avatars, type flags, status,
+    /// and `shared`. Only a DocSpace admin can filter by the `inviterId` of another account. For other callers, the
+    /// call ignores such an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups
+    /// together, use `GET api/2.0/accounts/room/{id}/search`.
     /// </remarks>
     /// <summary>
     /// Search users for a room
@@ -3274,11 +3301,11 @@ public class UserControllerAdditional<T>(
     /// profile shows the access. The call does not sort the list. The `count` and `startIndex` parameters page over it,
     /// and `total` counts all matches. A caller who is not a DocSpace admin sees only the guests related to them. With
     /// `area` set to `All`, they also see guests with access. The `shared` field is also true for the owner and for an
-    /// account with a record that denies access. Only a caller with the right to change the access learns who has access.
-    /// A member of a room also learns it if the folder is that room. For other callers, `shared` is always false, and
+    /// account with a record that denies access. Only a caller with the right to change the access sees who has access.
+    /// A member of a room also sees it if the folder is that room. For other callers, `shared` is always false, and
     /// `includeShared` returns an empty list with a total of 0. For them, `excludeShared` removes no account. A user sees
     /// only the accounts they work with. These are the owners and members of the user's rooms, directly or through a
-    /// group. If the user learns who has access, accounts with their own record that gives access also count. A record on
+    /// group. If the user sees who has access, accounts with their own record that gives access also count. A record on
     /// a parent folder counts too. For another account, a user gets only the id, names, email, avatars, type flags,
     /// status, and `shared`. Only a DocSpace admin can filter by the `inviterId` of another account. For other callers,
     /// the call ignores such an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups

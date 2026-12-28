@@ -81,10 +81,10 @@ public class VirtualRoomsInternalController(
     private readonly AuthContext _authContext = authContext;
 
     /// <remarks>
-    /// Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room, or
-    /// an AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace
-    /// admin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest
-    /// gets 402. It comes instead of the 403 for the user type, not of the other 403s. For AI rooms, the AI agent limit
+    /// Creates a room in the Rooms section and returns it. For an Instructions room, a Knowledge room, or an AI
+    /// project, the call uses the AI rooms section instead. You cannot change `roomType` after this call. Requires a
+    /// DocSpace admin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a
+    /// guest gets 402. It replaces only the 403 for the user type, not the other 403s. For AI rooms, the AI agent limit
     /// applies instead. The call changes data. Do not repeat it. Each call creates another room. A repeat with the same
     /// `logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The call
     /// adds the tag names that the portal does not have yet. A public room and a form filling room get a primary
@@ -110,7 +110,7 @@ public class VirtualRoomsInternalController(
     [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "instead when `roomType` is `KnowledgeRoom`")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The created room with its id, type, settings, logo and tags", typeof(FolderDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, or for a public room, a form filling room or an AI agent, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, `private` is set for a public room, a form filling room or an AI agent, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
     [SwaggerResponse(402, "The portal has reached the room limit of its pricing plan (for a room of the AI rooms section, the AI agent limit), its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota")]
     [SwaggerResponse(403, "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys, the connected document server cannot work with encrypted files or the end-to-end encrypted rooms app is off, `quota` is set while the storage quota for rooms (for a room of the AI rooms section, for AI agents) is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded")]
     [SwaggerResponse(404, "`logo.tmpFile` names no uploaded picture, or one already used")]
@@ -255,8 +255,8 @@ public class VirtualRoomsInternalController(
 
     /// <remarks>
     /// Returns the progress of the job that `POST api/2.0/files/rooms/fromtemplate` started for your account. Any
-    /// signed-in user can call it. The call shows only the job of your own account. The call is read-only. This is
-    /// the call to poll. Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}`
+    /// signed-in user can call it. The call shows only the job of your own account. The call is read-only. This is the
+    /// call to poll. Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}`
     /// to read the room. The record stays after the job ends, until you start the next job. The body is empty if
     /// your account has no record. It is also empty if the portal cannot read the job queue. So an empty body does
     /// not prove that no job was started.
@@ -384,7 +384,7 @@ public class VirtualRoomsThirdPartyController(
     /// returns 403 if the storage account was not connected for rooms. It also returns 403 for a public room while the
     /// portal forbids external sharing. A room type of the AI rooms section also returns 403. With `createAsNewFolder`,
     /// a subfolder that cannot be created also returns 403. If a storage other than SharePoint is full, the call can
-    /// return 400 instead. The user has to free up space there first. If `id` is not a folder of a connected storage
+    /// return 400 instead. The caller has to free up space there first. If `id` is not a folder of a connected storage
     /// account, the call returns 404.
     /// </remarks>
     /// <summary>Create a third-party room</summary>
@@ -393,9 +393,9 @@ public class VirtualRoomsThirdPartyController(
     [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead when `roomType` is `AiRoom`")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room created out of the third-party folder, with string identifiers", typeof(FolderDto<string>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set, which a third-party storage does not support, `roomType` is not a known room type, `logo` has no `tmpFile`, a position outside 0-1280 or a size outside 1-1280, or the identifier refers to a storage account that is not connected, or, with `createAsNewFolder`, the connected storage, other than SharePoint, has no free space left in its own account for the subfolder; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set, which a third-party storage does not support, `roomType` is not a known room type, `logo` has no `tmpFile`, a position outside 0-1280 or a size outside 1-1280, or the identifier refers to a storage account that is not connected, or, with `createAsNewFolder`, the connected storage has no free space left in its own account for the subfolder (SharePoint excepted); free up space there and repeat the call")]
     [SwaggerResponse(402, "The portal has reached the room limit of its pricing plan, or its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
-    [SwaggerResponse(403, "The caller is not the account that connected the storage or may not create rooms, the storage account was not connected for room storage or already backs a room, the room would be public while the portal forbids external sharing, or, with `createAsNewFolder`, the subfolder cannot be created, as when `title` is blank, `cover` is not a known cover, a tag name is empty or the logo cannot be applied")]
+    [SwaggerResponse(403, "The caller is not the account that connected the storage or may not create rooms, the storage account was not connected for room storage or already backs a room, the room would be public while the portal forbids external sharing, or, with `createAsNewFolder`, the subfolder cannot be created, for example when `title` is blank, `cover` is not a known cover, a tag name is empty or the logo cannot be applied")]
     [SwaggerResponse(404, "`id` is not a folder of a connected third-party storage: a plain number, an identifier with a storage type the portal does not know, or a folder the storage does not have")]
     [HttpPost("thirdparty/{id}")]
     public async Task<FolderDto<string>> CreateRoomThirdParty(CreateThirdPartyRoomRequestDto inDto)
@@ -436,9 +436,9 @@ public abstract class VirtualRoomsController<T>(
     /// callers get 403. A DocSpace admin can read any room without an invitation, except a private room. An anonymous
     /// caller needs a valid external link to the room. Without one, the call returns 401. The call is read-only, except
     /// for two kinds of marks of the caller. It clears the new-item marks in this room, so `newForMe` becomes 0. It
-    /// also clears the new-room mark, so `newRoom` is always false here. To read the new
-    /// items first, use `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section,
-    /// not a flag, shows that they are archived. The call returns 404 for a deleted or unknown room, or a room in a
+    /// also clears the new-room mark, so `newRoom` is always false here. To read the new items first, use
+    /// `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section shows that they
+    /// are archived; there is no separate flag. The call returns 404 for a deleted or unknown room, or a room in a
     /// section the caller cannot see. If a string `id` points to a storage account that is not connected, the call
     /// returns 400. To find room IDs, use `GET api/2.0/files/rooms`.
     /// </remarks>
@@ -624,14 +624,15 @@ public abstract class VirtualRoomsController<T>(
 
 
     /// <remarks>
-    /// Starts a background job that deletes a room with all its contents, and returns the job record. The job does
-    /// not move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. Requires the right
-    /// to delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks
-    /// it again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is
-    /// true. You can also read the record by its `id`. The portal keeps the record until you read it once after the
-    /// job ends. The job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat
-    /// after the job ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to
-    /// a storage account that is not connected, the call returns 400.
+    /// Starts a background job that deletes a room with all its contents, and returns the job record. The job does not
+    /// move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. For a room
+    /// in a third-party storage, the job only disconnects the storage, and the files stay in it. Requires the right to
+    /// delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks it
+    /// again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is true. You
+    /// can also read the record by its `id`. The portal keeps the record until you read it once after the job ends. The
+    /// job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat after the job
+    /// ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to a storage
+    /// account that is not connected, the call returns 400.
     /// </remarks>
     /// <summary>Remove a room</summary>
     /// <path>api/2.0/files/rooms/{id}</path>
@@ -640,7 +641,7 @@ public abstract class VirtualRoomsController<T>(
     [RaisesWebhook(WebhookTrigger.SkillSetDeleted, When = "instead when the room is a skill set")]
     [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
-    [SwaggerResponse(200, "The queued delete operation to poll", typeof(FileOperationDto))]
+    [SwaggerResponse(200, "The record of the queued delete job", typeof(FileOperationDto))]
     [SwaggerResponse(400, "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected")]
     [SwaggerResponse(403, "The caller may not delete this room")]
     [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
@@ -916,8 +917,8 @@ public abstract class VirtualRoomsController<T>(
     /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
     /// anybody but the room owner and room managers also returns 400. A new `linkId` that belongs to a user, a group,
     /// or another link also returns 400. A changed link with another `linkPublicKey` also returns 400. A changed
-    /// `passwordRequired` without new key fields also returns 400. A change that meets a revocation of the link under
-    /// way returns 404. A change sent after the revocation sets a new link under that id.
+    /// `passwordRequired` without new key fields also returns 400. A change sent while a revocation of the link is
+    /// under way returns 404. A change sent after the revocation sets a new link under that id.
     /// </remarks>
     /// <summary>Set the room external or invitation link</summary>
     /// <path>api/2.0/files/rooms/{id}/links</path>
@@ -1225,9 +1226,9 @@ public abstract class VirtualRoomsController<T>(
     /// Pins a room to the top of the room list of the caller, and returns the room. Other members do not see the pin.
     /// Pinned rooms stay above other rooms with any sort or filter. Their order among themselves stays the same.
     /// Archiving removes the pin, so pin an unarchived room again. Requires read access to the room. Other callers
-    /// get 403. A guest and a DocSpace admin without an invitation can also pin it. The call changes data, and you can
-    /// repeat it. By default, an account can pin up to 10 rooms. AI agents and AI rooms have their own limits. Over
-    /// the limit, the call returns 403. To free a place, use `PUT api/2.0/files/rooms/{id}/unpin`. An archived room
+    /// get 403. A guest can pin it too, and so can a DocSpace admin without an invitation. The call changes data, and
+    /// you can repeat it. By default, an account can pin up to 10 rooms. AI agents and AI rooms have their own limits.
+    /// Over the limit, the call returns 403. To free a slot, use `PUT api/2.0/files/rooms/{id}/unpin`. An archived room
     /// or a folder that is not a room also returns 403. If the room does not exist, the call returns 404. If a
     /// string `id` points to a storage account that is not connected, the call returns 400.
     /// </remarks>
@@ -1248,8 +1249,8 @@ public abstract class VirtualRoomsController<T>(
 
     /// <remarks>
     /// Unpins a room for the caller and returns the room. The call changes only the order of the room list of the
-    /// caller. The room, its members, and its contents stay the same. Unpinning frees a pin place of the account. AI
-    /// rooms have their own places. So use this call when `PUT api/2.0/files/rooms/{id}/pin` returns 403 for the
+    /// caller. The room, its members, and its contents stay the same. Unpinning frees a pin slot of the account. AI
+    /// rooms have their own slots. Use this call when `PUT api/2.0/files/rooms/{id}/pin` returns 403 for the
     /// limit. Requires read access to the room. Other callers get 403. The call changes data, and you can repeat it.
     /// A room that is not pinned returns 200 and changes nothing. So the answer does not show that the room was
     /// pinned. An archived room or a folder that is not a room returns 403. If the room does not exist or was
@@ -1298,11 +1299,11 @@ public abstract class VirtualRoomsController<T>(
     /// <remarks>
     /// Renumbers the items directly in a room from 1, without gaps or repeats, and returns the room. The items keep
     /// their order. The call moves, renames, copies, or deletes nothing. Files and folders share one sequence. The
-    /// call does not change the numbers inside subfolders. The call is meant for rooms with `indexing` turned on,
-    /// where lists follow this order. A room without indexing also accepts it. Requires the room manager role in the
-    /// room. Other callers get 403. An archived room also returns 403. The call changes data, and you can repeat it.
-    /// A second call changes nothing. If the room does not exist or was deleted, the call returns 404. If a string
-    /// `id` points to a storage account that is not connected, the call returns 400.
+    /// call does not change the numbers inside subfolders. In rooms with `indexing` turned on, lists follow this order.
+    /// A room without indexing also accepts it. Requires the room manager role in the room. Other callers get 403. An
+    /// archived room also returns 403. The call changes data, and you can repeat it. A second call changes nothing. If
+    /// the room does not exist or was deleted, the call returns 404. If a string `id` points to a storage account that
+    /// is not connected, the call returns 400.
     /// </remarks>
     /// <summary>Reorder room contents</summary>
     /// <path>api/2.0/files/rooms/{id}/reorder</path>
@@ -1383,6 +1384,11 @@ public class VirtualRoomsCommonController(
     MetadataFilterHelper metadataFilterHelper)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
+    /// <summary>
+    /// How many names the `tags` filter of the rooms listing takes: with `matchAllTags` each name is a condition of its own in the query.
+    /// </summary>
+    private const int MaxTagsInFilter = 100;
+
     /// <remarks>
     /// Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the
     /// active rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,
@@ -1392,28 +1398,31 @@ public class VirtualRoomsCommonController(
     /// no private room. So an empty list means that the caller sees no matching room. The call is read-only, except
     /// that it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.
     /// Without `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The
-    /// `current` field describes the section, and `total` counts all matching rooms before paging. To read one room,
-    /// use `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or
-    /// the metadata filter is invalid.
+    /// `current` field describes the section, and `total` counts all matching rooms before paging. A room matches
+    /// `tags` when it carries any of the names. With `matchAllTags` set to true, it must carry each name. A repeated
+    /// name counts once. Without `tags`, `matchAllTags` filters nothing. With `withoutTags` set to true, the call does
+    /// not filter by `tags` and `matchAllTags`. To read one room, use `GET api/2.0/files/rooms/{id}`. The call returns
+    /// 400 if `tags` is not a JSON array or holds more than 100 names. This limit counts repeated names and applies
+    /// with `withoutTags` too. The call also returns 400 for an unknown `sortBy` or an invalid metadata filter.
     /// </remarks>
     /// <summary>Get rooms</summary>
     /// <path>api/2.0/files/rooms</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The rooms of the selected section with the paging counters", typeof(FolderContentDto<int>))]
-    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings")]
+    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings or holds more than 100 names")]
     [SwaggerResponse(403, "The caller cannot read the selected section")]
     [HttpGet("rooms")]
     public async Task<FolderContentDto<int>> GetRoomsFolder(RoomContentRequestDto inDto)
     {
         var parentId = await GetRoomsSectionIdAsync(inDto.SearchArea);
 
-        IEnumerable<string> tagNames = null;
+        List<string> tagNames = null;
 
         if (!string.IsNullOrEmpty(inDto.Tags))
         {
             try
             {
-                tagNames = JsonSerializer.Deserialize<IEnumerable<string>>(inDto.Tags);
+                tagNames = JsonSerializer.Deserialize<List<string>>(inDto.Tags);
             }
             catch (JsonException)
             {
@@ -1423,6 +1432,11 @@ public class VirtualRoomsCommonController(
                 // the request as 500. A malformed query value is the caller's mistake.
                 throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.Tags));
             }
+
+            if (tagNames?.Count > MaxTagsInFilter)
+            {
+                throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.Tags));
+            }
         }
 
         var metadataFilter = await metadataFilterHelper.ParseAsync(inDto.MetadataTemplateId, inDto.MetadataFilters, inDto.IncludeHiddenMetadata ?? false);
@@ -1430,7 +1444,7 @@ public class VirtualRoomsCommonController(
         return await GetRoomsAsync(parentId, inDto.Type, inDto.SearchArea, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text, metadataFilter,
             inDto.SubjectId, inDto.SubjectOwnerId, inDto.WithoutTags ?? false, tagNames, inDto.ExcludeSubject ?? false, inDto.Provider ?? ProviderFilter.None,
             inDto.QuotaFilter ?? QuotaFilter.All, inDto.StorageFilter ?? StorageFilter.None, inDto.PrivacyFilter ?? RoomPrivacyFilter.None, inDto.GroupId,
-            inDto.WithAiFolder ?? false);
+            inDto.WithAiFolder ?? false, inDto.MatchAllTags ?? false);
     }
 
     /// <remarks>
@@ -1454,7 +1468,7 @@ public class VirtualRoomsCommonController(
     [Tags("Rooms")]
     [SwaggerResponse(200, "Returns the matching rooms of the section", typeof(FolderContentDto<int>))]
     [SwaggerResponse(400, "An unknown metadata template or field, a field outside the named template, more than 20 conditions, an unrecognised `sortBy` or a `count` out of range")]
-    [SwaggerResponse(403, "You don't have enough permission to view the room content")]
+    [SwaggerResponse(403, "The caller cannot read the selected section")]
     [HttpPost("rooms/search")]
     public async Task<FolderContentDto<int>> SearchRooms(RoomsMetadataSearchRequestDto inDto)
     {
@@ -1480,7 +1494,7 @@ public class VirtualRoomsCommonController(
     }
 
     /// <summary>
-    /// The rooms listing shared by the query string listing and the typed search: the search passes the metadata filter,
+    /// Lists rooms for both the query string listing and the typed search: the search passes the metadata filter,
     /// the text, the types, the section and the paging, and leaves the other filters at their defaults.
     /// </summary>
     private async Task<FolderContentDto<int>> GetRoomsAsync(
@@ -1503,7 +1517,8 @@ public class VirtualRoomsCommonController(
         StorageFilter storageFilter = StorageFilter.None,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         int? groupId = null,
-        bool withAiFolder = false)
+        bool withAiFolder = false,
+        bool matchAllTags = false)
     {
         var filter = RoomTypeExtensions.MapToFilterType(types);
 
@@ -1546,7 +1561,8 @@ public class VirtualRoomsCommonController(
             groupId: groupId,
             privacyFilter: privacyFilter,
             withAiFolder: withAiFolder,
-            metadataFilter: metadataFilter);
+            metadataFilter: metadataFilter,
+            matchAllTags: matchAllTags);
 
         var dto = await folderContentDtoHelper.GetAsync(parentId, content, startIndex, filterValue, metadataFilter?.IncludeHiddenTemplates ?? false);
 
@@ -1621,11 +1637,11 @@ public class VirtualRoomsCommonController(
     /// <remarks>
     /// Returns whether any room still has the named tag. Run it before you delete the tag from the catalog. Requires a
     /// DocSpace admin. Other callers get 403. The call is read-only. It returns `true` if at least one active or
-    /// archived room has the tag. Then `DELETE api/2.0/files/tags` would remove the tag from those rooms. After you
-    /// remove the tag from its last room, the call returns `false`. If the last room with the tag is deleted, the
-    /// portal deletes the tag too. Then the call returns 404. Send the name in the path and also as the `tagName` query
-    /// parameter. The call reads only the query value. On MySQL, the name match ignores case. If no tag has this name,
-    /// or the query has no `tagName`, the call returns 404.
+    /// archived room has the tag. In that case, `DELETE api/2.0/files/tags` also removes the tag from those rooms.
+    /// After you remove the tag from its last room, the call returns `false`. If the last room with the tag is deleted,
+    /// the portal deletes the tag too. Then the call returns 404. Send the name in the path and also as the `tagName`
+    /// query parameter. The call reads only the query value. On MySQL, the name match ignores case. If no tag has this
+    /// name, or the query has no `tagName`, the call returns 404.
     /// </remarks>
     /// <summary>Check room tag usage</summary>
     /// <path>api/2.0/files/tags/{tagName}/haslinks</path>
@@ -1720,9 +1736,9 @@ public class VirtualRoomsCommonController(
 
     /// <remarks>
     /// Starts a background job that exports the index of a room to a spreadsheet, and returns the job. The room must
-    /// have indexing turned on. Requires a DocSpace admin or the room role room manager in this room. Other callers
-    /// get 403. It also returns 403 if the folder is not a room, the room is archived, or indexing is turned off. The
-    /// call queues work. Each account has one export job. If an earlier job still runs, the call returns that job and
+    /// have indexing turned on. Requires a DocSpace admin or a room manager of this room. Other callers get 403. It
+    /// also returns 403 if the folder is not a room, the room is archived, or indexing is turned off. The call queues
+    /// work. Each account has one export job. If an earlier job still runs, the call returns that job and
     /// starts nothing. So a repeated call during the export changes nothing. After the job ends, a new call replaces it
     /// with a new job, which saves another spreadsheet. Repeat `GET api/2.0/files/rooms/indexexport` until
     /// `isCompleted` is true. Then read `status` to tell success from failure or cancellation. The portal saves the
@@ -1791,14 +1807,16 @@ public class VirtualRoomsCommonController(
     }
 
     /// <remarks>
-    /// Returns the room index export job of the caller, started with `POST api/2.0/files/rooms/{id}/indexexport`.
-    /// Each account has at most one job, whatever room it exports. Any signed-in user can call it. The call is
-    /// read-only. This is the call to poll. Repeat it until `isCompleted` is true. The `isCompleted` field is also true
-    /// for a failed or cancelled job. So read `status` for the result and `error` for the message. The `percentage`
-    /// field changes in large steps and does not show the remaining time. After a successful export, `resultFileId`,
+    /// Returns the room index export job of the caller, started with `POST api/2.0/files/rooms/{id}/indexexport`. Each
+    /// account has at most one job, whatever room it exports. Any signed-in user can call it. The call is read-only.
+    /// This is the call to poll. Repeat it until `isCompleted` is true. The `isCompleted` field is also true for a
+    /// failed or cancelled job. So read `status` for the result and `error` for the message. The `percentage` field
+    /// changes in large steps and does not show the remaining time. After a successful export, `resultFileId`,
     /// `resultFileName`, and `resultFileUrl` point to the spreadsheet in the My documents section of the caller. If the
-    /// account has no job or cancelled it, the response body is null. The job stays after completion until the next
-    /// export replaces it.
+    /// account has no job, the response body is null. After a cancellation, it is null at first. Then a job that was
+    /// running can appear again, with `isCompleted` true and a cancelled `status`. The portal later deletes the record
+    /// of a finished job, and the next export replaces it. So read the file link from the first answer with
+    /// `isCompleted` true.
     /// </remarks>
     /// <summary>Get the room index export</summary>
     /// <path>api/2.0/files/rooms/indexexport</path>
@@ -1816,17 +1834,19 @@ public class VirtualRoomsCommonController(
     }
 
     /// <remarks>
-    /// Cancels the room index export job of the caller and deletes the job. Any signed-in user can call it. The call
+    /// Cancels the room index export job of the caller and deletes its record. Any signed-in user can call it. The call
     /// acts only on the caller's own job, so you cannot stop the job of another account. The call changes data. If the
     /// caller has no job, the call changes nothing, so you can repeat it. The cancellation is asynchronous. A job that
-    /// is already saving the file may still finish. A spreadsheet saved before the cancellation stays in the My
-    /// documents section of the caller. After this call, `GET api/2.0/files/rooms/indexexport` returns an empty body
-    /// until a new export starts. The response has no body and does not say whether a job was running.
+    /// is already saving the file may still finish. A job that has not started yet ignores the call and still saves its
+    /// file. A spreadsheet saved before the cancellation stays in the My documents section of the caller. After the
+    /// cancellation, `GET api/2.0/files/rooms/indexexport` returns an empty body at first. A job that was running can
+    /// then appear there again, with a cancelled `status`. The response has no body and does not say whether a job was
+    /// running.
     /// </remarks>
     /// <summary>Terminate the room index export</summary>
     /// <path>api/2.0/files/rooms/indexexport</path>
     [Tags("Rooms")]
-    [SwaggerResponse(200, "The export of the calling account was cancelled, if there was one")]
+    [SwaggerResponse(200, "The request to cancel the export of the calling account was accepted")]
     [HttpDelete("rooms/indexexport")]
     public async Task TerminateRoomIndexExport()
     {
@@ -1843,7 +1863,7 @@ public class VirtualRoomsCommonController(
     /// change, then by room. Any signed-in user can call it. An item is new when another user creates or changes it in
     /// a room that the caller has opened. So the list never has the caller's own changes. The list has only files,
     /// including files in subfolders at any depth. A new subfolder is not an item. Days come newest first. Inside a
-    /// day, rooms and files follow the same order by change time. The call is read-only and does not clear the marks.
+    /// day, rooms and files also come newest first, by change time. The call is read-only and does not clear the marks.
     /// Opening the room with `GET api/2.0/files/rooms/{id}` clears them. An empty array means that the caller has
     /// nothing new. To get the new items of one room, use `GET api/2.0/files/rooms/{id}/news`.
     /// </remarks>

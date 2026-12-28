@@ -113,6 +113,11 @@ const TOO_LARGE = {
 };
 
 describe("buildOpenApiDocument with no routes", () => {
+  // The library marks a profile it copied from a connected portal; this service stores no such mark.
+  it("publishes no property the service does not serve", () => {
+    expect(JSON.stringify(openApiDocument)).not.toContain("fromConnectedCloud");
+  });
+
   it("emits the document frame", () => {
     expect(build({})).toEqual({
       openapi: "3.1.1",
@@ -435,6 +440,32 @@ describe("a custom operation", () => {
 });
 
 describe("the served document", () => {
+  it("publishes both image edit request formats and response modes", () => {
+    const operation =
+      pathsOf(openApiDocument)["/api/2.0/ai/openai/{profileId}/v1/images/edits"]?.["post"];
+    expect(operation).toMatchObject({
+      requestBody: {
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/AiOpenaiImagesEditsRequest" },
+          },
+          "multipart/form-data": { schema: { type: "object" } },
+        },
+      },
+      responses: {
+        "200": { content: { "application/json": {}, "text/event-stream": {} } },
+        "400": {},
+        "413": { description: expect.stringContaining("28 MiB") },
+        "502": {},
+      },
+    });
+    expect(openApiDocument).toMatchObject({
+      components: {
+        schemas: { AiOpenaiImagesEditsRequest: { required: ["multipartBase64", "contentType"] } },
+      },
+    });
+  });
+
   it("is the document the helpers validate against", async () => {
     const reply = await request(servedApp).get("/api/2.0/ai/openapi.json");
 
@@ -446,7 +477,7 @@ describe("the served document", () => {
       Object.values(item),
     );
 
-    expect(operations).toHaveLength(118);
+    expect(operations).toHaveLength(119);
     for (const operation of operations) {
       expect((operation["responses"] as Json)["401"]).toEqual(UNAUTHORIZED);
     }
@@ -454,7 +485,7 @@ describe("the served document", () => {
 
   // The parser's refusal is answered by `errorHandler` before any handler runs.
   const PARSER_REFUSAL = { error: "The request body is not valid JSON" };
-  const UNPARSED = ["aiOpenaiChatCompletions", "aiOpenaiImagesGenerations"];
+  const UNPARSED = ["aiOpenaiChatCompletions", "aiOpenaiImagesGenerations", "aiOpenaiImagesEdits"];
   const bodyOperations = Object.values(pathsOf(openApiDocument))
     .flatMap((item) => Object.values(item))
     .filter((operation) => "requestBody" in operation)

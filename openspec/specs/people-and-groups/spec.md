@@ -367,12 +367,12 @@ A deleted profile SHALL no longer appear in `getAllProfiles`, including when its
 
 ### Requirement: People search reads the stored names
 
-The text filter of the people searches SHALL match the stored names and email address directly, not a search index, so an empty result is a real miss. The HTML-encoded `displayName` of a profile is not a valid search term when encoding changes it.
+The text filter of the people searches SHALL match the stored names and email address directly, not a search index, so an empty result is a real miss. The `displayName` of a profile SHALL be plain text, built from the stored names without HTML encoding, in the full profile and in the short one; every webhook payload that names a person keeps it HTML-encoded.
 
 #### Scenario: Name with an apostrophe
 
-- **WHEN** a profile's surname holds an apostrophe and a search sends the `displayName` as returned by the API
-- **THEN** the search finds nothing, and sending the decoded name finds the profile
+- **WHEN** a profile's surname is `O'Hara`
+- **THEN** its `displayName` in `updateMember`, `getProfileByUserId` and `getSimpleByFilter` is the first name, a space and `O'Hara`, not `O&#39;Hara`
 
 ### Requirement: Filtered people lists
 
@@ -629,13 +629,13 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 ### Requirement: Starting a data removal
 
 `startRemove` SHALL queue the erasure of a disabled user's data and return the running job. The rooms of that user SHALL
-pass to the Owner, except a private room, which follows the `private-rooms` requirement "A deleted user's private room goes
+pass to the caller, except a private room, which follows the `private-rooms` requirement "A deleted user's private room goes
 to someone holding a key". The Owner, the caller, an account that is not disabled or an unknown ID SHALL answer 400; a
 non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSpace admin or a People administrator.
 
 #### Scenario: Room owner removed
 
-- **WHEN** the data of a disabled DocSpace admin or Room admin who owns a room is removed
+- **WHEN** the Owner removes the data of a disabled DocSpace admin or Room admin who owns a room
 - **THEN** the job runs to completion and the room's `ownedBy` is the Owner
 
 ### Requirement: Watching and cancelling a data removal

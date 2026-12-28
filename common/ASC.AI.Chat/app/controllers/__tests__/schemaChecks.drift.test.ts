@@ -42,7 +42,7 @@ import { describe, expect, it } from "vitest";
 // answers. Not tests of one route: the helpers, the error boundary and the access gates (the
 // thread creation gate of threadsController.upstream).
 const NOT_ROUTE_TESTS =
-  /^(helpers\.|errorHandler\.|aiAccess\.|cacheBreakpoints\.|storedProfile\.|schemaChecks\.|threadsController\.upstream\.)/;
+  /^(helpers\.|errorHandler\.|aiAccess\.|cacheBreakpoints\.|imageEditEnvelope\.|storedProfile\.|schemaChecks\.|threadsController\.upstream\.)/;
 const PENDING = new Set([
   "aiController.engine.test.ts",
   "aiRoundPreflight.test.ts",

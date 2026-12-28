@@ -125,7 +125,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The copy operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
     [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI project, cannot chat in it, cannot copy one of the listed items, the destination is a listed folder or lies inside one, a folder is listed for an AI project, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI project, cannot chat in it; the caller cannot copy one of the listed items; the destination is a listed folder or lies inside one; a folder is listed for an AI project; a listed folder would exceed the room or user quota; a file that is not a PDF form goes to a form-filling room; a file is too large for a knowledge folder; or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, one a knowledge folder cannot index, or, for an AI project, is neither a picture nor a document with readable text")]
     [HttpPut("copy")]
@@ -143,17 +143,19 @@ public class OperationController(
     /// <remarks>
     /// Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the
     /// Trash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in
-    /// the Trash, in a private room, or on a third-party storage. The call deletes a folder with all its content.
-    /// Requires the right to delete each listed item. Other callers get 403. In a room, a room manager can delete any
-    /// item, and a content creator only their own. The call queues work, and a deletion for good cannot be undone.
-    /// Repeat `GET api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a
-    /// status code. Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash.
-    /// It moves the items restored in the meantime to the Trash again. After a deletion for good, a repeated call
-    /// returns 404. The call returns the delete operations of the caller, including the new one. An empty selection
-    /// queues nothing and returns the existing operations. To empty the Trash, use `PUT
-    /// api/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for
-    /// editing. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,
-    /// the call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
+    /// the Trash or on a third-party storage. The same applies to the listed encrypted files of a private room. By
+    /// default, a subfolder of the room moves to the Trash with its files. For the root folder of a storage, or a room
+    /// in it, the job only disconnects the storage. The call deletes a folder with all its content. Requires the right
+    /// to delete each listed item. Other callers get 403. In a room, a room manager can delete any item, and a content
+    /// creator only their own. The call queues work, and a deletion for good cannot be undone. Repeat `GET
+    /// api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a status code.
+    /// Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash. It moves the
+    /// items restored in the meantime to the Trash again. After a deletion for good, a repeated call returns 404. The
+    /// call returns the delete operations of the caller, including the new one. An empty selection queues nothing and
+    /// returns the existing operations. To empty the Trash, use `PUT api/2.0/files/fileops/emptytrash`. The call also
+    /// returns 403 if an item is locked by another user or open for editing. It also returns 403 for a room when
+    /// `immediately` is false. If a listed file or folder does not exist, the call returns 404. If a number in
+    /// `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Delete files and folders</summary>
     /// <path>api/2.0/files/fileops/delete</path>
@@ -248,8 +250,8 @@ public class OperationController(
 
     /// <remarks>
     /// Returns the background file operations of the caller that still run or have an unread result. The list starts
-    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and builder runs. Anyone
-    /// can call it without signing in. Each caller sees only their own operations. An anonymous caller sees the
+    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and document builder jobs.
+    /// Anyone can call it without signing in. Each caller sees only their own operations. An anonymous caller sees the
     /// operations of their external link session. This is the call to poll. Repeat it until `finished` is true. A
     /// finished operation appears in one answer only, here or in the answer of the call that started it. So an empty
     /// list means nothing is left to report, not that the work failed. An unknown `id` returns an empty list. To read
@@ -352,8 +354,8 @@ public class OperationController(
     /// to remove the items from their source. Other callers get 403. In a room, room managers and content creators
     /// have the right to create content. In a room, a content creator can move only the items they created. The call
     /// queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true. What a repeated call does depends on
-    /// `conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds to each listed file a new
-    /// version of itself. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the
+    /// `conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds a new version to each
+    /// listed file. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the
     /// move operations of the caller, including the new one. An empty selection queues nothing and returns the
     /// existing operations. A room can move only between the Rooms section and the archive. Moving into an AI project
     /// returns 403. To archive a room, use
@@ -382,7 +384,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The move operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
     [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI project, a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI project, is a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, or one a knowledge folder cannot index")]
     [HttpPut("move")]
@@ -402,12 +404,13 @@ public class OperationController(
     /// name of the original with a number added. The call copies a folder with its content. Requires the right to
     /// create content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing
     /// or Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.
-    /// Do not repeat the call. Each call adds one more copy of every item. The call returns the duplicate operations
-    /// of the caller, including the new one. An empty selection queues nothing and returns the existing operations.
-    /// To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item
-    /// in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call
-    /// returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or `fileIds` is
-    /// not a 32-bit integer, the call returns 400.
+    /// Do not repeat this call. Each call adds one more copy of every item, except a skill in an Instructions room. The
+    /// portal does not copy such a skill, and the operation gives the reason in `error`. The call returns the duplicate
+    /// operations of the caller, including the new one. An empty selection queues nothing and returns the existing
+    /// operations. To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for
+    /// an item in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404.
+    /// The call returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or
+    /// `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Duplicate files and folders</summary>
     /// <path>api/2.0/files/fileops/duplicate</path>
@@ -517,7 +520,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The listed items that already have a same-named entry in the destination folder", typeof(IAsyncEnumerable<FileEntryBaseDto>))]
     [SwaggerResponse(400, "`destFolderId` is not given")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder, the destination is a listed folder or lies inside one, a file or a folder that is not a room is offered to the Rooms, Forms or AI agents section root, or a room is offered anywhere but the Rooms root or the archive")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder, the destination is a listed folder or lies inside one, a file or a folder that is not a room is sent to the Rooms, Forms or AI agents section root, or a room is sent anywhere but the Rooms root or the archive")]
     [SwaggerResponse(404, "The destination folder does not exist")]
     [HttpGet("move")]
     public async IAsyncEnumerable<FileEntryBaseDto> CheckMoveOrCopyBatchItems([ModelBinder(BinderType = typeof(BatchModelBinder))] BatchRequestDto inDto)
@@ -552,9 +555,10 @@ public class OperationController(
     /// Cancels a background file operation of the caller and returns the operations that are left. Without `id`, the
     /// call cancels every running operation of the caller. Anyone can call it without signing in. A caller can cancel
     /// only their own operations. An anonymous caller reaches only the operations of their external link session. The
-    /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. You can repeat
-    /// the call. An unknown `id` cancels nothing and is not an error. The answer is usually empty. After the job
-    /// stops, `GET api/2.0/files/fileops` lists it once, finished, with the status `Canceled`.
+    /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. An operation
+    /// that has not started yet ignores the call and still runs. You can repeat the call. An unknown `id` cancels
+    /// nothing and is not an error. The answer is usually empty. After the job stops, `GET api/2.0/files/fileops` lists
+    /// it once, finished, with the status `Canceled`.
     /// </remarks>
     /// <summary>Cancel file operations</summary>
     /// <path>api/2.0/files/fileops/terminate/{id}</path>

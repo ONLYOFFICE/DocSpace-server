@@ -38,6 +38,7 @@ namespace ASC.AI.Api;
 [ApiExplorerSettings(IgnoreApi = true)]
 [AiFeature]
 [DisableResponseWrapper]
+[DisableFormValueModelBinding]
 public class AiGatewayProxyController(
     IHttpClientFactory httpClientFactory,
     AiGateway aiGateway,
@@ -51,6 +52,7 @@ public class AiGatewayProxyController(
         "models",
         "chat/completions",
         "images/generations",
+        "images/edits",
         "search",
         "contents"
     ];
@@ -68,6 +70,11 @@ public class AiGatewayProxyController(
             return NotFound();
         }
 
+        if (!HasValidContentType(Request))
+        {
+            return BadRequest();
+        }
+
         var key = await IssueKeyAsync(() => aiGateway.GetKeyAsync(path == "models"));
 
         return await ForwardAsync(path, key);
@@ -82,6 +89,11 @@ public class AiGatewayProxyController(
         if (!IsPathAllowed(path))
         {
             return NotFound();
+        }
+
+        if (!HasValidContentType(Request))
+        {
+            return BadRequest();
         }
 
         var credentials = await profileStorageService.ReadByokCredentialsAsync(profileId);
@@ -144,11 +156,7 @@ public class AiGatewayProxyController(
             }
         }
 
-        if (Request.ContentLength is > 0)
-        {
-            request.Content = new StreamContent(Request.Body);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue(Request.Headers.ContentType.FirstOrDefault() ?? "application/json");
-        }
+        request.Content = CreateContent(Request);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Request.HttpContext.RequestAborted);
         cts.CancelAfter(aiGateway.ResponseTimeout);
@@ -160,9 +168,7 @@ public class AiGatewayProxyController(
 
         HttpContext.Response.RegisterForDispose(upstreamResponse);
 
-        Response.StatusCode = (int)upstreamResponse.StatusCode;
-        Response.Headers.ContentType = upstreamResponse.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
-        Response.Headers.ContentLength = upstreamResponse.Content.Headers.ContentLength;
+        CopyStatusAndHeaders(upstreamResponse, Response);
 
         if (upstreamResponse.Content.Headers.ContentType?.MediaType is "text/event-stream")
         {
@@ -177,7 +183,47 @@ public class AiGatewayProxyController(
         return new EmptyResult();
     }
 
-    private static bool IsPathAllowed(string path)
+    /// <summary>
+    /// The status, the type and the length of the gateway's answer. An answer without a <c>Content-Type</c> is relayed
+    /// without one: the chat service then tells an event stream from JSON by the text, which a made-up type would prevent.
+    /// </summary>
+    public static void CopyStatusAndHeaders(HttpResponseMessage upstreamResponse, HttpResponse response)
+    {
+        response.StatusCode = (int)upstreamResponse.StatusCode;
+        response.ContentType = upstreamResponse.Content.Headers.ContentType?.ToString();
+        response.ContentLength = upstreamResponse.Content.Headers.ContentLength;
+    }
+
+    /// <summary>
+    /// False for a request whose body has a content type that does not parse. Asked before the key of the gateway is, so
+    /// that a request which cannot be sent issues none.
+    /// </summary>
+    public static bool HasValidContentType(HttpRequest request)
+    {
+        return request.ContentLength is not > 0 || MediaTypeHeaderValue.TryParse(ContentTypeOf(request), out _);
+    }
+
+    /// <summary>
+    /// The body the gateway gets: the bytes of the request under its own content type, <c>application/json</c> when it
+    /// names none, and nothing when the request declares no length.
+    /// </summary>
+    public static HttpContent? CreateContent(HttpRequest request)
+    {
+        if (request.ContentLength is not > 0)
+        {
+            return null;
+        }
+
+        var content = new StreamContent(request.Body);
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse(ContentTypeOf(request));
+
+        return content;
+    }
+
+    private static string ContentTypeOf(HttpRequest request) => request.ContentType ?? "application/json";
+
+    /// <summary>Whether the proxy relays the path to the gateway; the others answer 404.</summary>
+    public static bool IsPathAllowed(string path)
     {
         if (string.IsNullOrEmpty(path))
         {

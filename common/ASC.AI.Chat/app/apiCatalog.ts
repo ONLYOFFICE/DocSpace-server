@@ -67,6 +67,16 @@ const {
   ...BASE_ATTACHMENTS_ROUTES
 } = DEFAULT_ATTACHMENTS_ROUTES;
 
+// Not served: the account of another DocSpace portal, read from an address and with a key the
+// caller names. The library asks for it for a profile that points at a bare portal, which hosts
+// outside DocSpace have; its widget shows no wallet notice when the call fails.
+const { getPortalAccount: _getPortalAccount, ...PROFILES_ROUTES } = DEFAULT_PROFILES_ROUTES;
+
+// Not served: a search and a crawl outside a chat round, with the search key the portal keeps.
+// The editor's plugin has the web-search passthrough for them, which checks the scope of such a
+// call and bills it to the document; the library's widget calls neither.
+const { search: _search, crawl: _crawl, ...WEB_SEARCH_ROUTES } = DEFAULT_WEB_SEARCH_ROUTES;
+
 // NewAi-only long-poll for an attached form's starter questions (the questions
 // are no longer inlined in save-files-many). Added to the attachments group so
 // it registers via `bindEngine` and documents exactly like the engine's own
@@ -115,7 +125,7 @@ export const ENGINE_DOCS: ReadonlyArray<EngineDoc> = [
     name: "profiles",
     tag: "Profiles",
     description: "AI provider profiles and model discovery.",
-    routes: DEFAULT_PROFILES_ROUTES,
+    routes: PROFILES_ROUTES,
   },
   {
     name: "prompts",
@@ -139,7 +149,7 @@ export const ENGINE_DOCS: ReadonlyArray<EngineDoc> = [
     name: "webSearch",
     tag: "Web search",
     description: "Web-search provider configuration.",
-    routes: DEFAULT_WEB_SEARCH_ROUTES,
+    routes: WEB_SEARCH_ROUTES,
   },
 ];
 
@@ -331,6 +341,15 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
     tag: "OpenAI passthrough",
     operationId: "aiOpenaiImagesGenerations",
     summary: "OpenAI image generation passthrough",
+    pathParams: ["profileId"],
+    hasBody: true,
+  },
+  {
+    method: "POST",
+    path: "/openai/{profileId}/v1/images/edits",
+    tag: "OpenAI passthrough",
+    operationId: "aiOpenaiImagesEdits",
+    summary: "OpenAI image editing passthrough",
     pathParams: ["profileId"],
     hasBody: true,
   },

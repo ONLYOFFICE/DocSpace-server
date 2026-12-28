@@ -178,7 +178,7 @@ public class AuditPrivateRoomTitleTests(
         var member = await InviteContact(EmployeeType.User);
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        // Only the user can change their own name: the same call made by the owner leaves it as it is.
+        // The member sets their own name.
         await _peopleClient.Authenticate(member);
         await _profilesApi.UpdateMemberAsync(member.Id.ToString(), new UpdateMemberRequestDto { FirstName = firstName }, cancellationToken);
 

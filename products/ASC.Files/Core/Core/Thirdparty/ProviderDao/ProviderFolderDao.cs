@@ -112,7 +112,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags,
         bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false)
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false, bool matchAllTags = false)
     {
         var result = AsyncEnumerable.Empty<Folder<string>>();
 
@@ -129,7 +129,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
                     var folderDao = selectorLocal.GetFolderDao(matchedId.FirstOrDefault());
 
                     return folderDao.GetRoomsAsync(matchedId.Select(selectorLocal.ConvertId).ToList(), filterTypes, tags, subjectId, searchText, withSubfolders, withoutTags,
-                        excludeSubject, provider, subjectOwnerId, subjectEntriesIds);
+                        excludeSubject, provider, subjectOwnerId, subjectEntriesIds, matchAllTags: matchAllTags);
                 })
                 .Where(r => r != null))
                 .Select(async (Folder<string> r, CancellationToken _) => await ResolveParentAsync(r));
@@ -146,7 +146,8 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     }
 
     public override async IAsyncEnumerable<Folder<string>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId,
-        string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null)
+        string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null,
+        bool matchAllTags = false)
     {
         if (provider == ProviderFilter.Storage)
         {
@@ -167,7 +168,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId));
 
         var q1 = GetRoomsProvidersQuery(searchArea, filterTypes, tags, subjectId, searchText, withoutTags, excludeSubject, provider, subjectOwnerId,
-            subjectEntriesIds, q, filesDbContext, tenantId, groupId);
+            subjectEntriesIds, q, filesDbContext, tenantId, groupId, matchAllTags);
 
         var virtualRoomsFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderVirtualRooms());
         var archiveFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderArchive());
@@ -179,7 +180,8 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     }
 
     public override async IAsyncEnumerable<Folder<string>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags,
-        Guid subjectId, string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null)
+        Guid subjectId, string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null,
+        bool matchAllTags = false)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
@@ -196,7 +198,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
                                                && (a.UserId == authContext.CurrentAccount.ID || roomsIds.Contains(a.FolderId)));
 
         var q1 = GetRoomsProvidersQuery(searchArea, filterTypes, tags, subjectId, searchText, withoutTags, excludeSubject, provider, subjectOwnerId,
-            subjectEntriesIds, q, filesDbContext, tenantId, groupId);
+            subjectEntriesIds, q, filesDbContext, tenantId, groupId, matchAllTags);
 
         var virtualRoomsFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderVirtualRooms());
         var archiveFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderArchive());
@@ -668,7 +670,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
     private static IQueryable<RoomProviderQuery> GetRoomsProvidersQuery(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
         bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IQueryable<DbFilesThirdpartyAccount> q,
-        FilesDbContext filesDbContext, int tenantId, int? groupId = null)
+        FilesDbContext filesDbContext, int tenantId, int? groupId = null, bool matchAllTags = false)
     {
         q = searchArea switch
         {
@@ -746,6 +748,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             q1 = q1.Where(a => !filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
                 .Where(r => r.tag.TenantId == tenantId && r.tag.Type == TagType.Custom)
                 .Any(t => t.EntryId == a.Hash));
+        }
+        else if (tags != null && tags.Any() && matchAllTags)
+        {
+            var carrying = filesDbContext.FolderIdsCarryingAllTags(tenantId, tags);
+
+            q1 = q.Join(mappings, f => f.FolderId, m => m.Id, (account, map) => new { Account = account, Hash = map.HashId })
+                .Where(r => carrying.Contains(r.Hash));
         }
         else if (tags != null && tags.Any())
         {

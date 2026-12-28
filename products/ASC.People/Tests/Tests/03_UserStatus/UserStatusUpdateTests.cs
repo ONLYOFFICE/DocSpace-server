@@ -107,6 +107,56 @@ public class UserStatusUpdateTests(AspireAppFixture fixture) : BaseTest(fixture)
         result.Response[3].IsAdmin.Should().BeTrue();
     }
 
+    /// <remarks>
+    /// An invitation nobody accepted goes back to <c>Pending</c> when it is enabled again, also after an administrator gave it names.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvitedAccountDisabledAndEnabled_IsPendingAgain(bool renamed)
+    {
+        await _peopleClient.Authenticate(Owner);
+        var email = Initializer.Faker.Internet.Email();
+        var invited = await _profilesApi.InviteUsersAsync(
+            new InviteUsersRequestDto([new UserInvitationRequestDto { Type = EmployeeType.User, Email = email }]), TestContext.Current.CancellationToken);
+        var userId = invited.Response.Single(u => u.DisplayName == email).Id;
+
+        if (renamed)
+        {
+            var named = await _profilesApi.UpdateMemberAsync(
+                userId.ToString(), new UpdateMemberRequestDto { FirstName = "Autotest", LastName = "Invited" }, TestContext.Current.CancellationToken);
+            named.Response.FirstName.Should().Be("Autotest");
+        }
+
+        // The invitation is recognised by its audit record, which is written after the call that sends it
+        (await PollAuditAsync(MessageAction.SendJoinInvite, userId)).Should().NotBeEmpty();
+
+        var request = new UpdateMembersRequestDto([userId], false);
+        await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, request, TestContext.Current.CancellationToken);
+        var enabled = await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Active, request, TestContext.Current.CancellationToken);
+
+        enabled.Response.Should().ContainSingle().Which.Status.Should().Be(EmployeeStatus.Pending);
+    }
+
+    /// <remarks>
+    /// The account has the <c>Pending</c> activation status and an invitation record, as an invitation nobody accepted, but it has a password and signs in with it.
+    /// </remarks>
+    [Fact]
+    public async Task AccountWithAPasswordDisabledAndEnabled_IsActiveAfterAResentInvitation()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(Owner);
+        var resent = await _profilesApi.ResendUserInvitesAsync(new UpdateMembersRequestDto([user.Id]), TestContext.Current.CancellationToken);
+        resent.Response.Should().ContainSingle().Which.ActivationStatus.Should().Be(EmployeeActivationStatus.Pending);
+        (await PollAuditAsync(MessageAction.SendJoinInvite, user.Id)).Should().NotBeEmpty();
+
+        var request = new UpdateMembersRequestDto([user.Id], false);
+        await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, request, TestContext.Current.CancellationToken);
+        var enabled = await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Active, request, TestContext.Current.CancellationToken);
+
+        enabled.Response.Should().ContainSingle().Which.Status.Should().Be(EmployeeStatus.Active);
+    }
+
     [Fact]
     public async Task DocSpaceAdminDeactivatesLowerUserTypes_UpdatesStatusAndRoles()
     {
