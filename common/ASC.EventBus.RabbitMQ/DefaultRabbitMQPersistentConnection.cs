@@ -86,6 +86,12 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
 
         _disposed = true;
 
+        // the broker has never answered
+        if (_connection is null)
+        {
+            return;
+        }
+
         try
         {
             _connection.ConnectionShutdownAsync -= OnConnectionShutdownAsync;
@@ -146,14 +152,15 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
             _connection = await _connectionFactory.CreateConnectionAsync();
         });
 
+        // also for a connection that is lost already: its recovery has to stop the outage clock
+        _connection.ConnectionShutdownAsync += OnConnectionShutdownAsync;
+        _connection.CallbackExceptionAsync += OnCallbackExceptionAsync;
+        _connection.ConnectionBlockedAsync += OnConnectionBlockedAsync;
+        _connection.RecoverySucceededAsync += OnRecoverySucceededAsync;
+        _connection.ConnectionRecoveryErrorAsync += OnConnectionRecoveryErrorAsync;
+
         if (IsConnected)
         {
-            _connection.ConnectionShutdownAsync += OnConnectionShutdownAsync;
-            _connection.CallbackExceptionAsync += OnCallbackExceptionAsync;
-            _connection.ConnectionBlockedAsync += OnConnectionBlockedAsync;
-            _connection.RecoverySucceededAsync += OnRecoverySucceededAsync;
-            _connection.ConnectionRecoveryErrorAsync += OnConnectionRecoveryErrorAsync;
-
             MarkConnected();
 
             _logger.InformationRabbitMQAcquiredPersistentConnection(_connection.Endpoint.HostName);
@@ -211,6 +218,10 @@ public class DefaultRabbitMQPersistentConnection(IConnectionFactory connectionFa
         if (!_disposed)
         {
             MarkConnected();
+
+            // the client calls a shutdown handler added to a closed connection once and does not keep it
+            _connection.ConnectionShutdownAsync -= OnConnectionShutdownAsync;
+            _connection.ConnectionShutdownAsync += OnConnectionShutdownAsync;
 
             _logger.InformationRabbitMQConnectionRecovered();
         }

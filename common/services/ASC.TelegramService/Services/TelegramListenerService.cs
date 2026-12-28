@@ -46,6 +46,9 @@ public class TelegramListenerService(
     IServiceScopeFactory scopeFactory,
     IEventBus eventBus) : ActivePassiveBackgroundService<TelegramListenerService>(logger, scopeFactory)
 {
+    private static readonly TimeSpan _subscribeRetryDelay = TimeSpan.FromSeconds(10);
+    private readonly WarningThrottle _subscribeThrottle = new();
+
     private CancellationToken _stoppingToken;
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
 
@@ -58,7 +61,7 @@ public class TelegramListenerService(
         cacheRegisterUser.Subscribe(RegisterUser, CacheNotifyAction.Insert);
         cacheCreateClient.Subscribe(CreateOrUpdateClient, CacheNotifyAction.Insert);
         cacheDisableClient.Subscribe(DisableClient, CacheNotifyAction.Insert);
-        _ = eventBus.SubscribeAsync<NotifySendTelegramMessageRequestedIntegrationEvent, TelegramSendMessageRequestedIntegrationEventHandler>();
+        _ = SubscribeToMessagesAsync(stoppingToken);
 
         stoppingToken.Register(() =>
         {
@@ -73,6 +76,29 @@ public class TelegramListenerService(
         _ = Task.Run(async () => await CreateClientsAsync(), stoppingToken);
 
         return Task.CompletedTask;
+    }
+
+    // the event bus connects by itself to a broker that came up later than the service, but does not repeat a failed subscription
+    private async Task SubscribeToMessagesAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await eventBus.SubscribeAsync<NotifySendTelegramMessageRequestedIntegrationEvent, TelegramSendMessageRequestedIntegrationEventHandler>();
+
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (_subscribeThrottle.ShouldLog())
+                {
+                    logger.WarningCouldNotSubscribe(_subscribeRetryDelay.TotalSeconds, ex);
+                }
+            }
+
+            await Task.Delay(_subscribeRetryDelay, stoppingToken);
+        }
     }
 
     private void DisableClient(DisableClientProto n)

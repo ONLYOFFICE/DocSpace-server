@@ -59,7 +59,8 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     // the subscriptions manager has no way to list its events
     private readonly ConcurrentDictionary<string, byte> _boundEvents = new();
 
-    private readonly Task _initializeTask;
+    // the last finished attempt, or the first one while it still runs
+    private volatile Task _initializeTask;
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
     private readonly SemaphoreSlim _recreateSemaphore = new(1, 1);
     private static readonly TimeSpan _initialRecreateDelay = TimeSpan.FromSeconds(1);
@@ -137,6 +138,8 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
             .Build();
 
         _initializeTask = InitializeAsync();
+
+        _ = RetryInitializationAsync();
     }
 
     private async Task InitializeAsync()
@@ -147,6 +150,58 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         }
 
         _consumerChannel = await CreateConsumerChannelAsync();
+    }
+
+    // repeats a failed start: a service that only publishes keeps running after it, and nothing else would connect it later
+    private async Task RetryInitializationAsync()
+    {
+        var delay = _initialRecreateDelay;
+
+        while (true)
+        {
+            try
+            {
+                await _initializeTask;
+
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.WarningCouldNotInitialize(delay.TotalSeconds, ex);
+            }
+
+            if (!await WaitBeforeRetryAsync(delay))
+            {
+                return;
+            }
+
+            delay = GetNextDelay(delay);
+
+            // published only once it is over: until then the publishers fail at once with the last error instead of waiting
+            var attempt = InitializeAsync();
+            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            _initializeTask = attempt;
+        }
+    }
+
+    // false when the bus is being disposed and there is nothing to retry for
+    private async Task<bool> WaitBeforeRetryAsync(TimeSpan delay)
+    {
+        try
+        {
+            await Task.Delay(delay, _disposeCts.Token);
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static TimeSpan GetNextDelay(TimeSpan delay)
+    {
+        return delay * 2 < _maxRecreateDelay ? delay * 2 : _maxRecreateDelay;
     }
 
     private async Task SubsManager_OnEventRemovedAsync(object sender, string eventName)
@@ -280,7 +335,14 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
         _logger.InformationSubscribing(eventName, typeof(TH).GetGenericTypeName());
 
-        _subsManager.AddSubscription<T, TH>();
+        // a call repeated after the consumer could not be started finds its handler registered already
+        var isRegistered = _subsManager.HasSubscriptionsForEvent(eventName)
+            && _subsManager.GetHandlersForEvent(eventName).Any(subscription => subscription.HandlerType == typeof(TH));
+
+        if (!isRegistered)
+        {
+            _subsManager.AddSubscription<T, TH>();
+        }
 
         await StartBasicConsumeAsync();
     }
@@ -772,16 +834,12 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                     _consumerTag = string.Empty;
                 }
 
-                try
-                {
-                    await Task.Delay(delay, _disposeCts.Token);
-                }
-                catch (OperationCanceledException)
+                if (!await WaitBeforeRetryAsync(delay))
                 {
                     return;
                 }
 
-                delay = delay * 2 < _maxRecreateDelay ? delay * 2 : _maxRecreateDelay;
+                delay = GetNextDelay(delay);
             }
         }
         finally

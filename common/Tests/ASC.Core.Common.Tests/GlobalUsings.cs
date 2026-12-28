@@ -175,6 +175,8 @@ global using Polly.Registry;
 global using Polly.Retry;
 global using Polly.Telemetry;
 
+global using RabbitMQ.Client.Events;
+
 global using Textile;
 global using Textile.Blocks;
 
@@ -216,6 +218,7 @@ global using AuthorizationPolicyProvider = ASC.Api.Core.Auth.AuthorizationPolicy
 global using ApiSystemHelper = ASC.Web.Core.Helpers.ApiSystemHelper;
 global using BoxAPIException = Box.V2.Exceptions.BoxAPIException;
 global using BoxError = Box.V2.BoxError;
+global using BrokerUnreachableException = RabbitMQ.Client.Exceptions.BrokerUnreachableException;
 global using ClaimsIdentity = System.Security.Claims.ClaimsIdentity;
 global using ClaimsPrincipal = System.Security.Claims.ClaimsPrincipal;
 global using CommonChunkedUploadSession = ASC.Core.ChunkedUploader.CommonChunkedUploadSession;
@@ -234,6 +237,7 @@ global using CustomNamingPeople = ASC.Web.Core.Users.CustomNamingPeople;
 global using DataTable = System.Data.DataTable;
 global using DbQuota = ASC.Core.Common.EF.DbQuota;
 global using DefaultDistributedTaskQueueFactory = ASC.Common.Threading.DefaultDistributedTaskQueueFactory;
+global using DefaultRabbitMQPersistentConnection = ASC.EventBus.RabbitMQ.DefaultRabbitMQPersistentConnection;
 global using DistributedTaskCancelation = ASC.Common.Threading.DistributedTaskCancelation;
 global using DistributedTaskQueueFactoryOptions = ASC.Common.Threading.DistributedTaskQueueFactoryOptions;
 global using DistributedTaskStatus = ASC.Common.Threading.DistributedTaskStatus;
@@ -250,6 +254,7 @@ global using DocumentServiceLicense = ASC.Files.Core.Helpers.DocumentServiceLice
 global using DocumentServicePolling = ASC.Web.Files.Services.DocumentService.DocumentServicePolling;
 global using DynamicCorsPolicyProvider = ASC.Api.Core.Cors.DynamicCorsPolicyProvider;
 global using EventBusProtobufSerializer = ASC.EventBus.Serializers.ProtobufSerializer;
+global using EventBusRabbitMQ = ASC.EventBus.RabbitMQ.EventBusRabbitMQ;
 global using ElasticClient = ASC.ElasticSearch.Client;
 global using ElasticSettings = ASC.ElasticSearch.Service.Settings;
 global using EntryAssignedProfile = ASC.AI.Integration.Database.EntryAssignedProfile;
@@ -296,6 +301,9 @@ global using IAuthorizationHandler = Microsoft.AspNetCore.Authorization.IAuthori
 global using IAuthorizationPolicyProvider = Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider;
 global using IAuthorizationService = Microsoft.AspNetCore.Authorization.IAuthorizationService;
 global using IChangeToken = Microsoft.Extensions.Primitives.IChangeToken;
+global using IChannel = RabbitMQ.Client.IChannel;
+global using IConnection = RabbitMQ.Client.IConnection;
+global using IConnectionFactory = RabbitMQ.Client.IConnectionFactory;
 global using IConnectionMultiplexer = StackExchange.Redis.IConnectionMultiplexer;
 global using IDatabase = StackExchange.Redis.IDatabase;
 global using IDataWriteOperator = ASC.Data.Storage.DataOperators.IDataWriteOperator;
@@ -303,6 +311,7 @@ global using IDocumentRetriever = Microsoft.IdentityModel.Protocols.IDocumentRet
 global using IFeatureCollection = Microsoft.AspNetCore.Http.Features.IFeatureCollection;
 global using IFileProvider = Microsoft.Extensions.FileProviders.IFileProvider;
 global using IHttpConnectionFeature = Microsoft.AspNetCore.Http.Features.IHttpConnectionFeature;
+global using IIntegrationEventSerializer = ASC.EventBus.Serializers.IIntegrationEventSerializer;
 global using ImageSizeDto = ASC.Files.Core.ApiModels.ResponseDto.ImageSizeDto;
 global using IModel = Microsoft.EntityFrameworkCore.Metadata.IModel;
 global using InstanceCrypto = ASC.Security.Cryptography.InstanceCrypto;
@@ -311,6 +320,7 @@ global using IOpenApiExtension = Microsoft.OpenApi.IOpenApiExtension;
 global using IntegrationEvent = ASC.EventBus.Events.IntegrationEvent;
 global using IOpenApiMediaType = Microsoft.OpenApi.IOpenApiMediaType;
 global using IOpenApiSchema = Microsoft.OpenApi.IOpenApiSchema;
+global using IRabbitMQPersistentConnection = ASC.EventBus.RabbitMQ.IRabbitMQPersistentConnection;
 global using IRedisClient = StackExchange.Redis.Extensions.Core.Abstractions.IRedisClient;
 global using IRedisDatabase = StackExchange.Redis.Extensions.Core.Abstractions.IRedisDatabase;
 global using ISwaggerProvider = Swashbuckle.AspNetCore.Swagger.ISwaggerProvider;
@@ -384,6 +394,7 @@ global using SdkPaths = ASC.Api.Documentation.SdkPaths;
 global using SettingsController = ASC.ApiSystem.Controllers.SettingsController;
 global using SettingsManager = ASC.Core.Common.Settings.SettingsManager;
 global using ShareKeyLink = ASC.Files.Core.Security.ShareKeyLink;
+global using ShutdownInitiator = RabbitMQ.Client.ShutdownInitiator;
 global using SocketData = ASC.Core.Notify.Socket.SocketData;
 global using SpaceUsageStatManager = ASC.Web.Core.SpaceUsageStatManager;
 global using StatusCodeResult = Microsoft.AspNetCore.Mvc.StatusCodeResult;

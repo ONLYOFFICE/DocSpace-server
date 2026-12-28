@@ -94,6 +94,9 @@ internal static partial class EventBusRabbitMQLogger
     [LoggerMessage(LogLevel.Warning, "RabbitMQ: model is shutdown: {cause}")]
     public static partial void WarningModelIsShutdown(this ILogger<EventBusRabbitMQ> logger, string cause, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not initialize the event bus, next attempt in {delay}s")]
+    public static partial void WarningCouldNotInitialize(this ILogger<EventBusRabbitMQ> logger, double delay, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not recreate consumer channel, next attempt in {delay}s")]
     public static partial void WarningCouldNotRecreateChannel(this ILogger<EventBusRabbitMQ> logger, double delay, Exception exception);
 
