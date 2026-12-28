@@ -102,6 +102,31 @@ public class RecoveryMemberAddTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
+    public async Task TheAddedUser_FindsTheRoomMarkedAsNew_UntilTheyOpenIt()
+    {
+        var (scene, _, newcomer, _, admin) = await SceneWithNewcomer();
+
+        await _filesClient.Authenticate(admin);
+        (await AddRecoveryMember(scene.RoomId, newcomer.Id, FileShare.RoomManager)).Status.Should().Be(200);
+
+        await _filesClient.Authenticate(newcomer);
+        (await NewRoomInPrivateRooms(scene.RoomId)).Should().BeTrue();
+
+        (await RoomInfoStatus(scene.RoomId)).Should().Be(200);
+        (await NewRoomInPrivateRooms(scene.RoomId)).Should().BeFalse();
+    }
+
+    /// <summary>The <c>newRoom</c> field of the room in the private rooms section of the caller; the generated SDK predates it.</summary>
+    private async Task<bool> NewRoomInPrivateRooms(int roomId)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync("api/2.0/files/rooms?searchArea=PrivateRooms&count=100", TestContext.Current.CancellationToken);
+        var content = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return content.GetProperty("folders").EnumerateArray().Single(f => f.GetProperty("id").GetInt32() == roomId).GetProperty("newRoom").GetBoolean();
+    }
+
+    [Fact]
     public async Task AMemberWithAnotherRole_AndTheOwner_Are409_AndTheMemberKeepsTheRole()
     {
         var scene = await RecoveryRoomOfAnother();

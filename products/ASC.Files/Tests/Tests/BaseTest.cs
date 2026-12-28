@@ -80,6 +80,7 @@ public class BaseTest(
     protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected DocSpace.API.SDK.Api.Settings.LoginSettingsApi _loginSettingsApi = null!;
     protected DocSpace.API.SDK.Api.Settings.OwnerApi _ownerApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.NotificationsApi _notificationsApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
     protected QuotaApi _quotaApi = null!;
@@ -156,6 +157,7 @@ public class BaseTest(
         _webhooksApi = _clients.WebhooksApi;
         _loginSettingsApi = _clients.LoginSettingsApi;
         _ownerApi = _clients.OwnerApi;
+        _notificationsApi = _clients.NotificationsApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
         _quotaApi = _clients.QuotaApi;

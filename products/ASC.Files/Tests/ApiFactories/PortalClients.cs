@@ -83,6 +83,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.Settings.WebhooksApi WebhooksApi { get; }
     public DocSpace.API.SDK.Api.Settings.LoginSettingsApi LoginSettingsApi { get; }
     public DocSpace.API.SDK.Api.Settings.OwnerApi OwnerApi { get; }
+    public DocSpace.API.SDK.Api.Settings.NotificationsApi NotificationsApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -125,6 +126,7 @@ public sealed class PortalClients : PortalClientsBase
         WebhooksApi = new DocSpace.API.SDK.Api.Settings.WebhooksApi(WebApiHttpClient, webApiConfig);
         LoginSettingsApi = new DocSpace.API.SDK.Api.Settings.LoginSettingsApi(WebApiHttpClient, webApiConfig);
         OwnerApi = new DocSpace.API.SDK.Api.Settings.OwnerApi(WebApiHttpClient, webApiConfig);
+        NotificationsApi = new DocSpace.API.SDK.Api.Settings.NotificationsApi(WebApiHttpClient, webApiConfig);
     }
 
     /// <summary>

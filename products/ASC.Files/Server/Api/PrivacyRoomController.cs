@@ -550,8 +550,9 @@ public class PrivacyRoomControllerCommon(
     /// the room may have an active owner. The history of the room shows the addition. An active owner who did not make the call gets an email. The
     /// user must be an active user with a personal key, and not a guest. The role in `access` can be any role the room
     /// offers the type of the user, except the owner. After this call, the encrypted files of the room need recovery
-    /// for the user. To give the user the keys, use `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms`. Only a
-    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
+    /// for the user. The room is marked as new, `newRoom`, for the user until they open it. To give the user the keys,
+    /// use `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms`. Only a recovery administrator can call it, the
+    /// portal owner included. Other callers get 403. A sign-in with an API key,
     /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
     /// gets 403. The call changes data. A repeated call returns 409. If the user is the owner or already has a role in
     /// the room, the call returns 409. A guest returns 422. A user without a personal key returns 403. The call returns

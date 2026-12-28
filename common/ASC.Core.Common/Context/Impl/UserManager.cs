@@ -568,6 +568,43 @@ public class UserManager(
         return (await GetUsersAsync(employeeStatus)).Where(u => IsUserInGroupInternal(u.Id, groupId, refs)).ToArray();
     }
 
+    /// <summary>
+    /// The ids of the members of each of the groups, the same that <see cref="GetUsersByGroupAsync"/> finds with
+    /// <see cref="EmployeeStatus.Default"/>, by one read of the users and of the memberships for all the groups. A group
+    /// that does not exist has no members.
+    /// </summary>
+    public async Task<Dictionary<Guid, List<Guid>>> GetMemberIdsByGroupsAsync(IEnumerable<Guid> groupIds)
+    {
+        var members = groupIds.Distinct().ToDictionary(id => id, _ => new List<Guid>());
+
+        if (members.Count == 0)
+        {
+            return members;
+        }
+
+        var refs = await GetRefsInternalAsync();
+        var userIds = (await GetUsersAsync(EmployeeStatus.Default)).Select(u => u.Id).ToHashSet();
+
+        // The members of a system group follow from the type of each user, not only from the membership rows
+        var systemGroupIds = Constants.SystemGroups.Select(g => g.ID).Where(members.ContainsKey).ToHashSet();
+
+        foreach (var groupId in systemGroupIds)
+        {
+            members[groupId].AddRange(userIds.Where(id => IsUserInGroupInternal(id, groupId, refs)));
+        }
+
+        foreach (var r in refs.Values)
+        {
+            if (r is { Removed: false, RefType: UserGroupRefType.Contains } && !systemGroupIds.Contains(r.GroupId) &&
+                members.TryGetValue(r.GroupId, out var ids) && userIds.Contains(r.UserId))
+            {
+                ids.Add(r.UserId);
+            }
+        }
+
+        return members;
+    }
+
     public async Task AddUserIntoGroupAsync(Guid userId, Guid groupId, bool notifyWebSocket = true)
     {
         if (Constants.LostUser.Id == userId || Constants.LostGroupInfo.ID == groupId)

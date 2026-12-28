@@ -37,4 +37,13 @@ internal static partial class FileSharingAceHelperLogger
 {
     [LoggerMessage(LogLevel.Warning, "Could not put back the key material of link {linkId} after its share record failed")]
     public static partial void WarningPrivateLinkKeyRollbackFailed(this ILogger<FileSharingAceHelper> logger, Guid linkId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not read the members of room {roomId}")]
+    public static partial void WarningRoomHolders(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not read the accounts whose access to room {roomId} changed")]
+    public static partial void WarningChangedMembers(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not tell the clients about the changed members of room {roomId}")]
+    public static partial void WarningNotifyMembers(this ILogger<FileSharingAceHelper> logger, string roomId, Exception exception);
 }

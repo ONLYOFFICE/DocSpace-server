@@ -41,7 +41,7 @@ seen red once, in one run, before the code.
 - [x] 4.3 `openspec validate --all --strict` of version 2.3.0, `openspec validate --specs --no-interactive`,
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`. The operations and
   their tests: `replaceRecoveryKey`, `RecoveryKeyReplaceTests`; `deleteRecoveryKey`, `RecoveryKeyDeleteTests`. Verify: no error
-- [ ] 4.4 Tell the client team the commit. Verify: the entry on the stage page
+- [x] 4.4 Tell the client team the commit. Verify: the entry on the stage page
 
 ## Workflow follow-up
 
