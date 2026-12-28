@@ -119,6 +119,38 @@ public class FileMarkerSharedTaskTests
         failures.Should().ContainSingle();
     }
 
+    /// <summary>
+    /// A cancellation is not a file that could not be marked: it ends the walk and reaches the caller, with no line
+    /// in the log for each of the files that are left.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarkInParts_Cancelled_EndsTheWalkAndReportsNoFailure(bool whileReading)
+    {
+        List<int> marked = [];
+        List<Exception> failures = [];
+
+        var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
+            part => whileReading && part.Contains(3) ? throw new OperationCanceledException() : Task.FromResult(part.ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                if (!whileReading && file.Id == 3)
+                {
+                    throw new OperationCanceledException();
+                }
+
+                marked.Add(file.Id);
+
+                return Task.CompletedTask;
+            },
+            failures.Add);
+
+        await walk.Should().ThrowAsync<OperationCanceledException>();
+        marked.Should().Equal(1, 2);
+        failures.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task MarkInParts_FileTheReadDoesNotReturn_GetsNoMark()
     {

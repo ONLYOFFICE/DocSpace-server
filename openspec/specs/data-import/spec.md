@@ -150,7 +150,7 @@ without a file of the right extension SHALL fail the job and list the uploaded f
 #### Scenario: Nextcloud dump with a table split over several statements
 
 - **WHEN** the dump of a Nextcloud backup lists the rows of one table in several `INSERT` statements, as mysqldump does with a table larger than its buffer
-- **THEN** the parse lists the users and the files of all of them
+- **THEN** the parse lists the files of all of them
 
 #### Scenario: Nextcloud dump of a PostgreSQL database
 

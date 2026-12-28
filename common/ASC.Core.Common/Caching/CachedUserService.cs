@@ -338,8 +338,13 @@ public class CachedUserService : IUserService
         }
         finally
         {
-            // the batches written before a failed one stay
+            // the batches written before a failed one stay; the rows of the users have a new modification date
             await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
+
+            foreach (var userId in userIds.Append(Guid.Empty))
+            {
+                await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId));
+            }
         }
     }
 

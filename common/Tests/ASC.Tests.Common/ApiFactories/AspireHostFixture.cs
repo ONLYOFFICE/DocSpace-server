@@ -706,9 +706,20 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return connection;
     }
 
+    /// <summary>Whether a statement holds the text; a text of digits only is matched as a whole number.</summary>
+    internal static bool StatementHas(string statement, string text)
+    {
+        return text.All(char.IsAsciiDigit)
+            ? Regex.IsMatch(statement, $@"(?<!\d){Regex.Escape(text)}(?!\d)")
+            : statement.Contains(text);
+    }
+
     /// <summary>
     /// Waits until a statement that contains each of <paramref name="texts"/> (a table, an id) waits for a row lock, for
     /// a test that plays a concurrent write with a transaction of its own. Throws when none does within 30 seconds.
+    /// A text of digits only is matched as a whole number, so that the id 57 is not found in 1570; the statements of
+    /// every portal of the database are read, so pass what tells the statement of the test apart. That the database
+    /// lists a waiting statement this way is shown by <c>RowLockTests</c> of the backup suite.
     /// </summary>
     public async Task WaitForLockWaitAsync(string[] texts, CancellationToken cancellationToken = default)
     {
@@ -730,7 +741,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
                 }
             }
 
-            if (waiting.Exists(query => Array.TrueForAll(texts, query.Contains)))
+            if (waiting.Exists(query => Array.TrueForAll(texts, text => StatementHas(query, text))))
             {
                 return;
             }

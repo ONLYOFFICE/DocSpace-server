@@ -2214,7 +2214,8 @@ public class FileStorageService //: IFileStorageService
 
                 if (!copyThumbnails)
                 {
-                    // stored as NotRequired already
+                    // stored as NotRequired already; a third-party storage answers the save with an object of its own
+                    file.ThumbnailStatus = Thumbnail.NotRequired;
                 }
                 else if (sizes.Count == counter)
                 {

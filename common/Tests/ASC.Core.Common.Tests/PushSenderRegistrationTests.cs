@@ -35,7 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// Whether push messages have a sender: an installation without the Firebase keys sends none, and its notices are dropped
-/// before they are built instead of failing one by one.
+/// before they are built instead of failing one by one. That the sender is off is written to the log when the senders are
+/// registered, once.
 /// </summary>
 [Trait("Category", "Notify")]
 public class PushSenderRegistrationTests
@@ -57,6 +58,7 @@ public class PushSenderRegistrationTests
             })
             .Build();
         var context = new NotifyContext();
+        var log = new LineCounter();
         var workContext = new WorkContext(configuration,
             new DispatchEngine(context, configuration, NullLoggerFactory.Instance),
             new NotifyEngine(context, NullLoggerFactory.Instance),
@@ -66,12 +68,35 @@ public class PushSenderRegistrationTests
             Unused<NotifyServiceSender>(),
             Unused<TelegramSender>(),
             Unused<PushSender>(),
-            null!);
+            null!,
+            log);
 
+        workContext.NotifyStartUp();
         workContext.NotifyStartUp();
 
         (context.GetSender(NotifyConstants.NotifyPushSenderSysName) != null).Should().Be(registered);
         context.GetSender(NotifyConstants.NotifyEMailSenderSysName).Should().NotBeNull();
+        log.Lines.Should().Be(registered ? 0 : 1, "a sender that is off by the configuration is named in the log once");
+    }
+
+    private sealed class LineCounter : ILogger<WorkContext>
+    {
+        public int Lines { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return true;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Lines++;
+        }
     }
 
     // the registration keeps the sender and calls nothing of it

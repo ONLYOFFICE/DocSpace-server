@@ -41,7 +41,9 @@ internal sealed class InsertBatch(int maxRows)
 {
     internal const int MaxRows = 200;
 
-    // characters and bytes of the values, to stay far from max_allowed_packet; a row larger than this goes alone
+    // The characters of the texts and the bytes of the binary values of a batch: a bound on what one statement
+    // carries, not the size of the statement, which the encoding and the escaping of the values make larger. A row
+    // larger than this goes alone.
     internal const long MaxLength = 1024 * 1024;
 
     private readonly List<PreparedRow> _rows = [];

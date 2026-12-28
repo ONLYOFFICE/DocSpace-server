@@ -96,6 +96,27 @@ public class GroupMembersMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
         sourceAfter.Response.Members.Select(m => m.Id).Should().NotContain(member.Id);
     }
 
+    /// <summary>
+    /// The groups of the account types (here the one every account of the type User is in) take and lose their
+    /// members one account at a time. The call with such a group as the target goes that way, as it did before the
+    /// members of a group were written together: it is not refused after it has begun, and the members leave the
+    /// source. Whether such a group belongs in this call at all is a separate decision.
+    /// </summary>
+    [Fact]
+    public async Task MoveMembersTo_TheGroupOfAnAccountTypeAsTarget_IsNotRefusedHalfWay()
+    {
+        var usersOfTheTypeUser = Guid.Parse("88f11e7c-7407-4bea-b4cb-070010cdbb6b");
+        var member = await InviteContact(EmployeeType.User);
+        var source = await CreateGroupAsync(Guid.NewGuid().ToString("N"), [member.Id]);
+
+        await _groupApi.MoveMembersToAsync(source.Response.Id, usersOfTheTypeUser, TestContext.Current.CancellationToken);
+
+        var sourceAfter = await _groupApi.GetGroupAsync(source.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        sourceAfter.Response.Members.Select(m => m.Id).Should().NotContain(member.Id);
+        var after = await _profilesApi.GetProfileByUserIdAsync(member.Id.ToString(), TestContext.Current.CancellationToken);
+        after.Response.IsCollaborator.Should().BeTrue("the account was of the type User before the call");
+    }
+
     [Fact]
     public async Task MoveMembersTo_MultipleMembers_MovesAllOfThem()
     {

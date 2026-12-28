@@ -157,6 +157,8 @@ public class IpRestrictionsRulesTests(
 
         // Assert
         second.StatusCode.Should().Be(HttpStatusCode.OK);
+        var list = await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        list.Should().Contain("192.168.1.2").And.NotContain("192.168.1.1");
     }
 
     [Fact]

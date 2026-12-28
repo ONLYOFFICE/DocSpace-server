@@ -570,10 +570,18 @@ public class UserManager(
 
     /// <summary>
     /// Adds the users to a group of the portal together: added one by one, each of them made the next one read every
-    /// membership of the portal again. Not for the system groups, which decide the type of a user and the paid users count.
+    /// membership of the portal again. A system group, which decides the type of a user and the paid users count, still
+    /// takes them one by one, with the checks of <see cref="AddUserIntoGroupAsync"/>.
     /// </summary>
     public async Task AddUsersIntoGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
     {
+        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
+
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
         var group = await GetGroupInfoAsync(groupId);
 
         if (group.ID == Constants.LostGroupInfo.ID)
@@ -583,10 +591,14 @@ public class UserManager(
 
         if (group.CategoryID == Constants.SysGroupCategoryId)
         {
-            throw new ArgumentException("A system group takes its members one by one", nameof(groupId));
+            foreach (var userId in ids)
+            {
+                await AddUserIntoGroupAsync(userId, groupId, notifyWebSocket: false);
+            }
+
+            return;
         }
 
-        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
         var tenantId = tenantManager.GetCurrentTenantId();
 
         foreach (var userId in ids)
@@ -607,10 +619,18 @@ public class UserManager(
 
     /// <summary>
     /// Takes the users out of a group of the portal together, the opposite of <see cref="AddUsersIntoGroupAsync"/>. The
-    /// right to edit each of them is checked before the first one is taken out.
+    /// right to edit each of them is checked before the first one is taken out. A system group still loses them one by
+    /// one, each with the checks of <see cref="RemoveUserFromGroupAsync"/> and of a change of the account.
     /// </summary>
     public async Task RemoveUsersFromGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
     {
+        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
+
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
         var group = await GetGroupInfoAsync(groupId);
 
         if (group.ID == Constants.LostGroupInfo.ID)
@@ -620,10 +640,22 @@ public class UserManager(
 
         if (group.CategoryID == Constants.SysGroupCategoryId)
         {
-            throw new ArgumentException("A system group loses its members one by one", nameof(groupId));
+            foreach (var userId in ids)
+            {
+                var user = await GetUsersAsync(userId);
+
+                if (!UserExists(user))
+                {
+                    continue;
+                }
+
+                await RemoveUserFromGroupAsync(userId, groupId);
+                await UpdateUserInfoAsync(user, notifyWebSocket: false);
+            }
+
+            return;
         }
 
-        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
         var tenantId = tenantManager.GetCurrentTenantId();
 
         foreach (var userId in ids)

@@ -400,18 +400,37 @@ public class NextcloudWorkspaceMigrator : Migrator
     // which are most of the rows.
     private void LoadFileCache(string dbFile)
     {
-        _filesByStorage ??= ReadFiles(dbFile, _storages);
+        _filesByStorage ??= ReadFiles(dbFile, _storages, (table, count) => Log(string.Format(MigrationResource.DumpRowsSkipped, count, table)));
     }
 
-    internal static Dictionary<string, List<NCFileCache>> ReadFiles(string dbFile, HashSet<string> storages)
+    internal static Dictionary<string, List<NCFileCache>> ReadFiles(string dbFile, HashSet<string> storages, Action<string, int> rowsSkipped = null)
     {
         var filesByStorage = new Dictionary<string, List<NCFileCache>>();
         var filesById = new Dictionary<int, NCFileCache>();
 
+        // One pass reads the rows of every user, so a row that cannot be read is left out and counted for the log of
+        // the import: thrown here, it would stop the import of each user that has files.
+        var skipped = 0;
+
         // the returned rows are those of the complete statements only
-        var fileRows = NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values => storages.Contains(values[1])
-            ? Tuple.Create(values[1], new NCFileCache { FileId = int.Parse(values[0]), Path = values[2], Share = [] })
-            : null);
+        var fileRows = NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values =>
+        {
+            if (values.Length < 3 || !storages.Contains(values[1]))
+            {
+                return null;
+            }
+
+            if (!int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var fileId))
+            {
+                skipped++;
+
+                return null;
+            }
+
+            return Tuple.Create(values[1], new NCFileCache { FileId = fileId, Path = values[2], Share = [] });
+        });
+
+        Report("oc_filecache");
 
         foreach (var (storage, file) in fileRows ?? [])
         {
@@ -424,9 +443,24 @@ public class NextcloudWorkspaceMigrator : Migrator
             filesById.TryAdd(file.FileId, file);
         }
 
-        var shareRows = NextcloudDumpReader.ReadRows(dbFile, "oc_share", values => filesById.TryGetValue(int.Parse(values[10]), out var file)
-            ? Tuple.Create(file, new NCShare { Id = int.Parse(values[0]), ShareWith = values[2], Premissions = int.Parse(values[12]) })
-            : null);
+        var shareRows = NextcloudDumpReader.ReadRows(dbFile, "oc_share", values =>
+        {
+            if (values.Length < 13
+                || !int.TryParse(values[10], NumberStyles.Integer, CultureInfo.InvariantCulture, out var fileId)
+                || !int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+                || !int.TryParse(values[12], NumberStyles.Integer, CultureInfo.InvariantCulture, out var permissions))
+            {
+                skipped++;
+
+                return null;
+            }
+
+            return filesById.TryGetValue(fileId, out var file)
+                ? Tuple.Create(file, new NCShare { Id = id, ShareWith = values[2], Premissions = permissions })
+                : null;
+        });
+
+        Report("oc_share");
 
         foreach (var (file, share) in shareRows ?? [])
         {
@@ -434,6 +468,16 @@ public class NextcloudWorkspaceMigrator : Migrator
         }
 
         return filesByStorage;
+
+        void Report(string table)
+        {
+            if (skipped > 0)
+            {
+                rowsSkipped?.Invoke(table, skipped);
+            }
+
+            skipped = 0;
+        }
     }
 
     private void ParseStorage(string key, MigrationUser user, string dbFile)

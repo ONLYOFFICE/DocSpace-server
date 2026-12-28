@@ -56,8 +56,8 @@ public class OperationController(
     /// third-party storage as two separate groups. Each group with listed items needs one item the caller can
     /// download. The archive skips the items the caller cannot download and the ids that do not exist. A caller who
     /// is not signed in needs an external link to the items. Without one, the call returns 401. The call queues work.
-    /// Repeat `GET api/2.0/files/fileops` until `finished` is true. Then take the archive address from `url`. Do not
-    /// repeat the call while the job runs. Until it ends, each call of the same caller returns 403, even with an empty
+    /// Repeat `GET api/2.0/files/fileops` until `finished` is true. Then take the archive address from `url`. If
+    /// `error` has a text, the archive may lack files. Do not repeat the call while the job runs. Until it ends, each call of the same caller returns 403, even with an empty
     /// selection. At other times, an empty selection queues nothing and returns the existing operations. The call
     /// returns the download operations of the caller, including the new one. If no listed item of a group exists, the
     /// call returns 404. The call returns 400 if the body cannot be read or an item of `fileConvertIds` has no `key` or

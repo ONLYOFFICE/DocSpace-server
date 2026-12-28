@@ -137,9 +137,9 @@ public class DocumentKnownContentIndexTests
         var readSynchronously = (ASC.ElasticSearch.BoundedBytesResponse)builder.DeserializeResponse(null!, null!, new MemoryStream(new byte[length]));
 
         read.TooLong.Should().Be(tooLong);
-        read.Body?.Length.Should().Be(tooLong ? null : length);
+        (read.Body?.Length).Should().Be(tooLong ? null : length);
         readSynchronously.TooLong.Should().Be(tooLong);
-        readSynchronously.Body?.Length.Should().Be(tooLong ? null : length);
+        (readSynchronously.Body?.Length).Should().Be(tooLong ? null : length);
     }
 
     /// <summary>

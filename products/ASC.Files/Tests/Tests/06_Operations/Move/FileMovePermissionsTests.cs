@@ -434,9 +434,9 @@ public class FileMovePermissionsTests(
     /// request, and the files before it are not moved.
     /// </summary>
     [Theory]
-    [InlineData(true, 403)]
-    [InlineData(false, 404)]
-    public async Task MoveBatchItems_ForeignAndMissingFiles_AnswersForTheFirstAndMovesNothing(bool foreignFirst, int expectedCode)
+    [InlineData(true, 403, "Access denied")]
+    [InlineData(false, 404, "The required file was not found")]
+    public async Task MoveBatchItems_ForeignAndMissingFiles_AnswersForTheFirstAndMovesNothing(bool foreignFirst, int expectedCode, string expectedMessage)
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
@@ -464,6 +464,7 @@ public class FileMovePermissionsTests(
 
         // Assert
         exception.ErrorCode.Should().Be(expectedCode);
+        exception.ErrorContent!.ToString().Should().Contain(expectedMessage);
         var content = (await _foldersApi.GetFolderByFolderIdAsync(myFolderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
         content.Files.Should().Contain(f => f.Title == ownFileName);
     }

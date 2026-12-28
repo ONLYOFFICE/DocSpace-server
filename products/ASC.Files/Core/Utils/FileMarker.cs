@@ -158,7 +158,8 @@ public class FileMarker(
     /// <summary>
     /// Walks the files of a shared task part by part. A part that cannot be read costs the marks of its own files, and
     /// a file that cannot be marked costs its own mark: either failure is reported and the walk goes on. A file that
-    /// the read of its part does not return (deleted before the read) gets no mark.
+    /// the read of its part does not return (deleted before the read) gets no mark. A cancellation is no such
+    /// failure: it ends the walk and reaches the caller.
     /// </summary>
     internal static async Task MarkInPartsAsync<T>(IReadOnlyList<T> fileIds, int partSize, Func<T[], Task<Dictionary<T, File<T>>>> readAsync,
         Func<File<T>, Task> markAsync, Action<Exception> failed)
@@ -171,7 +172,7 @@ public class FileMarker(
             {
                 files = await readAsync(part);
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not OperationCanceledException)
             {
                 failed(e);
 
@@ -189,7 +190,7 @@ public class FileMarker(
                 {
                     await markAsync(file);
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is not OperationCanceledException)
                 {
                     failed(e);
                 }

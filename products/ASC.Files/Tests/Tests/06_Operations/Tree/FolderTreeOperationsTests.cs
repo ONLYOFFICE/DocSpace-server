@@ -175,10 +175,12 @@ public class FolderTreeOperationsTests(AspireAppFixture fixture) : BaseTest(fixt
     /// <summary>
     /// A tree deleted for good from a room gives the room its used space back. It does not: the delete operation
     /// lowers the size of the folders above a deleted file only in My documents, the trash and the archive, so the
-    /// room keeps counting the deleted files (release 4.1.0 has the same code).
+    /// room keeps counting the deleted files (release 4.1.0 has the same code). Registered as Q7 in
+    /// <c>openspec/deviations.md</c>, the number the mark below carries until the tracker has one.
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "Q7")]
     public async Task DeleteFolderTree_ImmediatelyFromRoom_RoomUsedSpaceReturns()
     {
         // Arrange

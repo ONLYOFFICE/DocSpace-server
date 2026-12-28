@@ -142,6 +142,35 @@ public class GroupMembersAddTests(AspireAppFixture fixture) : BaseTest(fixture)
         group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([Owner.Id, first.Id, second.Id]);
     }
 
+    /// <summary>
+    /// An account that joins a group gets the date of the change, as it does when it is added alone: a client that
+    /// asks for the accounts changed since its last read finds it.
+    /// </summary>
+    [Fact]
+    public async Task AddMembersTo_AccountsAdded_GetTheDateOfTheChange()
+    {
+        var first = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"));
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+
+        await using (var age = connection.CreateCommand())
+        {
+            age.CommandText = "UPDATE core_user SET last_modified = '2020-01-01 00:00:00' WHERE id IN (@first, @second)";
+            age.Parameters.AddWithValue("@first", first.Id.ToString());
+            age.Parameters.AddWithValue("@second", second.Id.ToString());
+            (await age.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+        }
+
+        await _groupApi.AddMembersToAsync(created.Response.Id, new MembersRequest([first.Id, second.Id]), TestContext.Current.CancellationToken);
+
+        await using var read = connection.CreateCommand();
+        read.CommandText = "SELECT COUNT(*) FROM core_user WHERE id IN (@first, @second) AND last_modified > '2020-01-02 00:00:00'";
+        read.Parameters.AddWithValue("@first", first.Id.ToString());
+        read.Parameters.AddWithValue("@second", second.Id.ToString());
+        Convert.ToInt64(await read.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+    }
+
     [Fact]
     public async Task AddMembersTo_KeepsExistingMembers()
     {

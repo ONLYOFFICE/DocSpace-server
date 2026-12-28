@@ -241,6 +241,15 @@ namespace ASC.Migration.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Skipped {0} rows of the table {1} of the database dump: their values could not be read.
+        /// </summary>
+        public static string DumpRowsSkipped {
+            get {
+                return ResourceManager.GetString("DumpRowsSkipped", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Group migration {0} ({1}/{2}).
         /// </summary>
         public static string GroupMigration {

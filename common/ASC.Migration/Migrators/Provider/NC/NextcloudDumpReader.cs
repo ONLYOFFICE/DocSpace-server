@@ -43,7 +43,9 @@ internal static partial class NextcloudDumpReader
     /// The rows of a table as the dump lists them, each row as its values in column order with NULL as the text
     /// "NULL", or null when the dump has no data for the table. A MySQL or MariaDB dump holds them in one or more
     /// INSERT statements (mysqldump starts a new one when a statement reaches its buffer size), a PostgreSQL dump in
-    /// a COPY block.
+    /// a COPY block. A statement is taken only where it begins a line: the same text inside a value is data. A value
+    /// in quotes is one value whatever it holds (a comma, a bracket, an escaped quote), and comes without its quotes
+    /// and escapes.
     /// </summary>
     /// <param name="dumpFile">The path of the dump.</param>
     /// <param name="tableName">The table without a schema.</param>
@@ -76,11 +78,16 @@ internal static partial class NextcloudDumpReader
                 continue;
             }
 
+            // a statement that begins while another is open: the dump broke the open one off, and it is left out
+            if (statement != null && line.StartsWith("INSERT INTO ", StringComparison.Ordinal))
+            {
+                statement = null;
+            }
+
             var position = 0;
             if (statement == null)
             {
-                position = line.IndexOf(insert, StringComparison.Ordinal);
-                if (position < 0)
+                if (!line.StartsWith(insert, StringComparison.Ordinal))
                 {
                     if (line.StartsWith("COPY ", StringComparison.Ordinal) && copy.IsMatch(line))
                     {
@@ -91,19 +98,15 @@ internal static partial class NextcloudDumpReader
                     continue;
                 }
 
-                position += insert.Length;
+                position = insert.Length;
                 statement = [];
             }
 
-            for (var match = InsertRowRegex().Match(line, position); match.Success; match = match.NextMatch())
-            {
-                Add(statement, match.Groups[1].Value.Trim('(', ')').Split(',').Select(s => s.Trim('\'')).ToArray());
-            }
-
             // A dump writes the rows of an INSERT either on its line or one per line after VALUES. A line break inside
-            // a value is escaped in a dump, so the statement ends at the first ";" that ends a line. One the dump
-            // breaks off is left out.
-            if (line.AsSpan().TrimEnd(" \t").EndsWith(";"))
+            // a value is escaped in a dump, so a row never goes over a line, and the statement ends at the ";" after
+            // its last row. One the dump breaks off is left out.
+            var open = statement;
+            if (ReadInsertRows(line, position, values => Add(open, values)))
             {
                 rows ??= [];
                 rows.AddRange(statement);
@@ -122,8 +125,117 @@ internal static partial class NextcloudDumpReader
         }
     }
 
-    [GeneratedRegex(@"(\(.*?\))[,;]")]
-    private static partial Regex InsertRowRegex();
+    /// <summary>
+    /// Reads the rows of an INSERT that a line holds from a position on, and says whether the statement ends on this
+    /// line. A row the line breaks off is not passed on, and the statement stays open then.
+    /// </summary>
+    private static bool ReadInsertRows(string line, int position, Action<string[]> add)
+    {
+        var values = new List<string>();
+        var value = new StringBuilder();
+        var i = position;
+
+        while (i < line.Length)
+        {
+            if (line[i] == ';')
+            {
+                return true;
+            }
+
+            // the commas and the spaces between the rows
+            if (line[i] != '(')
+            {
+                i++;
+                continue;
+            }
+
+            i++;
+            values.Clear();
+
+            while (true)
+            {
+                value.Clear();
+
+                while (i < line.Length && line[i] == ' ')
+                {
+                    i++;
+                }
+
+                // a value is text in quotes, text without them (a number, NULL), or a prefix before the quotes
+                while (i < line.Length && line[i] != ',' && line[i] != ')')
+                {
+                    if (line[i] != '\'')
+                    {
+                        value.Append(line[i++]);
+                        continue;
+                    }
+
+                    i++;
+                    if (!ReadQuoted(line, ref i, value))
+                    {
+                        return false;
+                    }
+                }
+
+                if (i == line.Length)
+                {
+                    return false;
+                }
+
+                values.Add(value.ToString());
+
+                if (line[i++] == ')')
+                {
+                    break;
+                }
+            }
+
+            add(values.ToArray());
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Appends the text in quotes that begins at a position, as MySQL writes it: a quote inside is doubled or
+    /// follows a backslash, and a backslash begins an escape. False when the line ends before the closing quote.
+    /// </summary>
+    private static bool ReadQuoted(string line, ref int i, StringBuilder value)
+    {
+        while (i < line.Length)
+        {
+            var c = line[i++];
+
+            if (c == '\\' && i < line.Length)
+            {
+                value.Append(line[i++] switch
+                {
+                    '0' => '\0',
+                    'b' => '\b',
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    'Z' => '\u001a',
+                    var escaped => escaped
+                });
+            }
+            else if (c != '\'')
+            {
+                value.Append(c);
+            }
+            else if (i < line.Length && line[i] == '\'')
+            {
+                value.Append('\'');
+                i++;
+            }
+            else
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static string UnescapeCopyValue(string value)
     {

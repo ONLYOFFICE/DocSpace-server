@@ -109,14 +109,56 @@ public sealed class DistributedTaskWaitingRecordTests : IDisposable
     [Fact]
     public async Task KeepWaitingTasks_OneRecordCannotBeRenewed_TheOthersAreRenewedAndThePassEnds()
     {
+        // the pass takes the waiting tasks in no particular order: with several tasks around the broken one some of
+        // them come after it, whatever the order is
         var queue = CreateQueue();
         var broken = new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() };
-        var task = new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() };
-        await queue.EnqueueTask(broken);
-        await queue.EnqueueTask(task);
-        await MakeRecordOldAsync(queue, broken);
-        await MakeRecordOldAsync(queue, task);
+        var others = Enumerable.Range(0, 8).Select(_ => new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() }).ToList();
+
+        foreach (var task in others.Take(4).Append(broken).Concat(others.Skip(4)))
+        {
+            await queue.EnqueueTask(task);
+            await MakeRecordOldAsync(queue, task);
+        }
+
         broken.Publication = _ => throw new InvalidOperationException("the cache does not answer");
+
+        await queue.KeepWaitingTasksAsync();
+
+        foreach (var task in others)
+        {
+            (await queue.PeekTask(task.Id)).LastModifiedOn.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(Lifetime / 2));
+        }
+    }
+
+    /// <summary>
+    /// A publication stamps the task with the time of the write before it writes. When the write fails, the record
+    /// is as old as it was, so the next pass has to try again and must not take the task for one written just now.
+    /// </summary>
+    [Fact]
+    public async Task KeepWaitingTasks_ARenewalThatFailed_IsTriedAgainOnTheNextPass()
+    {
+        var queue = CreateQueue();
+        var task = new ASC.Common.Threading.DistributedTask { Id = Guid.NewGuid().ToString() };
+        await queue.EnqueueTask(task);
+        await MakeRecordOldAsync(queue, task);
+        var publish = task.Publication;
+        var failed = false;
+        task.Publication = async published =>
+        {
+            if (!failed)
+            {
+                failed = true;
+                published.LastModifiedOn = DateTime.UtcNow;
+
+                throw new InvalidOperationException("the cache does not answer");
+            }
+
+            await publish(published);
+        };
+
+        await queue.KeepWaitingTasksAsync();
+        (await queue.PeekTask(task.Id)).LastModifiedOn.Should().BeBefore(DateTime.UtcNow.AddSeconds(-Lifetime), "the write of the first pass failed");
 
         await queue.KeepWaitingTasksAsync();
 

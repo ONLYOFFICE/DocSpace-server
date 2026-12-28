@@ -937,7 +937,8 @@ internal class FileDao(
                     if (isNew)
                     {
                         // outside a room there is no indexing to ask about: the read of that setting is left out
-                        file.Order = MayHaveRoomOrder(roomId) ? await SetCustomOrder(filesDbContext, file.Id, file.ParentId) : 0;
+                        // the room was looked up for the folder the file is shown in: the same folder decides only when the file is saved into it
+                        file.Order = MayHaveRoomOrder(roomId) || !Equals(file.ParentId, currentFolder.Id) ? await SetCustomOrder(filesDbContext, file.Id, file.ParentId) : 0;
                     }
                 }
 
@@ -2063,21 +2064,14 @@ internal class FileDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        if (fromRooms)
+        if (fromRooms && parents.Count > 0)
         {
-            // the root of the Forms section counts a part of the size of such a room by a write of its own: these files
-            // are left out of the answer and go one by one
-            var countedApart = new HashSet<int>();
+            // The root of the Forms section counts a part of the size of a form filling room by a write of its own, and a
+            // file that leaves the knowledge folder of an agent has its vectors deleted: the files of such folders are
+            // left out of the answer and go one by one. One read for all the folders.
+            var oneByOne = await filesDbContext.FoldersTrashedOneByOneAsync(tenantId, parents).ToHashSetAsync();
 
-            foreach (var parentId in parents)
-            {
-                if (await filesDbContext.IsInsideFillingFormsRoomAsync(tenantId, parentId))
-                {
-                    countedApart.Add(parentId);
-                }
-            }
-
-            parents.RemoveAll(countedApart.Contains);
+            parents.RemoveAll(oneByOne.Contains);
         }
 
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -2121,6 +2115,9 @@ internal class FileDao(
             if (!fromRooms)
             {
                 await context.DeleteSecurityByFileIdsAsync(tenantId, movedIds);
+
+                // with the links go the marks of those who opened the files by them, as for a file that goes alone
+                await context.DeleteTagsOfEntriesAsync(tenantId, entryIds, FileEntryType.File, TagType.RecentByLink);
             }
 
             await context.DeleteFileLinksByIdsAsync(tenantId, entryIds);

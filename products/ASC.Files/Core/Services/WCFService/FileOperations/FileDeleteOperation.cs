@@ -799,16 +799,21 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
 
             foreach (var bySection in chunk.Where(f => !openedByLink.Contains(f.Id.ToString())).GroupBy(f => f.RootFolderType))
             {
-                trashed.UnionWith(await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions));
+                var moved = await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions);
+
+                // counted at once: a cancellation further on must not leave a file that is in the trash out of the result
+                foreach (var fileId in moved)
+                {
+                    trashed.Add(fileId);
+                    ProcessedFile(fileId);
+                    await ProgressStep(fileId: fileId);
+                }
             }
 
-            foreach (var file in chunk)
+            foreach (var file in chunk.Where(f => !trashed.Contains(f.Id)))
             {
-                if (!trashed.Contains(file.Id))
-                {
-                    CancellationToken.ThrowIfCancellationRequested();
-                    await TrashFileAsync(file, scope, isNeedSendActions);
-                }
+                CancellationToken.ThrowIfCancellationRequested();
+                await TrashFileAsync(file, scope, isNeedSendActions);
 
                 ProcessedFile(file.Id);
                 await ProgressStep(fileId: file.Id);
@@ -914,34 +919,49 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
 
             trashed = (await FileDao.MoveFilesToTrashAsync(files.Select(f => f.Id), (T)(object)_trashId, files.Select(f => f.ParentId), fromRooms)).ToHashSet();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !CancellationToken.IsCancellationRequested)
         {
-            // the transaction has rolled back: these files go one by one, so a single one does not block the rest
+            // The transaction has rolled back: these files go one by one, so a single one does not block the rest. Only
+            // the cancellation of this operation ends it here; one a dependency throws by itself is a failure like the others.
             Logger.ErrorWithException(ex);
             return [];
         }
 
         foreach (var file in files.Where(f => trashed.Contains(f.Id)))
         {
-            // the file is in the trash already: a failed notification must not send it there again
-            try
+            // the file is in the trash already: what follows cannot send it there again, and each effect fails on its own
+            var (users, sharedUsers) = socketRecipients[file.Id];
+            List<Func<Task>> notifications = [() => socketManager.DeleteFileAsync(file, users: users, sharedUsers: sharedUsers)];
+
+            if (isNeedSendActions && webhookConfigs.TryGetValue(file.Id, out var configs))
             {
-                var (users, sharedUsers) = socketRecipients[file.Id];
-                await socketManager.DeleteFileAsync(file, users: users, sharedUsers: sharedUsers);
-
-                if (isNeedSendActions)
-                {
-                    await filesMessageService.SendAsync(MessageAction.FileMovedToTrash, file, _headers, file.Title);
-
-                    if (webhookConfigs.TryGetValue(file.Id, out var configs))
-                    {
-                        await webhookManager.PublishAsync(WebhookTrigger.FileTrashed, configs, file);
-                    }
-                }
+                notifications.Add(() => webhookManager.PublishAsync(WebhookTrigger.FileTrashed, configs, file));
             }
-            catch (Exception e)
+
+            var auditFailure = await StoredChangeEffects.RunAsync(
+                isNeedSendActions ? async () => await filesMessageService.SendAsync(MessageAction.FileMovedToTrash, file, _headers, file.Title) : null,
+                notifications,
+                e => Logger.ErrorWithException(e));
+
+            if (auditFailure != null)
             {
-                Logger.ErrorWithException(e);
+                // as for a file that goes to the trash by itself: the operation reports the record it could not write
+                Err = auditFailure.Message;
+            }
+
+            if (file.ThumbnailStatus == Thumbnail.Waiting)
+            {
+                // as for a file that goes to the trash by itself: no thumbnail is made for a file of the trash
+                try
+                {
+                    file.ThumbnailStatus = Thumbnail.NotRequired;
+                    await FileDao.SetThumbnailStatusAsync(file, Thumbnail.NotRequired);
+                }
+                catch (Exception e)
+                {
+                    Err = e.Message;
+                    Logger.ErrorWithException(e);
+                }
             }
         }
 
@@ -1060,41 +1080,31 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                     break;
             }
 
-            // post-commit notifications are best-effort: a failure for one file must not
-            // abort the rest of the batch (which is already deleted) nor the chunks after it
-            try
+            // The file is deleted already: the audit record goes first and each notification fails on its own, so a
+            // failure for one file takes neither the other effects of the file nor the rest of the batch and the chunks
+            // after it. A failure is logged; the operation ends without an error for it, as it did before.
+            List<Func<Task>> notifications = [];
+
+            if (socketRecipients.TryGetValue(file.Id, out var recipients))
             {
-                if (socketRecipients.TryGetValue(file.Id, out var recipients))
-                {
-                    await socketManager.DeleteFileAsync(file, users: recipients.Users, sharedUsers: recipients.SharedUsers);
-                }
+                notifications.Add(() => socketManager.DeleteFileAsync(file, users: recipients.Users, sharedUsers: recipients.SharedUsers));
+            }
 
-                if (hasHeaders)
-                {
-                    if (isNeedSendActions)
-                    {
-                        await filesMessageService.SendAsync(MessageAction.FileDeleted, file, _headers, file.Title);
+            Func<Task> audit = null;
 
-                        if (publishByFile.TryGetValue(file.Id, out var publishWebhook))
-                        {
-                            await publishWebhook();
-                        }
-                    }
-                }
-                else
-                {
-                    await filesMessageService.SendAsync(MessageAction.FileDeleted, file, MessageInitiator.AutoCleanUp, file.Title);
+            if (!hasHeaders || isNeedSendActions)
+            {
+                audit = hasHeaders
+                    ? async () => await filesMessageService.SendAsync(MessageAction.FileDeleted, file, _headers, file.Title)
+                    : async () => await filesMessageService.SendAsync(MessageAction.FileDeleted, file, MessageInitiator.AutoCleanUp, file.Title);
 
-                    if (publishByFile.TryGetValue(file.Id, out var publishWebhook))
-                    {
-                        await publishWebhook();
-                    }
+                if (publishByFile.TryGetValue(file.Id, out var publishWebhook))
+                {
+                    notifications.Add(publishWebhook);
                 }
             }
-            catch (Exception e)
-            {
-                Logger.ErrorWithException(e);
-            }
+
+            await StoredChangeEffects.RunAsync(audit, notifications, e => Logger.ErrorWithException(e));
         }
 
         try

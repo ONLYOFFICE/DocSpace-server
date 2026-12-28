@@ -46,7 +46,8 @@ public class WorkContext(IConfiguration configuration,
     NotifyServiceSender notifyServiceSender,
     TelegramSender notifyTelegramSender,
     PushSender notifyPushSender,
-    NotifyDeduplicationService notifyDeduplicationService)
+    NotifyDeduplicationService notifyDeduplicationService,
+    ILogger<WorkContext> logger)
 {
     private static readonly Lock _syncRoot = new();
     private readonly DuplicateMessageInterceptor _duplicateMessageInterceptor = new(notifyDeduplicationService);
@@ -122,6 +123,10 @@ public class WorkContext(IConfiguration configuration,
             if (new FirebaseApiKey(configuration).IsConfigured || "log".Equals(postman, StringComparison.InvariantCultureIgnoreCase))
             {
                 notifyContext.RegisterSender(dispatchEngine, Constants.NotifyPushSenderSysName, new PushSenderSink(pushSender));
+            }
+            else
+            {
+                logger.InformationPushSenderOff();
             }
 
             notifyEngine.AddAction<NotifyTransferRequest>();

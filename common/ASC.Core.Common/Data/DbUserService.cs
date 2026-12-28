@@ -655,28 +655,40 @@ public class EFUserService(
 
     private async Task SaveUserGroupRefsBatchAsync(int tenant, Guid[] userIds, Guid groupId)
     {
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+        await using var strategyContext = await dbContextFactory.CreateDbContextAsync();
+        var strategy = strategyContext.Database.CreateExecutionStrategy();
 
-        var now = DateTime.UtcNow;
-        var existing = await userDbContext.ExistingUserIdsAsync(tenant, userIds).ToListAsync();
-        var saved = await userDbContext.UserIdsWithGroupRefAsync(tenant, userIds, groupId, UserGroupRefType.Contains).ToHashSetAsync();
-
-        foreach (var userId in existing)
+        await strategy.ExecuteAsync(async () =>
         {
-            var userGroup = new UserGroupRef(userId, groupId, UserGroupRefType.Contains) { TenantId = tenant, LastModified = now }.Map();
+            await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+            await using var tr = await userDbContext.Database.BeginTransactionAsync();
 
-            // a member removed before has a row that is only marked as removed
-            if (saved.Contains(userId))
-            {
-                userDbContext.UserGroups.Update(userGroup);
-            }
-            else
-            {
-                userDbContext.UserGroups.Add(userGroup);
-            }
-        }
+            var now = DateTime.UtcNow;
+            var existing = await userDbContext.ExistingUserIdsAsync(tenant, userIds).ToListAsync();
+            var saved = await userDbContext.UserIdsWithGroupRefAsync(tenant, userIds, groupId, UserGroupRefType.Contains).ToHashSetAsync();
 
-        await userDbContext.SaveChangesAsync();
+            foreach (var userId in existing)
+            {
+                var userGroup = new UserGroupRef(userId, groupId, UserGroupRefType.Contains) { TenantId = tenant, LastModified = now }.Map();
+
+                // a member removed before has a row that is only marked as removed
+                if (saved.Contains(userId))
+                {
+                    userDbContext.UserGroups.Update(userGroup);
+                }
+                else
+                {
+                    userDbContext.UserGroups.Add(userGroup);
+                }
+            }
+
+            await userDbContext.SaveChangesAsync();
+
+            // the account gets the date of the change with its membership, as it does when it is added alone
+            await userDbContext.TouchUsersAsync(tenant, existing, now);
+
+            await tr.CommitAsync();
+        });
     }
 
     public async Task<UserGroupRef> SaveUserGroupRefAsync(int tenant, UserGroupRef userGroupRef)

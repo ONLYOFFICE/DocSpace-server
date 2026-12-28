@@ -198,9 +198,9 @@ public class BatchDeletePermissionsTests(
     /// request, and the files before it are not deleted.
     /// </summary>
     [Theory]
-    [InlineData(true, 403)]
-    [InlineData(false, 404)]
-    public async Task DeleteBatchItems_ForeignAndMissingFiles_AnswersForTheFirstAndDeletesNothing(bool foreignFirst, int expectedCode)
+    [InlineData(true, 403, "Access denied")]
+    [InlineData(false, 404, "The required file was not found")]
+    public async Task DeleteBatchItems_ForeignAndMissingFiles_AnswersForTheFirstAndDeletesNothing(bool foreignFirst, int expectedCode, string expectedMessage)
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
@@ -222,6 +222,7 @@ public class BatchDeletePermissionsTests(
 
         // Assert
         exception.ErrorCode.Should().Be(expectedCode);
+        exception.ErrorContent!.ToString().Should().Contain(expectedMessage);
         (await FolderContainsFileTitleAsync(myFolderId, ownFileName)).Should().BeTrue();
     }
 }

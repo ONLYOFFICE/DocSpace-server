@@ -116,4 +116,86 @@ public class TableRowsTests(AspireAppFixture fixture) : BaseTest(fixture)
         stored.Should().HaveCount(5);
         batch.GetNewIds(firstId, readStep).Should().Equal(stored);
     }
+
+    /// <summary>
+    /// The same while other connections insert into the table: every statement of each writer still gets consecutive
+    /// ids from its own LAST_INSERT_ID() on. The table is a real one, since a temporary table has one writer; it is
+    /// dropped at the end.
+    /// </summary>
+    [Fact]
+    public async Task InsertOfSeveralRows_WhileOtherConnectionsInsert_NewIdsComputedFromTheFirstAreTheOnesInTheTable()
+    {
+        // Arrange
+        const int writers = 4;
+        const int statements = 20;
+        const int rowsPerStatement = 25;
+        var table = $"autotest_new_ids_{Guid.NewGuid():N}";
+
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"CREATE TABLE {table} (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, statement INT NOT NULL, old_id INT NOT NULL)";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            // Act
+            var computed = (await Task.WhenAll(Enumerable.Range(0, writers).Select(writer => Task.Run(async () =>
+            {
+                var ofWriter = new Dictionary<int, List<(object, int)>>();
+                await using var own = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+                await using var insert = own.CreateCommand();
+
+                for (var number = 0; number < statements; number++)
+                {
+                    var statement = writer * statements + number;
+                    var batch = new InsertBatch(InsertBatch.MaxRows);
+                    for (var oldId = rowsPerStatement; oldId > 0; oldId--)
+                    {
+                        batch.Add(new PreparedRow(["old_id"], new Dictionary<string, object> { ["old_id"] = oldId }), oldId);
+                    }
+
+                    insert.CommandText = $"INSERT INTO {table} (statement, old_id) VALUES {string.Join(',', batch.OldIds.Select(id => $"({statement},{id})"))}";
+                    await insert.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+                    insert.CommandText = "SELECT LAST_INSERT_ID()";
+                    var firstId = Convert.ToInt32(await insert.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+                    insert.CommandText = "SELECT @@auto_increment_increment";
+                    var step = Convert.ToInt32(await insert.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+
+                    ofWriter[statement] = batch.GetNewIds(firstId, step).ToList();
+                }
+
+                return ofWriter;
+            }, TestContext.Current.CancellationToken)))).SelectMany(ofWriter => ofWriter).ToDictionary(pair => pair.Key, pair => pair.Value);
+
+            // Assert
+            var stored = new Dictionary<int, List<(object, int)>>();
+            command.CommandText = $"SELECT statement, old_id, id FROM {table} ORDER BY id";
+            await using (var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+            {
+                while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+                {
+                    var statement = reader.GetInt32(0);
+                    if (!stored.TryGetValue(statement, out var rows))
+                    {
+                        stored[statement] = rows = [];
+                    }
+
+                    rows.Add((reader.GetInt32(1), reader.GetInt32(2)));
+                }
+            }
+
+            stored.Should().HaveCount(writers * statements);
+            stored.Values.Should().OnlyContain(rows => rows.Count == rowsPerStatement);
+            foreach (var (statement, rows) in computed)
+            {
+                rows.Should().Equal(stored[statement], "the rows of statement {0} have the ids computed from its first one", statement);
+            }
+        }
+        finally
+        {
+            // without the token of the test: the table is dropped also when the test was cancelled
+            command.CommandText = $"DROP TABLE IF EXISTS {table}";
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+    }
 }

@@ -127,6 +127,45 @@ public sealed class TenantSettingsCacheRefreshTests
     }
 
     /// <summary>
+    /// The background read of an entry in use fails, as it does while the database does not answer. Its readers keep
+    /// the known value while the entry lasts, and none of them gets the failure. Once the entry has run out, a reader
+    /// reads by itself: it gets the failure while the read fails, and the value once it succeeds.
+    /// </summary>
+    [Fact]
+    public async Task FusionCache_EagerRefreshThatFails_ReadersKeepTheKnownValueUntilTheEntryRunsOut()
+    {
+        using var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
+        var failures = 0;
+
+        string Failing(FusionCacheFactoryExecutionContext<string> context, CancellationToken token)
+        {
+            Interlocked.Increment(ref failures);
+
+            throw new InvalidOperationException("the database does not answer");
+        }
+
+        cache.GetOrSet<string>("setting", (_, _) => "known", Apply, token: TestContext.Current.CancellationToken);
+        await Task.Delay(_pastThreshold, TestContext.Current.CancellationToken);
+
+        cache.GetOrSet<string>("setting", Failing, Apply, token: TestContext.Current.CancellationToken).Should().Be("known");
+
+        var deadline = DateTime.UtcNow + _atOnce;
+        while (Volatile.Read(ref failures) == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        failures.Should().BePositive("the reader past the threshold starts the background read");
+        cache.GetOrSet<string>("setting", Failing, Apply, token: TestContext.Current.CancellationToken).Should().Be("known", "a failed background read leaves the entry as it was");
+
+        await Task.Delay(_pastDuration - _pastThreshold, TestContext.Current.CancellationToken);
+
+        var read = () => cache.GetOrSet<string>("setting", Failing, Apply, token: TestContext.Current.CancellationToken);
+        read.Should().Throw<InvalidOperationException>("no copy is kept of an entry that ran out");
+        cache.GetOrSet<string>("setting", (_, _) => "new", Apply, token: TestContext.Current.CancellationToken).Should().Be("new");
+    }
+
+    /// <summary>
     /// A setting saved while a read of it runs. The read took the row before the save; the save drops the entry by
     /// its tag (<c>CachedTenantService.SetTenantSettingsAsync</c>), and the read ends after that. A reader that comes
     /// after the save waits for the read that runs. When that read is the refresh of an entry in use, the cache

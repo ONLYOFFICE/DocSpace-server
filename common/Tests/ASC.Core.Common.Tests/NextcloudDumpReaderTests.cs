@@ -75,6 +75,75 @@ public sealed class NextcloudDumpReaderTests : IDisposable
         NextcloudWorkspaceMigrator.ReadFiles(_path, ["7"])["7"].Select(f => f.Path).Should().Equal("files");
     }
 
+    /// <summary>
+    /// The files and the shares of all users are read in one pass, so a row that cannot be read must not cost the
+    /// other users their files. A share whose file has a comma in its name used to be cut at the comma, and its
+    /// rights were then read from a piece of the name.
+    /// </summary>
+    [Fact]
+    public void ReadFiles_ShareOfAFileWithACommaInItsName_KeepsTheFilesOfEveryUser()
+    {
+        File.WriteAllText(_path,
+            "INSERT INTO `oc_filecache` VALUES (1,7,'files'),(2,7,'files/Report, final.pdf'),(3,8,'files'),(4,8,'files/b.txt');\n" +
+            "INSERT INTO `oc_share` VALUES (5,0,'boris',NULL,'anna','anna',NULL,'file','2','/Report, final.pdf',2,'/Report, final.pdf',19);\n");
+
+        var files = NextcloudWorkspaceMigrator.ReadFiles(_path, ["7", "8"]);
+
+        files.Keys.Should().BeEquivalentTo("7", "8");
+        files["8"].Select(f => f.Path).Should().Equal("files", "files/b.txt");
+        files["7"].Select(f => f.Path).Should().Equal("files", "files/Report, final.pdf");
+        var share = files["7"][1].Share.Should().ContainSingle().Which;
+        share.ShareWith.Should().Be("boris");
+        share.Premissions.Should().Be(19);
+    }
+
+    /// <summary>
+    /// A row whose numbers cannot be read (a share without a file) is left out and counted for the log of the
+    /// import; the rows around it are kept.
+    /// </summary>
+    [Fact]
+    public void ReadFiles_RowsWhoseNumbersCannotBeRead_AreSkippedAndCounted()
+    {
+        File.WriteAllText(_path,
+            "INSERT INTO `oc_filecache` VALUES (1,7,'files'),('x',7,'files/broken'),(2,7,'files/a.txt');\n" +
+            "INSERT INTO `oc_share` VALUES (5,0,'boris',3,4,5,6,7,8,9,NULL,11,31),(6,0,'vera',3,4,5,6,7,8,9,2,11,31),(7,0,'short');\n");
+        var skipped = new Dictionary<string, int>();
+
+        var files = NextcloudWorkspaceMigrator.ReadFiles(_path, ["7"], skipped.Add);
+
+        files["7"].Select(f => f.Path).Should().Equal("files", "files/a.txt");
+        files["7"][1].Share.Select(s => s.ShareWith).Should().Equal("vera");
+        skipped.Should().Equal(new Dictionary<string, int> { ["oc_filecache"] = 1, ["oc_share"] = 2 });
+    }
+
+    [Fact]
+    public void ReadRows_ValueInQuotes_IsOneValueWithoutItsEscapes()
+    {
+        // a comma, brackets that look like the end of a row, a quote written both ways, a backslash and a ";"
+        Read("INSERT INTO `oc_filecache` VALUES (1,7,'files/a, b (1).txt'),(2,7,'files/it\\'s),(x''y.txt'),(3,7,'files/c\\\\d;'),(4,7,NULL);\n")
+            .Should().Equal("1|7|files/a, b (1).txt", "2|7|files/it's),(x'y.txt", "3|7|files/c\\d;", "4|7|NULL");
+    }
+
+    /// <summary>
+    /// The text of a statement inside a value is data: a profile field of a user of the source installation must
+    /// not add rows to another table.
+    /// </summary>
+    [Fact]
+    public void ReadRows_StatementTextInsideAValue_IsNotAStatement()
+    {
+        Read("INSERT INTO `oc_accounts_data` VALUES (1,'anna','twitter','INSERT INTO `oc_accounts` VALUES (\\'evil\\',\\'{}\\');'),(2,'anna','email','a@example.com');\n" +
+             "INSERT INTO `oc_accounts` VALUES ('anna','{}');\n", "oc_accounts")
+            .Should().Equal("anna|{}");
+    }
+
+    [Fact]
+    public void ReadRows_StatementBrokenOffBeforeAnotherStatement_IsLeftOutAndTheNextOneIsRead()
+    {
+        Read("INSERT INTO `oc_filecache` VALUES\n(1,7,'files'),\n(2,7,'files/a.txt'),\n" +
+             "INSERT INTO `oc_filecache` VALUES (3,7,'files/b.txt');\n")
+            .Should().Equal("3|7|files/b.txt");
+    }
+
     [Theory]
     [InlineData("INSERT INTO `oc_filecache` VALUES (1,7,'files'),(2,7,'files/a.txt');\n")]
     [InlineData("INSERT INTO `oc_filecache` VALUES\n(1,7,'files'),\n(2,7,'files/a.txt');\n")]

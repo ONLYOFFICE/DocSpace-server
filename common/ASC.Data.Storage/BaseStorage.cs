@@ -303,38 +303,46 @@ public abstract class BaseStorage(TempStream tempStream,
         await DeleteDirectoryAsync(string.Empty, path, ownerId);
     }
 
+    // The used space is given back after each group of this many directories, once for an owner: a process that stops
+    // in the middle leaves the directories of one group deleted and still counted, not those of the whole call.
+    internal const int DirectoriesPerQuotaWrite = 100;
+
     public async Task DeleteDirectoriesAsync(IEnumerable<KeyValuePair<string, Guid>> directories, int maxDegreeOfParallelism)
     {
-        var deletedSizes = new ConcurrentDictionary<(string Domain, Guid OwnerId), long>();
-        _deletedSizes.Value = deletedSizes;
-
-        try
+        foreach (var group in directories.Chunk(DirectoriesPerQuotaWrite))
         {
-            await Parallel.ForEachAsync(directories, new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }, async (directory, _) =>
-            {
-                try
-                {
-                    await DeleteDirectoryAsync(directory.Value, directory.Key);
-                }
-                catch (Exception e)
-                {
-                    Logger.ErrorWithException(e);
-                }
-            });
-        }
-        finally
-        {
-            _deletedSizes.Value = null;
+            var deletedSizes = new ConcurrentDictionary<(string Domain, Guid OwnerId), long>();
+            _deletedSizes.Value = deletedSizes;
 
-            foreach (var ((domain, ownerId), size) in deletedSizes)
+            try
             {
-                try
+                await Parallel.ForEachAsync(group, new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }, async (directory, _) =>
                 {
-                    await QuotaUsedDeleteAsync(domain, size, ownerId);
-                }
-                catch (Exception e)
+                    try
+                    {
+                        await DeleteDirectoryAsync(directory.Value, directory.Key);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.ErrorWithException(e);
+                    }
+                });
+            }
+            finally
+            {
+                _deletedSizes.Value = null;
+
+                foreach (var ((domain, ownerId), size) in deletedSizes)
                 {
-                    Logger.ErrorWithException(e);
+                    try
+                    {
+                        await QuotaUsedDeleteAsync(domain, size, ownerId);
+                    }
+                    catch (Exception e)
+                    {
+                        // the directories are deleted: the line names what the owner is still charged for
+                        Logger.ErrorQuotaOfDeletedDirectories(domain, ownerId, size, e);
+                    }
                 }
             }
         }

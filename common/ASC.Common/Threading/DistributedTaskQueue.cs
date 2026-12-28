@@ -238,6 +238,8 @@ public class DistributedTaskQueue<T>(
                 continue;
             }
 
+            var published = task.LastModifiedOn;
+
             try
             {
                 var record = await PeekTask(task.Id);
@@ -252,7 +254,10 @@ public class DistributedTaskQueue<T>(
             }
             catch (Exception e)
             {
-                // the cache did not answer for this record: the others are still renewed, and so is this one on the next pass
+                // The cache did not answer for this record: the others are still renewed, and so is this one on the next
+                // pass. A publication stamps the task before it writes, so the time of the last write that went through
+                // is put back: with the stamp of the failed one the task would not be due again for half its lifetime.
+                task.LastModifiedOn = published;
                 failure ??= e;
                 failed++;
             }

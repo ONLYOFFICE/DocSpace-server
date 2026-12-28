@@ -45,7 +45,8 @@ public class RoomTagCatalogFileDeleteTests(
         await _filesClient.Authenticate(Owner);
         const string tagName = "Autotest Catalog Tag Kept";
         await _roomsApi.CreateRoomTagAsync(new CreateTagRequestDto(tagName), TestContext.Current.CancellationToken);
-        var file = await CreateFileInMy("Autotest Catalog Tag File.docx", Owner);
+        const string fileName = "Autotest Catalog Tag File.docx";
+        var file = await CreateFileInMy(fileName, Owner);
 
         // Act: the file was never opened, marked or put anywhere, so it has no tag of its own
         DeleteBatchRequestDto body = new() { FolderIds = [], FileIds = [new(file.Id)], Immediately = true, ReturnSingleOperation = true };
@@ -57,6 +58,9 @@ public class RoomTagCatalogFileDeleteTests(
 
         // Assert
         results.Should().NotBeEmpty().And.OnlyContain(r => r.Finished && string.IsNullOrEmpty(r.Error));
+
+        var content = (await _foldersApi.GetFolderByFolderIdAsync(file.FolderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        content.Files.Exists(f => f.Title == fileName).Should().BeFalse("the delete removed the file");
 
         var list = (await _roomsApi.GetRoomTagsInfoAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
         list.Should().Contain(tagName);

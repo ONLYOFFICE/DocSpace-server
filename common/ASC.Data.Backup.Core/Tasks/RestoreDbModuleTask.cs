@@ -129,6 +129,7 @@ public class RestoreDbModuleTask : PortalTaskBase
             await using var transaction = await connection.BeginTransactionAsync();
             var rowsSuccess = 0;
             int? lastIntegerId = null;
+            var waitingIntegerId = 0;
             batch.Clear();
 
             foreach (var row in rows)
@@ -142,7 +143,7 @@ public class RestoreDbModuleTask : PortalTaskBase
                 }
 
                 object oldIdValue = null;
-                object newIdValue;
+                object newIdValue = null;
 
                 if (tableInfo.HasIdColumn())
                 {
@@ -165,7 +166,7 @@ public class RestoreDbModuleTask : PortalTaskBase
                                     {
                                         var command = connection.CreateCommand();
                                         command.CommandText = $"select max({tableInfo.IdColumn}) from {tableInfo.Name};";
-                                        lastIntegerId = (int)await command.WithTimeout(120).ExecuteScalarAsync();
+                                        lastIntegerId = HighestIntegerId((int)await command.WithTimeout(120).ExecuteScalarAsync(), waitingIntegerId);
                                     }
 
                                     lastIntegerId++;
@@ -197,6 +198,11 @@ public class RestoreDbModuleTask : PortalTaskBase
 
                 // before the INSERT: a later row that is not restored drops the mappings that are not committed
                 _columnMapper.Commit();
+
+                if (tableInfo.HasIdColumn() && tableInfo.IdType == IdType.Integer && newIdValue != null)
+                {
+                    waitingIntegerId = Math.Max(waitingIntegerId, Convert.ToInt32(newIdValue, CultureInfo.InvariantCulture));
+                }
 
                 batch.Add(preparedRow, oldIdValue);
                 if (batch.IsFull)
@@ -305,6 +311,16 @@ public class RestoreDbModuleTask : PortalTaskBase
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// The id the numbering of new rows goes on from: the highest one of the table, or of the rows that wait in the
+    /// batch when that is higher. Those rows are not in the table yet; they wait with ids when an attempt of the part
+    /// numbered them, failed and rolled their rows back, while their ids stayed in the mapper.
+    /// </summary>
+    internal static int HighestIntegerId(int inTable, int waiting)
+    {
+        return Math.Max(inTable, waiting);
     }
 
     // Streams the rows of a table that refers to itself so that a parent always comes before its children. A row whose
