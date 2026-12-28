@@ -59,9 +59,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     // the subscriptions manager has no way to list its events
     private readonly ConcurrentDictionary<string, byte> _boundEvents = new();
 
-    // the last finished attempt, or the first one while it still runs
-    private volatile Task _initializeTask;
-    private readonly WarningThrottle _initializeThrottle = new();
+    private readonly BackgroundRetry _initialization;
     private readonly WarningThrottle _recreateThrottle = new();
     private readonly WarningThrottle _publishUnreachableThrottle = new();
     private readonly WarningThrottle _publishClosedChannelThrottle = new();
@@ -137,9 +135,9 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
             })
             .Build();
 
-        _initializeTask = InitializeAsync();
+        _initialization = new BackgroundRetry(InitializeAsync, _logger.WarningCouldNotInitialize, _disposeCts.Token);
 
-        _ = RetryInitializationAsync();
+        _ = _initialization.RunAsync();
     }
 
     private ValueTask WarnAboutPublishAsync(WarningThrottle throttle, OnRetryArguments<object> args)
@@ -173,41 +171,6 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         {
             // DisposeAsync has already closed the channel it saw
             await CloseChannelAsync(channel);
-        }
-    }
-
-    // repeats a failed start: a service that only publishes keeps running after it, and nothing else would connect it later
-    private async Task RetryInitializationAsync()
-    {
-        var delay = _initialRecreateDelay;
-
-        while (true)
-        {
-            try
-            {
-                await _initializeTask;
-
-                return;
-            }
-            catch (Exception ex)
-            {
-                if (_initializeThrottle.ShouldLog())
-                {
-                    _logger.WarningCouldNotInitialize(delay.TotalSeconds, ex);
-                }
-            }
-
-            if (!await WaitBeforeRetryAsync(delay))
-            {
-                return;
-            }
-
-            delay = GetNextDelay(delay);
-
-            // published only once it is over: until then the publishers fail at once with the last error instead of waiting
-            var attempt = InitializeAsync();
-            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            _initializeTask = attempt;
         }
     }
 
@@ -256,7 +219,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
     public async Task PublishAsync(IntegrationEvent @event)
     {
-        await _initializeTask;
+        await _initialization.LastAttempt;
 
         var eventName = @event.GetType().Name;
         var body = _serializer.Serialize(@event);
@@ -370,7 +333,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
     private async Task DoInternalSubscriptionAsync(string eventName)
     {
-        await _initializeTask;
+        await _initialization.LastAttempt;
 
         await ReplaceRefusedChannelAsync();
 

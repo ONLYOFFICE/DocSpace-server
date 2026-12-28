@@ -51,12 +51,8 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
     private readonly int _retryCount;
     private string _queueName;
-    // the last finished attempt to open the session with its consumers, or the first one after the start or a lost connection while it runs
-    private volatile Task _initializeTask;
-    private readonly WarningThrottle _openSessionThrottle = new();
+    private readonly BackgroundRetry _sessionOpening;
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
-    private static readonly TimeSpan _initialRetryDelay = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromSeconds(30);
     private readonly Channel<bool> _connectionLost = Channel.CreateBounded<bool>(1);
     private readonly CancellationTokenSource _disposeCts = new();
     private volatile bool _disposing;
@@ -79,7 +75,7 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         _subsManager.OnEventRemoved += SubsManager_OnEventRemoved;
         _consumers = new ConcurrentDictionary<string, IMessageConsumer>();
         _persistentConnection.ConnectionLost += PersistentConnection_ConnectionLost;
-        _initializeTask = OpenConsumerSessionAsync();
+        _sessionOpening = new BackgroundRetry(OpenConsumerSessionAsync, _logger.WarningCouldNotOpenSession, _disposeCts.Token);
 
         _ = KeepConsumerSessionAsync();
     }
@@ -94,48 +90,14 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     {
         try
         {
-            while (true)
+            while (await _sessionOpening.RunAsync())
             {
-                await RetryUntilOpenAsync();
                 await _connectionLost.Reader.ReadAsync(_disposeCts.Token);
-
-                _initializeTask = OpenConsumerSessionAsync();
             }
         }
-        catch (Exception) when (_disposing)
+        catch (OperationCanceledException)
         {
             // there is nothing to open it for
-        }
-    }
-
-    private async Task RetryUntilOpenAsync()
-    {
-        var delay = _initialRetryDelay;
-
-        while (true)
-        {
-            try
-            {
-                await _initializeTask;
-
-                return;
-            }
-            catch (Exception ex) when (!_disposing)
-            {
-                if (_openSessionThrottle.ShouldLog())
-                {
-                    _logger.WarningCouldNotOpenSession(delay.TotalSeconds, ex);
-                }
-            }
-
-            await Task.Delay(delay, _disposeCts.Token);
-
-            delay = delay * 2 < _maxRetryDelay ? delay * 2 : _maxRetryDelay;
-
-            // published only once it is over: until then the publishers fail at once with the last error instead of waiting
-            var attempt = OpenConsumerSessionAsync();
-            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            _initializeTask = attempt;
         }
     }
 
@@ -222,7 +184,7 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         // an open connection is enough: the attempt that opened it may have failed on a consumer
         if (!_persistentConnection.IsConnected)
         {
-            await _initializeTask;
+            await _sessionOpening.LastAttempt;
         }
 
         if (!_persistentConnection.IsConnected)
@@ -258,7 +220,7 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     where T : IntegrationEvent
     where TH : IIntegrationEventHandler<T>
     {
-        await _initializeTask;
+        await _sessionOpening.LastAttempt;
 
         var eventName = _subsManager.GetEventKey<T>();
 

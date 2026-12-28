@@ -36,9 +36,6 @@ namespace ASC.Common.Caching;
 [Singleton]
 public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
 {
-    private static readonly TimeSpan _initialRetryDelay = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromSeconds(30);
-
     private volatile IConnection _connection;
     private readonly IConnectionFactory _factory;
 
@@ -51,9 +48,7 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
     private readonly ConcurrentDictionary<string, List<Func<T, Task>>> _funcs = new();
     private volatile bool _disposed;
 
-    // the last finished attempt, or the first one after the start or a failed subscriber while it runs
-    private volatile Task _initializeTask;
-    private readonly WarningThrottle _initializeThrottle = new();
+    private readonly BackgroundRetry _initialization;
     private readonly Channel<bool> _subscriberFailed = Channel.CreateBounded<bool>(1);
     private readonly CancellationTokenSource _disposeCts = new();
 
@@ -71,58 +66,27 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
         _actions = new ConcurrentDictionary<string, List<Action<T>>>();
 
         _factory = factory;
-        _initializeTask = InitializeAsync();
+        _initialization = new BackgroundRetry(
+            InitializeAsync,
+            (delay, exception) => _logger.WarningCouldNotInitializeRabbitMQ(typeof(T).Name, delay, exception),
+            _disposeCts.Token);
 
         _ = KeepConsumerAsync();
     }
 
-    // the only one that opens anything after the first attempt: repeats a failed one and replaces the channel after a failed subscriber
+    // the only one that opens anything: repeats a failed attempt and replaces the channel after a failed subscriber
     private async Task KeepConsumerAsync()
     {
         try
         {
-            while (true)
+            while (await _initialization.RunAsync())
             {
-                await RetryUntilOpenAsync();
                 await _subscriberFailed.Reader.ReadAsync(_disposeCts.Token);
-
-                _initializeTask = InitializeAsync();
             }
         }
-        catch (Exception) when (_disposed)
+        catch (OperationCanceledException)
         {
             // there is nothing to open it for
-        }
-    }
-
-    private async Task RetryUntilOpenAsync()
-    {
-        var delay = _initialRetryDelay;
-
-        while (true)
-        {
-            try
-            {
-                await _initializeTask;
-
-                return;
-            }
-            catch (Exception ex) when (!_disposed)
-            {
-                if (_initializeThrottle.ShouldLog())
-                {
-                    _logger.WarningCouldNotInitializeRabbitMQ(typeof(T).Name, delay.TotalSeconds, ex);
-                }
-            }
-
-            await Task.Delay(delay, _disposeCts.Token);
-
-            delay = delay * 2 < _maxRetryDelay ? delay * 2 : _maxRetryDelay;
-
-            // published only once it is over: until then the publishers fail at once with the last error instead of waiting
-            var attempt = InitializeAsync();
-            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            _initializeTask = attempt;
         }
     }
 
@@ -247,7 +211,7 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
 
     public async Task PublishAsync(T obj, CacheNotifyAction action)
     {
-        await _initializeTask;
+        await _initialization.LastAttempt;
 
         var objAsByteArray = BaseProtobufSerializer.Serialize(obj);
 
