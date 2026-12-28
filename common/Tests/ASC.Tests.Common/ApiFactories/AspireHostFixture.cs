@@ -1065,6 +1065,32 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
     }
 
+    /// <summary>
+    /// Waits until a service of this run, one of the <see cref="Resources"/>, answers <c>/ready</c> with 200: its warm-up
+    /// has ended then. A run starts without waiting for that, because <c>/health</c> answers 200 during the warm-up.
+    /// </summary>
+    public async Task WaitUntilReadyAsync(string resourceName, CancellationToken cancellationToken)
+    {
+        using var client = CreateRawClient(_baseAddresses[resourceName], origin: null);
+        var deadline = DateTime.UtcNow.Add(_startUpBudget);
+
+        while (true)
+        {
+            using var response = await client.GetAsync("ready", cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException($"{resourceName} still answered /ready with {(int)response.StatusCode} after {_startUpBudget.TotalMinutes} minutes: {await response.Content.ReadAsStringAsync(cancellationToken)}");
+            }
+
+            await Task.Delay(500, cancellationToken);
+        }
+    }
+
     private async Task WaitForHealthyAsync(List<string> resources)
     {
         using var startUp = new CancellationTokenSource(_startUpBudget);

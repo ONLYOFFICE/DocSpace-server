@@ -44,13 +44,12 @@ public partial class FileCreateWarmupTests(AspireAppFixture fixture)
 {
     private static readonly string[] _steps = ["sign in", "services", "template", "checks", "rows", "answer", "request"];
 
-    // the longest a service answers /ready with 503 because of its warm-up (WarmupState.Limit)
-    private static readonly TimeSpan _warmupLimit = TimeSpan.FromMinutes(3);
-
     [Fact]
     public async Task Start_EveryStepOfTheWarmupSucceeds()
     {
-        var results = await WaitForWarmupAsync();
+        await fixture.WaitUntilReadyAsync(ResourceNames.Files, TestContext.Current.CancellationToken);
+
+        var results = await ReadResultsAsync();
 
         results.Should().BeEquivalentTo(_steps.Select(step => $"{step} took"), "a step that failed leaves its code cold for the first user");
     }
@@ -58,7 +57,7 @@ public partial class FileCreateWarmupTests(AspireAppFixture fixture)
     [Fact]
     public async Task Start_WarmupLeavesNoRows()
     {
-        await WaitForWarmupAsync();
+        await fixture.WaitUntilReadyAsync(ResourceNames.Files, TestContext.Current.CancellationToken);
 
         // the rows belong to no portal, so no API call would show them
         await using var connection = await fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
@@ -80,20 +79,20 @@ public partial class FileCreateWarmupTests(AspireAppFixture fixture)
     }
 
     /// <summary>
-    /// What the log says about each step, such as "rows took", once all steps have succeeded, one has failed or the time is
-    /// up. The suites of one checkout write to the same log, so one that runs at the same time can repeat a result.
+    /// What the log says about each step, such as "rows took". The suites of one checkout write to the same log, so one that
+    /// runs at the same time can add results: they are no sign that the warm-up of this run has ended, <c>/ready</c> is. A
+    /// step that failed there fails this test too, it is the same code.
     /// </summary>
-    private async Task<List<string>> WaitForWarmupAsync()
+    private async Task<List<string>> ReadResultsAsync()
     {
-        var deadline = DateTime.UtcNow.Add(_warmupLimit);
+        // the log is written in the background
+        var deadline = DateTime.UtcNow.AddSeconds(10);
 
         while (true)
         {
             var lines = await fixture.FindLogLinesAsync("files", "Warm-up of the file creation: ");
             var results = lines.Select(line => StepResult().Match(line).Value).Distinct().ToList();
-            if (results.Count(result => result.EndsWith("took", StringComparison.Ordinal)) >= _steps.Length
-                || results.Exists(result => result.EndsWith("failed", StringComparison.Ordinal))
-                || DateTime.UtcNow >= deadline)
+            if (results.Count >= _steps.Length || DateTime.UtcNow >= deadline)
             {
                 return results;
             }
