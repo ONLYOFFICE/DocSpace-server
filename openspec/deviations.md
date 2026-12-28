@@ -2,6 +2,8 @@
 
 2026-12-24 and 2026-12-25: triage for v4.1.0 - bug numbers and statuses checked against the tests and the code; the rows closed as a whole as NOT A DEFECT or NOT REPRODUCED moved out of the open tables, the FIXED rows got a commit where one is known.
 
+2026-12-25: PG-4, PG-5 and PG-6 added from a reading of the code of the People jobs; no test was written for them.
+
 2026-11-28: PR7, PR8, MD11, FS3, PG-3, A38 and A39 added from the port of the TypeScript tests written since `d462123` (red tests of that day).
 
 Last updated 2026-11-24: the rows whose 500 answers were fixed (D7, SI11, Q1, T2, T4, the taken name of T7, M3, L9, SI9,
@@ -112,6 +114,9 @@ Evidence column:
 | FX6 | files-settings | `setFilesOrder` applies items one at a time with no transaction, so a later item's 403 or 404 leaves earlier items reordered while the caller sees an error. | red by code reading | OPEN (bug 86385) |
 | SI4 | storage-and-integrations | A storage migration, if it were started, marks the task failed on failure but leaves the portal status at Migrating. | red by code reading | OPEN (bug 86231) |
 | PG-2 | people-and-groups | `updateGroup` takes any non-null `groupName`, so a blank name would be stored while `addGroup` refuses it with 400; `SaveGroupInfoAsync` itself was not read. | red by code reading | OPEN (bug 85640) |
+| PG-4 | people-and-groups | `terminateRemove` does not stop the removal: it deletes the progress record, and the job, waiting or running, still deletes the data and the profile. A running job then ends with status Canceled although it deleted them. "Watching and cancelling a data removal" says it cancels the job. | red by code reading | OPEN |
+| PG-5 | people-and-groups | `terminateReassign` and `terminateUserTypeUpdate` that arrive while the job waits for a free worker thread are dropped, so the job runs to its end (the mechanism of F16). "Cancelling a data reassignment" and "Cancelling a type conversion" say they cancel the job. | red by code reading | OPEN |
+| PG-6 | people-and-groups | `startRemove` and `startReassign` accept a caller who administers only the People module and answer 200, but the job of that caller fails: it demands an administrator of the portal or of the Documents module. | red by code reading | OPEN |
 | W4 | billing | `moveSubscriptionToWallet` compares a price in the request region's currency with a USD wallet balance. | static | OPEN (every wallet product is priced in USD only, checked on a stand; "TODO: support other currencies" in the code) |
 | B9 | backup-and-restore | A billing outage at a scheduled run, after the free backups are used up, is cached as "no customer" and deletes the backup schedule as if the portal could not pay. | unit test `BackupSchedulerRetryTests::Failure_DecidesWhatHappensToTheSchedule` (a `BillingException` and an `AccountingCustomerNotFoundException` both map to `Remove`); the cached-outage link by code reading (`TariffService.GetCustomerInfoAsync`), same root as W16 | OPEN (bug 86428) |
 | B10 | backup-and-restore | `getBackupHistory` soft-deletes records and skips unreachable storages, so the list can shrink between two reads; a third-party storage that fails for a while loses its records for good, although the archives stay in place. | red test `BackupHistoryUnreachableStorageTests::GetBackupHistory_ThirdPartyStorageFailsForAWhile_KeepsTheRecord`, run 2026-12-24 | OPEN, narrowed (bug 86521; an archive in the trash counts as deleted on purpose) |

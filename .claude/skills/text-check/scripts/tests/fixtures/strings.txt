@@ -1,0 +1,6 @@
+Save
+Cancel
+Delete room
+Move to archive
+Create a new room for your team
+Copy link

@@ -216,7 +216,6 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 
 | Release note / document | Server |
 |---|---|
-| yaml `getNotificationSettings`: "kinds 1, 2 and 3 come back switched off until they are switched on" | Off is not the default: `send_whats_new`, `rooms_activity` and `periodic_notify` are subscribed for the Everyone group at tenant -1 (`Subscription.cs::AddSubscription`) and the lookup walks up to group records, so a fresh account reads `isEnabled: true` for all four kinds; `PeriodicLetterDeliveryTests.cs::BothKindsOfLetterReachASubscribedRecipient` asserts it for tips. The spec states default on. |
 | yaml `getNotificationSettings`: 400 for a `type` outside 0-3 | A value that is not a member name fails model binding with 400; an integer the enum does not define (for example 7) binds and reaches `throw new Exception("Incorrect parameters")`, answered 500 (`NotificationControllerHelper.cs::GetNotificationStatusAsync`). See N3. |
 | v3.5: Telegram carries "daily feed, room activity, mention" | Also the sharing letters, room/agent deleted, form filling, suspicious login, the wallet letters and the administrator message; the backup-failed letters carry a Telegram text that no sender list uses (`common/ASC.Data.Backup.Core/Core/NotifyHelper.cs` sends e-mail only). |
 | v3.1: push list names "folder uploaded" | No push action for a folder upload exists; `FolderCreatedInRoom` is sent on folder creation (`NotifyConstants.cs::ID, Patterns`). |
