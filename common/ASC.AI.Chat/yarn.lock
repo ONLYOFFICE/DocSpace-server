@@ -1154,9 +1154,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.7.edit.4.tgz::locator=asc-ai-chat%40workspace%3A.":
-  version: 1.1.0-release.7.edit.4
-  resolution: "@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.7.edit.4.tgz#onlyoffice-ai-chat-1.1.0-release.7.edit.4.tgz::hash=65aea4&locator=asc-ai-chat%40workspace%3A."
+"@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.7.edit.6.tgz::locator=asc-ai-chat%40workspace%3A.":
+  version: 1.1.0-release.7.edit.6
+  resolution: "@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.7.edit.6.tgz#onlyoffice-ai-chat-1.1.0-release.7.edit.6.tgz::hash=593863&locator=asc-ai-chat%40workspace%3A."
   dependencies:
     lodash.clonedeep: "npm:^4.5.0"
   peerDependencies:
@@ -1258,7 +1258,7 @@ __metadata:
       optional: true
     zustand:
       optional: true
-  checksum: 10/0e0f09d96c1e87cd7a3e0fc107943222c4da0d1afeda4bd97a93187263889e824530745b50c38261453db22098740e4d93701ab568bcbc53256b23554ec58981
+  checksum: 10/adbcf6392fd2b0752c99742aaf6ae64ef74b59e72e29e5c08a4b9e95339be2d98e1644405645794a9d3e33aabd8c7116eee1a0b6a46e313ec9e48e8ff2174074
   languageName: node
   linkType: hard
 
@@ -2721,7 +2721,7 @@ __metadata:
     "@google/genai": "npm:^3.6.1"
     "@mistralai/mistralai": "npm:^3.5.0"
     "@modelcontextprotocol/sdk": "npm:^1.32.0"
-    "@onlyoffice/ai-chat": "file:onlyoffice-ai-chat-1.1.0-release.7.edit.4.tgz"
+    "@onlyoffice/ai-chat": "file:onlyoffice-ai-chat-1.1.0-release.7.edit.6.tgz"
     "@opentelemetry/api": "npm:^1.9.1"
     "@opentelemetry/exporter-metrics-otlp-grpc": "npm:^0.222.0"
     "@opentelemetry/exporter-metrics-otlp-proto": "npm:^0.222.0"
