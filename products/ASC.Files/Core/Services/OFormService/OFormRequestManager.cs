@@ -91,11 +91,10 @@ public class OFormRequestManager(
     public static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long the availability check waits for the gallery: below the 5-second lock timeout of this process's cache,
-    /// so the readers of this process that arrive meanwhile wait for this check instead of starting their own
-    /// (<c>IsAvailableAsync_ReadersDuringACheck_WaitForItAndShareItsAnswer</c>).
+    /// How long the availability check waits for the gallery: Docker's DNS asks up to 3 servers in turn, 4 seconds each,
+    /// so two dead ones in front of a working one take 8 seconds.
     /// </summary>
-    public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(4);
+    public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// The largest template file the download accepts: the file is held in memory, so a proxy that answers with a large
@@ -135,6 +134,13 @@ public class OFormRequestManager(
     private static readonly TimeSpan _unavailableDuration = TimeSpan.FromMinutes(1);
 
     private static readonly TimeSpan _availabilityFailSafe = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// How long the cache waits for the check: above <see cref="ProbeTimeout"/>, so the readers of this process that
+    /// arrive meanwhile wait for this check instead of starting their own
+    /// (<c>IsAvailableAsync_ReadersDuringACheck_WaitForItAndShareItsAnswer</c>).
+    /// </summary>
+    private static readonly TimeSpan _availabilityHardTimeout = ProbeTimeout + TimeSpan.FromSeconds(1);
 
     private static readonly byte[] _pdfSignature = "%PDF-"u8.ToArray();
 
@@ -408,7 +414,7 @@ public class OFormRequestManager(
     /// longer than 200 ms, a reader with an expired answer of the last day gets that answer while the check continues
     /// in the background, except an "available" a day after the gallery last answered, which that reader gets as
     /// "unavailable"; the check then caches what it gets, or, when it fails with "available" known for less than a day,
-    /// keeps that answer. A check past the cache's 5-second hard timeout with nothing known answers "unavailable" after
+    /// keeps that answer. A check past the hard timeout of the entry with nothing known answers "unavailable" after
     /// that timeout, and its late answer still goes into the cache. The probe of the page times out after <see
     /// cref="ProbeTimeout"/>. Distributed cache access and waiting for its local lock can add to the time. The check
     /// does not go through the circuit breaker of the download client (<see cref="HttpClientName"/>), so it may answer
@@ -445,10 +451,13 @@ public class OFormRequestManager(
                 context.Options.SkipBackplaneNotifications = true;
 
                 return known is { Available: true } && !IsOlderThanTheFailSafe(known, now) ? known : new AvailabilityAnswer(false, now);
-            }, entry => entry
-                .SetDuration(_availableDuration)
-                .SetFailSafe(true, _availabilityFailSafe, _unavailableDuration)
-                .SetFactoryTimeouts(TimeSpan.FromMilliseconds(200)));
+            }, entry =>
+            {
+                entry.SetDuration(_availableDuration)
+                    .SetFailSafe(true, _availabilityFailSafe, _unavailableDuration)
+                    .SetFactoryTimeouts(TimeSpan.FromMilliseconds(200), _availabilityHardTimeout);
+                entry.LockTimeout = _availabilityHardTimeout;
+            });
 
             // The cache answers a stale value itself, past the check above, while a slow check runs on: an "available"
             // a day after the gallery last answered is not one on any path
@@ -456,7 +465,7 @@ public class OFormRequestManager(
         }
         catch (SyntheticTimeoutException)
         {
-            // The check ran past the cache's hard timeout with no answer known: no answer is "unavailable" for this
+            // The check ran past the entry's hard timeout with no answer known: no answer is "unavailable" for this
             // reader, while the check completes in the background and caches what it gets
             return false;
         }

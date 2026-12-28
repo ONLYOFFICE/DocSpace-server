@@ -52,7 +52,7 @@ public class TemplateGalleryController(OFormRequestManager oFormRequestManager) 
     /// cache, each server process keeps its own answers, and a restart forgets them. With nothing known, a failed check
     /// returns `false`. The server process that checked keeps that `false` for up to 1 minute. After 200 ms of waiting
     /// for a refresh, the call can return an expired answer of the last day. A process may then return its own `false`
-    /// while another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.
+    /// while another process got `true` more than 10 minutes ago. The request to the gallery times out after 10 seconds.
     /// Without a configured gallery, the call returns `false` without asking. The same holds without a trusted address
     /// for the gallery's files. The answer is not a promise that a template can be created. The server counts
     /// download requests per host of the template files over 30 seconds. A request fails if it times out

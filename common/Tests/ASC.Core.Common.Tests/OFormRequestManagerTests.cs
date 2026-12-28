@@ -48,9 +48,9 @@ namespace ASC.Core.Common.Tests;
 /// <c>/files/</c> path of its host and checks the <c>/catalog</c> page there. The deadlines of the download and of the
 /// check come from the pipelines the manager registers (AddTemplateGalleryPipelines), which the tests register with
 /// shorter values and the HTTP client without its timeout: a test of a deadline fails when the manager stops using its
-/// pipeline. No test waits for the 30-second download deadline. The 4-second deadline of the check is waited for once,
+/// pipeline. No test waits for the 30-second download deadline. The 10-second deadline of the check is waited for once,
 /// by the test of a host that registers no pipeline (IsAvailableAsync_DeadlineOfTheCheck_IsNotLoggedAsAnErrorByPolly):
-/// it pins only that this deadline ends the check before the 5-second hard timeout of the cache, not its exact value.
+/// it pins only that this deadline ends the check before the 11-second hard timeout of its entry, not its exact value.
 /// The tests of the circuit breaker fail requests on the host that answers the other ones, which only a raw server of
 /// the test can do (<see cref="ScriptedServer"/>).
 /// </remarks>
@@ -1146,10 +1146,10 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task IsAvailableAsync_GalleryDoesNotAnswerBeforeTheProbeDeadline_KeepsFalse()
     {
-        // The stub answers after the 5-second hard timeout of the cache. With the probe deadline the check answers
+        // The stub answers after the 11-second hard timeout of the entry. With the probe deadline the check answers
         // `false` and the cache keeps it; without it the first call would wait for the hard timeout, and the second would
-        // wait for the check still running. The time tells the registered deadline from the manager's own 4 seconds
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(10)));
+        // wait for the check still running. The time tells the registered deadline from the manager's own 10 seconds
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(15)));
         var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, probeTimeout: TimeSpan.FromMilliseconds(500));
 
         var watch = Stopwatch.StartNew();
@@ -1163,29 +1163,23 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task IsAvailableAsync_CheckOutlastsTheHardTimeoutOfTheCacheWithNothingKnown_IsFalse()
     {
-        // The deadline of the check is longer than the hard timeout of the cache: the cache gives up first, and the
-        // reader still gets "unavailable", not an exception that the endpoint would turn into a 500
-        using var cache = new FusionCache(new FusionCacheOptions
-        {
-            DefaultEntryOptions = new FusionCacheEntryOptions
-            {
-                Duration = TimeSpan.MaxValue,
-                LockTimeout = TimeSpan.FromSeconds(5),
-                FactoryHardTimeout = TimeSpan.FromMilliseconds(300)
-            }
-        });
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(5)));
-        var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, cache: cache, probeTimeout: TimeSpan.FromSeconds(10));
+        // The deadline of the check is longer than the 11-second hard timeout of the entry: the cache gives up first, and
+        // the reader still gets "unavailable", not an exception that the endpoint would turn into a 500
+        var answer = new TaskCompletionSource<StubResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gallery = new HttpStub(_ => answer.Task);
+        _stubs.Add(gallery);
+        var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, probeTimeout: TimeSpan.FromSeconds(30));
         var checkEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        cache.Events.BackgroundFactorySuccess += (_, _) => checkEnded.TrySetResult();
-        cache.Events.BackgroundFactoryError += (_, _) => checkEnded.TrySetResult();
+        _cache.Events.BackgroundFactorySuccess += (_, _) => checkEnded.TrySetResult();
+        _cache.Events.BackgroundFactoryError += (_, _) => checkEnded.TrySetResult();
 
         var watch = Stopwatch.StartNew();
         (await manager.IsAvailableAsync()).Should().BeFalse();
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(14));
 
         // The check goes on in the background: the test ends after it, not under it with the cache disposed
+        answer.SetResult(new StubResponse(HttpStatusCode.OK, Page));
         await checkEnded.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
     }
 
@@ -1196,10 +1190,10 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         // The manager logs a gallery that does not answer as a warning of its own; the timeout event of Polly goes to the
         // Debug level, both through the registered pipeline and through the one the manager adds in a host without it.
-        // That one has the manager's own 4-second deadline: the test pins that it ends the check before the 5-second
-        // hard timeout of the cache, which would answer without a timeout of Polly
+        // That one has the manager's own 10-second deadline: the test pins that it ends the check before the 11-second
+        // hard timeout of the entry, which would answer without a timeout of Polly
         var logs = new RecordingLoggerProvider();
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(10)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(15)));
         var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan,
             probeTimeout: registered ? TimeSpan.FromMilliseconds(500) : null, loggerProvider: logs, registerPipelines: registered);
 
@@ -1731,8 +1725,8 @@ public sealed class OFormRequestManagerTests : IDisposable
     public async Task IsAvailableAsync_ReadersDuringACheck_WaitForItAndShareItsAnswer()
     {
         // Readers that arrive while a check runs, with nothing known, wait for that check under the lock of the cache
-        // instead of starting their own
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(1)));
+        // instead of starting their own. Two dead DNS servers in front of a working one cost 8 seconds in Docker
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(8.5)));
         var manager = CreateManager(gallery.Url);
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => manager.IsAvailableAsync()));
@@ -1922,7 +1916,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// <param name="clientTimeout">The timeout of the HTTP client, shorter than the manager's own to test it quickly.</param>
     /// <param name="primaryHandler">A handler in place of the network, for a fault the stubs cannot produce.</param>
     /// <param name="downloadTimeout">The download deadline in place of the manager's 30 seconds.</param>
-    /// <param name="probeTimeout">The deadline of the availability check in place of the manager's 4 seconds.</param>
+    /// <param name="probeTimeout">The deadline of the availability check in place of the manager's 10 seconds.</param>
     /// <param name="loggerProvider">Where the logs of the services (Polly's among them) go; none by default.</param>
     /// <param name="registerPipelines">
     /// <c>false</c> registers the registry without the pipelines of the gallery, as a host that does not call
