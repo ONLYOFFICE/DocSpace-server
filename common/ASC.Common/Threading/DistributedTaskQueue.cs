@@ -223,7 +223,10 @@ public class DistributedTaskQueue<T>(
     }
 
     /// <summary>
-    /// Removes the record of a task and cancels the task: a running job has its token cancelled, a waiting one is not run.
+    /// Removes the record of a task and cancels the task. A waiting task is not run, unless it was cancelled before
+    /// (<paramref name="cancelRequested"/>, or the mark of <see cref="CancelTask"/>): its job is then run with a cancelled
+    /// token. The job of a task a thread has taken has its token cancelled. A job that is run writes its final state, so
+    /// the task has a record again.
     /// The cancel is meant for the run whose record is read here (<see cref="DistributedTask.Generation"/>); without a
     /// record, or with one that has no generation, it is for whatever task stands under the id when the message arrives.
     /// </summary>
@@ -364,6 +367,7 @@ public class DistributedTaskQueueService<T>(
     private static ExecutionContext _threadsContext;
 
     private readonly WarningThrottle _cancelMarkWarnings = new();
+    private readonly WarningThrottle _takenTaskWarnings = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
 
     /// <summary>
@@ -416,6 +420,7 @@ public class DistributedTaskQueueService<T>(
                         await distributedTask.Cancellation.CancelAsync();
                     }
 
+                    await PublishTakenTask(distributedTask);
                     await Run(distributedTask, queue);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -541,6 +546,33 @@ public class DistributedTaskQueueService<T>(
                 }
             });
         }, null);
+    }
+
+    /// <summary>
+    /// Counts the time the record of a taken task is kept from the take, as <see cref="IsAlive"/> does: the last refresh
+    /// is older, so the cleaner of another process could remove the record while its message is still left out here.
+    /// Called after the read of the cancel mark, and does nothing for a task cancelled by then: its record may have been
+    /// removed. A removal whose message is still on its way is not seen here; the record is then back until the job ends,
+    /// and its final state would have put it back anyway. A failed write is logged, and the job runs.
+    /// </summary>
+    private async Task PublishTakenTask(T distributedTask)
+    {
+        if (!distributedTask.KeepsRecord || distributedTask.Cancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            await distributedTask.PublishChanges();
+        }
+        catch (Exception e)
+        {
+            if (_takenTaskWarnings.ShouldLog())
+            {
+                logger.WarningTakenTaskNotPublished(distributedTask.Id, e);
+            }
+        }
     }
 
     private static async Task<bool> IsCancelRequested(T distributedTask, DistributedTaskQueue<T> queue, WarningThrottle cancelMarkWarnings, ILogger logger)

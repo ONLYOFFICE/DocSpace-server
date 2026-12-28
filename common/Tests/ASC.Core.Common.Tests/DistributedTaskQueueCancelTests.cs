@@ -139,6 +139,72 @@ public sealed class DistributedTaskQueueCancelTests
     }
 
     [Fact]
+    public async Task RemoveExpiredRecords_OfAnotherProcess_TheRecordOfATakenTaskIsKeptFromTheTakeAndASilentTaskIsCancelled()
+    {
+        var cluster = new ServiceCacheCluster(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, cache: cluster.CreateDefaultCache(), timeUntilUnregisterInSeconds: 2);
+        using var cacheOfAnotherProcess = cluster.CreateDefaultCache();
+        var another = running.CreateAnotherProcess(cacheOfAnotherProcess);
+        running.Queue.TimeUntilUnregisterInSeconds = 60;
+        await using var holder = await HoldThreadAsync(running);
+        await using var taken = new Holder(publishesItsEnd: false);
+        await running.Queue.EnqueueTask(taken.Task);
+        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+        holder.Release();
+        await taken.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+        await another.RemoveExpiredRecordsAsync();
+        (await another.HasRecordAsync(taken.Task.Id)).Should().BeTrue("a thread took the task 1.2 seconds ago and a record is kept for 2");
+
+        await Task.Delay(TimeSpan.FromMilliseconds(1200), TestContext.Current.CancellationToken);
+        await another.RemoveExpiredRecordsAsync();
+        (await another.HasRecordAsync(taken.Task.Id)).Should().BeFalse("the job has been silent for longer than a record is kept");
+        taken.Release();
+        (await running.WaitForEndAsync(taken.Task)).Should().Equal(DistributedTaskStatus.Canceled);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_TheRecordCannotBeWrittenWhenAThreadTakesTheTask_TheTaskRunsAsUsual()
+    {
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
+        var waiting = new Job();
+        var enqueued = false;
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger, cache: InterceptedCache.Create(onWrite: key =>
+        {
+            if (Volatile.Read(ref enqueued) && waiting.TokensAtStart.IsEmpty && key.EndsWith(waiting.Task.Id))
+            {
+                throw new TimeoutException("the cache does not answer");
+            }
+        }));
+        await using var holder = await HoldThreadAsync(running);
+        await running.Queue.EnqueueTask(waiting.Task);
+        Volatile.Write(ref enqueued, true);
+
+        holder.Release();
+
+        (await running.WaitForEndAsync(waiting.Task)).Should().Equal(DistributedTaskStatus.Completed);
+        waiting.TokensAtStart.Should().Equal(false);
+        logger.Warnings.Should().ContainSingle(message => message.Contains(waiting.Task.Id));
+    }
+
+    [Fact]
+    public async Task DequeueTask_OfACancelledTaskAndTheMessagesAreLost_TheThreadDoesNotPutTheRecordBackBeforeTheJob()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var atStart = new TaskCompletionSource<(bool Cancelled, bool HasRecord)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = NewTaskThatLooksForItsRecord(running, atStart);
+        await running.Queue.EnqueueTask(waiting);
+        await running.CreateQueueWithLostMessages().CancelTask(waiting.Id);
+        await running.CreateQueueWithLostMessages().DequeueTask(waiting.Id, cancelRequested: true);
+
+        holder.Release();
+
+        (await atStart.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken)).Should().Be((true, false));
+    }
+
+    [Fact]
     public async Task CancelTask_WaitingTask_ItsJobEndsItAtOnceWithACancelledToken()
     {
         await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
@@ -337,12 +403,13 @@ public sealed class DistributedTaskQueueCancelTests
         await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
         running.Queue.TimeUntilUnregisterInSeconds = 1;
         await using var holder = await HoldThreadAsync(running);
-        var taken = new Job();
-        await running.Queue.EnqueueTask(taken.Task);
-        var publication = taken.Task.Publication;
+        var atStart = new TaskCompletionSource<(bool Cancelled, bool HasRecord)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var taken = NewTaskThatLooksForItsRecord(running, atStart);
+        await running.Queue.EnqueueTask(taken);
+        var publication = taken.Publication;
         var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        taken.Task.Publication = async _ =>
+        taken.Publication = async _ =>
         {
             writing.TrySetResult();
             await written.Task;
@@ -355,17 +422,17 @@ public sealed class DistributedTaskQueueCancelTests
             await WaitUntilAsync(() => holder.Task.Status == DistributedTaskStatus.Completed);
             await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
 
-            await running.Queue.DequeueTask(taken.Task.Id);
-            taken.TokensAtStart.Should().BeEmpty("the thread waits for the refresh in progress");
-            taken.Task.Publication = publication;
+            await running.Queue.DequeueTask(taken.Id);
+            atStart.Task.IsCompleted.Should().BeFalse("the thread waits for the refresh in progress");
+            taken.Publication = publication;
         }
         finally
         {
             written.SetResult();
         }
 
-        await WaitUntilAsync(() => taken.Task.Status == DistributedTaskStatus.Canceled);
-        taken.TokensAtStart.Should().Equal(true);
+        await WaitUntilAsync(() => taken.Status == DistributedTaskStatus.Canceled);
+        (await atStart.Task).Should().Be((true, false), "the thread does not put back the record the dequeue has removed");
     }
 
     [Theory]
@@ -588,6 +655,16 @@ public sealed class DistributedTaskQueueCancelTests
     {
         holder.Release();
         await PassTheChannelAsync(running);
+    }
+
+    /// <summary>
+    /// A task that ends at once and tells what its job finds at its start: a cancelled token, its own record.
+    /// </summary>
+    private static DelegateTask NewTaskThatLooksForItsRecord(RunningTaskQueue<DelegateTask> running, TaskCompletionSource<(bool Cancelled, bool HasRecord)> atStart)
+    {
+        var id = Guid.NewGuid().ToString();
+
+        return new DelegateTask(async token => atStart.SetResult((token.IsCancellationRequested, await running.Queue.PeekTask(id) != null))) { Id = id };
     }
 
     /// <summary>

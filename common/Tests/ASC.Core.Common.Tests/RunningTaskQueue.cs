@@ -114,6 +114,34 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
     }
 
     /// <summary>
+    /// Another process that has the queue but none of its tasks in memory: the cache given here, the same notify and locks.
+    /// </summary>
+    public AnotherProcess CreateAnotherProcess(IFusionCache cache)
+    {
+        var notify = _provider.GetRequiredService<ICacheNotify<DistributedTaskCancelation>>();
+        var locks = _provider.GetRequiredService<IDistributedLockProvider>();
+        var channel = Channel.CreateUnbounded<TaskOfAnotherProcess>();
+        var queue = new ASC.Common.Threading.DistributedTaskQueue<TaskOfAnotherProcess>(
+            channel.Writer,
+            notify,
+            cache,
+            NullLogger<ASC.Common.Threading.DistributedTaskQueue<TaskOfAnotherProcess>>.Instance,
+            locks)
+        {
+            Name = typeof(T).FullName ?? typeof(T).Name,
+            TimeUntilUnregisterInSeconds = Queue.TimeUntilUnregisterInSeconds
+        };
+        var worker = new ASC.Common.Threading.DistributedTaskQueueService<TaskOfAnotherProcess>(
+            _provider,
+            channel.Reader,
+            locks,
+            notify,
+            NullLogger<ASC.Common.Threading.DistributedTaskQueueService<TaskOfAnotherProcess>>.Instance);
+
+        return new AnotherProcess(queue, worker);
+    }
+
+    /// <summary>
     /// Hands the worker a cancel message as it arrives from another process, whatever the records say by then.
     /// </summary>
     public Task DeliverCancelAsync(DistributedTaskCancelation message)
@@ -162,6 +190,31 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
         await _provider.DisposeAsync();
     }
 }
+
+/// <summary>
+/// The queue as a process has it that runs none of its tasks: it sees their records only.
+/// </summary>
+internal sealed class AnotherProcess(
+    ASC.Common.Threading.DistributedTaskQueue<TaskOfAnotherProcess> queue,
+    ASC.Common.Threading.DistributedTaskQueueService<TaskOfAnotherProcess> worker)
+{
+    /// <summary>One pass of the cleaner of this process.</summary>
+    public Task RemoveExpiredRecordsAsync()
+    {
+        return worker.RemoveExpiredRecords(queue, TestContext.Current.CancellationToken);
+    }
+
+    public async Task<bool> HasRecordAsync(string id)
+    {
+        return await queue.PeekTask(id) != null;
+    }
+}
+
+/// <summary>
+/// The record of a task as another process reads it. The tasks of a process are kept per type, so a type of its own
+/// keeps the tasks of the worker under test out of the memory of that process.
+/// </summary>
+internal sealed class TaskOfAnotherProcess : ASC.Common.Threading.DistributedTask;
 
 /// <summary>
 /// A task whose job is the delegate of the test.
