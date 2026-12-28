@@ -52,7 +52,7 @@ public partial class FileCreateWarmupTests(AspireAppFixture fixture)
     {
         var results = await WaitForWarmupAsync();
 
-        results.Should().Equal(_steps.Select(step => $"{step} took"), "a step that failed leaves its code cold for the first user");
+        results.Should().BeEquivalentTo(_steps.Select(step => $"{step} took"), "a step that failed leaves its code cold for the first user");
     }
 
     [Fact]
@@ -79,7 +79,10 @@ public partial class FileCreateWarmupTests(AspireAppFixture fixture)
         tables.Should().BeEmpty("the warm-up rolls its rows back");
     }
 
-    /// <summary>What the log of this run says about each step, such as "rows took", once all steps have ended or the time is up.</summary>
+    /// <summary>
+    /// What the log says about each step, such as "rows took", once all steps have succeeded, one has failed or the time is
+    /// up. The suites of one checkout write to the same log, so one that runs at the same time can repeat a result.
+    /// </summary>
     private async Task<List<string>> WaitForWarmupAsync()
     {
         var deadline = DateTime.UtcNow.Add(_warmupLimit);
@@ -87,9 +90,12 @@ public partial class FileCreateWarmupTests(AspireAppFixture fixture)
         while (true)
         {
             var lines = await fixture.FindLogLinesAsync("files", "Warm-up of the file creation: ");
-            if (lines.Count >= _steps.Length || DateTime.UtcNow >= deadline)
+            var results = lines.Select(line => StepResult().Match(line).Value).Distinct().ToList();
+            if (results.Count(result => result.EndsWith("took", StringComparison.Ordinal)) >= _steps.Length
+                || results.Exists(result => result.EndsWith("failed", StringComparison.Ordinal))
+                || DateTime.UtcNow >= deadline)
             {
-                return [.. lines.Select(line => StepResult().Match(line).Value)];
+                return results;
             }
 
             await Task.Delay(500, TestContext.Current.CancellationToken);
