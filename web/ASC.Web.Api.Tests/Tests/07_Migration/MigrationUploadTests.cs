@@ -80,6 +80,7 @@ public class MigrationUploadTests(
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86232")]
     public async Task Upload_InitAsNonAdmin_AnswersAccessDeniedWith403(EmployeeType employeeType)
     {
         // Arrange
@@ -101,6 +102,7 @@ public class MigrationUploadTests(
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86232")]
     public async Task Upload_ChunkWithoutInit_AnswersAnErrorStatus()
     {
         // Act

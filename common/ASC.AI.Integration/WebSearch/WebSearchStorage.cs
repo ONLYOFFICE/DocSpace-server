@@ -39,17 +39,22 @@ public class WebSearchStorage(SettingsManager settingsManager, InstanceCrypto cr
     public async Task<WebSearchConfig?> ReadAsync(int tenantId)
     {
         var settings = await settingsManager.LoadAsync<WebSearchSettings>(tenantId);
-        if (string.IsNullOrEmpty(settings.Provider))
+        if (!IsConfigured(settings))
         {
             return null;
         }
 
         return new WebSearchConfig
         {
-            Provider = settings.Provider,
+            Provider = settings.Provider!,
             Key = await DecryptKeyAsync(settings.EncryptedKey),
             BaseUrl = settings.BaseUrl
         };
+    }
+
+    public async Task<bool> ExistsAsync(int tenantId)
+    {
+        return IsConfigured(await settingsManager.LoadAsync<WebSearchSettings>(tenantId));
     }
 
     public async Task UpsertAsync(int tenantId, WebSearchConfig config)
@@ -69,6 +74,11 @@ public class WebSearchStorage(SettingsManager settingsManager, InstanceCrypto cr
     public async Task DeleteAsync(int tenantId)
     {
         await settingsManager.SaveAsync(new WebSearchSettings(), tenantId);
+    }
+
+    private static bool IsConfigured(WebSearchSettings settings)
+    {
+        return !string.IsNullOrEmpty(settings.Provider);
     }
 
     private async Task<string?> EncryptKeyAsync(string? key)

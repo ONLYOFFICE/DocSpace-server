@@ -43,4 +43,13 @@ internal static partial class OrphanVectorsCleanerServiceLogger
 
     [LoggerMessage(LogLevel.Error, "Failed to clean up orphan vectors")]
     public static partial void ErrorCleanUpOrphanVectors(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "Requeued {Count} vector deletions of deleted knowledge websites")]
+    public static partial void InformationRequeuedKnowledgeWebsiteVectors(this ILogger logger, int count);
+
+    [LoggerMessage(LogLevel.Error, "Failed to requeue the vector deletion of deleted knowledge website {WebsiteId}")]
+    public static partial void ErrorRequeuingKnowledgeWebsiteVectors(this ILogger logger, int websiteId, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Failed to requeue the vector deletions of deleted knowledge websites")]
+    public static partial void ErrorRequeueKnowledgeWebsiteVectors(this ILogger logger, Exception exception);
 }

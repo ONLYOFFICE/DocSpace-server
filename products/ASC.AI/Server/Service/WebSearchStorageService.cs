@@ -39,14 +39,13 @@ public class WebSearchStorageService(
     AuthContext authContext,
     TenantManager tenantManager,
     WebSearchStorage storage,
+    WebSearchReader reader,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
     AiGateway gateway,
-    BaseCommonLinkUtility linkUtility,
-    MessageService messageService) : IntegrationServiceBase(userManager, authContext, daoFactory, fileSecurity, gateway)
+    MessageService messageService,
+    AiConfigNotifier aiConfigNotifier) : IntegrationServiceBase(userManager, authContext, daoFactory, fileSecurity, gateway)
 {
-    private readonly AiGateway _gateway = gateway;
-
     private static readonly EmployeeType[] _writeTypes = [EmployeeType.DocSpaceAdmin];
     private static readonly EmployeeType[] _readTypes = [EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User];
 
@@ -59,21 +58,7 @@ public class WebSearchStorageService(
 
     internal async Task<WebSearchConfig?> ReadVerifiedAsync()
     {
-        if (!_gateway.Configured)
-        {
-            return await storage.ReadAsync(tenantManager.GetCurrentTenantId());
-        }
-
-        if (!await _gateway.IsSearchEnabledAsync())
-        {
-            return null;
-        }
-
-        return new WebSearchConfig
-        {
-            Provider = "onlyoffice",
-            BaseUrl = linkUtility.GetFullAbsolutePath(string.Empty),
-        };
+        return await reader.ReadAsync(tenantManager.GetCurrentTenantId());
     }
 
     public async Task UpsertAsync(WebSearchConfig config)
@@ -84,6 +69,8 @@ public class WebSearchStorageService(
         await storage.UpsertAsync(tenantManager.GetCurrentTenantId(), config);
 
         messageService.Send(MessageAction.SetWebSearchSettings, config.Provider);
+
+        await aiConfigNotifier.NotifyChangedAsync();
     }
 
     public async Task DeleteAsync()
@@ -94,5 +81,7 @@ public class WebSearchStorageService(
         await storage.DeleteAsync(tenantManager.GetCurrentTenantId());
 
         messageService.Send(MessageAction.ResetWebSearchSettings);
+
+        await aiConfigNotifier.NotifyChangedAsync();
     }
 }

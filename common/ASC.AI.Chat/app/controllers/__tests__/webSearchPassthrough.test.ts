@@ -668,9 +668,62 @@ describe("the provider's answer", () => {
     expect(reply.status).toBe(502);
     expect(json(reply)).toEqual({ error: "Upstream request failed" });
     expect(responseViolations("aiWebSearchPassthroughContents", 502, json(reply))).toEqual([]);
-    expect(vi.mocked(logger.error).mock.calls[0]?.[0]).toMatch(
-      /^web-search passthrough: upstream fetch failed: /,
+    expect(logger.error).toHaveBeenCalledWith(
+      "web-search passthrough contents: upstream fetch failed: TypeError",
     );
+  });
+
+  // A key stored before the settings routes refused such a one: fetch quotes the header's value
+  // in the text of its error.
+  it.each([
+    ["Exa", configDto({ key: "stored\u0000SECRET" })],
+    [
+      "a provider with a base URL of its own",
+      configDto({ provider: "searxng", key: "stored\u0000SECRET", baseUrl: SEARCH_ENGINE }),
+    ],
+  ])(
+    "answers 502 when the stored key of %s cannot be sent in a header, and keeps the key out of the answer and the log",
+    async (_what, dto) => {
+      useConfig(dto);
+
+      const reply = await post(SEARCH, { query: "q" });
+
+      expect(reply.status).toBe(502);
+      expect(json(reply)).toEqual({ error: "Upstream request failed" });
+      expect(logger.error).toHaveBeenCalledWith(
+        "web-search passthrough search: upstream fetch failed: TypeError",
+      );
+      expect(vi.mocked(logger.error).mock.calls.flat().join("\n")).not.toContain("SECRET");
+    },
+  );
+
+  it("answers 502 when the answer breaks off, and logs the kind of the failure without its text", async () => {
+    useConfig();
+    useSearch(
+      `${EXA}/search`,
+      () =>
+        new HttpResponse(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.error(
+                Object.assign(new Error("SECRET"), { cause: { code: "UND_ERR_SOCKET" } }),
+              );
+            },
+          }),
+        ),
+    );
+
+    const reply = await post(SEARCH, { query: "q" });
+
+    expect(reply.status).toBe(502);
+    expect(json(reply)).toEqual({ error: "Upstream request failed" });
+    expect(vi.mocked(logger.error).mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          /^web-search passthrough search: (upstream fetch|reading the answer) failed: \w+( \(\w+\))?$/,
+        ),
+      ],
+    ]);
   });
 });
 
@@ -705,7 +758,7 @@ describe("a provider that does not answer", () => {
       expect(JSON.parse(reply.body)).toEqual({ error: "Upstream request failed" });
       expect(calls[0]?.signal.aborted).toBe(true);
       expect(logger.error).toHaveBeenCalledWith(
-        "web-search passthrough: upstream fetch failed: Error: upstream timeout after 300000ms",
+        "web-search passthrough search: upstream fetch failed: upstream timeout",
       );
 
       // The client that goes away before the timeout: the call is aborted and nothing is logged.

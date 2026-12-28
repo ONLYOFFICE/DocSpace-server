@@ -1,0 +1,35 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Sample",
+    "description": "The sample API of the tests.",
+    "version": "1"
+  },
+  "paths": {
+    "/api/2.0/files/rooms/{roomId}/quota": {
+      "get": {
+        "summary": "Get the room quota",
+        "description": "Returns the storage quota of the room, in bytes.\n\nA caller without access gets `403`.",
+        "operationId": "getQuota",
+        "parameters": [
+          { "name": "roomId", "in": "path", "required": true, "description": "The room ID.", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "The quota of the room" },
+          "404": { "description": "The room was not found" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Quota": {
+        "type": "object",
+        "description": "A room quota.",
+        "properties": {
+          "value": { "type": "integer", "description": "The quota in bytes; 0 means no limit." }
+        }
+      }
+    }
+  }
+}

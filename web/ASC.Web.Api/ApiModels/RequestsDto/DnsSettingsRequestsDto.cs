@@ -54,8 +54,7 @@ public class DnsSettingsRequestsDto
 
     /// <summary>
     /// Whether the custom domain is put in force. Setting it false clears the mapping and ignores `dnsName`; setting
-    /// it true also stops the previous domain from answering and rewrites any Content Security Policy entry that
-    /// named it.
+    /// it true also stops the previous domain from answering.
     /// </summary>
     /// <example>true</example>
     public bool Enable { get; set; }

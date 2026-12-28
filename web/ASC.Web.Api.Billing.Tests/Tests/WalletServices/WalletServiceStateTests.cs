@@ -54,4 +54,33 @@ public class WalletServiceStateTests(AspireAppFixture fixture) : BaseTest(fixtur
         // Assert
         settings.EnabledServices.Select(service => (int)service).Should().Contain((int)plan);
     }
+
+    // AI search cannot be switched on without AI tools, whose own switch sends the first event.
+    [Fact]
+    public async Task ChangeTenantWalletServiceState_AiSearch_TellsTheClientsOfThePortal()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email);
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
+        await SwitchAsync(TenantWalletService.AITools, true);
+        await WaitForAiConfigEventsAsync(socket, 1);
+
+        // Act & Assert
+        await SwitchAsync(TenantWalletService.AISearch, true);
+        await WaitForAiConfigEventsAsync(socket, 2);
+
+        await SwitchAsync(TenantWalletService.AISearch, false);
+        await WaitForAiConfigEventsAsync(socket, 3);
+    }
+
+    private Task SwitchAsync(TenantWalletService service, bool enabled)
+    {
+        return _paymentApi.ChangeTenantWalletServiceStateAsync(new ChangeWalletServiceStateRequestDto(service, enabled), TestContext.Current.CancellationToken);
+    }
+
+    private static Task WaitForAiConfigEventsAsync(PortalSocket socket, int count)
+    {
+        return socket.WaitForCountAsync("s:change-ai-config", _ => true, count, cancellationToken: TestContext.Current.CancellationToken);
+    }
 }

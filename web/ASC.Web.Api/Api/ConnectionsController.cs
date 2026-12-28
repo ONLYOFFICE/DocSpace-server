@@ -59,14 +59,13 @@ public class ConnectionsController(
     : ControllerBase
 {
     /// <remarks>
-    /// Returns the active connections of the calling user on this portal. Each item is an active sign-in from the last
-    /// year, except one case without a cookie. Any signed-in user can call it, including a guest. The list never shows
-    /// other users' connections, even to a DocSpace admin. The call is read-only. Items come newest first. If the
-    /// request has a portal cookie, its connection comes first. That item shows the browser, platform, IP address, and
-    /// location of this request. The `loginEvent` field holds the ID of that connection. Without the cookie, for
-    /// example with a token in the `Authorization` header, `loginEvent` is 0. Then, if the user has no active
-    /// connections, the list has one item for this request. To end one connection, pass its `id` to `PUT
-    /// api/2.0/security/activeconnections/logout/{loginEventId}`.
+    /// Returns the active connections of the calling user on this portal. The list has the active sign-ins from the
+    /// last year. Any signed-in user can call it, including a guest. The list never shows other users' connections,
+    /// even to a DocSpace admin. The call is read-only. Items come newest first. If the request has a portal cookie,
+    /// its connection comes first. That item shows the browser, platform, IP address, and location of this request. The
+    /// `loginEvent` field holds the ID of that connection. Without the cookie, for example with a token in the
+    /// `Authorization` header, `loginEvent` is 0. If there are also no active sign-ins, the list has one item, for this
+    /// request. To end one connection, pass its `id` to `PUT api/2.0/security/activeconnections/logout/{loginEventId}`.
     /// </remarks>
     /// <summary>
     /// Get active connections
@@ -161,12 +160,12 @@ public class ConnectionsController(
     /// To end the connections of another user, use `PUT api/2.0/security/activeconnections/logoutall/{userId}`.
     /// Every token and cookie issued to the user before the call stops working.
     /// This cannot be undone.
-    /// The response sets a new auth cookie, so a cookie-based caller stays signed in.
+    /// The response sets a new auth cookie. So a cookie-based caller stays signed in.
     /// The call does not change the password or email the link.
     /// The link opens the page that sets the new password through `PUT api/2.0/people/{userId}/password`.
     /// You can repeat the call, but each call makes the earlier link invalid.
-    /// Repeat it with the new cookie, not with the first token.
-    /// If the call fails, it still returns 200 with an empty result, so call it again.
+    /// The first token stops working after the call, so repeat it with the new cookie.
+    /// If the call fails, it still returns 200 with an empty result. Then call it again.
     /// </remarks>
     /// <summary>
     /// Log out and reset password
@@ -253,7 +252,7 @@ public class ConnectionsController(
     /// This cannot be undone, but you can repeat the call.
     /// It returns the display name of the calling user.
     /// If the call fails, it still returns 200 with an empty result.
-    /// Then you cannot tell which connections it ended.
+    /// Then the response does not show which connections it ended.
     /// </remarks>
     /// <summary>
     /// Log out other connections

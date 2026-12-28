@@ -46,9 +46,9 @@ public class DeleteFolderRequest
     public bool DeleteAfter { get; set; }
 
     /// <summary>
-    /// Whether the folder is discarded for good instead of being moved to the "Trash" section: with false it can be
-    /// restored from Trash, with true it cannot be recovered. Inside a room there is no Trash and the deletion is
-    /// final either way.
+    /// Where the folder goes. With `false`, it moves to the trash, from where it can be restored. With `true`, it is
+    /// deleted for good. A folder in the trash or in a connected storage is deleted for good either way. The root
+    /// folder of a connected storage, or a room in it, is only disconnected. A room needs `true`.
     /// </summary>
     /// <example>false</example>
     public bool Immediately { get; set; }

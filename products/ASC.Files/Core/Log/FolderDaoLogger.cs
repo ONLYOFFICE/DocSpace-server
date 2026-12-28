@@ -38,4 +38,7 @@ internal static partial class FolderDaoLogger
 {
     [LoggerMessage(LogLevel.Warning, "The folder index event was not published: action = {action}, folderId = {folderId}, folderIds = {folderIds}")]
     public static partial void WarningPublishFolderIndexEvent(this ILogger logger, FolderIndexAction action, int folderId, string folderIds, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The delete of the chunks of website {websiteId} of a deleted room was not queued, the sweep of marked websites retries")]
+    public static partial void WarningKnowledgeWebsiteVectorsDeletionNotQueued(this ILogger logger, int websiteId, Exception exception);
 }

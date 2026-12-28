@@ -69,6 +69,7 @@ global using ASC.AI.Integration.Assignments;
 global using ASC.AI.Integration.Database;
 global using ASC.AI.Integration.Database.Models;
 global using ASC.AI.Integration.Profiles;
+global using ASC.AI.Integration.WebSearch;
 global using ASC.Api.Core;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Model;

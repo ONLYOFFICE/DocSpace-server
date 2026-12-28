@@ -1441,7 +1441,7 @@ public class Operation
     public string SourceId { get; set; }
 
     /// <summary>
-    /// Type of the entity the AI operation was performed on: Agent, File, Folder, Room or Form.
+    /// Type of the entity the AI operation was performed on: Agent, File, Folder, Room, Form or KnowledgeBase.
     /// </summary>
     /// <example>Agent</example>
     public string SourceType { get; set; }

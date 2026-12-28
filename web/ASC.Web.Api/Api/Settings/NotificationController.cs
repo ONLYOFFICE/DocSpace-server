@@ -43,17 +43,17 @@ public class NotificationController(
 {
     /// <remarks>
     /// Returns whether one kind of notification is turned on for the calling user. Set the kind in the route `type`.
-    /// Kinds 0 and 1 are the new-item badges and the room activity letters. Kinds 2 and 3 are the daily feed digest
-    /// and the tips letters. Any signed-in user can call it, including a guest. The call is read-only and reads only
-    /// the caller's own settings. Badges are on by default. Kinds 1, 2, and 3 are off until
-    /// `POST api/2.0/settings/notification` turns them on. The call returns 400 if `type` is not one of these kinds.
-    /// To list the muted rooms, use `GET api/2.0/settings/notification/rooms`. To list the delivery channels, use
-    /// `GET api/2.0/settings/notification/channels`.
+    /// Kinds 0 and 1 are the new-item badges and the room activity letters. Kinds 2 and 3 are the daily feed digest and
+    /// the tips letters. Any signed-in user can call it, including a guest. The call is read-only and reads only the
+    /// caller's own settings. All four kinds are on by default. To change one, use `POST
+    /// api/2.0/settings/notification`. The call returns 400 if `type` is not one of these kinds. To list the muted
+    /// rooms, use `GET api/2.0/settings/notification/rooms`. To list the delivery channels, use `GET
+    /// api/2.0/settings/notification/channels`.
     /// </remarks>
-    /// <summary>Check notification availability</summary>
+    /// <summary>Get notification status</summary>
     /// <path>api/2.0/settings/notification/{type}</path>
     [Tags("Settings / Notifications")]
-    [SwaggerResponse(200, "The notification kind that was asked for together with the flag that says whether it is switched on for the calling user", typeof(NotificationSettingsDto))]
+    [SwaggerResponse(200, "The notification kind and the flag that shows whether it is on for the calling user", typeof(NotificationSettingsDto))]
     [SwaggerResponse(400, "The `type` is not one of the notification kinds 0-3")]
     [HttpGet("{type}")]
     public async Task<NotificationSettingsDto> GetNotificationSettings(NotificationTypeRequestsDto inDto)
@@ -100,7 +100,7 @@ public class NotificationController(
     /// <summary>Get muted rooms</summary>
     /// <path>api/2.0/settings/notification/rooms</path>
     [Tags("Settings / Notifications")]
-    [SwaggerResponse(200, "The identifiers of the rooms the calling user has silenced", typeof(RoomsNotificationSettingsDto))]
+    [SwaggerResponse(200, "The identifiers of the rooms the calling user has muted", typeof(RoomsNotificationSettingsDto))]
     [HttpGet("rooms")]
     public async Task<RoomsNotificationSettingsDto> GetRoomsNotificationSettings()
     {
@@ -115,14 +115,14 @@ public class NotificationController(
     /// portal room ID or a string ID of a third-party room. The call checks neither that the room exists nor that the
     /// caller can access it. So it stores a mistyped ID as sent. For a muted room, the portal leaves its activity out
     /// of the hourly room digest and the daily feed. It also skips that room's immediate letters. The Files responses
-    /// hide its new-item counters. They stop offering the `mute` action on rooms when badges, room activity, and the
-    /// daily feed are all off. This call still works then. It returns the whole updated list, like
+    /// hide its new-item counters. When badges, room activity, and the daily feed are all off, the Files
+    /// responses offer no `mute` action on rooms. This call still works then. It returns the whole updated list, like
     /// `GET api/2.0/settings/notification/rooms`.
     /// </remarks>
     /// <summary>Mute or unmute a room</summary>
     /// <path>api/2.0/settings/notification/rooms</path>
     [Tags("Settings / Notifications")]
-    [SwaggerResponse(200, "The identifiers of the rooms the calling user has silenced, as the list stands after the change", typeof(RoomsNotificationSettingsDto))]
+    [SwaggerResponse(200, "The identifiers of the rooms the calling user has muted, as the list stands after the change", typeof(RoomsNotificationSettingsDto))]
     [HttpPost("rooms")]
     public async Task<RoomsNotificationSettingsDto> SetRoomsNotificationStatus(RoomsNotificationsSettingsRequestDto inDto)
     {

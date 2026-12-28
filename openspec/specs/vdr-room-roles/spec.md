@@ -165,7 +165,7 @@ part in; a Viewer sees forms but does not fill them. A "configured" form has par
 | See configured forms the member does NOT take part in     | ✔ | ✔ | ✔ | ✔ |   | ✔ |
 | See configured forms the member takes part in             | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Fill the form when their turn has come                    | ✔ | ✔ | ✔ | ✔ | ✔ |   |
-| See complete forms in the room                            | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| See complete forms in the room (a Form Filler: own only)  | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Edit complete forms in the room                           |   |   |   |   |   |   |
 
 #### Scenario: Form Filler sees only forms assigned to them

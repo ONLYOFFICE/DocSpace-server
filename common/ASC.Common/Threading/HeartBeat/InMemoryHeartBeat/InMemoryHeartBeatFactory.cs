@@ -47,7 +47,9 @@ public class InMemoryHeartBeatFactory : IHeartBeatFactory
         TimeSpan pulseInterval,
         CancellationToken cancellationToken = default)
     {
-        if (!InMemoryHeartBeatStore.TryAdd(key, timeout))
+        var owner = Guid.NewGuid();
+
+        if (!InMemoryHeartBeatStore.TryAdd(key, timeout, owner))
         {
             throw new HeartBeatExistsException();
         }
@@ -55,7 +57,7 @@ public class InMemoryHeartBeatFactory : IHeartBeatFactory
         // CA2000: PeriodicTimer is owned and disposed by InMemoryHeartBeat (see InMemoryHeartBeat.DisposeAsync)
 #pragma warning disable CA2000
         var timer = StartPulseLoop(key, timeout, pulseInterval, cancellationToken);
-        var heartBeat = new InMemoryHeartBeat(key, timer);
+        var heartBeat = new InMemoryHeartBeat(key, owner, timer);
 #pragma warning restore CA2000
 
         return ValueTask.FromResult<IHeartBeat>(heartBeat);

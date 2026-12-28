@@ -50,6 +50,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     public const string MetadataSourceId = "source_id";
     public const string MetadataSourceType = "source_type";
     public const string MetadataSourceTitle = "source_title";
+    public const string KnowledgeBaseSourceType = "KnowledgeBase";
     public const string MetadataTotalTokens = "total_tokens";
     public const string MetadataPromptTokens = "prompt_tokens";
     public const string MetadataCompletionTokens = "completion_tokens";
@@ -141,7 +142,17 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     {
         EnsureConfigured();
 
-        return await billingApi.GetCustomerInfoAsync(new BillingPortalRequestDto { PortalId = [portalId] });
+        var customerInfo = await billingApi.GetCustomerInfoAsync(new BillingPortalRequestDto { PortalId = [portalId] });
+
+        // Billing says that a portal is not its customer with an error, so JSON that holds no customer says nothing about
+        // the portal: a caller must not take it for a customer without a payment method.
+        if (customerInfo == null || customerInfo.IsDefault())
+        {
+            throw new PaymentServiceContractException(BillingHttpClientExtension.ServiceName, "POST /billing/GetCustomerInfo", null,
+                new JsonException("The answer holds no customer"));
+        }
+
+        return customerInfo;
     }
 
     public async Task<bool> TopUpDepositAsync(string portalId, decimal amount, string currency,

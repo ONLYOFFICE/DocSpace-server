@@ -43,6 +43,7 @@ public class RoomShareOwnRoleTests(
     : RoomsPermissionsTestBase(fixture)
 {
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85805")]
     public async Task SetRoomSecurity_RoomManagerLoweringOwnRole_IsRefusedAndTheRoleStaysRoomManager()
     {

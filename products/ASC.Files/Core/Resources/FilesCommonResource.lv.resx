@@ -673,6 +673,9 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Telpa aizsargā savu saturu, bet zināšanu bāze šo aizsardzību nesaglabā. Apstipriniet, lai turpinātu</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Vietni neizdevās pievienot. Pārbaudiet, vai adrese ir pareiza un vietne ir publiski pieejama</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metadatus neizdevās lietot visiem ierakstiem. Mēģiniet vēlreiz vēlāk.</value>
   </data>

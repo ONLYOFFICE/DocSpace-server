@@ -574,6 +574,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Knowledge base.
+        /// </summary>
+        public static string AccountingCustomerOperationSourceType_KnowledgeBase {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationSourceType_KnowledgeBase", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Room.
         /// </summary>
         public static string AccountingCustomerOperationSourceType_Room {

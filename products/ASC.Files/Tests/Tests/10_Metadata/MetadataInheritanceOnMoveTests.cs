@@ -132,6 +132,31 @@ public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture, SharedPort
         data.ValueOf(fileMetadata, ClientField).Should().Be(FolderClient, "the file inside the moved folder is stamped by the background pass");
     }
 
+    /// <summary>
+    /// Bug 86625: the pass that stamps the content of a moved folder is not reported by <c>getCascadeProgress</c>, which
+    /// answers a completed operation with no id while the pass runs and after it.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86625")]
+    public async Task MovedFolder_IntoCascadingFolder_ProgressReportsThePassOverItsContent()
+    {
+        var data = await ArrangeAsync(Skip);
+
+        var moving = await CreateFolder($"Moving {data.Suffix}", data.PlainFolderId);
+        var nested = await CreateFile($"nested-{data.Suffix}.docx", moving.Id);
+
+        await MoveAsync([], [moving.Id], data.CascadingFolderId);
+
+        // checked after the pass: the time it runs is too short to be caught reliably
+        var fileMetadata = await PollMetadataAsync(nested.Id, m => data.ValueOf(m, ClientField) == FolderClient, TimeSpan.FromSeconds(30));
+        data.ValueOf(fileMetadata, ClientField).Should().Be(FolderClient, "precondition: the pass over the moved folder has stamped its file");
+
+        var progress = (await _metadataApi.GetCascadeProgressAsync(moving.Id, TestContext.Current.CancellationToken)).Response;
+
+        progress.Id.Should().NotBeNullOrEmpty("the folder has had a pass, and the progress reports the most recent one");
+    }
+
     [Fact]
     public async Task MovedCascadingFolder_IntoOverwriteCascadingFolder_KeepsItsOwnCascadeForItsSubtree()
     {
