@@ -74,7 +74,7 @@ public static class PortalLinkAddress
     /// <summary>The HttpContext item, a <see cref="KnownPortalAddresses"/>, of a portal that has no domain.</summary>
     public const string KnownAddressesItem = "PortalKnownAddresses";
 
-    /// <summary>The HttpContext item, a Uri, of a callback of the editing service whose signature is checked.</summary>
+    /// <summary>The HttpContext item, a Uri, of a callback of the editing service that passed its checks.</summary>
     public const string CallbackOriginItem = "PortalCallbackOrigin";
 
     private const string LocalHost = "localhost";
@@ -91,12 +91,12 @@ public static class PortalLinkAddress
     /// Scheme, host and port for the portal's links.
     /// </summary>
     /// <param name="request">The address the request came by.</param>
-    /// <param name="origin">The address a callback of the editing service names, once its signature is checked (<see cref="CallbackOrigin"/>), or null. It comes before the address of the request, and is used only when it is an address the portal keeps or the portal keeps none.</param>
+    /// <param name="origin">The address a callback of the editing service names, once the callback passed its checks (<see cref="CallbackOrigin"/>), or null. It comes before the address of the request and only chooses among the addresses the portal keeps.</param>
     /// <param name="portalDomain">The portal's domain without the mapped one, as Tenant.GetTenantDomain gives it.</param>
     /// <param name="aliasDomain">The portal's alias under the base domain portals are found by, or null.</param>
     /// <param name="mappedDomain">The portal's mapped domain, with or without a scheme, or null.</param>
     /// <param name="knownAddresses">The addresses of the owner, for a portal without a host of its own.</param>
-    /// <param name="configuredAddress">The address the installation is configured with (<see cref="ConfiguredAddress"/>), or null: the address of a portal without a host of its own while it keeps none.</param>
+    /// <param name="configuredAddress">The address the installation is configured with (<see cref="ConfiguredAddress"/>), or null. For a portal without a host of its own it is the address while the portal keeps none, and a kept address next to the owner's: a request or a callback that names its host gets it.</param>
     public static Uri Choose(Uri request, Uri origin, string portalDomain, string aliasDomain, string mappedDomain, IReadOnlyList<string> knownAddresses, Uri configuredAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -151,25 +151,20 @@ public static class PortalLinkAddress
                 {
                     return Authority(entry);
                 }
-            }
 
-            // a request by the address the installation is configured with keeps it
-            if (configuredAddress != null && IsHost(request, configuredAddress.Host))
-            {
-                return Authority(configuredAddress);
+                // the address the installation is configured with is kept too
+                if (configuredAddress != null && IsHost(candidate, configuredAddress.Host))
+                {
+                    return Authority(configuredAddress);
+                }
             }
 
             return Authority(known[^1]);
         }
 
-        // Nothing to compare with: a portal without a domain whose owner has not opened it yet. A signed callback
-        // names the address the portal wrote into its URL; otherwise the address the installation is configured
-        // with is taken, and without one the address the request came by.
-        if (origin != null && !origin.IsLoopback)
-        {
-            return Authority(origin);
-        }
-
+        // Nothing to compare with: a portal without a domain whose owner has not opened it yet. The address the
+        // installation is configured with is taken, and without one the address the request came by. The address
+        // a callback names is not: it only chooses among kept addresses.
         if (configuredAddress != null)
         {
             return Authority(configuredAddress);
@@ -243,10 +238,12 @@ public static class PortalLinkAddress
     }
 
     /// <summary>
-    /// The address a callback of the editing service names in its origin parameter, once the callback's signature
-    /// is checked (<see cref="TrustCallbackOrigin"/>), or null. The portal wrote the parameter into the callback's
-    /// URL itself, and only the editing service signs a callback; the parameter of any other request names
-    /// nothing for the links.
+    /// The address a callback of the editing service names in its origin parameter, once the callback passed its
+    /// checks (<see cref="TrustCallbackOrigin"/>), or null. The portal wrote the parameter into the callback's URL
+    /// itself. The checks do not prove that the editing service sent the request: whoever may open the file in the
+    /// editor holds the callback's URL and a token signed with the same secret. So the address only chooses among
+    /// the addresses the portal keeps (<see cref="Choose"/>), and the parameter of any other request names nothing
+    /// for the links.
     /// </summary>
     public static Uri CallbackOrigin(HttpContext context)
     {
@@ -254,8 +251,9 @@ public static class PortalLinkAddress
     }
 
     /// <summary>
-    /// Takes the origin parameter of the request as the address its links are built from. To be called only after
-    /// the signature of the editing service is checked.
+    /// Takes the origin parameter of the request as the address its links may be built from. To be called only
+    /// after the checks of a callback of the editing service (the key of the file, and the signature when a secret
+    /// is set).
     /// </summary>
     public static void TrustCallbackOrigin(HttpContext context)
     {

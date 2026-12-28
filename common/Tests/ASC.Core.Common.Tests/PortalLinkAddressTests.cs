@@ -144,13 +144,14 @@ public sealed class PortalLinkAddressTests
     /// <summary>
     /// Until an address of the owner is kept (its browser names one in a request other than a GET) there is nothing
     /// to compare with, and the address the request came by
-    /// is used; a loopback address gives <c>localhost</c>. A signed callback of the editing service gives the
-    /// address it names, which the portal wrote into the callback's URL itself.
+    /// is used; a loopback address gives <c>localhost</c>. The address a callback of the editing service names is
+    /// not taken: it only chooses among addresses the portal keeps, and whoever may open the file in the editor can
+    /// send such a callback.
     /// </summary>
     [Theory]
     [InlineData("http://203.0.113.7:8092/x", "", "http://203.0.113.7:8092/")]
     [InlineData("http://127.0.0.1:8092/x", "", "http://localhost:8092/")]
-    [InlineData("http://internal:8092/x", "https://203.0.113.7:8443", "https://203.0.113.7:8443/")]
+    [InlineData("http://internal:8092/x", "https://203.0.113.7:8443", "http://internal:8092/")]
     public void Choose_PortalWithoutDomainAndKnownAddresses_UsesTheRequest(string request, string origin, string expected)
     {
         var uri = new Uri(request);
@@ -175,6 +176,11 @@ public sealed class PortalLinkAddressTests
         PortalLinkAddress.Choose(new Uri(request), null, "localhost", null, null, [], configured).Should().Be(new Uri(expected));
         // a request by the configured address keeps it, also when the owner's addresses are other ones
         PortalLinkAddress.Choose(new Uri("https://docspace.company.com:8443/x"), null, "localhost", null, null, _known, configured).Should().Be(new Uri(expected));
+        // and so does a callback that names it, whatever address the callback came by
+        PortalLinkAddress.Choose(new Uri("http://internal:8092/x"), new Uri("http://docspace.company.com"), "localhost", null, null, _known, configured).Should().Be(new Uri(expected));
+        PortalLinkAddress.Choose(new Uri("https://203.0.113.7/x"), new Uri("http://docspace.company.com"), "localhost", null, null, _known, configured).Should().Be(new Uri(expected));
+        // an address the callback names is not taken in place of the configured one
+        PortalLinkAddress.Choose(new Uri(request), new Uri("https://another.example.net"), "localhost", null, null, [], configured).Should().Be(new Uri(expected));
         // the owner's addresses and a host of the portal's own come before it
         PortalLinkAddress.Choose(new Uri(request), null, "localhost", null, null, _known, configured).Should().Be(new Uri("http://docspace.lan:8080/"));
         PortalLinkAddress.Choose(new Uri("https://another.example.net/x"), null, Domain, null, null, [], configured).Should().Be(new Uri("https://docs.example.com/"));
@@ -196,8 +202,8 @@ public sealed class PortalLinkAddressTests
     }
 
     /// <summary>
-    /// The origin parameter of a request names an address for the links only after the editing service's signature
-    /// is checked: whoever sends a request chooses the parameter, and only the editing service signs a callback.
+    /// The origin parameter of a request names an address for the links only in a callback of the editing service
+    /// that passed its checks: whoever sends a request chooses the parameter.
     /// </summary>
     [Fact]
     public void CallbackOrigin_OriginParameter_CountsOnlyOnceItIsTrusted()

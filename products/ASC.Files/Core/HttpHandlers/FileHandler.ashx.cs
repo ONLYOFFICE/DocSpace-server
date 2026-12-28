@@ -1590,12 +1590,9 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
             }
         }
 
-        if (!string.IsNullOrEmpty(signatureSecret))
-        {
-            // the signature is checked: the links of this callback are built from the address it names, which the
-            // portal wrote into the callback's URL itself
-            PortalLinkAddress.TrustCallbackOrigin(context);
-        }
+        // the callback passed its checks (the key, and the token when a secret is set): the address it names, which
+        // the portal wrote into the callback's URL itself, may choose among the addresses the portal keeps
+        PortalLinkAddress.TrustCallbackOrigin(context);
 
         // the callback passed its checks (the key, and the token when a secret is set): take the editor's address and user agent from its URL
         MessageSettings.UseCallbackClient(context);
