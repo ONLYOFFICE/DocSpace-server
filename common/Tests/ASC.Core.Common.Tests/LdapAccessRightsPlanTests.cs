@@ -113,6 +113,17 @@ public class LdapAccessRightsPlanTests
                 new LdapAccessRightChange(People, "gone", LdapAccessRightChangeKind.Take)]);
     }
 
+    /// <summary>The giving of the full access may be refused: the rights to take do not wait for it.</summary>
+    [Fact]
+    public void AUserInNoGroup_LosesTheRecordedRights_BeforeTheFullAccessIsGiven()
+    {
+        LdapAccessRightsPlan.Changes(Rights((Documents, "gone"), (Full, "gone")), Rights((Full, "a")), currentUserId: null).Take(3)
+            .Should().Equal(
+                new LdapAccessRightChange(Full, "gone", LdapAccessRightChangeKind.Take),
+                new LdapAccessRightChange(Documents, "gone", LdapAccessRightChangeKind.Take),
+                new LdapAccessRightChange(Full, "a", LdapAccessRightChangeKind.Give));
+    }
+
     [Fact]
     public void ARightGivenByHand_IsTakenFromAUserOfAGroup_WhenHeld()
     {

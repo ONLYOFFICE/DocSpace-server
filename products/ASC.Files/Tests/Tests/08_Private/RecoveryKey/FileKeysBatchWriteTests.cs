@@ -97,6 +97,34 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     /// <summary>
+    /// The call comes with an external link of the first room, which the member only reads through it; the second file is in
+    /// a room where the member creates files.
+    /// </summary>
+    [Fact]
+    public async Task OnALinkOfOneRoom_AFileOfTheMembersOwnRoom_IsWrittenAsInASingleCall()
+    {
+        var linked = await RecoveryRoomOfAnother();
+        var linkedFile = await FileToRecover(linked, linked.RoomId, memberKeyId: null, wrapped: false);
+        var member = await KeyedMember(EmployeeType.User);
+        var (_, ownFile) = await RoomWithFile(member, FileShare.ContentCreator);
+        var link = await OpenedRoomLink(linked, openedBy: member);
+
+        await _filesClient.Authenticate(member);
+        await OnLink(link, async () =>
+        {
+            (await WriteFileKeys(ownFile, (member.Id, "single"))).Status.Should().Be(200);
+
+            var (status, items) = await WriteBatch(new[] { Item(linkedFile, (member.Id, "linked")), Item(ownFile, (member.Id, "batch")) });
+
+            status.Should().Be(200);
+            items.EnumerateArray().Select(ErrorStatus).Should().Equal(403, null);
+        });
+
+        (await StoredKeys(linkedFile, member.Id)).Should().BeEmpty();
+        (await StoredKeys(ownFile, member.Id)).Should().Equal("batch");
+    }
+
+    /// <summary>
     /// The store fails for the second file only: a trigger of the test refuses every new file key row of that file. No
     /// route can make the store fail, and the trigger names one file, so parallel tests are not touched.
     /// </summary>

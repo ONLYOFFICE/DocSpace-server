@@ -48,8 +48,9 @@ public sealed record LdapAccessRightChange(LdapSettings.AccessRight Right, strin
 public static class LdapAccessRightsPlan
 {
     /// <remarks>
-    /// The full access is given first, and taken before the other rights are given, because its loss takes the right to each
-    /// product too (<c>WebItemSecurity.SetProductAdministrator</c>). So only a user whose full access becomes a right to
+    /// The rights of the users in no group are taken first, so a failure to give a right does not leave them. For the
+    /// others the full access is given first, and taken before the other rights are given, because its loss takes the right to
+    /// each product too (<c>WebItemSecurity.SetProductAdministrator</c>). So only a user whose full access becomes a right to
     /// products has a moment without any. A user with the full access keeps the rights to products: they add nothing to it.
     /// </remarks>
     /// <param name="recorded">The rights the last synchronization gave.</param>
@@ -65,9 +66,9 @@ public static class LdapAccessRightsPlan
 
         return
         [
-            .. full.Select(u => new LdapAccessRightChange(LdapSettings.AccessRight.FullAccess, u, LdapAccessRightChangeKind.Give)),
             .. recorded.OrderBy(r => r.Key).SelectMany(r => r.Value.Where(u => u != currentUserId && !wantedUsers.Contains(u))
                 .Select(u => new LdapAccessRightChange(r.Key, u, LdapAccessRightChangeKind.Take))),
+            .. full.Select(u => new LdapAccessRightChange(LdapSettings.AccessRight.FullAccess, u, LdapAccessRightChangeKind.Give)),
             .. wantedUsers.Except(full).SelectMany(u => Enum.GetValues<LdapSettings.AccessRight>()
                 .Where(r => !wanted.TryGetValue(r, out var holders) || !holders.Contains(u))
                 .Select(r => new LdapAccessRightChange(r, u, LdapAccessRightChangeKind.TakeIfHeld))),

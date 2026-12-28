@@ -36,8 +36,9 @@ namespace ASC.Web.Files.Classes;
 /// <summary>
 /// The wraps one call stores for the recovery key. The lock of the key is taken and the key is read with the first wrap,
 /// and both serve the next wraps, so a call that stores many does not take it for each. A wrap that ends when the lock was
-/// held for <see cref="HoldLimit"/> releases it, and the next one takes it and reads the key again: a change of the key
-/// waits for that long and one wrap more, not for the call. No wrap is stored under a key that was changed before it. A
+/// held for <see cref="HoldLimit"/> releases it, and the next one takes it and reads the key again; a call that goes on
+/// with other files asks for the same after each (<see cref="ReleaseAtLimitAsync"/>). So a change of the key waits for
+/// that long and one file more, not for the call. No wrap is stored under a key that was changed before it. A
 /// lock that was not taken fails every later wrap of the call. A key that was not read fails its wrap alone: the next one
 /// tries again.
 /// A release that fails is reported and not thrown, as in <see cref="RecoveryKeyChangeOrder"/>.
@@ -96,10 +97,19 @@ public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock
         }
         finally
         {
-            if (_time.GetElapsedTime(_takenAt) >= HoldLimit)
-            {
-                await DisposeAsync();
-            }
+            await ReleaseAtLimitAsync();
+        }
+    }
+
+    /// <summary>
+    /// Releases the lock when it was held for <see cref="HoldLimit"/>; a later wrap takes it again. For a call that goes on
+    /// with work that stores no wrap.
+    /// </summary>
+    public async ValueTask ReleaseAtLimitAsync()
+    {
+        if (_handle != null && _time.GetElapsedTime(_takenAt) >= HoldLimit)
+        {
+            await DisposeAsync();
         }
     }
 

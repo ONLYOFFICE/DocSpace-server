@@ -860,10 +860,13 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     /// </summary>
     protected Task WhileTheKeySaveIsHeld(Func<Func<Task>, Task> act) => WhileASaveIsHeld(RecoveryKeySettingsId, act);
 
-    /// <summary>The same for the list of the recovery administrators.</summary>
-    protected Task WhileTheAdminsSaveIsHeld(Func<Func<Task>, Task> act) => WhileASaveIsHeld(RecoveryKeyAdminsSettingsId, act);
+    /// <summary>
+    /// The same for the list of the recovery administrators; <paramref name="withTheSave"/> is a statement that takes effect
+    /// together with the held save.
+    /// </summary>
+    protected Task WhileTheAdminsSaveIsHeld(Func<Func<Task>, Task> act, string withTheSave = "") => WhileASaveIsHeld(RecoveryKeyAdminsSettingsId, act, withTheSave);
 
-    private async Task WhileASaveIsHeld(string settingsId, Func<Func<Task>, Task> act)
+    private async Task WhileASaveIsHeld(string settingsId, Func<Func<Task>, Task> act, string withTheSave = "")
     {
         var trigger = $"test_hold_key_save_{TenantId}";
         var marker = $"test_key_save_started_{TenantId}";
@@ -874,6 +877,7 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
                     DO GET_LOCK('{marker}', 0);
                     DO SLEEP(4);
                     DO RELEASE_LOCK('{marker}');
+                    {withTheSave}
                 END IF;
             END
             """);

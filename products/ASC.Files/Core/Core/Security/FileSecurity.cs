@@ -2422,7 +2422,8 @@ public class FileSecurity(
         if (ace == null)
         {
             var cachedRecords = GetCachedRecords<T>();
-            if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
+            // Kept for the entries of one folder. Rooms share a parent and not their records, so a room takes none.
+            if (!isRoom && ((e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                  cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
                 // The record kept for the link the request came on is the caller's alone: it is not taken for another account.
                 (userId == authContext.CurrentAccount.ID && cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value))) &&

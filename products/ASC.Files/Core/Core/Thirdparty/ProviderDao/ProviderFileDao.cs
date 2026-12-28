@@ -832,7 +832,7 @@ internal class ProviderFileDao(
         return Task.FromResult(new List<Guid>());
     }
 
-    public Task<bool> ReplaceFileKeyUnlessCurrentAsync(string fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders)
+    public Task<bool> ReplaceFileKeyUnlessCurrentAsync(string fileId, FileKeyData key, Guid? storedKeyId, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders)
     {
         return Task.FromResult(false);
     }

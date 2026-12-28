@@ -35,7 +35,8 @@ namespace ASC.Files.Worker.Services;
 
 /// <summary>
 /// Deletes the disabled recovery keys whose date has come and tells the portal owner a day before
-/// (<see cref="RecoveryKeyManager.RunDeletionPassAsync"/>). An error of one portal, a record that
+/// (<see cref="RecoveryKeyManager.RunDeletionPassAsync"/>). Takes the users who are no recovery administrators now out of
+/// the stored lists (<see cref="RecoveryKeyManager.RunAdminsPassAsync"/>). An error of one portal, a record that
 /// cannot be read included, does not stop the others and is logged once an hour for the portal; the next pass tries again. Does nothing on an
 /// installation that is not self-hosted, and leaves a portal that is not active until it is.
 /// </summary>
@@ -59,15 +60,26 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
         }
 
         var now = DateTime.UtcNow;
-        var keys = await scope.ServiceProvider.GetRequiredService<SettingsManager>().LoadOfAllTenantsAsync<RecoveryKeySettings>(LogFailure);
+        var settingsManager = scope.ServiceProvider.GetRequiredService<SettingsManager>();
 
-        foreach (var tenantId in keys.Where(k => k.Value.IsDeletionDue(now) || k.Value.IsDeletionNoticeDue(now)).Select(k => k.Key))
+        var keys = await settingsManager.LoadOfAllTenantsAsync<RecoveryKeySettings>(LogFailure);
+        await RunForEachAsync(keys.Where(k => k.Value.IsDeletionDue(now) || k.Value.IsDeletionNoticeDue(now)).Select(k => k.Key),
+            manager => manager.RunDeletionPassAsync(), stoppingToken);
+
+        var admins = await settingsManager.LoadOfAllTenantsAsync<RecoveryKeyAdminsSettings>(LogFailure);
+        await RunForEachAsync(admins.Where(a => a.Value.UserIds is { Count: > 0 }).Select(a => a.Key),
+            manager => manager.RunAdminsPassAsync(), stoppingToken);
+    }
+
+    private async Task RunForEachAsync(IEnumerable<int> tenantIds, Func<RecoveryKeyManager, Task> pass, CancellationToken stoppingToken)
+    {
+        foreach (var tenantId in tenantIds)
         {
             stoppingToken.ThrowIfCancellationRequested();
 
             try
             {
-                await RunAsync(tenantId);
+                await RunAsync(tenantId, pass);
             }
             catch (Exception exception)
             {
@@ -89,7 +101,7 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
 
     private static string GetFailureCacheKey(int tenantId) => $"recovery_key_deletion_failure_{tenantId}";
 
-    private async Task RunAsync(int tenantId)
+    private async Task RunAsync(int tenantId, Func<RecoveryKeyManager, Task> pass)
     {
         CustomSynchronizationContext.CreateContext();
         await using var scope = _scopeFactory.CreateAsyncScope();
@@ -101,6 +113,6 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
         }
 
         await scope.ServiceProvider.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
-        await scope.ServiceProvider.GetRequiredService<RecoveryKeyManager>().RunDeletionPassAsync();
+        await pass(scope.ServiceProvider.GetRequiredService<RecoveryKeyManager>());
     }
 }

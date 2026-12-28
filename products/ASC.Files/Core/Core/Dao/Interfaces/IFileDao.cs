@@ -591,10 +591,11 @@ public interface IFileDao<T>
     /// <summary>
     /// Stores <paramref name="key"/> in place of the key the file holds for its recipient, unless that key was made for
     /// one of <paramref name="currentKeyIds"/> and names none of <paramref name="formerSenders"/> as its sender (see
-    /// <see cref="RecoveryKeyManager.SenderTextOf"/>); false when such a key is there, which is kept. Decided in the store,
-    /// so a key written for one of them since the caller looked is kept too.
+    /// <see cref="RecoveryKeyManager.SenderTextOf"/>); false when such a key is there, which is kept. Decided in the store:
+    /// a key made for another pair than <paramref name="storedKeyId"/>, the pair of the key the caller read, null when it
+    /// read none, was written since then and is kept too, whatever its pair.
     /// </summary>
-    Task<bool> ReplaceFileKeyUnlessCurrentAsync(T fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders);
+    Task<bool> ReplaceFileKeyUnlessCurrentAsync(T fileId, FileKeyData key, Guid? storedKeyId, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders);
 
     /// <summary>
     /// The encrypted current files of the room, at any depth, that hold a key for <paramref name="holderId"/> and none

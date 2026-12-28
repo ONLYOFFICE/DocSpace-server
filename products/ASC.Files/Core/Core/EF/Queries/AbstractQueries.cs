@@ -141,13 +141,13 @@ public partial class FilesDbContext
     }
 
     /// <summary>
-    /// Removes the key the file holds for the user unless it was made for one of the key pairs named and holds none of
-    /// <paramref name="formerSenders"/>.
+    /// Removes the key the file holds for the user when it was made for <paramref name="storedKeyId"/>, unless that is one of
+    /// the key pairs named and the key holds none of <paramref name="formerSenders"/>.
     /// </summary>
     [PreCompileQuery]
-    public Task<int> DeleteFileKeyUnlessUnderAsync(int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders)
+    public Task<int> DeleteFileKeyUnlessUnderAsync(int tenantId, int fileId, Guid userId, Guid storedKeyId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders)
     {
-        return AbstractQueries.DeleteFileKeyUnlessUnderAsync(this, tenantId, fileId, userId, keyIds, formerSenders);
+        return AbstractQueries.DeleteFileKeyUnlessUnderAsync(this, tenantId, fileId, userId, storedKeyId, keyIds, formerSenders);
     }
 
     [PreCompileQuery]
@@ -555,10 +555,10 @@ static file class AbstractQueries
                     .GroupBy(k => k.UserId)
                     .Select(g => new IssuedKeysHolder { UserId = g.Key, Files = g.Count() }));
 
-    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<string>, Task<int>> DeleteFileKeyUnlessUnderAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders) =>
+    public static readonly Func<FilesDbContext, int, int, Guid, Guid, IEnumerable<Guid>, IEnumerable<string>, Task<int>> DeleteFileKeyUnlessUnderAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, Guid userId, Guid storedKeyId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders) =>
             ctx.DbFileKeys
-                .Where(x => x.TenantId == tenantId && x.FileId == fileId && x.UserId == userId)
+                .Where(x => x.TenantId == tenantId && x.FileId == fileId && x.UserId == userId && x.PublicKeyId == storedKeyId)
                 .Where(x => !keyIds.Contains(x.PublicKeyId) ||
                             formerSenders.Contains(x.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength)))
                 .ExecuteDelete());

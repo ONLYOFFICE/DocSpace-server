@@ -3043,7 +3043,7 @@ internal class FileDao(
         return kept;
     }
 
-    public async Task<bool> ReplaceFileKeyUnlessCurrentAsync(int fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders)
+    public async Task<bool> ReplaceFileKeyUnlessCurrentAsync(int fileId, FileKeyData key, Guid? storedKeyId, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var entity = new DbFileKeys
@@ -3064,9 +3064,13 @@ internal class FileDao(
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tx = await context.Database.BeginTransactionAsync();
 
-            // A key made for a current pair stays, so the insert below meets it as a duplicate: two writes at once store
-            // one key, and the other is told it was kept.
-            await context.DeleteFileKeyUnlessUnderAsync(tenantId, fileId, key.UserId, currentKeyIds, formerSenders);
+            // A key made for a current pair, or written since the caller looked, stays, so the insert below meets it as a
+            // duplicate: two writes at once store one key, and the other is told it was kept.
+            if (storedKeyId.HasValue)
+            {
+                await context.DeleteFileKeyUnlessUnderAsync(tenantId, fileId, key.UserId, storedKeyId.Value, currentKeyIds, formerSenders);
+            }
+
             context.DbFileKeys.Add(entity);
             try
             {

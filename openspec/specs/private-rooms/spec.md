@@ -1750,7 +1750,7 @@ listens to the portal's events gets it, a visitor of a link included; the event 
 
 #### Scenario: Refused creation
 
-- **WHEN** a DocSpace admin who is not the portal owner calls `POST privacyroom/recoveryKey`
+- **WHEN** a DocSpace admin who is not a recovery administrator calls `POST privacyroom/recoveryKey`
 - **THEN** no `s:change-recovery-key` event arrives
 
 ### Requirement: The recovery key exists only on a self-hosted installation
@@ -1960,6 +1960,12 @@ of that refusal, store nothing for its file and leave the other items as they ar
 
 - **WHEN** the list names a file the caller may issue keys for and a file of a room where the caller is a Read member
 - **THEN** the second item carries `error` with `statusCode` 403, and the keys of the first file are stored
+
+#### Scenario: Call on a link of one of the rooms
+
+- **WHEN** a member of a room sends, with the key of an external link of another room, a file of the linked room and one of
+  their own room, where they are a Content creator
+- **THEN** the first item carries `error` with `statusCode` 403, and the keys of the second file are stored
 
 #### Scenario: File of an archived room
 
@@ -2487,9 +2493,9 @@ answer, the call still answers 200 and no event arrives. A refused call sends no
 
 ### Requirement: The pin record is deleted with its user
 
-On a self-hosted installation deleting a user's personal data SHALL delete their pin record; when the store refuses
-the deletion, the deletion of the personal data fails as it does when the user's file keys cannot be deleted. On any
-other installation the deletion of a user reads and writes no pin record.
+On a self-hosted installation deleting a user's personal data SHALL delete their pin record, after the rest of that
+data; when the store refuses it, the failure is logged and the deletion of the personal data goes on. On any other
+installation the deletion of a user reads and writes no pin record.
 
 #### Scenario: User deleted
 
@@ -2590,6 +2596,12 @@ returned in `refusedUserIds`; the other entries are handled. A caller's own key 
 - **WHEN** a member deleted their key pair and created one under a new `id`, and a Content creator sends a key for them
   with the new `publicKeyId`
 - **THEN** the key is stored and `refusedUserIds` is empty
+
+#### Scenario: New pair while the call runs
+
+- **WHEN** a Content creator's `PUT files/access` is storing its first file, and a member named in the next one gets a new
+  key pair and a key of that file made for it
+- **THEN** that item names the member in `refusedUserIds`, and the key made for the new pair stays
 
 #### Scenario: Own key
 
@@ -2722,6 +2734,11 @@ without `userIds` MUST answer 400. An empty list answers 200 and leaves the port
 - **WHEN** `userIds` names one DocSpace admin twice and the portal owner
 - **THEN** the answer is 200 with that DocSpace admin once and without the owner in `userIds`
 
+#### Scenario: New portal owner while the call waits
+
+- **WHEN** a user named in `userIds` becomes the portal owner while the call waits for another change of the list
+- **THEN** the answer is 200 with that user as `ownerId` and not in `userIds`, and the stored list does not hold their id
+
 #### Scenario: Not a GUID, or no list
 
 - **WHEN** an entry of `userIds` is not a GUID, or the body has no `userIds`
@@ -2776,6 +2793,12 @@ from the store. The stored list drops the id in the background, or when it is ne
 
 - **WHEN** a listed DocSpace admin is made a room admin and then calls `GET privacyroom/recoveryKey/users/{userId}/rooms`
 - **THEN** the answer is 403, and the portal owner's `GET privacyroom/recoveryKey/admins` no longer names them
+
+#### Scenario: Role lost without an event
+
+- **WHEN** the store no longer has a listed user as a DocSpace admin, no event names them and nobody reads the list
+- **THEN** a background pass, one a minute by default, takes their id off the stored list, and the role given back after
+  that brings no standing back
 
 #### Scenario: Demoted, still an administrator of the documents
 
@@ -3067,6 +3090,11 @@ recovery or its key names a former recovery key as sender, 400 for no current ke
 
 - **WHEN** an item names a `publicKeyId` the user no longer holds
 - **THEN** it carries `error` with `statusCode` 400 and the other items are stored
+
+#### Scenario: New pair while the call runs
+
+- **WHEN** the call is storing its first file, and the user gets a new key pair and a key of the next file made for it
+- **THEN** the item of that file carries `error` with `statusCode` 409, and the key made for the new pair stays
 
 #### Scenario: File of another room, and a file that needs no recovery
 
@@ -3975,13 +4003,13 @@ list already in the settings changes nothing there, and `getFilesSettings` repor
 
 #### Scenario: New routes on SaaS
 
-- **WHEN** the portal owner of a SaaS portal calls each of the eight routes
+- **WHEN** the portal owner of a SaaS portal calls each of these routes
 - **THEN** each answer is 403
 
 #### Scenario: Stored records on SaaS
 
 - **WHEN** the settings of a SaaS portal already hold a recovery key record and a list, and a listed user reads
-  `getFilesSettings` and calls the eight routes
+  `getFilesSettings` and calls these routes
 - **THEN** the settings answer has no `isRecoveryAdmin` and each route answers 403
 
 ### Requirement: A wrong password of a key route is recorded

@@ -6256,7 +6256,7 @@ public class FileStorageService //: IFileStorageService
         var currentKeyIds = managesRoom ? [] : plan.CurrentKeyIds(file.Id, accepted.Select(k => k.UserId).Where(id => id != callerId && storedKeyIds.ContainsKey(id)));
 
         var replacing = new List<FileKeyData>();
-        var replacingFormer = new List<(FileKeyData Entry, List<Guid> CurrentKeyIds)>();
+        var replacingFormer = new List<(FileKeyData Entry, Guid StoredKeyId, List<Guid> CurrentKeyIds)>();
         var firstKeys = new List<FileKeyData>();
 
         foreach (var entry in accepted)
@@ -6274,7 +6274,7 @@ public class FileStorageService //: IFileStorageService
             }
             else if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, currentKeyIds[entry.UserId], managesRoom))
             {
-                replacingFormer.Add((entry, currentKeyIds[entry.UserId]));
+                replacingFormer.Add((entry, storedKeyId, currentKeyIds[entry.UserId]));
             }
             else
             {
@@ -6290,10 +6290,10 @@ public class FileStorageService //: IFileStorageService
                 stored.AddRange(replacing.Select(k => k.UserId));
             }
 
-            // A key over one made for a former pair is replaced only while the stored key is still such a one.
-            foreach (var (entry, keyIds) in replacingFormer)
+            // A key over one made for a former pair is replaced only while the stored key is still the one read.
+            foreach (var (entry, storedKeyId, keyIds) in replacingFormer)
             {
-                if (await FileKeysStoreException.RunAsync(() => fileDao.ReplaceFileKeyUnlessCurrentAsync(file.Id, entry, keyIds, [])))
+                if (await FileKeysStoreException.RunAsync(() => fileDao.ReplaceFileKeyUnlessCurrentAsync(file.Id, entry, storedKeyId, keyIds, [])))
                 {
                     stored.Add(entry.UserId);
                 }

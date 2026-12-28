@@ -279,32 +279,48 @@ public class RecoveryKeyManager(
 
         if (current.Count != stored.Count)
         {
-            await PruneAdminsAsync(ownerId);
+            try
+            {
+                await PruneAdminsAsync();
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.WarningRecoveryAdminsPruneFailed(exception);
+            }
         }
 
         return new RecoveryAdminsList(ownerId, current);
     }
 
     /// <summary>
-    /// Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion does not
-    /// bring it back. Decided under the lock on what is read there; a failure is logged and the next read tries again.
+    /// The background pass over the stored list: takes out the ids that are no recovery administrators now, whether or not
+    /// the event of the change arrived. Takes the lock only when there is such an id.
     /// </summary>
-    private async Task PruneAdminsAsync(Guid ownerId)
+    public async Task RunAdminsPassAsync()
     {
-        try
-        {
-            await RunLockedAsync(async () =>
-            {
-                var latest = await ReadAdminsAsync();
-                var kept = RecoveryAdmins.Current(latest, ownerId, (await StoredActiveAdminsAsync(latest)).Contains);
+        var ownerId = await StoredOwnerIdAsync();
+        var stored = await ReadAdminsAsync();
 
-                return (latest, kept.Count != latest.Count && await SaveAdminsAsync(kept));
-            }, latest => AnnounceAdminsAsync([ownerId, .. latest]));
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        if (RecoveryAdmins.Current(stored, ownerId, (await StoredActiveAdminsAsync(stored)).Contains).Count != stored.Count)
         {
-            logger.WarningRecoveryAdminsPruneFailed(exception);
+            await PruneAdminsAsync();
         }
+    }
+
+    /// <summary>
+    /// Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion does not
+    /// bring it back. Decided under the lock on what is read there; after a failure the next read or pass tries again.
+    /// </summary>
+    private Task PruneAdminsAsync()
+    {
+        return RunLockedAsync(async () =>
+        {
+            var ownerId = await StoredOwnerIdAsync();
+            var latest = await ReadAdminsAsync();
+            var kept = RecoveryAdmins.Current(latest, ownerId, (await StoredActiveAdminsAsync(latest)).Contains);
+
+            return ((ownerId, latest), kept.Count != latest.Count && await SaveAdminsAsync(kept));
+        }, list => AnnounceAdminsAsync([list.ownerId, .. list.latest]));
     }
 
     /// <summary>
@@ -1355,21 +1371,23 @@ public class RecoveryKeyManager(
             throw new ArgumentException(null, nameof(items));
         }
 
+        // The stored keys are read before the pairs: a key written after this read is for a pair the call may not know.
+        var fileDao = daoFactory.GetFileDao<int>();
+        var storedKeyIds = (await fileDao.GetFileKeysOfRecipientsAsync(items!.Select(i => i!.Value.FileId).ToList(), [userId])).ToDictionary(k => k.FileId, k => k.PublicKeyId);
         var keyIds = await HeldKeyIdsAsync(userId);
 
-        if (items!.Count == 0)
+        if (items.Count == 0)
         {
             return [];
         }
 
-        var fileDao = daoFactory.GetFileDao<int>();
         var formerSenders = FormerSendersOf(key);
         var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, formerSenders, key.Id, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
 
         var result = new List<RecoveryWritten>(items.Count);
         try
         {
-            await WriteRecoveryItemsAsync(fileDao, userId, keyIds, formerSenders, targets, items, result);
+            await WriteRecoveryItemsAsync(fileDao, userId, storedKeyIds, keyIds, formerSenders, targets, items, result);
         }
         finally
         {
@@ -1443,8 +1461,8 @@ public class RecoveryKeyManager(
 
     private const string NeedsNoRecovery = "The file needs no recovery for the user";
 
-    private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, List<Guid> keyIds, List<string> formerSenders, Dictionary<int, bool> targets,
-        List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items, List<RecoveryWritten> result)
+    private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, Dictionary<int, Guid> storedKeyIds, List<Guid> keyIds, List<string> formerSenders,
+        Dictionary<int, bool> targets, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items, List<RecoveryWritten> result)
     {
         var failureLogged = false;
         foreach (var (fileId, publicKeyId, privateKeyEnc) in items.Select(i => i!.Value))
@@ -1463,9 +1481,10 @@ public class RecoveryKeyManager(
             {
                 try
                 {
-                    // Decided in the store: a key the user got since the read, for a pair held when the call started, is kept,
-                    // not replaced, unless a former recovery key issued it.
-                    if (!await fileDao.ReplaceFileKeyUnlessCurrentAsync(fileId, new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }, keyIds, formerSenders))
+                    // Decided in the store: the key that was read is replaced when its pair is held no more or a former recovery
+                    // key issued it; a key for another pair, written since the read, is kept.
+                    if (!await fileDao.ReplaceFileKeyUnlessCurrentAsync(fileId, new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc },
+                        storedKeyIds.TryGetValue(fileId, out var storedKeyId) ? storedKeyId : null, keyIds, formerSenders))
                     {
                         error = new() { StatusCode = (int)HttpStatusCode.Conflict, Message = NeedsNoRecovery };
                     }
@@ -1550,21 +1569,23 @@ public class RecoveryKeyManager(
     /// <summary>
     /// Stores <paramref name="userIds"/> as the whole list, under the lock of the key: each id once, without the owner,
     /// every one an active DocSpace admin. For the portal owner or a recovery administrator with their own password, with
-    /// or without a key: the list is checked before the password, its ids after it. A change is recorded with the new
-    /// list and the removed ids, and announced to the owner and to each user of the former or the new list.
+    /// or without a key: the size of the list is checked before the password, its ids after it, and the owner to leave out
+    /// is the one stored by then. A change is recorded with the new list and the removed ids, and announced to the owner
+    /// and to each user of the former or the new list.
     /// </summary>
     public async Task<RecoveryAdminsList> SetAdminsAsync(IReadOnlyCollection<Guid> userIds, string passwordHash)
     {
         await DemandManagerAsync();
 
-        var ownerId = await StoredOwnerIdAsync();
-        var sent = RecoveryAdmins.Normalize(userIds, ownerId);
+        RecoveryAdmins.Normalize(userIds, await StoredOwnerIdAsync());
         await DemandPasswordAsync(passwordHash);
 
-        var (result, _) = await RunLockedAsync(async () =>
+        var result = await RunLockedAsync(async () =>
         {
             await DemandManagerAsync();
 
+            var ownerId = await StoredOwnerIdAsync();
+            var sent = RecoveryAdmins.Normalize(userIds, ownerId);
             var active = await StoredActiveAdminsAsync(sent);
             if (!sent.All(active.Contains))
             {
@@ -1574,20 +1595,20 @@ public class RecoveryKeyManager(
             var stored = await ReadAdminsAsync();
             if (stored.ToHashSet().SetEquals(sent))
             {
-                return ((sent, stored), false);
+                return ((ownerId, sent, stored), false);
             }
 
-            return ((sent, stored), await SaveAdminsAsync(sent));
+            return ((ownerId, sent, stored), await SaveAdminsAsync(sent));
         }, async change =>
         {
             var removed = change.stored.Except(change.sent).ToList();
             await RecordAsync(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent.Concat(removed).ToList()),
                 [AuditIds(change.sent), AuditIds(removed)]);
             await QueueLettersAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyAdminsChangedNotifyAction>);
-            await AnnounceAdminsAsync([ownerId, .. change.sent, .. change.stored]);
+            await AnnounceAdminsAsync([change.ownerId, .. change.sent, .. change.stored]);
         });
 
-        return new RecoveryAdminsList(ownerId, result);
+        return new RecoveryAdminsList(result.ownerId, result.sent);
     }
 
     /// <summary>The caller's pin record read from the store, past the cache: a value saved through another instance is read at once.</summary>

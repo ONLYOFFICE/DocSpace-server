@@ -36,6 +36,6 @@ namespace ASC.Files.Worker.Log;
 
 internal static partial class RecoveryKeyDeletionServiceLogger
 {
-    [LoggerMessage(LogLevel.Error, "The pass over the disabled recovery key of tenant {tenantId} failed; the next one tries again")]
+    [LoggerMessage(LogLevel.Error, "The pass over the recovery key and its administrators of tenant {tenantId} failed; the next one tries again")]
     public static partial void ErrorRecoveryKeyDeletion(this ILogger<RecoveryKeyDeletionService> logger, int tenantId, Exception exception);
 }

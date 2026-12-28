@@ -132,6 +132,27 @@ public class RecoveryKeyWrapsTests
         _steps.Should().Equal("lock", "read", "store", "store", "release", "lock", "read", "store", "release");
     }
 
+    /// <summary>The files after the wrap store none, so the limit is checked after each of them.</summary>
+    [Fact]
+    public async Task ALockHeldForTheLimit_IsReleasedBetweenFilesThatStoreNoWrap()
+    {
+        await using (var wraps = Wraps())
+        {
+            await wraps.StoreAsync(_key.Id, Store(true));
+            _clock.Move(RecoveryKeyWraps.HoldLimit - TimeSpan.FromTicks(1));
+            await wraps.ReleaseAtLimitAsync();
+            _steps.Should().Equal("lock", "read", "store");
+
+            _clock.Move(TimeSpan.FromTicks(1));
+            await wraps.ReleaseAtLimitAsync();
+            _steps.Should().Equal("lock", "read", "store", "release");
+
+            await wraps.ReleaseAtLimitAsync();
+        }
+
+        _steps.Should().Equal("lock", "read", "store", "release");
+    }
+
     [Fact]
     public async Task AKeyChangedWhileTheLockWasReleased_TakesNoFurtherWrap()
     {

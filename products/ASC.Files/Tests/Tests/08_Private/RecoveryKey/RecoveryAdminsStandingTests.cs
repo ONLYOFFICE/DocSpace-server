@@ -230,6 +230,60 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
         (await StoredAdmins()).Should().Equal(kept.Id);
     }
 
+    /// <summary>
+    /// The role is taken in the store alone, so no event names the user, and nobody reads the list. Given back later, it
+    /// brings no standing back.
+    /// </summary>
+    [Fact]
+    public async Task AnAdministratorWhoLostTheRole_LeavesTheStoredList_WithoutAnEventAndARead()
+    {
+        var (demoted, kept) = await TwoListedAdmins();
+
+        await SetStoredRole(removed: 1);
+        (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
+
+        await SetStoredRole(removed: 0);
+        await _filesClient.Authenticate(demoted);
+        (await RecoveryRoute("rooms")).Status.Should().Be(403);
+        (await StoredAdmins()).Should().Equal(kept.Id);
+
+        Task SetStoredRole(int removed) => ExecuteSql($"""
+            UPDATE core_usergroup SET removed = {removed}, last_modified = UTC_TIMESTAMP()
+            WHERE tenant = {TenantId} AND userid = '{demoted.Id}' AND groupid = '{DocSpaceAdminGroupId}';
+            """);
+    }
+
+    /// <summary>
+    /// The portal gets another owner while a call that lists that user waits for an earlier one: the owner is replaced in
+    /// the store together with the save the call waits for.
+    /// </summary>
+    [Fact]
+    public async Task AUserWhoBecomesThePortalOwnerWhileACallThatListsThemWaits_IsNotStored()
+    {
+        var (next, kept) = await TwoListedAdmins();
+        // signed in before, so the switch below asks the server for nothing
+        await _filesClient.Authenticate(kept);
+        await _filesClient.Authenticate(Owner);
+
+        await WhileTheAdminsSaveIsHeld(async saveStarted =>
+        {
+            var ownersCall = SetAdmins(kept.Id);
+            await saveStarted();
+
+            await _filesClient.Authenticate(kept);
+            RecoveryCaller = kept;
+            var waitingCall = SetAdmins(kept.Id, next.Id);
+
+            (await ownersCall).Status.Should().Be(200);
+            var answer = await waitingCall;
+            answer.Status.Should().Be(200);
+            answer.OwnerId.Should().Be(next.Id);
+            answer.UserIds.Should().Equal(kept.Id);
+        }, withTheSave: $"UPDATE tenants_tenants SET owner_id = '{next.Id}' WHERE id = {TenantId};");
+
+        (await StoredAdmins()).Should().Equal(kept.Id);
+    }
+
     [Fact]
     public async Task TheListIsShortened_OnWhatTheStoreHolds()
     {

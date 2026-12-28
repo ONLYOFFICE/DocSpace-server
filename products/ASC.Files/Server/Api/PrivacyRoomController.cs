@@ -567,6 +567,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(409, "The user is the owner of the room or already has a role in it")]
     [SwaggerResponse(422, "The user is a guest")]
+    [SwaggerResponse(500, "The member could not be stored; repeat the call")]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/members")]
     public async Task<RecoveryRoomMemberDto> AddRecoveryRoomMember(AddRecoveryRoomMemberRequestDto inDto)
@@ -602,6 +603,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the user is no room admin or DocSpace admin with a personal key that can be decrypted, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key of a file of the room that has a wrap, or their decrypted key set is not valid")]
+    [SwaggerResponse(500, "The owner could not be stored; repeat the call")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "only when the owner changes")]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/owner")]

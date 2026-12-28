@@ -1521,6 +1521,8 @@ public class FilesControllerCommon(
 
                     result.Add(_itemFailed.Map(item.FileId));
                 }
+
+                await wraps.ReleaseAtLimitAsync();
             }
         }
         finally

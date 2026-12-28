@@ -39456,6 +39456,9 @@
           "422": {
             "description": "The user is a guest"
           },
+          "500": {
+            "description": "The member could not be stored; repeat the call"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -39473,16 +39476,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39591,6 +39584,9 @@
           "409": {
             "description": "The user holds no key of a file of the room that has a wrap, or their decrypted key set is not valid"
           },
+          "500": {
+            "description": "The owner could not be stored; repeat the call"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -39608,16 +39604,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
