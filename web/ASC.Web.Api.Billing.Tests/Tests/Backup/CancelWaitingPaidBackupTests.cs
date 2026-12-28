@@ -42,7 +42,8 @@ public class FullBackupQueueCollection;
 /// <summary>
 /// <c>POST /api/2.0/backup/cancelbackup</c> of a paid backup that has not started yet: it waits for a thread of the
 /// backup worker, or the worker has not taken its request. Such a backup makes no copy, so the portal is not to be
-/// charged for it, and what its payment session reserved is to be given back.
+/// charged for it, and what its payment session reserved is to be given back. Also a second start while a paid backup
+/// waits for a thread: it returns that backup and opens no payment session.
 /// </summary>
 [Trait("Category", "Payments")]
 [Collection(nameof(FullBackupQueueCollection))]
@@ -204,6 +205,36 @@ public class CancelWaitingPaidBackupTests(AspireAppFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task StartBackup_PaidBackupIsRunning_ReturnsItAndOpensNoOtherSession()
+    {
+        var (portal, sessionId, _) = await StartBackupThatWaitsAsync();
+        var running = (await portal.BackupApi.GetBackupProgressAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        OpenAnotherSessionNext(portal);
+
+        var repeated = await StartAsync(portal);
+
+        repeated.TaskId.Should().Be(running.TaskId);
+        repeated.Status.Should().Be(DistributedTaskStatus.Running);
+        Requests(portal, OpenRoute).Should().Be(1, "nothing would close a second session, and it holds the price of a backup until it expires");
+        fixture.Payments.IsSessionClosed(sessionId).Should().BeFalse("the running backup is paid from it");
+        await ExpectTheBackupIsChargedOnceAsync(portal, sessionId);
+    }
+
+    [Fact]
+    public async Task StartBackup_PaidBackupIsRunningAndTheWalletIsEmpty_ReturnsItInsteadOfPaymentRequired()
+    {
+        var (portal, sessionId, _) = await StartBackupThatWaitsAsync();
+        var running = (await portal.BackupApi.GetBackupProgressAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        fixture.Payments.For(portal.TenantId).On(PaymentService.Accounting, "POST", OpenRoute, "{}", HttpStatusCode.PaymentRequired);
+
+        var repeated = await StartAsync(portal);
+
+        repeated.TaskId.Should().Be(running.TaskId);
+        Requests(portal, OpenRoute).Should().Be(1);
+        await ExpectTheBackupIsChargedOnceAsync(portal, sessionId);
+    }
+
+    [Fact]
     public async Task StartBackup_RightAfterTheCancelOfAWaitingBackup_IsANewBackupAndTheOnlyOneMade()
     {
         var (portal, cancelledSessionId, _) = await StartBackupThatWaitsAsync();
@@ -238,6 +269,19 @@ public class CancelWaitingPaidBackupTests(AspireAppFixture fixture) : IAsyncLife
 
         next!.TaskId.Should().NotBe(cancelled!.TaskId);
         await ExpectOnlyTheNextBackupAsync(portal, next.TaskId, cancelledSessionId, nextSessionId);
+    }
+
+    private async Task ExpectTheBackupIsChargedOnceAsync(PortalClients portal, long sessionId)
+    {
+        _threadLostTooEarly.Should().BeFalse("premise: the backup was waiting for a thread all the time");
+        _probeReleased.Set();
+        _threadsReleased.Set();
+
+        await PollAsync(() => Requests(portal, CompleteRoute) > 0, _backupTimeout);
+        fixture.Payments.CallsFor(portal.TenantId)
+            .Where(call => call.Service == PaymentService.Accounting && call.Route == CompleteRoute)
+            .Should().ContainSingle().Which.Body.Should().Contain(sessionId.ToString(CultureInfo.InvariantCulture));
+        fixture.Payments.IsSessionClosed(sessionId).Should().BeFalse();
     }
 
     private async Task ExpectOnlyTheNextBackupAsync(PortalClients portal, string taskId, long cancelledSessionId, long nextSessionId)
