@@ -51,7 +51,7 @@ public sealed class MigrationCancelWaitingParseTests
         using var cache = ServiceHybridCache.Create();
         await using var running = await RunningTaskQueue<MigrationOperation>.StartAsync(maxThreadsCount: 1, cache: cache);
         await using var provider = new ServiceCollection().AddSingleton<IFusionCache>(cache).BuildServiceProvider();
-        var worker = CreateWorker(running, provider);
+        var worker = CreateWorker(running.Queue, provider);
         using var holder = await HoldThreadAsync(running);
         var waiting = await EnqueueParseAsync(running, Portal);
         var other = await EnqueueParseAsync(running, OtherPortal);
@@ -73,7 +73,7 @@ public sealed class MigrationCancelWaitingParseTests
         using var cache = ServiceHybridCache.Create();
         await using var running = await RunningTaskQueue<MigrationOperation>.StartAsync(maxThreadsCount: 1, cache: cache);
         await using var provider = new ServiceCollection().AddSingleton<IFusionCache>(cache).BuildServiceProvider();
-        var worker = CreateWorker(running, provider);
+        var worker = CreateWorker(running.Queue, provider);
         using var holder = await HoldThreadAsync(running);
         var waiting = await EnqueueParseAsync(running, Portal);
 
@@ -85,9 +85,30 @@ public sealed class MigrationCancelWaitingParseTests
         waiting.HasRun.Should().BeTrue();
     }
 
-    private static MigrationWorker CreateWorker(RunningTaskQueue<MigrationOperation> running, IServiceProvider provider)
+    /// <summary>
+    /// The limit of a cancel: it removes the record, and only its message tells the process that holds the job.
+    /// </summary>
+    [Fact]
+    public async Task Stop_ParseWaitsAndTheMessageOfTheCancelIsLost_ItStillRuns()
     {
-        return new MigrationWorker(new FactoryOf(running.Queue), provider, NullLogger<MigrationWorker>.Instance);
+        using var cache = ServiceHybridCache.Create();
+        await using var running = await RunningTaskQueue<MigrationOperation>.StartAsync(maxThreadsCount: 1, cache: cache);
+        await using var provider = new ServiceCollection().AddSingleton<IFusionCache>(cache).BuildServiceProvider();
+        var worker = CreateWorker(running.CreateQueueWithLostMessages(), provider);
+        using var holder = await HoldThreadAsync(running);
+        var waiting = await EnqueueParseAsync(running, Portal);
+
+        await worker.Stop(Portal);
+
+        (await worker.GetStatusAsync(Portal)).Should().BeNull();
+        holder.Release();
+        (await running.WaitForEndAsync(waiting)).Should().Equal(DistributedTaskStatus.Completed);
+        waiting.HasRun.Should().BeTrue();
+    }
+
+    private static MigrationWorker CreateWorker(ASC.Common.Threading.DistributedTaskQueue<MigrationOperation> queue, IServiceProvider provider)
+    {
+        return new MigrationWorker(new FactoryOf(queue), provider, NullLogger<MigrationWorker>.Instance);
     }
 
     private static async Task<Parse> HoldThreadAsync(RunningTaskQueue<MigrationOperation> running)
