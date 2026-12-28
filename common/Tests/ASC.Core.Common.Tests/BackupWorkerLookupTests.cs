@@ -87,6 +87,18 @@ public sealed class BackupWorkerLookupTests
         stand.Jobs.Should().Equal(cancelled, next);
     }
 
+    [Fact]
+    public async Task CancelBackup_ItHasNotEnded_EachMessageSaysThatItIsCancelled()
+    {
+        await using var stand = await Stand.StartAsync();
+        var job = await stand.StartBackupAsync(dump: false);
+        var sent = stand.RecordCancels();
+
+        await stand.Worker.CancelBackupAsync(Portal);
+
+        sent.Should().HaveCount(2).And.OnlyContain(message => message.Id == job.Id && message.CancelRequested);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -160,6 +172,11 @@ public sealed class BackupWorkerLookupTests
         {
             job.Release();
             (await _running.WaitForEndAsync(job)).Should().Equal(expected);
+        }
+
+        public ConcurrentQueue<DistributedTaskCancelation> RecordCancels()
+        {
+            return _running.RecordCancels();
         }
 
         public Task<BackupProgress> GetProgressAsync(bool dump)

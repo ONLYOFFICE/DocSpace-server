@@ -459,7 +459,51 @@ public sealed class DistributedTaskQueueCancelTests
     }
 
     [Fact]
-    public async Task CancelTask_WaitingTaskAndTheMarkCannotBeRead_TheTaskDoesNotRun()
+    public async Task CancelTask_WaitingTaskAndTheMarkCannotBeRead_ItsJobEndsItAtOnceWithACancelledToken()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, cache: InterceptedCache.Create(onMarkRead: () => throw new TimeoutException("the cache does not answer")));
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+
+        await running.Queue.CancelTask(waiting.Task.Id);
+
+        (await running.WaitForEndAsync(waiting.Task)).Should().Equal([DistributedTaskStatus.Canceled], "the only thread is still held");
+        waiting.TokensAtStart.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task DequeueTask_OfACancelledTaskBeforeTheMessageOfItsCancelAndTheMarkCannotBeRead_ItsJobEndsItWithACancelledToken()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, cache: InterceptedCache.Create(onMarkRead: () => throw new TimeoutException("the cache does not answer")));
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+        await running.CreateQueueWithLostMessages().CancelTask(waiting.Task.Id);
+
+        await running.Queue.DequeueTask(waiting.Task.Id, cancelRequested: true);
+
+        (await running.WaitForEndAsync(waiting.Task)).Should().Equal([DistributedTaskStatus.Canceled], "the only thread is still held");
+        waiting.TokensAtStart.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task DeliverCancel_OfThePreviousVersion_TheMarkTellsThatTheWaitingTaskIsCancelled()
+    {
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
+        await using var holder = await HoldThreadAsync(running);
+        var waiting = new Job();
+        await running.Queue.EnqueueTask(waiting.Task);
+        await running.CreateQueueWithLostMessages().CancelTask(waiting.Task.Id);
+
+        await running.DeliverCancelAsync(new DistributedTaskCancelation { Id = waiting.Task.Id, Generation = waiting.Task.Generation });
+
+        (await running.WaitForEndAsync(waiting.Task)).Should().Equal([DistributedTaskStatus.Canceled], "the only thread is still held");
+        waiting.TokensAtStart.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task DequeueTask_WaitingTaskAndTheMarkCannotBeRead_TheTaskDoesNotRun()
     {
         var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
         await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger, cache: InterceptedCache.Create(onMarkRead: () => throw new TimeoutException("the cache does not answer")));
@@ -467,7 +511,7 @@ public sealed class DistributedTaskQueueCancelTests
         var waiting = new Job();
         await running.Queue.EnqueueTask(waiting.Task);
 
-        await running.Queue.CancelTask(waiting.Task.Id);
+        await running.Queue.DequeueTask(waiting.Task.Id);
         await ReleaseAndPassTheChannelAsync(running, holder);
 
         waiting.TokensAtStart.Should().BeEmpty();

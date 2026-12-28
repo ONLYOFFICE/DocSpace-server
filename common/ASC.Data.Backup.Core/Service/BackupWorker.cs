@@ -154,7 +154,7 @@ public class BackupWorker(
 
                     if (await _backupProgressQueue.IsCancelRequested(item.Id))
                     {
-                        await _backupProgressQueue.DequeueTask(item.Id);
+                        await _backupProgressQueue.DequeueTask(item.Id, cancelRequested: true);
                     }
                 }
                 else
@@ -215,7 +215,7 @@ public class BackupWorker(
             await _backupProgressQueue.CancelTask(item.Id);
         }
 
-        await _backupProgressQueue.DequeueTask(item.Id);
+        await _backupProgressQueue.DequeueTask(item.Id, cancelRequested: !item.IsCompleted);
     }
 
     /// <summary>

@@ -52,4 +52,8 @@ public record DistributedTaskCancelation
     /// </summary>
     [ProtoMember(3)]
     public bool Expired { get; set; }
+
+    /// <summary>Whether the task was cancelled, not only dequeued. False from a node of a version without this field.</summary>
+    [ProtoMember(4)]
+    public bool CancelRequested { get; set; }
 }

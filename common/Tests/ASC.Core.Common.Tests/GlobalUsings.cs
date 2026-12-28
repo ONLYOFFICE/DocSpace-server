@@ -366,6 +366,7 @@ global using PortalWelcomeAccess = ASC.Security.Cryptography.PortalWelcomeAccess
 global using PostgresErrorCodes = Npgsql.PostgresErrorCodes;
 global using PostgresException = Npgsql.PostgresException;
 global using ProtoContractAttribute = ProtoBuf.ProtoContractAttribute;
+global using ProtoMemberAttribute = ProtoBuf.ProtoMemberAttribute;
 global using QuotaSocketManager = ASC.Core.Common.Quota.QuotaSocketManager;
 global using RedisChannel = StackExchange.Redis.RedisChannel;
 global using RedisClient = StackExchange.Redis.Extensions.Core.Implementations.RedisClient;

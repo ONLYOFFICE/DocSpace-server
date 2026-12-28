@@ -87,7 +87,7 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         await _queueOfCancel.CancelTask(TaskId);
 
         task.Generation.Should().NotBeNullOrEmpty();
-        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId, Generation = task.Generation });
+        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId, Generation = task.Generation, CancelRequested = true });
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         await _queueOfCancel.DequeueTask(TaskId);
         await _queueOfCancel.CancelTask(TaskId);
 
-        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId }, new DistributedTaskCancelation { Id = TaskId });
+        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId }, new DistributedTaskCancelation { Id = TaskId, CancelRequested = true });
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         await _queueOfCancel.CancelTask(TaskId);
         await _queueOfCancel.DequeueTask(TaskId);
 
-        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId }, new DistributedTaskCancelation { Id = TaskId });
+        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId, CancelRequested = true }, new DistributedTaskCancelation { Id = TaskId });
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         record.Id.Should().Be(TaskId);
         record.Status.Should().Be(DistributedTaskStatus.Running);
         record.Percentage.Should().Be(50);
-        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId });
+        _sent.Should().Equal(new DistributedTaskCancelation { Id = TaskId, CancelRequested = true });
     }
 
     [Fact]
@@ -193,6 +193,24 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         BaseProtobufSerializer.Deserialize<DistributedTaskCancelation>(message).Should().Be(cancelation);
     }
 
+    [Fact]
+    public void Cancelation_OfACancelledTask_SaysSoInFieldFour()
+    {
+        byte[] message = [0x0A, 4, .. "task"u8, 0x20, 1];
+        var cancelation = new DistributedTaskCancelation { Id = "task", CancelRequested = true };
+
+        BaseProtobufSerializer.Serialize(cancelation).Should().Equal(message);
+        BaseProtobufSerializer.Deserialize<DistributedTaskCancelation>(message).Should().Be(cancelation);
+    }
+
+    [Fact]
+    public void Cancelation_OfACancelledTask_IsReadByANodeWithoutTheField()
+    {
+        var message = BaseProtobufSerializer.Serialize(new DistributedTaskCancelation { Id = "task", Generation = "run", CancelRequested = true });
+
+        BaseProtobufSerializer.Deserialize<PreviousCancelation>(message).Should().Be(new PreviousCancelation { Id = "task", Generation = "run" });
+    }
+
     /// <summary>
     /// Leaves the record at the distributed level as a version without the field writes it: without the property, not with a null.
     /// </summary>
@@ -203,6 +221,20 @@ public sealed class DistributedTaskQueueGenerationTests : IDisposable
         var record = entry.AsObject().Select(property => property.Value).OfType<JsonObject>().Single(value => value.ContainsKey("Generation"));
         record.Remove("Generation").Should().BeTrue();
         await _distributed.SetAsync(key, Encoding.UTF8.GetBytes(entry.ToJsonString()), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The message as the previous version declares it.</summary>
+    [ProtoContract]
+    public record PreviousCancelation
+    {
+        [ProtoMember(1)]
+        public string? Id { get; set; }
+
+        [ProtoMember(2)]
+        public string? Generation { get; set; }
+
+        [ProtoMember(3)]
+        public bool Expired { get; set; }
     }
 
     private static ASC.Common.Threading.DistributedTaskProgress NewTask()

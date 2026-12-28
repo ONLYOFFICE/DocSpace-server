@@ -204,7 +204,7 @@ public class DistributedTaskQueue<T>(
         var generation = (await PeekTask(id))?.Generation;
 
         await hybridCache.SetAsync(GetCancelRequestedKey(id), true, _recordDuration);
-        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation }, CacheNotifyAction.Remove);
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation, CancelRequested = true }, CacheNotifyAction.Remove);
     }
 
     /// <summary>
@@ -227,7 +227,9 @@ public class DistributedTaskQueue<T>(
     /// The cancel is meant for the run whose record is read here (<see cref="DistributedTask.Generation"/>); without a
     /// record, or with one that has no generation, it is for whatever task stands under the id when the message arrives.
     /// </summary>
-    public async Task DequeueTask(string id)
+    /// <param name="id">The id of the task.</param>
+    /// <param name="cancelRequested">Whether the task was cancelled before: the two messages can arrive in any order.</param>
+    public async Task DequeueTask(string id, bool cancelRequested = false)
     {
         var generation = (await PeekTask(id))?.Generation;
 
@@ -235,7 +237,7 @@ public class DistributedTaskQueue<T>(
         // never before it - in the other order the removal could wipe the record the cancelled task had just written
         await hybridCache.RemoveAsync(_name + id);
 
-        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation }, CacheNotifyAction.Remove);
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation, CancelRequested = cancelRequested }, CacheNotifyAction.Remove);
 
         logger.TraceEnqueueTask(id, INSTANCE_ID);
     }
@@ -473,7 +475,11 @@ public class DistributedTaskQueueService<T>(
             return;
         }
 
-        EndWaitingTask(distributedTask, queue, () => IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger), logger);
+        EndWaitingTask(
+            distributedTask,
+            queue,
+            () => cancelation.CancelRequested ? Task.FromResult(true) : IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger),
+            logger);
     }
 
     /// <summary>

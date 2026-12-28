@@ -121,6 +121,15 @@ internal sealed class RunningTaskQueue<T> : IAsyncDisposable where T : ASC.Commo
         return _provider.GetRequiredService<ICacheNotify<DistributedTaskCancelation>>().PublishAsync(message, CacheNotifyAction.Remove);
     }
 
+    /// <summary>The cancel messages sent from now on.</summary>
+    public ConcurrentQueue<DistributedTaskCancelation> RecordCancels()
+    {
+        var sent = new ConcurrentQueue<DistributedTaskCancelation>();
+        _provider.GetRequiredService<ICacheNotify<DistributedTaskCancelation>>().Subscribe(sent.Enqueue, CacheNotifyAction.Remove);
+
+        return sent;
+    }
+
     /// <summary>
     /// Waits until the queue has recorded an end of every task, or 10 seconds, and returns the last recorded statuses.
     /// </summary>
