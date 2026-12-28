@@ -35,9 +35,9 @@ namespace ASC.Files.Tests.Tests._05_Features.SearchIndex;
 
 /// <summary>
 /// The hybrid search of the vector store on the OpenSearch of the stack, whose image keeps the plugins the first test
-/// names. The stack has no embedding provider, so no API call reaches that search: the test calls
-/// <c>VectorStoreCollection</c> itself, with the client and the pipeline the services register and the record the
-/// product stores, on a collection of its own.
+/// names. The stack has no embedding provider, so no API call reaches that search: the test writes through
+/// <c>VectorStoreCollection</c> and searches through <c>VectorSearchView</c> itself, with the client and the pipeline
+/// the services register and the record the product stores, on a collection of its own.
 /// </summary>
 [Trait("Category", "Search")]
 [Trait("Feature", "Files")]
@@ -86,9 +86,11 @@ public class HybridSearchEngineTests(
             new ASC.ElasticSearch.Service.Settings(new ASC.Common.Utils.ConfigurationExtension(configuration)));
 
         var name = "autotest_hybrid_" + Guid.NewGuid().ToString("N");
-        var collection = new ASC.ElasticSearch.VectorData.VectorStore(client).GetCollection<ASC.Files.Core.Vectorization.Data.Chunk>(
+        var store = new ASC.ElasticSearch.VectorData.VectorStore(client);
+        var collection = store.GetCollection<ASC.Files.Core.Vectorization.Data.Chunk>(
             name,
             new ASC.ElasticSearch.VectorData.VectorCollectionOptions { Dimension = 3, ModelId = "autotest" });
+        var view = store.GetSearchView<ASC.Files.Core.Vectorization.Data.Chunk>([name]);
 
         var byBoth = Chunk("alpha report", [1f, 0f, 0f]);
         var byTheVector = Chunk("beta notes", [0.9f, 0.1f, 0f]);
@@ -116,7 +118,7 @@ public class HybridSearchEngineTests(
             {
                 found = [];
 
-                await foreach (var chunk in collection.HybridSearchAsync(query, ct))
+                await foreach (var chunk in view.HybridSearchAsync(query, ct))
                 {
                     found.Add(chunk.Id);
                 }
