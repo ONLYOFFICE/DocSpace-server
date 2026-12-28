@@ -251,7 +251,27 @@ public class BaseTest(
         command.Parameters.AddWithValue("@tenant", TenantId);
         command.Parameters.AddWithValue("@link", linkId.ToString());
 
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the link has one record");
+        (await ExecuteWithDeadlockRetryAsync(command)).Should().Be(1, "the link has one record");
+    }
+
+    private const int DeadlockAttempts = 5;
+
+    /// <summary>
+    /// Runs one statement outside a transaction and returns the rows it changed. The classes that run in parallel write to the same tables, and a statement that loses a deadlock to one of them is rolled back whole, so it is run again, up to <see cref="DeadlockAttempts"/> times in all.
+    /// </summary>
+    protected static async Task<int> ExecuteWithDeadlockRetryAsync(MySqlConnector.MySqlCommand command)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            }
+            catch (MySqlConnector.MySqlException exception) when (exception.ErrorCode == MySqlConnector.MySqlErrorCode.LockDeadlock && attempt < DeadlockAttempts)
+            {
+                await Task.Delay(100 * attempt, TestContext.Current.CancellationToken);
+            }
+        }
     }
 
     /// <summary>

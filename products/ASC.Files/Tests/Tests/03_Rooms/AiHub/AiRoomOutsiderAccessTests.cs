@@ -161,7 +161,6 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
     /// still sends callers to <c>withAiFolder=true</c> alone (bug 86104).
     /// </summary>
     [Fact]
-    [Trait("Bug", "86104")]
     public async Task GetRoomsFolder_WithAiFolderAlone_DoesNotListTheInstructionsRoom()
     {
         // Arrange

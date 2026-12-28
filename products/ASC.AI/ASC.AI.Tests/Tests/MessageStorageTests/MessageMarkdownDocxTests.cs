@@ -91,7 +91,7 @@ public class MessageMarkdownDocxTests(AspireAppFixture fixture) : TextToDocxTest
     }
 
     /// <summary>
-    /// The exporter rendered every other construct and stopped at math: <c>$$\frac{A}{B}$$</c> landed in the document
+    /// The exporter renders every other construct and stops at math: <c>$$\frac{A}{B}$$</c> lands in the document
     /// as the literal line <c>\frac{A}{B}</c>. The correct outcome is that the document does not show TeX source.
     /// </summary>
     [Fact]

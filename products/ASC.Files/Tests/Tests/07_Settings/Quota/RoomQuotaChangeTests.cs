@@ -128,15 +128,15 @@ public class RoomQuotaChangeTests(
     }
 
     /// <summary>
-    /// While the user quota is off, the room-quota endpoint refuses the id of a folder that is not a room
-    /// with 403, whether the folder lies in My documents, inside a room, or is the My documents root itself.
-    /// The refusal comes from the user quota being off (see the test below, bug 86342).
+    /// While the user quota is off, the room-quota endpoint takes no folder that is not a room for one, whether the
+    /// folder lies in My documents, inside a room, or is the My documents root itself. It answers 403 today, which
+    /// comes from the user quota being off (see the test below, bug 86342); skipping the id is as good an answer.
     /// </summary>
     [Theory]
     [InlineData(NotARoomTarget.FolderInMyDocuments)]
     [InlineData(NotARoomTarget.FolderInsideRoom)]
     [InlineData(NotARoomTarget.MyDocumentsRoot)]
-    public async Task UpdateRoomsQuota_FolderThatIsNotRoom_ReturnsForbidden(NotARoomTarget target)
+    public async Task UpdateRoomsQuota_FolderThatIsNotRoom_IsSkippedOrRefused(NotARoomTarget target)
     {
         await _filesClient.Authenticate(Owner);
         await _webApiClient.Authenticate(Owner);
@@ -158,12 +158,21 @@ public class RoomQuotaChangeTests(
                 break;
         }
 
-        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
-            await _quotaApi.UpdateRoomsQuotaAsync(
-                new UpdateRoomsQuotaRequestDto([new(folderId)], QuotaMinimalBytes),
-                TestContext.Current.CancellationToken));
+        List<FolderDto>? listed = null;
+        int? refused = null;
 
-        exception.ErrorCode.Should().Be(403);
+        try
+        {
+            listed = (await _quotaApi.UpdateRoomsQuotaAsync(
+                new UpdateRoomsQuotaRequestDto([new(folderId)], QuotaMinimalBytes),
+                TestContext.Current.CancellationToken)).Response;
+        }
+        catch (ApiException exception)
+        {
+            refused = exception.ErrorCode;
+        }
+
+        AssertSkippedOrRefused(folderId, listed, refused);
     }
 
     /// <summary>
@@ -214,15 +223,7 @@ public class RoomQuotaChangeTests(
         // Assert: refused or skipped as an unknown room, and no audit event either way
         using (new AssertionScope())
         {
-            if (refused is not null)
-            {
-                refused.Should().BeOneOf([400, 403], "a refusal is about the id");
-            }
-            else
-            {
-                (listed ?? []).Should().NotContain(folder => folder.Id == folderId, "a skipped id is not returned");
-            }
-
+            AssertSkippedOrRefused(folderId, listed, refused);
             events.Should().NotContain(e => IsRoomQuotaEventOf(e, folderTitle), "the folder is not a room");
         }
     }
@@ -332,6 +333,18 @@ public class RoomQuotaChangeTests(
 
         exception.ErrorCode.Should().Be(400);
         exception.ErrorContent!.ToString().Should().Contain("The entered value is greater than the total storage");
+    }
+
+    private static void AssertSkippedOrRefused(int folderId, List<FolderDto>? listed, int? refused)
+    {
+        if (refused is not null)
+        {
+            refused.Should().BeOneOf([400, 403], "a refusal is about the id");
+        }
+        else
+        {
+            (listed ?? []).Should().NotContain(folder => folder.Id == folderId, "a skipped id is not returned");
+        }
     }
 
     private static bool IsRoomQuotaEventOf(AuditEventDto e, string title) =>

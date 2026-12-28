@@ -116,6 +116,6 @@ public class RecentRetentionTests(
         command.Parameters.AddWithValue("@entryId", fileId.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@flag", RecentTagFlag);
 
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        (await ExecuteWithDeadlockRetryAsync(command)).Should().Be(1);
     }
 }

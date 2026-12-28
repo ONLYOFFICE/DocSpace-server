@@ -99,7 +99,7 @@ public class PromptIsolationTests(AspireAppFixture fixture) : PromptsTestBase(fi
     }
 
     /// <summary>
-    /// The data is safe (the store is scoped, so nothing is removed), but the call used to answer 200 <c>{success: true}</c>:
+    /// The data is safe (the store is scoped, so nothing is removed), but the call answers 200 <c>{success: true}</c>:
     /// a caller cannot tell "deleted" from "not yours", and the neighbouring update and move on the same id do report
     /// "not found". The call must not report success.
     /// </summary>

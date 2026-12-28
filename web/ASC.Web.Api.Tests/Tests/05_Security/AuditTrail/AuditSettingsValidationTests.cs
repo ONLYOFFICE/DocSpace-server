@@ -134,7 +134,7 @@ public class AuditSettingsValidationTests(
     }
 
     /// <summary>
-    /// H4: a request without <c>settings</c> was reported as an out-of-range <c>LoginHistoryLifeTime</c>
+    /// H4: a request without <c>settings</c> is reported as an out-of-range <c>LoginHistoryLifeTime</c>
     /// rather than as a missing body.
     /// </summary>
     [Fact]

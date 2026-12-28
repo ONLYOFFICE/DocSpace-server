@@ -59,8 +59,8 @@ public class PublishedEnumSchemaTests
 
     /// <summary>
     /// Bug 86407: <see cref="WebhookTrigger"/> holds values up to 2^30 and beyond it (agent, skill set, knowledge base,
-    /// download triggers); the integer variant took only the values that fit an <c>int</c> and dropped the others from
-    /// its enum and its description, while <c>x-enum-varnames</c> kept every name, so the SDKs have no such members.
+    /// download triggers); the integer variant takes only the values that fit an <c>int</c> and drops the others from
+    /// its enum and its description, while <c>x-enum-varnames</c> keeps every name, so the SDKs have no such members.
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]

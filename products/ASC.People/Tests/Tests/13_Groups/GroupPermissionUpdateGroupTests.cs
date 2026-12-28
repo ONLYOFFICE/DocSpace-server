@@ -54,7 +54,7 @@ public class GroupPermissionUpdateGroupTests(
         exception.ErrorCode.Should().Be(404);
     }
 
-    // POST rejects a spaces-only groupName with 400 (bug 81421); PUT had no such check and saved "   " as the name.
+    // POST rejects a spaces-only groupName with 400 (bug 81421); PUT has no such check and saves "   " as the name.
     [Fact]
     [Trait("Category", "Bug")]
     [Trait("Bug", "85640")]

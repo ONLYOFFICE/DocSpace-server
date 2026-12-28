@@ -39,7 +39,8 @@ namespace ASC.Data.Backup.Tests.Tests.History;
 /// </summary>
 public class BackupHistoryUnreachableStorageTests(AspireAppFixture fixture) : BackupFunctionalTestBase(fixture)
 {
-    private static readonly TimeSpan _storageTimeout = TimeSpan.FromSeconds(60);
+    // DocSpace keeps what it read of a third-party folder, a "not found" included, for a minute (ProviderInfoHelper._cacheExpiration), so a record hidden during the outage may come back only after that
+    private static readonly TimeSpan _historyTimeout = TimeSpan.FromMinutes(2);
 
     [Fact]
     [Trait("Category", "Bug")]
@@ -55,6 +56,10 @@ public class BackupHistoryUnreachableStorageTests(AspireAppFixture fixture) : Ba
         Assert.SkipWhen(
             nextcloudUrl == "" || adminLogin == "" || adminPassword == "",
             "Nextcloud is not configured: set NEXTCLOUD_URL, NEXTCLOUD_LOGIN and NEXTCLOUD_PASSWORD.");
+
+        Assert.SkipWhen(
+            Fixture.OnMonolithStack,
+            "The Monolith writes the backup and reads the history in one process, so the history may read the archive from the memory the backup filled and miss the outage.");
 
         var origin = nextcloudUrl[..nextcloudUrl.IndexOf("/remote.php/", StringComparison.Ordinal)];
         var login = $"bkp{Guid.NewGuid():N}"[..20];
@@ -104,15 +109,14 @@ public class BackupHistoryUnreachableStorageTests(AspireAppFixture fixture) : Ba
             var duringOutage = await ReadHistoryIdsAsync();
 
             await SetNextcloudUserEnabledAsync(admin, login, enabled: true);
+            (await CanSignInAsync(origin, davUrl, login, password)).Should().BeTrue("the storage accepts the account again");
 
-            var storageReadAgain = await WaitForBackupStorageAsync(folder.Response.Id?.ToString());
-            var afterOutage = await ReadHistoryIdsAsync();
+            var afterOutage = await WaitForHistoryRecordAsync(job.TaskId);
 
             // Assert
-            storageReadAgain.Should().BeTrue("DocSpace reads the backup storage again once the storage accepts the account");
             afterOutage.Should().Contain(
                 job.TaskId,
-                "the archive never left the storage, so its record is back once the storage answers again (during the outage the history held {0})",
+                "the archive never left the storage, so its record is back once the storage answers and what DocSpace remembered of the outage has expired (during the outage the history held {0})",
                 duringOutage.Contains(job.TaskId) ? "the record" : "no record");
         }
         finally
@@ -159,19 +163,18 @@ public class BackupHistoryUnreachableStorageTests(AspireAppFixture fixture) : Ba
         return answer.IsSuccessStatusCode;
     }
 
-    // The answer is empty while DocSpace cannot read the storage.
-    private async Task<bool> WaitForBackupStorageAsync(string? folderId)
+    /// <summary>Polls the history until it holds the record or the deadline passes; returns the ids of the last read.</summary>
+    private async Task<List<string>> WaitForHistoryRecordAsync(string taskId)
     {
-        var deadline = DateTime.UtcNow + _storageTimeout;
+        var deadline = DateTime.UtcNow + _historyTimeout;
 
         while (true)
         {
-            var storage = (await _thirdPartyIntegrationApi.GetBackupThirdPartyAccountAsync(TestContext.Current.CancellationToken)).Response;
-            var reached = storage?.Id?.ToString() == folderId;
+            var ids = await ReadHistoryIdsAsync();
 
-            if (reached || DateTime.UtcNow >= deadline)
+            if (ids.Contains(taskId) || DateTime.UtcNow >= deadline)
             {
-                return reached;
+                return ids;
             }
 
             await Task.Delay(2_000, TestContext.Current.CancellationToken);

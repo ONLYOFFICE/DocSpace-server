@@ -62,7 +62,7 @@ public class TerminateRunningOperationsTests(
 
         // Assert
         result.Should().NotBeNull();
-        var record = await FinishedRecord(op.Id);
+        var record = await FinishedRecord(op.Id, result);
         record.Progress.Should().Be(100);
         record.Error.Should().NotBeNullOrEmpty("the cancellation is reported in error");
 
@@ -88,8 +88,7 @@ public class TerminateRunningOperationsTests(
         var room = await CreateCustomRoom("Autotest Terminate Status Room");
         var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
         await PollOperation(op.Id, o => o.Progress >= 10);
-        await Terminate(op.Id);
-        var record = await FinishedRecord(op.Id);
+        var record = await FinishedRecord(op.Id, await Terminate(op.Id));
 
         // premise: the record is the cancelled one
         record.Error.Should().NotBeNullOrEmpty();
@@ -109,8 +108,7 @@ public class TerminateRunningOperationsTests(
         await PollOperation(op.Id, o => o.Progress >= 15);
 
         // Act
-        await Terminate(op.Id);
-        await FinishedRecord(op.Id);
+        await FinishedRecord(op.Id, await Terminate(op.Id));
 
         // Assert
         var inDest = await Settled(() => CountFiles(room.Id));
@@ -131,8 +129,7 @@ public class TerminateRunningOperationsTests(
         await PollOperation(op.Id, o => o.Progress >= 15);
 
         // Act
-        await Terminate(op.Id);
-        await FinishedRecord(op.Id);
+        await FinishedRecord(op.Id, await Terminate(op.Id));
 
         // Assert
         (await CountFiles(folderId)).Should().Be(LongFiles);
@@ -155,12 +152,13 @@ public class TerminateRunningOperationsTests(
         await PollOperation(op.Id, o => o.Progress >= 10);
 
         // Act
-        await Terminate(op.Id);
+        var result = await Terminate(op.Id);
 
         // Assert: a cancelled download is reported differently from a cancelled copy, so only what must hold either
         // way is asserted: no sample carries an archive address, and the record ends finished or is gone. The
-        // terminate leaves the record for the worker to end, and the read that hands the final state out removes it
-        var samples = new List<FileOperationDto>();
+        // terminate leaves the record for the worker to end, and the read that hands the final state out removes it;
+        // the answer of the terminate is such a read too
+        var samples = result.FindAll(o => o.Id == op.Id);
         var deadline = DateTime.UtcNow.AddSeconds(30);
         FileOperationDto? record;
 
@@ -208,11 +206,11 @@ public class TerminateRunningOperationsTests(
         var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
 
         // Act
-        await Terminate(op.Id);
+        var result = await Terminate(op.Id);
 
         // Assert - the record is read first, as a status read hands a finished one out; the files are counted once
         // nothing runs, so a copy that ignored the cancel has had its time to finish
-        var record = await FinishedRecord(op.Id);
+        var record = await FinishedRecord(op.Id, result);
         await ExpectNothingRunning();
         (await Settled(() => CountFiles(room.Id))).Should().BeLessThan(40);
         (await CountFiles(folderId)).Should().Be(40);
@@ -287,8 +285,7 @@ public class TerminateRunningOperationsTests(
         var room = await CreateCustomRoom("Autotest Terminate Twice Room");
         var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
         await PollOperation(op.Id, o => o.Progress >= 10);
-        await Terminate(op.Id);
-        await FinishedRecord(op.Id);
+        await FinishedRecord(op.Id, await Terminate(op.Id));
         var landed = await Settled(() => CountFiles(room.Id));
 
         // Act
@@ -318,7 +315,7 @@ public class TerminateRunningOperationsTests(
 
         // Act
         var result = await Terminate(" ");
-        var done = await FinishedRecord(op.Id);
+        var done = await FinishedRecord(op.Id, result);
 
         // Assert
         result.Should().NotBeNull();
@@ -336,14 +333,17 @@ public class TerminateRunningOperationsTests(
         var room = await CreateCustomRoom("Autotest Terminate Junk Room");
         var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
 
+        var answered = new List<FileOperationDto>();
+
         // Act & Assert
         foreach (var id in new[] { "00000000-0000-0000-0000-000000000000", "abc", "0", "-1", new string('x', 300), "%00", "../fileops", "'; drop table" })
         {
             var result = await Terminate(id);
             result.Should().NotBeNull($"id {id[..Math.Min(24, id.Length)]}");
+            answered.AddRange(result);
         }
 
-        var done = await FinishedRecord(op.Id);
+        var done = await FinishedRecord(op.Id, answered);
         done.Error.Should().BeNullOrEmpty();
         done.Progress.Should().Be(100);
         done.Status.Should().Be(DistributedTaskStatus.Completed);
@@ -365,12 +365,12 @@ public class TerminateRunningOperationsTests(
         await PollOperation(copy.Id, o => o.Progress >= 10);
 
         // Act
-        await Terminate(copy.Id);
+        var result = await Terminate(copy.Id);
 
         // Assert
-        var copyRecord = await FinishedRecord(copy.Id);
+        var copyRecord = await FinishedRecord(copy.Id, result);
         copyRecord.Error.Should().NotBeNullOrEmpty();
-        var dupRecord = await FinishedRecord(dup.Id);
+        var dupRecord = await FinishedRecord(dup.Id, result);
         dupRecord.Error.Should().BeNullOrEmpty();
         dupRecord.Status.Should().Be(DistributedTaskStatus.Completed);
         (await Settled(() => CountFiles(room.Id))).Should().BeLessThan(LongFiles);
@@ -402,8 +402,8 @@ public class TerminateRunningOperationsTests(
 
         // Assert
         result.Should().NotBeNull();
-        var copyRecord = await FinishedRecord(copy.Id);
-        var dupRecord = await FinishedRecord(dup.Id);
+        var copyRecord = await FinishedRecord(copy.Id, result);
+        var dupRecord = await FinishedRecord(dup.Id, result);
         copyRecord.Error.Should().NotBeNullOrEmpty();
         dupRecord.Error.Should().NotBeNullOrEmpty();
         (await Settled(() => CountFiles(room.Id))).Should().BeLessThan(LongFiles);

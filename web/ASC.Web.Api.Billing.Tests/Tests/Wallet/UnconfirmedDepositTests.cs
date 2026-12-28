@@ -52,6 +52,15 @@ public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixtur
         }
         """;
 
+    private const string DepositRoute = "/billing/Deposit";
+    private const string BalanceRoute = "/customer/by-name/{portalId}/balance";
+
+    // TariffService._balancePollDeadline, the longest a deposit waits to show on the balance, and a second for the last read of that poll
+    private static readonly TimeSpan _balancePollEnd = TimeSpan.FromSeconds(31);
+
+    // the poller comes back every Constants.PaymentStubTopUpPeriod; the rest is for a busy machine
+    private static readonly TimeSpan _furtherPassesTimeout = TimeSpan.FromMinutes(2);
+
     /// <summary>
     /// W18, bug 86410: the automatic top-up takes an accepted but unconfirmed deposit for done and stays on, so its next pass
     /// charges again while the balance still shows the old amount.
@@ -66,7 +75,7 @@ public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixtur
         var deposited = 0;
 
         Payments.Customer(Owner.Email).Balance(5m)
-            .On(PaymentService.Billing, "POST", "/billing/Deposit", _ =>
+            .On(PaymentService.Billing, "POST", DepositRoute, _ =>
             {
                 Interlocked.Exchange(ref deposited, 1);
 
@@ -80,15 +89,15 @@ public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixtur
 
         try
         {
-            // Act: the first deposit, then its balance poll (15 retries a second apart, within 30 s) and two passes of
-            // the poller after it
+            // Act: the first deposit, then its balance poll and further passes of the poller over the portal
             var first = await WaitForDepositsAsync(1, TimeSpan.FromSeconds(60));
             first.Should().BeGreaterThanOrEqualTo(1, "the balance is below the minimum, so the poller tops it up");
 
-            var deposits = await WaitForDepositsAsync(2, TimeSpan.FromSeconds(30) + Constants.PaymentStubTopUpPeriod * 2);
+            var (deposits, readsAfterPoll) = await WaitForSecondDepositOrFurtherPassesAsync();
 
             // Assert
             deposits.Should().Be(1, "the first deposit was accepted and may still reach the balance, so charging again risks a double charge");
+            readsAfterPoll.Should().BeGreaterThanOrEqualTo(FurtherReads, "the poller has to come back to the portal before the absence of a second deposit says anything");
         }
         finally
         {
@@ -110,11 +119,46 @@ public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixtur
 
         while (true)
         {
-            var count = PaymentCalls.Count(c => c.Route == "/billing/Deposit");
+            var count = PaymentCalls.Count(c => c.Route == DepositRoute);
 
             if (count >= atLeast || DateTime.UtcNow >= deadline)
             {
                 return count;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+    }
+
+    // A pass reads the balance once, and a pass that charges reads it again before the deposit and then polls it, so the third read after the first deposit's poll comes after the deposit of the pass that made the first one, if it makes any.
+    private const int FurtherReads = 3;
+
+    /// <summary>
+    /// Waits for a second deposit, or for <see cref="FurtherReads"/> balance reads after the poll of the first deposit is over; returns the deposits and those reads as of the last look at the calls.
+    /// </summary>
+    private async Task<(int Deposits, int ReadsAfterPoll)> WaitForSecondDepositOrFurtherPassesAsync()
+    {
+        var pollEnd = DateTime.UtcNow + _balancePollEnd;
+        var deadline = pollEnd + _furtherPassesTimeout;
+        int? readsAtPollEnd = null;
+
+        while (true)
+        {
+            var now = DateTime.UtcNow;
+            var calls = PaymentCalls;
+            var deposits = calls.Count(c => c.Route == DepositRoute);
+            var reads = calls.Count(c => c.Route == BalanceRoute);
+
+            if (now >= pollEnd)
+            {
+                readsAtPollEnd ??= reads;
+            }
+
+            var readsAfterPoll = reads - (readsAtPollEnd ?? reads);
+
+            if (deposits >= 2 || readsAfterPoll >= FurtherReads || now >= deadline)
+            {
+                return (deposits, readsAfterPoll);
             }
 
             await Task.Delay(1000, TestContext.Current.CancellationToken);

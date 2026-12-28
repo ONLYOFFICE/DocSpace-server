@@ -105,20 +105,23 @@ public class CancelBackupWaitingJobTests(
 
             await ReleaseAsync(blockers, sink);
 
+            // a portal whose blocker is still on record as running would be answered with that job, and no marker queued
+            foreach (var blocker in blockers)
+            {
+                (await WaitForJobAsync(blocker.BackupApi, job => job is null || job.IsCompleted)).Should().BeTrue("a released blocker ends");
+            }
+
             // markers: one backup per thread, started in a row, so each thread gets one behind its share of the queue
             // (the queue hands jobs to its threads in turn, and the class runs alone); once all are archived, a cancelled
             // job still in the queue has run before them
-            var markers = new List<(PortalClients Portal, string TaskId)>();
+            foreach (var blocker in blockers)
+            {
+                await blocker.BackupApi.StartBackupAsync(new StartBackupRequestDto { StorageType = BackupStorageType.DataStore }, ct);
+            }
 
             foreach (var blocker in blockers)
             {
-                var marker = await blocker.BackupApi.StartBackupAsync(new StartBackupRequestDto { StorageType = BackupStorageType.DataStore }, ct);
-                markers.Add((blocker, marker.Response.TaskId));
-            }
-
-            foreach (var (portal, markerId) in markers)
-            {
-                (await WaitForArchiveAsync(portal.BackupApi, markerId)).Should().BeTrue(
+                (await WaitForArchiveAsync(blocker.BackupApi)).Should().BeTrue(
                     "every marker has to be archived before the history is read");
             }
 
@@ -158,20 +161,20 @@ public class CancelBackupWaitingJobTests(
         try
         {
             started = await portal.BackupApi.StartBackupAsync(
-            new StartBackupRequestDto
-            {
-                StorageType = BackupStorageType.ThirdPartyConsumer,
-                StorageParams =
-                [
-                    new ItemKeyValuePairObjectObject("module", "s3"),
-                    new ItemKeyValuePairObjectObject("bucket", bucket),
-                    new ItemKeyValuePairObjectObject("region", "us-east-1"),
-                    new ItemKeyValuePairObjectObject("serviceurl", sink.Url),
-                    new ItemKeyValuePairObjectObject("forcepathstyle", "true"),
-                    new ItemKeyValuePairObjectObject("usehttp", "true")
-                ]
-            },
-            ct);
+                new StartBackupRequestDto
+                {
+                    StorageType = BackupStorageType.ThirdPartyConsumer,
+                    StorageParams =
+                    [
+                        new ItemKeyValuePairObjectObject("module", "s3"),
+                        new ItemKeyValuePairObjectObject("bucket", bucket),
+                        new ItemKeyValuePairObjectObject("region", "us-east-1"),
+                        new ItemKeyValuePairObjectObject("serviceurl", sink.Url),
+                        new ItemKeyValuePairObjectObject("forcepathstyle", "true"),
+                        new ItemKeyValuePairObjectObject("usehttp", "true")
+                    ]
+                },
+                ct);
         }
         catch (ApiException exception) when (exception.ErrorCode == 400)
         {
@@ -208,10 +211,9 @@ public class CancelBackupWaitingJobTests(
     }
 
     /// <summary>
-    /// Polls the backup history of a portal until it holds the archive of <paramref name="taskId"/>. The progress of a
-    /// blocker portal cannot be used: it answers the first job of the portal, and the cancelled blocker may be that one.
+    /// Polls the backup history of a blocker portal until it holds an archive. That archive is the marker's: the blocker was cancelled before it stored anything. The marker is not looked for by its id, since both startbackup and the progress answer with the first job of the portal, and the ended blocker may be that one.
     /// </summary>
-    private static async Task<bool> WaitForArchiveAsync(BackupApi api, string taskId)
+    private static async Task<bool> WaitForArchiveAsync(BackupApi api)
     {
         var deadline = DateTime.UtcNow + _markerTimeout;
 
@@ -219,7 +221,7 @@ public class CancelBackupWaitingJobTests(
         {
             var history = (await api.GetBackupHistoryAsync(cancellationToken: TestContext.Current.CancellationToken)).Response ?? [];
 
-            if (history.Any(record => record.Id.ToString() == Canonical(taskId)))
+            if (history.Count > 0)
             {
                 return true;
             }

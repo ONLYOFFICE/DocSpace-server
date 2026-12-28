@@ -70,7 +70,6 @@ public class TerminateQueuedCopyTests(
         var (blockerSource, _) = await Seed(myDocs, "Autotest Terminate Blocker", BlockerFiles);
         var blockers = new List<string>();
         var slowestTake = TimeSpan.Zero;
-        string opId;
 
         try
         {
@@ -87,7 +86,7 @@ public class TerminateQueuedCopyTests(
                 taken.Progress.Should().BeGreaterThan(0, "a thread has taken the long copy");
             }
 
-            opId = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy).Id;
+            var opId = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy).Id;
 
             // premise: no thread takes the copy, watched twice as long as the slowest long copy took to show progress;
             // more threads than CopyQueueThreads fail here
@@ -112,21 +111,19 @@ public class TerminateQueuedCopyTests(
             }
         }
 
-        // Assert: the freed threads take the cancelled copy or drop it; once it has ended, it must not have run to its end
-        var deadline = DateTime.UtcNow.AddSeconds(90);
+        // markers: one copy per thread, started in a row, so each thread gets one behind its share of the queue (the queue hands copies to its threads in turn, and the class runs alone); once all have landed, a cancelled copy still in the queue has run before them. Its record does not tell: it can be gone while the copy still waits or runs
+        var (_, markerFiles) = await Seed(myDocs, "Autotest Terminate Markers", CopyQueueThreads);
+        var markerDest = await CreateFolder("Autotest Terminate Markers Dest", myDocs);
 
-        while (true)
+        foreach (var markerFile in markerFiles)
         {
-            var record = (await GetStatuses()).Find(o => o.Id == opId);
-
-            if (record is null || record.Finished || DateTime.UtcNow >= deadline)
-            {
-                break;
-            }
-
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await StartCopyOfFile(markerFile, markerDest.Id);
         }
 
+        (await WaitForCount(() => CountFiles(markerDest.Id), CopyQueueThreads, MarkersTimeoutSeconds)).Should().Be(
+            CopyQueueThreads, "every marker has to land before the files of the cancelled copy are counted");
+
+        // Assert
         var copied = await CountFiles(room.Id);
         copied.Should().BeLessThan(40, "the copy was cancelled before any thread took it");
         (await CountFiles(folderId)).Should().Be(40);
@@ -137,6 +134,9 @@ public class TerminateQueuedCopyTests(
 
     /// <summary>Enough files for a copy to hold its thread while the other long copies are started one by one.</summary>
     private const int BlockerFiles = 600;
+
+    /// <summary>How long the markers may take: a freed thread first ends the long copy it held and the copies queued before the marker.</summary>
+    private const int MarkersTimeoutSeconds = 90;
 
     /// <summary>The shortest watch of the copy under test for a thread taking it.</summary>
     private const int MinTakenWindowSeconds = 2;

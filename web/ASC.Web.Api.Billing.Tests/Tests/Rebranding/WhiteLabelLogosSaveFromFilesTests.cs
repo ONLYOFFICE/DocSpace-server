@@ -69,8 +69,8 @@ public class WhiteLabelLogosSaveFromFilesTests(AspireAppFixture fixture) : White
     }
 
     /// <summary>
-    /// Bug 84674: a file name that does not start with the numeric logo slot made the server's own
-    /// <c>Convert.ToInt32</c> on the name throw, which surfaced as an unhandled 500 instead of a validation error.
+    /// Bug 84674: a file name that does not start with the numeric logo slot makes the server's own
+    /// <c>Convert.ToInt32</c> on the name throw, which surfaces as an unhandled 500 instead of a validation error.
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
