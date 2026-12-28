@@ -251,9 +251,9 @@ The plan of the other period answers 400 "Invalid product" before the balance is
 ### Requirement: Automatic renewal of a wallet subscription
 
 A wallet subscription SHALL be renewed shortly before its due date; for the main plan the wallet
-is topped up first for what it and the bonus lack, unless its payment method is delayed. A renewal a stopped
+is topped up first for what it and the bonus lack, if its payment method is set and not delayed. A renewal a stopped
 service left unfinished SHALL be resumed by asking billing first and SHALL NOT be paid again once its payment
-was requested or billing reports it extended. A renewal that fails SHALL send the failure letter to the payer and the
+was requested or billing reports it extended. A failed renewal SHALL send the failure letter to the payer and the
 owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Wallet covers the next period
@@ -268,7 +268,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Wallet short of the price
 
-- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is not a delayed one
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is set and not a delayed one
 - **THEN** the wallet is topped up for the shortfall and the next period is then paid from it; while other spending keeps them short, it is topped up again, five deposits at most
 - **AND** when the amount to pay has risen meanwhile, the wallet is topped up once more to the new one, in five deposits at most
 
@@ -281,6 +281,31 @@ owner, unless it is no longer wanted or its due date moved.
 
 - **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and the payment method is a delayed one
 - **THEN** the wallet is not topped up, nothing is paid and the failure letter is sent
+
+#### Scenario: Wallet short of the price without a payment method
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price and billing, asked for the customer again then, reports no such customer, no payment method or an expired one, or does not answer while the customer read earlier in the renewal has no valid one
+- **THEN** no deposit is requested, nothing is paid and the failure letter is sent
+
+#### Scenario: Payment method set since the customer was cached
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, the cached customer has no payment method, and billing, asked for the customer again then, reports one that is set and not delayed
+- **THEN** the wallet is topped up from it and the next period is paid
+
+#### Scenario: Billing silent about the customer before the top-up
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, the customer read at the start of the renewal has a payment method that is set and not delayed, and billing, asked for the customer again then, does not give it: the request fails, its answer holds no customer and does not say there is none, or another read of the customer keeps the request from being sent
+- **THEN** the wallet is topped up from the method known before and the next period is paid
+
+#### Scenario: Payer changed since the customer was cached
+
+- **WHEN** the due date of the main plan comes near, the wallet and the bonus hold less than the price, and billing, asked for the customer again then, names another payer than the cached customer, an active user of the portal
+- **THEN** the audit entry of the renewal names the new payer, and a failure letter goes to the new payer and the owner
+
+#### Scenario: Wallet covers the price without a payment method
+
+- **WHEN** the due date of the main plan comes near, the customer has no payment method and the wallet and the bonus hold the price
+- **THEN** the next period is paid from them, and billing is not asked for the customer again
 
 #### Scenario: Additional wallet service
 
