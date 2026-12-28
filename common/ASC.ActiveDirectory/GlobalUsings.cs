@@ -33,7 +33,6 @@
 
 global using System.Collections.Concurrent;
 global using System.ComponentModel;
-global using System.Diagnostics;
 global using System.Globalization;
 global using System.Net.Mail;
 global using System.Net.Security;

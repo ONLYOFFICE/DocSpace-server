@@ -77,11 +77,35 @@ public class QueueWorker<T>(
         }
     }
 
+    /// <summary>
+    /// Cancels the task as <see cref="Terminate"/> does if <paramref name="mayCancel"/> allows it. It is asked about the
+    /// record the processes share and under the lock of <see cref="StartAsync"/>, so nothing takes the task over in between.
+    /// </summary>
+    protected async Task TerminateAsync(int tenantId, Guid userId, Func<T, Task<bool>> mayCancel)
+    {
+        await using (await distributedLockProvider.TryAcquireLockAsync($"lock_{_queue.Name}"))
+        {
+            var task = await _queue.PeekSharedTask(GetProgressItemId(tenantId, userId));
+
+            if (task != null && await mayCancel(task))
+            {
+                await _queue.DequeueTask(task.Id);
+            }
+        }
+    }
+
+    /// <summary>Called under the lock when a start finds a task that has not ended and queues no other one.</summary>
+    protected virtual Task OnTakenOverAsync(T task, T notQueued)
+    {
+        return Task.CompletedTask;
+    }
+
     protected async Task<T> StartAsync(int tenantId, Guid userId, T newTask)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync($"lock_{_queue.Name}"))
         {
-            var task = await GetProgressItemStatus(tenantId, userId);
+            // not the copy in the memory of this process: another one may have cancelled the task since
+            var task = await _queue.PeekSharedTask(GetProgressItemId(tenantId, userId));
 
             if (task is { IsCompleted: true })
             {
@@ -93,6 +117,10 @@ public class QueueWorker<T>(
             {
                 task = newTask;
                 await _queue.EnqueueTask(task);
+            }
+            else
+            {
+                await OnTakenOverAsync(task, newTask);
             }
 
             return task;
@@ -166,9 +194,13 @@ public class QueueWorkerRemove(IHttpContextAccessor httpContextAccessor,
         IServiceProvider serviceProvider,
         IDistributedTaskQueueFactory queueFactory,
         IDistributedLockProvider distributedLockProvider,
-        BaseCommonLinkUtility baseCommonLinkUtility)
+        BaseCommonLinkUtility baseCommonLinkUtility,
+        IFusionCache hybridCache)
     : QueueWorker<RemoveProgressItem>(httpContextAccessor, serviceProvider, queueFactory, distributedLockProvider)
 {
+    // Matters until the account is gone, which takes the deletion seconds; after a failed one, until the removal ends.
+    private static readonly TimeSpan _requiredMarkDuration = TimeSpan.FromDays(1);
+
     public async Task<RemoveProgressItem> StartAsync(int tenantId, UserInfo user, Guid currentUserId, bool notify, bool deleteProfile, bool isGuest)
     {
         var result = _serviceProvider.GetService<RemoveProgressItem>();
@@ -176,5 +208,34 @@ public class QueueWorkerRemove(IHttpContextAccessor httpContextAccessor,
         result.Init(_httpHeaders, GetBaseUri(baseCommonLinkUtility), tenantId, user, currentUserId, notify, deleteProfile, isGuest);
 
         return await StartAsync(tenantId, user.Id, result);
+    }
+
+    /// <summary>
+    /// Cancels the waiting removal of the data of an account that is to stay; the record of a running one is removed, and
+    /// the job goes on. A removal the deletion of the account queued or took over is left alone: once the account is gone,
+    /// no other call can queue one.
+    /// </summary>
+    public async Task CancelAsync(int tenantId, Guid userId)
+    {
+        await TerminateAsync(tenantId, userId, async removal =>
+            removal.DeleteProfile && !(await hybridCache.TryGetSharedAsync<bool>(GetRequiredCacheKey(removal))).HasValue);
+    }
+
+    /// <summary>
+    /// Marks a removal the deletion of the account relies on. A mark of its own and not a property of the record: the
+    /// process that holds the task writes the record from its own copy. It goes by the run, so the next removal of the
+    /// account can be cancelled.
+    /// </summary>
+    protected override async Task OnTakenOverAsync(RemoveProgressItem task, RemoveProgressItem notQueued)
+    {
+        if (task.DeleteProfile && !notQueued.DeleteProfile)
+        {
+            await hybridCache.SetSharedAsync(GetRequiredCacheKey(task), true, _requiredMarkDuration);
+        }
+    }
+
+    private static string GetRequiredCacheKey(RemoveProgressItem removal)
+    {
+        return $"{removal.Id}_required_{removal.Generation}";
     }
 }

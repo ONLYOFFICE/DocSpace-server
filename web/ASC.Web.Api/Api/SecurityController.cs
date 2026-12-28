@@ -375,9 +375,8 @@ public class SecurityController(
     /// was running can then appear there again, with `isCompleted` true and a cancelled `status`. The call affects only
     /// the caller's own login history report. To cancel the audit trail report, use `DELETE
     /// api/2.0/security/audit/events/report`. You can repeat the call, and a call with no running job is not an error.
-    /// A running job that stops before it saves the file leaves nothing in My documents. A job that has not started yet
-    /// ignores the call and still saves its file. To build the report again, use `POST
-    /// api/2.0/security/audit/login/report`.
+    /// A running job that stops before it saves the file leaves nothing in My documents. A job that still waits for its
+    /// turn is removed and saves no file. To build the report again, use `POST api/2.0/security/audit/login/report`.
     /// </remarks>
     /// <summary>
     /// Terminate login history report
@@ -480,9 +479,8 @@ public class SecurityController(
     /// was running can then appear there again, with `isCompleted` true and a cancelled `status`. The call affects only
     /// the caller's own audit trail report. To cancel the login history report, use `DELETE
     /// api/2.0/security/audit/login/report`. You can repeat the call, and a call with no running job is not an error. A
-    /// running job that stops before it saves the file leaves nothing in My documents. A job that has not started yet
-    /// ignores the call and still saves its file. To build the report again, use `POST
-    /// api/2.0/security/audit/events/report`.
+    /// running job that stops before it saves the file leaves nothing in My documents. A job that still waits for its
+    /// turn is removed and saves no file. To build the report again, use `POST api/2.0/security/audit/events/report`.
     /// </remarks>
     /// <summary>
     /// Terminate audit trail report

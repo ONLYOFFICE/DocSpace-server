@@ -95,6 +95,53 @@ public abstract class BackupLifecycleTestBase(AspireAppFixture fixture) : Backup
         return started.Response.TaskId;
     }
 
+    /// <summary>
+    /// Starts a backup that keeps running: into an S3 bucket served by <paramref name="sink"/>, which never answers. The
+    /// keys saved here are never checked. The client of <paramref name="settings"/> acts as the owner.
+    /// </summary>
+    protected static async Task<string> StartHangingBackupAsync(SettingsAuthorizationApi settings, BackupApi backup, SilentS3Sink sink, string bucket)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        await settings.SaveAuthKeysAsync(
+            new SaveAuthKeysRequestDto
+            {
+                Name = "s3",
+                Props = [new AuthKeyRequest("acesskey", "blocker"), new AuthKeyRequest("secretaccesskey", "blocker")]
+            },
+            ct);
+
+        BackupProgressWrapper started;
+
+        try
+        {
+            started = await backup.StartBackupAsync(
+                new StartBackupRequestDto
+                {
+                    StorageType = BackupStorageType.ThirdPartyConsumer,
+                    StorageParams =
+                    [
+                        new ItemKeyValuePairObjectObject("module", "s3"),
+                        new ItemKeyValuePairObjectObject("bucket", bucket),
+                        new ItemKeyValuePairObjectObject("region", "us-east-1"),
+                        new ItemKeyValuePairObjectObject("serviceurl", sink.Url),
+                        new ItemKeyValuePairObjectObject("forcepathstyle", "true"),
+                        new ItemKeyValuePairObjectObject("usehttp", "true")
+                    ]
+                },
+                ct);
+        }
+        catch (ApiException exception) when (exception.ErrorCode == 400)
+        {
+            throw new InvalidOperationException(
+                $"The service refused the S3 address {sink.Url}; the test needs another way to keep a backup running.", exception);
+        }
+
+        started.StatusCode.Should().Be(200);
+
+        return started.Response.TaskId;
+    }
+
     /// <summary>The ids of the history records in canonical text, sorted.</summary>
     protected async Task<string[]> ListHistoryIdsAsync()
     {
@@ -139,8 +186,7 @@ public abstract class BackupLifecycleTestBase(AspireAppFixture fixture) : Backup
 
     /// <summary>
     /// The state a canceled job must end in. A canceled job is either gone from the queue or shown as
-    /// Canceled, and it leaves no archive. The one other end the API has been seen to produce is a job
-    /// that registered with the worker after the cancel was answered and then ran to the end: that is
+    /// Canceled, and it leaves no archive. A backup that ends before the cancel reaches it is the one other end: it is
     /// noted as a race in the test output, and still has to be consistent - a completed job has its record.
     /// </summary>
     protected async Task ExpectCanceledJobSettledAsync(string taskId, params bool[] cancelAnswers)

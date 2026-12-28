@@ -52,6 +52,8 @@ global using DocSpace.API.SDK.Model;
 
 global using FluentAssertions;
 
+global using MySqlConnector;
+
 global using Xunit;
 
 global using ActiveConnectionsApi = DocSpace.API.SDK.Api.Security.ActiveConnectionsApi;

@@ -51,15 +51,14 @@ public class TerminateQueuedCopyTests(
     : OperationFlowTestBase(fixture)
 {
     /// <remarks>
-    /// F16: a cancel that arrives while the copy still waits for a free worker thread is dropped
-    /// (<c>DistributedTaskQueueService</c> cancels only a task one of its threads has taken), so the copy runs to its
-    /// end once a thread frees up. The test makes that wait certain instead of hoping for a busy queue: every thread of
+    /// F16: a cancel that arrived while the copy still waited for a free worker thread used to be dropped
+    /// (<c>DistributedTaskQueueService</c> cancelled only a task one of its threads had taken), so the copy ran to its
+    /// end once a thread freed up. The queue now ends a waiting copy itself, with a cancelled token. The test makes that wait certain instead of hoping for a busy queue: every thread of
     /// the copy queue is first taken by a long copy of the test's own, the copy under test is started and cancelled
     /// behind them, and only then are the long copies cancelled to free the threads. The long copies are cancelled in a
     /// <c>finally</c>, so a failed assertion does not leave them running.
     /// </remarks>
     [Fact]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "86174")]
     public async Task TerminateTasks_CopyWaitingForAFreeThread_DoesNotRunAfterTheCancel()
     {

@@ -187,15 +187,13 @@ public class TerminateRunningOperationsTests(
     }
 
     /// <remarks>
-    /// Red in two ways, one of them fixed. A cancel that landed before the first entry was processed used to end the
-    /// operation with an empty error, as if it had finished; it now reports the cancellation the way a half-way cancel
-    /// does. Still open: a cancel that arrives while the copy waits for a free worker thread is dropped
-    /// (<c>DistributedTaskQueueService</c> cancels only a task one of its threads has taken), so the test goes red when
-    /// the cancel comes before a thread takes the copy, on an idle queue too; remembering such a cancel by id is not
-    /// safe, since report tasks reuse their id (bug 86174).
+    /// It was red in two ways. A cancel that landed before the first entry was processed used to end the operation with
+    /// an empty error, as if it had finished; it now reports the cancellation the way a half-way cancel does. A cancel
+    /// that arrived while the copy waited for a free worker thread used to be dropped, so the test went red when the copy
+    /// queue was busy; the queue now ends the waiting copy as cancelled (<see cref="TerminateWaitingOperationTests"/>).
+    /// Bug 86174.
     /// </remarks>
     [Fact]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "86174")]
     public async Task TerminateTasks_RightAfterStart_StopsTheCopyBeforeItCompletes()
     {
