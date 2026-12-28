@@ -43,3 +43,16 @@ Existing data: nothing stored changes, so the modified requirements hold for a k
   does not read the field, so the client can send it first. Both halves land before the merge.
 - [A page that did not hold the deleted key learns nothing from its settings] → `deleted` tells it that a missing key is the
   final state.
+
+## Joint run
+
+On 2026-12-28 the client team ran the server at `de158de803` with the client at `769ceef3a56` on a new portal; the server
+logged no error about the key. The whole table is in the client's change `private-rooms-recovery-key-release`, `design.md`
+(client commit `3c5e7cd948c`). For this change:
+
+- `PUT privacyroom/recoveryKey` without `id` and with zeros answered 400, with the `id` of a former key 409, and with that
+  `id` and the current public key 200 with the current key.
+- A replacement whose answer was lost was sent again with the same `id`: 200 with the same new key, one former key added,
+  one event.
+- After a deletion by the owner and after one on the date all seven open pages got the `id` of the key with `state`
+  `deleted`.

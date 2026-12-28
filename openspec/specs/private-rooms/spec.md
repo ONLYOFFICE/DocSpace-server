@@ -2069,7 +2069,7 @@ list.
 
 ### Requirement: The recovery key is replaced
 
-On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the portal's recovery key with one made from
+On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the recovery key `id` with one made from
 `publicKey` and answer 200 with a new `id`, that `publicKey`, `state` `active` and `isRecoveryAdmin` true, whether or
 not files have wraps. Anybody but the owner and a recovery administrator gets 403, anonymous 401; no key answers 404, a
 disabled one 409. The active key's `publicKey` answers 200, changing nothing; another MUST answer 409 while a wrap of a
@@ -2077,29 +2077,33 @@ former key is stored.
 
 #### Scenario: Key without wraps
 
-- **WHEN** the portal owner sends another valid `publicKey` on a portal whose recovery key has no wrap
+- **WHEN** the portal owner sends the `id` of the current key and another valid `publicKey` on a portal whose recovery key
+  has no wrap
 - **THEN** the answer is 200 with an `id` that differs from the former one, the sent `publicKey` and `state` `active`
 - **AND** `getFilesSettings` reports the new `id` and `publicKey`
 
 #### Scenario: Key that has a wrap
 
-- **WHEN** members stored wraps for the recovery key of two files and the portal owner then sends another valid `publicKey`
+- **WHEN** members stored wraps for the recovery key of two files and the portal owner then sends the `id` of that key
+  and another valid `publicKey`
 - **THEN** the answer is 200 with a new `id`, both wraps are stored as before under the former `id`, and both files count as
   files without a wrap for the current key
 
 #### Scenario: Change not finished
 
-- **WHEN** a wrap of the former key is still stored and a recovery administrator sends another valid `publicKey`
+- **WHEN** a wrap of the former key is still stored and a recovery administrator sends the `id` of the current key and
+  another valid `publicKey`
 - **THEN** the answer is 409, `getFilesSettings` reports the current `id` and `publicKey`, and every wrap stays
 
 #### Scenario: Portal without a key
 
-- **WHEN** the portal owner sends a valid `publicKey` on a portal without a recovery key
+- **WHEN** the portal owner sends any `id` and a valid `publicKey` on a portal without a recovery key
 - **THEN** the answer is 404 and `getFilesSettings` reports no `recoveryKey`
 
 #### Scenario: The same public key
 
-- **WHEN** the portal owner sends the `publicKey` the current key has, while that key is active
+- **WHEN** the portal owner sends the `publicKey` the current key has with the `id` of any key, while the current key
+  is active
 - **THEN** the answer is 200 with the current `id`, `publicKey` and `state`, whether or not the key has wraps
 - **AND** no announcement is sent and no audit record is written
 
@@ -2126,9 +2130,43 @@ former key is stored.
 
 #### Scenario: Recovery administrator replaces the key
 
-- **WHEN** a listed recovery administrator sends another valid `publicKey` and the hash of their own password on a
-  portal whose recovery key has no wrap
+- **WHEN** a listed recovery administrator sends the `id` of the current key, another valid `publicKey` and the hash of their
+  own password on a portal whose recovery key has no wrap
 - **THEN** the answer is 200 with an `id` that differs from the former one
+
+### Requirement: A replacement names the key it replaces
+
+`PUT privacyroom/recoveryKey` SHALL take `id`, the recovery key to replace. A missing `id` or one of zeros MUST answer 400
+before the password is checked, and an `id` that is not the current key's 409. The current key's `publicKey` answers 200
+whatever key `id` names, so a call whose answer was lost can be repeated. Of two calls at once that replace one key with
+different public keys, one SHALL answer 200 and the other 409. A refused call changes, announces and records nothing.
+
+#### Scenario: Replaced by somebody else meanwhile
+
+- **WHEN** a recovery administrator replaced the key, and the portal owner then sends the `id` of the former key and another
+  valid `publicKey` with `phraseMayBeKnown` true
+- **THEN** the answer is 409, `getFilesSettings` reports the key of the administrator, the former key has no mark, and no
+  event and no audit record follow
+
+#### Scenario: Unknown key
+
+- **WHEN** the portal owner sends an `id` no key of the portal has and a valid `publicKey`
+- **THEN** the answer is 409 and the key stays as it is
+
+#### Scenario: No id
+
+- **WHEN** the portal owner sends a valid `publicKey` without `id`, and then with an `id` of zeros
+- **THEN** each answer is 400 and the key stays as it is
+
+#### Scenario: Answer lost
+
+- **WHEN** the portal owner replaced the key and sends the same body again
+- **THEN** the answer is 200 with the `id` of the first answer, and no event and no audit record follow
+
+#### Scenario: Two at once
+
+- **WHEN** two recovery administrators replace the same key at once, each with a `publicKey` of their own
+- **THEN** one answer is 200, the other is 409, and `getFilesSettings` reports the key of the first
 
 ### Requirement: No wrap is stored under the id of a replaced key
 
@@ -3208,7 +3246,8 @@ gets 403 and blocks the caller for at least 60 seconds, from any address. A refu
 
 #### Scenario: Right password
 
-- **WHEN** the portal owner sends a valid `publicKey` and the hash of their password
+- **WHEN** the portal owner sends a valid `publicKey` and the hash of their password, and for the replacement the `id` of
+  the current key
 - **THEN** the creation answers 201 and the replacement 200
 
 #### Scenario: Wrong password
@@ -3234,8 +3273,9 @@ gets 403 and blocks the caller for at least 60 seconds, from any address. A refu
 #### Scenario: Order of refusals
 
 - **WHEN** a DocSpace admin who is not a recovery administrator sends the owner's password, and the portal owner sends a `publicKey` of 31 bytes with a
-  wrong password or a valid one with an empty `passwordHash`
-- **THEN** the answers are 403 and 400, and the owner's two refused calls are not counted as wrong attempts
+  wrong password a valid one with an empty `passwordHash`, or a replacement without `id` and with a
+  wrong password
+- **THEN** the answers are 403 and 400, and the owner's three refused calls are not counted as wrong attempts
 
 #### Scenario: Recovery administrator and their own password
 
@@ -4184,7 +4224,8 @@ administrators are read and written as before. `POST` and `PUT privacyroom/recov
 
 #### Scenario: Another key
 
-- **WHEN** the portal owner sends a valid `publicKey` to `POST` and to `PUT privacyroom/recoveryKey`
+- **WHEN** the portal owner sends a valid `publicKey` to `POST` and, with the `id` of the disabled key, to
+  `PUT privacyroom/recoveryKey`
 - **THEN** each answer is 409 and the disabled key stays
 
 #### Scenario: Access returned earlier
@@ -4226,7 +4267,7 @@ call it: anybody else gets 403, anonymous 401. No key answers 404; an `id` of an
 
 - **WHEN** the portal owner sends the `id` of the disabled key on the first day
 - **THEN** the answer is 204, no wrap of the key is stored any more, `getFilesSettings` reports no `recoveryKey`,
-  `s:change-recovery-key` is sent, and `POST privacyroom/recoveryKey` right after it answers 201
+  `s:change-recovery-key` is sent with that `id` and `state` `deleted`, and `POST privacyroom/recoveryKey` right after it answers 201
 
 #### Scenario: Broken off
 
@@ -4258,7 +4299,8 @@ key can be created once the pass has ended; until then `POST privacyroom/recover
 #### Scenario: Date reached
 
 - **WHEN** `deletesOn` has come and the pass has run
-- **THEN** no wrap of the key is stored, every member still reads their own file keys, `s:change-recovery-key` is sent,
+- **THEN** no wrap of the key is stored, every member still reads their own file keys, `s:change-recovery-key` is sent
+  with the `id` of the key and `state` `deleted`,
   and `POST privacyroom/recoveryKey` answers 201 with another `id`
 
 #### Scenario: Files in the trash and in the archive
