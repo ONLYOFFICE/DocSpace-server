@@ -123,6 +123,12 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
             return (false, result);
         }
 
+        // An answer the ids cannot be read from: the indexer has logged it.
+        if (result == null)
+        {
+            return (false, []);
+        }
+
         return (true, result);
     }
 

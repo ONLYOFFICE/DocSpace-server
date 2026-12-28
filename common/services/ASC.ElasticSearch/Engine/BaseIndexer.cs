@@ -46,6 +46,7 @@ public class BaseIndexerHelper
     public ConcurrentDictionary<string, bool> IsExist { get; set; }
 
     private readonly ICacheNotify<ClearIndexAction> _notify;
+    private readonly ConcurrentDictionary<string, WarningThrottle> _hitsWithoutId = new();
 
     public BaseIndexerHelper(ICacheNotify<ClearIndexAction> cacheNotify)
     {
@@ -60,6 +61,15 @@ public class BaseIndexerHelper
     public async Task ClearAsync<T>(T t) where T : class, ISearchItem
     {
         await _notify.PublishAsync(new ClearIndexAction { Id = t.IndexName }, CacheNotifyAction.Any);
+    }
+
+    /// <summary>
+    /// Whether a warning about hits of the index that carry no id is to be logged now: the repeats within
+    /// <see cref="WarningThrottle.DefaultInterval"/> are not logged, per index and per process.
+    /// </summary>
+    internal bool ShouldWarnOfHitsWithoutId(string indexName)
+    {
+        return _hitsWithoutId.GetOrAdd(indexName, _ => new WarningThrottle()).ShouldLog();
     }
 }
 
@@ -567,13 +577,48 @@ public abstract class BaseIndexer<T>(Client client,
     }
 
     /// <summary>
-    /// The ids of the found documents, in the order of the answer. The documents themselves are not read.
+    /// The ids of the found documents, in the order of the answer. The documents themselves are not read. Null when a
+    /// hit carries no id in its doc values: the found ids cannot be told then.
     /// </summary>
     internal async Task<List<int>> SelectIdsAsync(Expression<Func<Selector<T>, Selector<T>>> expression)
     {
         var response = await SearchAsync(expression, onlyId: true);
 
-        return response.Hits.Select(hit => hit.Fields.ValueOf<T, int>(r => r.Id)).ToList();
+        // The name of the field is resolved once, not from the expression again for each hit.
+        Expression<Func<T, object>> id = r => r.Id;
+        Field idField = client.Instance.Infer.Field(id);
+
+        var ids = new List<int>(response.Hits.Count);
+        var withoutId = 0;
+
+        foreach (var hit in response.Hits)
+        {
+            // A hit can come with no fields, or with fields that hold no id.
+            var values = hit.Fields?.ValuesOf<int>(idField);
+
+            if (values is { Length: > 0 })
+            {
+                ids.Add(values[0]);
+            }
+            else
+            {
+                withoutId++;
+            }
+        }
+
+        if (withoutId == 0)
+        {
+            return ids;
+        }
+
+        var indexName = IndexName;
+
+        if (baseIndexerHelper.ShouldWarnOfHitsWithoutId(indexName))
+        {
+            _logger.WarningHitsWithoutId(indexName, withoutId, response.Hits.Count);
+        }
+
+        return null;
     }
 
     private Task<ISearchResponse<T>> SearchAsync(Expression<Func<Selector<T>, Selector<T>>> expression, bool onlyId)

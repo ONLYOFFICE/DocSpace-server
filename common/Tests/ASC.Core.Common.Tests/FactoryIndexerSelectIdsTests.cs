@@ -34,18 +34,12 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// What a search for ids asks OpenSearch for. The stored document of a file holds the whole text of the file, and OpenSearch
-/// reads and parses all of it to answer with one field of <c>_source</c>, so the ids are read from the index instead.
+/// What a search for ids asks OpenSearch for and how its answer is read: the ids come from the doc values of the index,
+/// with no <c>_source</c> and no stored field asked for. An answer whose hits carry no id is no answer, as a refused
+/// search is none: the indexer reports that the index did not answer.
 /// </summary>
 public class FactoryIndexerSelectIdsTests
 {
-    private const string Found = """
-        {"took":1,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},
-         "hits":{"total":{"value":2,"relation":"eq"},"max_score":null,"hits":[
-           {"_index":"probe","_score":null,"fields":{"id":[7]}},
-           {"_index":"probe","_score":null,"fields":{"id":[5]}}]}}
-        """;
-
     private const string NothingFound = """
         {"took":1,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},
          "hits":{"total":{"value":0,"relation":"eq"},"max_score":null,"hits":[]}}
@@ -56,7 +50,7 @@ public class FactoryIndexerSelectIdsTests
     [Fact]
     public async Task SelectIds_ReadsTheIdsFromTheIndex_NotFromTheStoredDocuments()
     {
-        using var stand = new Stand(HttpStatusCode.OK, Found);
+        using var stand = new Stand(HttpStatusCode.OK, Found("""{"fields":{"id":[7]}}""", """{"fields":{"id":[5]}}"""));
 
         var (success, ids) = await stand.Indexer.TrySelectIdsAsync(selector => selector.Limit(0, 10));
 
@@ -64,9 +58,11 @@ public class FactoryIndexerSelectIdsTests
         ids.Should().Equal(7, 5);
 
         var request = JsonDocument.Parse(stand.Searches.Should().ContainSingle().Which).RootElement;
-        request.GetProperty("_source").ValueKind.Should().Be(JsonValueKind.False);
-        request.GetProperty("stored_fields").ToString().Should().Contain("_none_");
-        request.GetProperty("docvalue_fields").EnumerateArray().Select(field => field.ToString()).Should().ContainSingle().Which.Should().Contain("id");
+        request.GetProperty("_source").GetRawText().Should().Be("false");
+        request.GetProperty("stored_fields").GetRawText().Should().Be("""["_none_"]""");
+        request.GetProperty("docvalue_fields").GetRawText().Should().Be("""["id"]""");
+        request.GetProperty("query").GetRawText().Should().Contain("\"tenantId\":{\"value\":1}", "the search stays inside the portal");
+        stand.Log.Should().BeEmpty();
     }
 
     [Fact]
@@ -81,7 +77,7 @@ public class FactoryIndexerSelectIdsTests
     }
 
     [Fact]
-    public async Task SelectIds_ARefusedSearch_SendsTheCallerToTheDatabase()
+    public async Task SelectIds_ARefusedSearch_IsNotAnAnswer()
     {
         using var stand = new Stand(HttpStatusCode.ServiceUnavailable, Refused);
 
@@ -91,15 +87,58 @@ public class FactoryIndexerSelectIdsTests
         ids.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// A hit that carries no <c>fields</c>: the found ids cannot be told, so the search is not answered. The repeat of
+    /// the search logs nothing more: one warning, not an error with a stack for each search.
+    /// </summary>
+    [Fact]
+    public async Task SelectIds_AHitWithoutFields_IsNotAnAnswer_WithOneWarningForTheIndex()
+    {
+        using var stand = new Stand(HttpStatusCode.OK, Found("""{"fields":{"id":[7]}}""", "{}"));
+
+        var first = await stand.Indexer.TrySelectIdsAsync(selector => selector);
+        var second = await stand.Indexer.TrySelectIdsAsync(selector => selector);
+
+        first.Item1.Should().BeFalse();
+        first.Item2.Should().BeEmpty();
+        second.Item1.Should().BeFalse();
+        second.Item2.Should().BeEmpty();
+        stand.Searches.Should().HaveCount(2);
+
+        var entry = stand.Log.Should().ContainSingle().Which;
+        entry.Level.Should().Be(LogLevel.Warning);
+        entry.Message.Should().Be("Select ids from probe: 1 of 2 hits carry no id in the doc values, the ids are not returned");
+        entry.Exception.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SelectIds_AHitWithFieldsButNoId_IsNotAnAnswer()
+    {
+        using var stand = new Stand(HttpStatusCode.OK, Found("""{"fields":{"id":[7]}}""", """{"fields":{"tenantId":[1]}}"""));
+
+        var (success, ids) = await stand.Indexer.TrySelectIdsAsync(selector => selector);
+
+        success.Should().BeFalse();
+        ids.Should().BeEmpty();
+    }
+
+    private static string Found(params string[] hits)
+    {
+        return """{"took":1,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":"""
+            + hits.Length.ToString(CultureInfo.InvariantCulture)
+            + ""","relation":"eq"},"max_score":null,"hits":["""
+            + string.Join(",", hits)
+            + "]}}";
+    }
+
     private sealed class Stand : IDisposable
     {
-        private readonly HttpStub _openSearch;
-        private readonly ServiceProvider _services;
+        private readonly FactoryIndexerProbe _probe;
         private readonly ConcurrentQueue<string> _searches = new();
 
         public Stand(HttpStatusCode status, string answer)
         {
-            _openSearch = HttpStub.AtRoot(request =>
+            _probe = new FactoryIndexerProbe(request =>
             {
                 if (!request.Path.StartsWith("/probe/_search", StringComparison.Ordinal))
                 {
@@ -110,81 +149,19 @@ public class FactoryIndexerSelectIdsTests
 
                 return StubResponse.Json(status, answer);
             });
-
-            var services = new ServiceCollection();
-            services.AddTransient<ProbeItem>();
-            services.AddFusionCache("memory");
-            _services = services.BuildServiceProvider();
-
-            var url = new Uri(_openSearch.Url);
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:0:name"] = "default",
-                    ["elastic:Scheme"] = url.Scheme,
-                    ["elastic:Host"] = url.Host,
-                    ["elastic:Port"] = url.Port.ToString(CultureInfo.InvariantCulture)
-                })
-                .Build();
-            var settings = new ElasticSettings(new ConfigurationExtension(configuration));
-            var client = new ElasticClient(NullLogger<ElasticClient>.Instance, settings);
-
-            var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
-            tenantManager.SetCurrentTenant(new Tenant { Id = 1 });
-
-            var baseIndexer = new ProbeBaseIndexer(client, tenantManager, new ASC.ElasticSearch.BaseIndexerHelper(new MemoryCacheNotify<ASC.ElasticSearch.ClearIndexAction>()), settings, _services);
-
-            Indexer = new ProbeIndexer(
-                tenantManager,
-                new ASC.ElasticSearch.FactoryIndexer(
-                    client,
-                    NullLoggerFactory.Instance,
-                    _services.GetRequiredService<IFusionCacheProvider>()),
-                baseIndexer,
-                _services);
         }
 
-        public ProbeIndexer Indexer { get; }
+        public FactoryIndexerProbe.ItemIndexer Indexer => _probe.Indexer;
 
         /// <summary>The bodies of the searches that arrived.</summary>
         public IReadOnlyCollection<string> Searches => _searches;
 
+        /// <summary>What the indexer logged as a warning or an error.</summary>
+        public IReadOnlyCollection<FactoryIndexerProbe.LogEntry> Log => _probe.Log;
+
         public void Dispose()
         {
-            _openSearch.Dispose();
-            _services.Dispose();
+            _probe.Dispose();
         }
     }
-
-    public sealed class ProbeItem : ASC.ElasticSearch.ISearchItem
-    {
-        public int Id { get; set; } = 5;
-
-        public int TenantId { get; set; } = 1;
-
-        public string Title { get; set; } = "title";
-
-        [OpenSearch.Client.Ignore]
-        public string IndexName => "probe";
-
-        public System.Linq.Expressions.Expression<Func<ASC.ElasticSearch.ISearchItem, object[]>> GetSearchContentFields(ASC.ElasticSearch.Core.SearchSettingsHelper searchSettings)
-        {
-            return item => new object[] { ((ProbeItem)item).Title };
-        }
-    }
-
-    private sealed class ProbeBaseIndexer(
-        ElasticClient client,
-        TenantManager tenantManager,
-        ASC.ElasticSearch.BaseIndexerHelper helper,
-        ElasticSettings settings,
-        IServiceProvider services)
-        : ASC.ElasticSearch.BaseIndexer<ProbeItem>(client, NullLogger<ProbeBaseIndexer>.Instance, null!, tenantManager, helper, settings, services);
-
-    private sealed class ProbeIndexer(
-        TenantManager tenantManager,
-        ASC.ElasticSearch.FactoryIndexer factoryIndexer,
-        ProbeBaseIndexer baseIndexer,
-        IServiceProvider services)
-        : ASC.ElasticSearch.FactoryIndexer<ProbeItem>(NullLoggerFactory.Instance, tenantManager, null!, factoryIndexer, baseIndexer, services);
 }
