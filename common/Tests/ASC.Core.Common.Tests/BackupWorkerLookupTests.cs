@@ -222,6 +222,62 @@ public sealed class BackupWorkerLookupTests
         found.Should().BeNull("a start makes a new backup then");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRunningBackup_TheMessageOfItsEndWasLost_NothingIsReturned(bool dump)
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        var running = await stand.StartBackupAsync(dump);
+        (await api.GetRunningBackupAsync(Portal, dump)).Should().NotBeNull("premise: the other process sees the backup while it runs");
+
+        await stand.EndAsync(running, DistributedTaskStatus.Completed);
+
+        var copy = await (dump ? api.GetDumpBackupProgressAsync() : api.GetBackupProgressAsync(Portal));
+        copy.IsCompleted.Should().BeFalse("premise: the memory of the other process holds the older state");
+        (await api.GetRunningBackupAsync(Portal, dump)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetRunningBackup_TheMessageOfItsCancelWasLost_NothingIsReturned()
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        await stand.StartBackupAsync(dump: false);
+        (await api.GetRunningBackupAsync(Portal, dump: false)).Should().NotBeNull("premise: the other process sees the backup while it runs");
+
+        await stand.Worker.CancelBackupAsync(Portal);
+
+        (await api.GetBackupProgressAsync(Portal)).Should().NotBeNull("premise: the memory of the other process holds the removed record");
+        (await api.GetRunningBackupAsync(Portal, dump: false)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetRunningBackup_TheDistributedLevelCannotBeRead_TheCopyOfTheProcessIsReturned()
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        var running = await stand.StartBackupAsync(dump: false);
+        (await api.GetRunningBackupAsync(Portal, dump: false)).Should().NotBeNull("premise: the other process sees the backup while it runs");
+
+        level.Fails = true;
+        var found = await api.GetRunningBackupAsync(Portal, dump: false);
+        level.Fails = false;
+
+        found.Should().NotBeNull();
+        found.TaskId.Should().Be(running.Id);
+    }
+
     [Fact]
     public async Task Stop_BackupsOfThisWorkerAndOfAnotherOne_OnlyItsOwnAreCancelled()
     {
@@ -254,6 +310,7 @@ public sealed class BackupWorkerLookupTests
     {
         private readonly RunningTaskQueue<BackupProgressItem> _running;
         private readonly ServiceProvider _provider;
+        private readonly TempPath _tempPath;
 
         private Stand(RunningTaskQueue<BackupProgressItem> running)
         {
@@ -269,16 +326,17 @@ public sealed class BackupWorkerLookupTests
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["web:temp"] = Path.GetTempPath() })
                 .Build();
-            Worker = new BackupWorker(new FactoryOf(running.Queue), _provider, new TempPath(null, configuration), new InMemoryLockProvider(), NullLogger<BackupWorker>.Instance);
+            _tempPath = new TempPath(null, configuration);
+            Worker = CreateWorker(running.Queue);
         }
 
         public BackupWorker Worker { get; }
 
         public List<Job> Jobs { get; } = [];
 
-        public static async Task<Stand> StartAsync(int maxThreadsCount = 3)
+        public static async Task<Stand> StartAsync(int maxThreadsCount = 3, IFusionCache? cache = null)
         {
-            return new Stand(await RunningTaskQueue<BackupProgressItem>.StartAsync(maxThreadsCount));
+            return new Stand(await RunningTaskQueue<BackupProgressItem>.StartAsync(maxThreadsCount, cache: cache));
         }
 
         public async Task<Job> StartBackupAsync(bool dump)
@@ -287,6 +345,28 @@ public sealed class BackupWorkerLookupTests
             await job.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
 
             return job;
+        }
+
+        /// <summary>
+        /// The lookups of another process, the API: the same records through a cache of its own, which no message of
+        /// the one of the worker reaches.
+        /// </summary>
+        public BackupWorker CreateWorkerOfAnotherProcess(IFusionCache cache)
+        {
+            return CreateWorker(new ASC.Common.Threading.DistributedTaskQueue<BackupProgressItem>(
+                Channel.CreateUnbounded<BackupProgressItem>().Writer,
+                new MemoryCacheNotify<DistributedTaskCancelation>(),
+                cache,
+                NullLogger<ASC.Common.Threading.DistributedTaskQueue<BackupProgressItem>>.Instance,
+                new InMemoryLockProvider())
+            {
+                Name = typeof(BackupProgressItem).FullName
+            });
+        }
+
+        private BackupWorker CreateWorker(ASC.Common.Threading.DistributedTaskQueue<BackupProgressItem> queue)
+        {
+            return new BackupWorker(new FactoryOf(queue), _provider, _tempPath, new InMemoryLockProvider(), NullLogger<BackupWorker>.Instance);
         }
 
         /// <summary>Hands a backup to the worker and does not wait for a thread to take it.</summary>

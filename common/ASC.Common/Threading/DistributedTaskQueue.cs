@@ -332,6 +332,16 @@ public class DistributedTaskQueue<T>(
     }
 
     /// <summary>
+    /// The record of a task as the processes share it, for a decision the copy in the memory of this process is not good
+    /// enough for: that copy stays at an older state when the message of a later change is lost. While the distributed
+    /// level cannot be read, the copy stands in.
+    /// </summary>
+    public async Task<T> PeekSharedTask(string id)
+    {
+        return (await hybridCache.TryGetSharedAsync<T>(_name + id)).GetValueOrDefault();
+    }
+
+    /// <summary>
     /// Entry options of <see cref="LoadKeysForUpdate"/>: the memory of the process is not asked.
     /// </summary>
     public static void ReadDistributedLevel(FusionCacheEntryOptions options)

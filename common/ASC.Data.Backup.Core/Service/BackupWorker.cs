@@ -214,7 +214,8 @@ public class BackupWorker(
     /// <summary>
     /// The backup a start would return instead of making another one, once a worker has queued it, or null. A backup still
     /// in the <see cref="DistributedTaskStatus.Created"/> status is left out: a repeated start publishes its request again,
-    /// which is what brings back a backup whose request was lost.
+    /// which is what brings back a backup whose request was lost. The answer rests on the record the processes share: a
+    /// copy that missed the end of the backup would keep every start from reaching the worker while the copy lives.
     /// </summary>
     public async Task<BackupProgress> GetRunningBackupAsync(int tenantId, bool dump)
     {
@@ -222,8 +223,18 @@ public class BackupWorker(
         {
             var item = await FindBackupToStartAsync(tenantId, dump);
 
-            return item is { IsCompleted: false, Status: DistributedTaskStatus.Running } ? ToBackupProgress(item) : null;
+            if (IsRunning(item))
+            {
+                item = await _backupProgressQueue.PeekSharedTask(item.Id);
+            }
+
+            return IsRunning(item) ? ToBackupProgress(item) : null;
         }
+    }
+
+    private static bool IsRunning(BackupProgressItem item)
+    {
+        return item is { IsCompleted: false, Status: DistributedTaskStatus.Running };
     }
 
     /// <summary>A dump of the server and the backup of a portal do not block each other.</summary>
