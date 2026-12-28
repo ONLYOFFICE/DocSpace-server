@@ -47,14 +47,14 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
     private readonly Lock _connectionLock = new();
     // null while there is no open connection: a lost one still says that it is started
     private volatile IConnection _connection;
-    // the last one that failed, whether it was kept by then or not
-    private IConnection _failedConnection;
     private Task<bool> _connecting;
     private volatile bool _disposed;
 
     public event EventHandler ConnectionLost;
 
     public bool IsConnected => _connection is not null && !_disposed;
+
+    public TimeSpan AnswerTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
     private bool IsStopping => _disposed || applicationStopping.IsCancellationRequested;
 
@@ -114,7 +114,7 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
             Delay = TimeSpan.FromSeconds(1),
             BackoffType = DelayBackoffType.Exponential,
             // the client hides the socket exception inside its own
-            ShouldHandle = new PredicateBuilder().Handle<NMSException>().Handle<SocketException>(),
+            ShouldHandle = new PredicateBuilder().Handle<NMSException>().Handle<SocketException>().Handle<TimeoutException>(),
             OnRetry = args =>
             {
                 if (_connectThrottle.ShouldLog())
@@ -159,15 +159,28 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
     private async Task OpenConnectionAsync(CancellationToken cancellationToken)
     {
         var connection = await _connectionFactory.CreateConnectionAsync();
+        var starting = Task.CompletedTask;
+        var failed = false;
 
         try
         {
-            connection.ExceptionListener += exception => OnConnectionException(connection, exception);
+            connection.ExceptionListener += exception =>
+            {
+                Volatile.Write(ref failed, true);
+                OnConnectionException(connection, exception);
+            };
 
             // the client takes no token
-            await connection.StartAsync().WaitAsync(cancellationToken);
+            starting = connection.StartAsync();
+            await starting.WaitAsync(AnswerTimeout, cancellationToken);
 
-            KeepConnection(connection);
+            KeepConnection(connection, () => Volatile.Read(ref failed));
+        }
+        catch (TimeoutException) when (!starting.IsCompleted)
+        {
+            _ = CloseConnectionAfterAsync(starting, connection);
+
+            throw;
         }
         catch
         {
@@ -177,7 +190,15 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
         }
     }
 
-    private void KeepConnection(IConnection connection)
+    // one closed before its start is over would be opened all the same when the broker answers, and closed by nobody
+    private async Task CloseConnectionAfterAsync(Task starting, IConnection connection)
+    {
+        await starting.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        CloseConnection(connection);
+    }
+
+    private void KeepConnection(IConnection connection, Func<bool> hasFailed)
     {
         lock (_connectionLock)
         {
@@ -187,7 +208,7 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
                 throw new OperationCanceledException();
             }
 
-            if (_failedConnection == connection)
+            if (hasFailed())
             {
                 throw new NMSConnectionException("The connection was lost as soon as it was open");
             }
@@ -200,8 +221,6 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
     {
         lock (_connectionLock)
         {
-            _failedConnection = connection;
-
             // one that is not kept yet is left to the attempt that opens it
             if (_disposed || _connection != connection)
             {
@@ -243,6 +262,16 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
             throw new InvalidOperationException("No ActiveMQ connections are available to perform this action");
         }
 
-        return await connection.CreateSessionAsync(acknowledgementMode);
+        try
+        {
+            return await connection.CreateSessionAsync(acknowledgementMode).WaitAsync(AnswerTimeout);
+        }
+        catch (TimeoutException ex)
+        {
+            // the next caller opens another one
+            OnConnectionException(connection, ex);
+
+            throw;
+        }
     }
 }

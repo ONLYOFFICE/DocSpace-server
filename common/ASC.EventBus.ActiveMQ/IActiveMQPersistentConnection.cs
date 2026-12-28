@@ -39,7 +39,12 @@ public interface IActiveMQPersistentConnection
     bool IsConnected { get; }
 
     /// <summary>
-    /// Raised when an open connection is gone, with every session and consumer of it: the client opens none of them again.
+    /// How long the broker may take to answer a request that opens something: the client itself waits without a limit.
+    /// </summary>
+    TimeSpan AnswerTimeout { get; }
+
+    /// <summary>
+    /// Raised when the connection is lost, also by one closed consumer or an unanswered session: with <c>amqp://</c> the client reopens nothing.
     /// </summary>
     event EventHandler ConnectionLost;
 

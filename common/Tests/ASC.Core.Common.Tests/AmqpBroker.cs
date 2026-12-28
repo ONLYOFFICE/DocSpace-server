@@ -47,6 +47,7 @@ internal sealed class AmqpBroker : ILinkProcessor, IMessageProcessor, IMessageSo
     private readonly ConcurrentQueue<AmqpMessage> _queue = new();
     private readonly ConcurrentQueue<ListenerLink> _consumerLinks = new();
     private ContainerHost? _host;
+    private TcpListener? _silentListener;
     private int _connections;
     private int _consumers;
     private int _published;
@@ -71,6 +72,9 @@ internal sealed class AmqpBroker : ILinkProcessor, IMessageProcessor, IMessageSo
 
     public void Open()
     {
+        _silentListener?.Stop();
+        _silentListener = null;
+
         var host = new ContainerHost(new AmqpAddress(Uri));
         host.Listeners[0].SASL.EnableAnonymousMechanism = true;
         host.Listeners[0].HandlerFactory = _ => this;
@@ -80,12 +84,23 @@ internal sealed class AmqpBroker : ILinkProcessor, IMessageProcessor, IMessageSo
     }
 
     /// <summary>
+    /// Takes the connections and answers nothing until <see cref="Open"/>, as a frozen broker does: the system accepts them for it.
+    /// </summary>
+    public void OpenSilently()
+    {
+        _silentListener = new TcpListener(IPAddress.Loopback, _port);
+        _silentListener.Start();
+    }
+
+    /// <summary>
     /// Drops every connection and refuses new ones until <see cref="Open"/>.
     /// </summary>
     public void Close()
     {
         _host?.Close();
         _host = null;
+        _silentListener?.Stop();
+        _silentListener = null;
     }
 
     /// <summary>
@@ -151,6 +166,14 @@ internal sealed class AmqpBroker : ILinkProcessor, IMessageProcessor, IMessageSo
     public void DisposeMessage(ReceiveContext receiveContext, DispositionContext dispositionContext)
     {
         dispositionContext.Complete();
+
+        if (dispositionContext.DeliveryState is AmqpReleased)
+        {
+            _queue.Enqueue(receiveContext.Message);
+
+            return;
+        }
+
         Interlocked.Increment(ref _settled);
     }
 

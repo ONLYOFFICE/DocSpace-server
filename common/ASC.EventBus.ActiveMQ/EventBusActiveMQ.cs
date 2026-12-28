@@ -41,7 +41,10 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     private readonly IEventBusSubscriptionsManager _subsManager;
     private readonly IServiceProvider _serviceProvider;
 
-    private static readonly ConcurrentQueue<Guid> _rejectedEvents = new();
+    // tells the client which acknowledgement to send
+    private const string AcknowledgementTypeProperty = "NMS_AMQP_ACK_TYPE";
+
+    private static readonly ConcurrentDictionary<Guid, byte> _rejectedEvents = new();
     private readonly IActiveMQPersistentConnection _persistentConnection;
     private readonly IIntegrationEventSerializer _serializer;
     private ISession _consumerSession;
@@ -241,7 +244,8 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
         _logger.TraceCreatingConsumerSession();
 
-        return await _persistentConnection.CreateSessionAsync(AcknowledgementMode.ClientAcknowledge);
+        // ClientAcknowledge would acknowledge with one event every other the session has handed out, handled or not
+        return await _persistentConnection.CreateSessionAsync(AcknowledgementMode.IndividualAcknowledge);
     }
 
     private async Task<IMessageConsumer> CreateConsumerAsync(ISession session, string eventName)
@@ -250,11 +254,33 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
         var messageSelector = $"eventName='{eventName}'";
 
-        var consumer = await session.CreateConsumerAsync(destination, messageSelector);
+        var opening = session.CreateConsumerAsync(destination, messageSelector);
 
-        consumer.Listener += Consumer_Listener;
+        try
+        {
+            var consumer = await opening.WaitAsync(_persistentConnection.AnswerTimeout);
 
-        return consumer;
+            consumer.Listener += Consumer_Listener;
+
+            return consumer;
+        }
+        catch when (!opening.IsCompleted)
+        {
+            _ = CloseOnceOpenAsync(opening);
+
+            throw;
+        }
+    }
+
+    // nobody waits for it any more, and without a listener it would keep the messages it is given
+    private static async Task CloseOnceOpenAsync(Task<IMessageConsumer> opening)
+    {
+        await ((Task)opening).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        if (opening.IsCompletedSuccessfully)
+        {
+            (await opening).Dispose();
+        }
     }
 
     private async Task StartBasicConsumeAsync(string eventName)
@@ -267,7 +293,15 @@ public class EventBusActiveMQ : IEventBus, IDisposable
             // one consumer hands its event to every handler of it
             if (!_consumers.ContainsKey(eventName))
             {
-                _consumers[eventName] = await CreateConsumerAsync(_consumerSession, eventName);
+                var consumer = await CreateConsumerAsync(_consumerSession, eventName);
+
+                _consumers[eventName] = consumer;
+
+                // unsubscribed while it was being opened, when there was nothing to close yet
+                if (!_subsManager.HasSubscriptionsForEvent(eventName) && _consumers.TryRemove(eventName, out _))
+                {
+                    consumer.Dispose();
+                }
             }
         }
         finally
@@ -291,43 +325,31 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
     private async Task HandleMessageAsync(IMessage objMessage)
     {
-        var streamMessage = objMessage as IStreamMessage;
-
-        var eventName = streamMessage.Properties["eventName"].ToString();
-
-        var buffer = new byte[4 * 1024];
-
-        byte[] serializedMessage;
-
-        using (var ms = new MemoryStream())
-        {
-            int read;
-
-            while ((read = streamMessage.ReadBytes(buffer)) > 0)
-            {
-                await ms.WriteAsync(buffer.AsMemory(0, read));
-
-                if (read < buffer.Length)
-                {
-                    break;
-                }
-            }
-
-            serializedMessage = ms.ToArray();
-        }
-
+        string eventName = null;
+        Type eventType;
         IntegrationEvent @event;
 
         try
         {
-            @event = GetEvent(eventName, serializedMessage);
+            eventName = objMessage.Properties["eventName"]?.ToString();
+            eventType = _subsManager.GetEventTypeByName(eventName);
+
+            if (eventType is null)
+            {
+                // unsubscribed after the broker had sent it: not acknowledged, so the broker still has it
+                _logger.WarningNoSubscription(eventName);
+
+                return;
+            }
+
+            @event = (IntegrationEvent)_serializer.Deserialize(ReadBody((IStreamMessage)objMessage), eventType);
         }
         catch (Exception ex)
         {
             // it would not be read the next time either
             _logger.WarningCouldNotReadEvent(eventName, ex);
 
-            await streamMessage.AcknowledgeAsync();
+            await objMessage.AcknowledgeAsync();
 
             return;
         }
@@ -341,42 +363,53 @@ public class EventBusActiveMQ : IEventBus, IDisposable
                 throw new InvalidOperationException($"Fake exception requested: \"{message}\"");
             }
 
-            await ProcessEventAsync(eventName, @event);
-
-            await streamMessage.AcknowledgeAsync();
+            if (await ProcessEventAsync(eventName, eventType, @event))
+            {
+                _rejectedEvents.TryRemove(@event.Id, out _);
+                await objMessage.AcknowledgeAsync();
+            }
         }
         catch (IntegrationEventRejectExeption ex)
         {
             _logger.WarningProcessingMessage(message, ex);
 
-            if (_rejectedEvents.TryPeek(out var result) && result.Equals(ex.EventId))
+            // the first time it goes back to the broker, which gives it out again at once; the second time it is dropped
+            if (!_rejectedEvents.TryRemove(ex.EventId, out _))
             {
-                _rejectedEvents.TryDequeue(out _);
-                await streamMessage.AcknowledgeAsync();
-            }
-            else
-            {
-                _rejectedEvents.Enqueue(ex.EventId);
+                _rejectedEvents.TryAdd(ex.EventId, 0);
+                objMessage.Properties[AcknowledgementTypeProperty] = (int)AckType.RELEASED;
             }
 
+            await objMessage.AcknowledgeAsync();
         }
         catch (Exception ex)
         {
             _logger.WarningProcessingMessage(message, ex);
 
-            await streamMessage.AcknowledgeAsync();
+            await objMessage.AcknowledgeAsync();
         }
     }
 
-    private IntegrationEvent GetEvent(string eventName, byte[] serializedMessage)
+    private static byte[] ReadBody(IStreamMessage message)
     {
-        var eventType = _subsManager.GetEventTypeByName(eventName);
+        var buffer = new byte[4 * 1024];
 
-        var integrationEvent = (IntegrationEvent)_serializer.Deserialize(serializedMessage, eventType);
+        using var body = new MemoryStream();
 
-        return integrationEvent;
+        int read;
+
+        while ((read = message.ReadBytes(buffer)) > 0)
+        {
+            body.Write(buffer, 0, read);
+
+            if (read < buffer.Length)
+            {
+                break;
+            }
+        }
+
+        return body.ToArray();
     }
-
 
     public void Unsubscribe<T, TH>()
         where T : IntegrationEvent
@@ -396,13 +429,14 @@ public class EventBusActiveMQ : IEventBus, IDisposable
             return;
         }
 
-        if (_rejectedEvents.TryPeek(out var result) && result.Equals(@event.Id))
+        if (_rejectedEvents.ContainsKey(@event.Id))
         {
             @event.Redelivered = true;
         }
     }
 
-    private async Task ProcessEventAsync(string eventName, IntegrationEvent @event)
+    // false when the event has been unsubscribed in the meantime
+    private async Task<bool> ProcessEventAsync(string eventName, Type eventType, IntegrationEvent @event)
     {
         _logger.TraceProcessingEvent(eventName);
 
@@ -421,16 +455,19 @@ public class EventBusActiveMQ : IEventBus, IDisposable
                     continue;
                 }
 
-                var eventType = _subsManager.GetEventTypeByName(eventName);
                 var concreteType = typeof(IIntegrationEventHandler<>).MakeGenericType(eventType);
 
                 await Task.Yield();
                 await (Task)concreteType.GetMethod("Handle").Invoke(handler, [@event]);
             }
+
+            return true;
         }
         else
         {
             _logger.WarningNoSubscription(eventName);
+
+            return false;
         }
     }
 

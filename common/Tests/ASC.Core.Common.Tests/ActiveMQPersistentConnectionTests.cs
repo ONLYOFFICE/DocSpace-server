@@ -40,6 +40,7 @@ namespace ASC.Core.Common.Tests;
 public sealed class ActiveMQPersistentConnectionTests
 {
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _shortTimeout = TimeSpan.FromMilliseconds(500);
 
     private readonly RecordingLogger<DefaultActiveMQPersistentConnection> _logger = new();
 
@@ -156,6 +157,80 @@ public sealed class ActiveMQPersistentConnectionTests
     }
 
     [Fact]
+    public async Task TryConnectAsync_BrokerTakesTheConnectionAndDoesNotAnswer_RepeatsTheAttempt()
+    {
+        using var broker = new AmqpBroker();
+        broker.OpenSilently();
+        using var connection = new DefaultActiveMQPersistentConnection(new NMSConnectionFactory(broker.Uri), _logger) { AnswerTimeout = _shortTimeout };
+
+        var connecting = connection.TryConnectAsync();
+        (await Polling.PollAsync(() => _logger.Warnings.Count > 0, _patience)).Should().BeTrue();
+        broker.Open();
+
+        (await connecting.WaitAsync(_patience, TestContext.Current.CancellationToken)).Should().BeTrue();
+        broker.Connections.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TryConnectAsync_BrokerAnswersAfterTheTimeLimit_ClosesThatConnectionOnceItIsOpen()
+    {
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var late = new FakeConnection { Start = () => answered.Task };
+        var healthy = new FakeConnection();
+        var connections = new Queue<FakeConnection>([late, healthy]);
+        using var connection = CreateImpatientConnection(connections);
+
+        var connecting = connection.TryConnectAsync();
+        (await Polling.PollAsync(() => connecting.IsCompletedSuccessfully, _patience)).Should().BeTrue();
+        // one closed before its start is over would be opened by the client all the same, and closed by nobody
+        late.Disposals.Should().Be(0);
+        answered.SetResult();
+
+        (await Polling.PollAsync(() => late.Disposals == 1, _patience)).Should().BeTrue();
+        healthy.Disposals.Should().Be(0);
+        connection.IsConnected.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TryConnectAsync_AbandonedConnectionFailsRightAfterTheNextOne_DoesNotHideThatFailure()
+    {
+        var late = new FakeConnection { Start = () => Task.Delay(Timeout.Infinite) };
+        var lost = new FakeConnection();
+        lost.Start = () =>
+        {
+            lost.Fail(new NMSConnectionException("the socket was closed"));
+            late.Fail(new NMSConnectionException("the socket was closed"));
+
+            return Task.CompletedTask;
+        };
+        var connections = new Queue<FakeConnection>([late, lost, new FakeConnection()]);
+        using var connection = CreateImpatientConnection(connections);
+
+        (await connection.TryConnectAsync().WaitAsync(_patience, TestContext.Current.CancellationToken)).Should().BeTrue();
+
+        connections.Should().BeEmpty();
+        lost.Disposals.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task CreateSessionAsync_BrokerDoesNotAnswer_FailsAndDropsTheConnection()
+    {
+        var frozen = new FakeConnection { Session = new TaskCompletionSource<INmsSession>().Task };
+        using var connection = CreateImpatientConnection(new([frozen]));
+        var losses = 0;
+        connection.ConnectionLost += (_, _) => losses++;
+        await connection.TryConnectAsync();
+
+        var opening = connection.CreateSessionAsync(AcknowledgementMode.ClientAcknowledge);
+
+        (await Polling.PollAsync(() => opening.IsCompleted, _patience)).Should().BeTrue();
+        opening.Exception!.InnerException.Should().BeOfType<TimeoutException>();
+        connection.IsConnected.Should().BeFalse();
+        losses.Should().Be(1);
+        (await Polling.PollAsync(() => frozen.Disposals == 1, _patience)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task TryConnectAsync_ConnectionIsMadeAfterDispose_ClosesIt()
     {
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -208,6 +283,11 @@ public sealed class ActiveMQPersistentConnectionTests
         return Task.FromException(new NMSException("refused", new SocketException((int)SocketError.ConnectionRefused)));
     }
 
+    private DefaultActiveMQPersistentConnection CreateImpatientConnection(Queue<FakeConnection> made)
+    {
+        return new DefaultActiveMQPersistentConnection(CreateFactory(() => Task.FromResult(made.Dequeue().Connection)), _logger) { AnswerTimeout = _shortTimeout };
+    }
+
     private static INmsConnectionFactory CreateFactory(Func<Task<INmsConnection>> createConnection)
     {
         return StubProxy<INmsConnectionFactory>.Create(new()
@@ -236,6 +316,7 @@ public sealed class ActiveMQPersistentConnectionTests
                 ["add_ConnectionResumedListener"] = _ => null,
                 ["get_IsStarted"] = _ => _started,
                 [nameof(INmsConnection.StartAsync)] = _ => StartAsync(),
+                [nameof(INmsConnection.CreateSessionAsync)] = _ => Session,
                 [nameof(INmsConnection.Dispose)] = _ =>
                 {
                     Interlocked.Increment(ref _disposals);
@@ -248,6 +329,8 @@ public sealed class ActiveMQPersistentConnectionTests
         public INmsConnection Connection { get; }
 
         public Func<Task> Start { get; set; } = () => Task.CompletedTask;
+
+        public Task<INmsSession> Session { get; init; } = Task.FromResult(DefaultResultProxy<INmsSession>.Create());
 
         public int Disposals => Volatile.Read(ref _disposals);
 

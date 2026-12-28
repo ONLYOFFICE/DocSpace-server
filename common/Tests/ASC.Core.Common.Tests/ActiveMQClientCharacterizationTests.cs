@@ -36,7 +36,8 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// What the real ActiveMQ client does around a broker that is down, against <see cref="AmqpBroker"/>.
 /// <c>DefaultActiveMQPersistentConnection</c> and <c>EventBusActiveMQ</c> rest on it: which exception they repeat an attempt for,
-/// why <c>IsStarted</c> alone does not tell a live connection, and who opens the consumers again.
+/// why <c>IsStarted</c> alone does not tell a live connection, who opens the consumers again, when a connection that was given up
+/// can be closed, and which messages an acknowledgement takes.
 /// </summary>
 public sealed class ActiveMQClientCharacterizationTests
 {
@@ -90,6 +91,57 @@ public sealed class ActiveMQClientCharacterizationTests
         broker.CloseConsumers();
 
         (await reported.Task.WaitAsync(_deadline, TestContext.Current.CancellationToken)).Message.Should().Contain("the queue was deleted");
+    }
+
+    [Fact]
+    public async Task ConnectionClosedBeforeTheBrokerAnswers_IsOpenedAllTheSameAndCannotBeClosedAnyMore()
+    {
+        using var broker = new AmqpBroker();
+        broker.Open();
+        // takes the connection at once and leads it to the broker later
+        using var gate = new TcpListener(IPAddress.Loopback, 0);
+        gate.Start();
+        using var connection = await new NMSConnectionFactory($"amqp://{gate.LocalEndpoint}").CreateConnectionAsync();
+        var starting = connection.StartAsync();
+        using var client = await gate.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+
+        connection.Dispose();
+        using var toBroker = new TcpClient();
+        await toBroker.ConnectAsync(IPAddress.Loopback, new Uri(broker.Uri).Port, TestContext.Current.CancellationToken);
+        var sentByTheClient = client.GetStream().CopyToAsync(toBroker.GetStream(), TestContext.Current.CancellationToken);
+        _ = toBroker.GetStream().CopyToAsync(client.GetStream(), TestContext.Current.CancellationToken);
+        await starting.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+        connection.Dispose();
+
+        broker.Connections.Should().Be(1);
+        // it ends when the client closes its socket
+        (await Task.WhenAny(sentByTheClient, Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken))).Should().NotBeSameAs(sentByTheClient);
+    }
+
+    [Theory]
+    [InlineData(AcknowledgementMode.ClientAcknowledge, 2)]
+    [InlineData(AcknowledgementMode.IndividualAcknowledge, 1)]
+    public async Task Acknowledge_AnotherMessageOfTheSessionIsHandedOut_TakesItTooUnlessTheModeIsIndividual(AcknowledgementMode mode, int settled)
+    {
+        using var broker = new AmqpBroker();
+        broker.Open();
+        using var connection = await new NMSConnectionFactory(broker.Uri).CreateConnectionAsync();
+        await connection.StartAsync();
+        using var session = await connection.CreateSessionAsync(mode);
+        var queue = await session.GetQueueAsync(AmqpBroker.QueueName);
+        using var producer = await session.CreateProducerAsync(queue);
+        await producer.SendAsync(await session.CreateTextMessageAsync("first"));
+        await producer.SendAsync(await session.CreateTextMessageAsync("second"));
+        using var consumer = await session.CreateConsumerAsync(queue);
+        (await consumer.ReceiveAsync(_deadline)).Should().NotBeNull();
+        var second = await consumer.ReceiveAsync(_deadline);
+
+        await second.AcknowledgeAsync();
+
+        (await Polling.PollAsync(() => broker.Settled == settled, _deadline)).Should().BeTrue();
+        // one more would come within milliseconds
+        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+        broker.Settled.Should().Be(settled);
     }
 
     [Fact]
