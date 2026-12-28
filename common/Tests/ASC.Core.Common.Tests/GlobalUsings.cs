@@ -235,6 +235,7 @@ global using ApiControllerAttribute = Microsoft.AspNetCore.Mvc.ApiControllerAttr
 global using ApiExplorerSettingsAttribute = Microsoft.AspNetCore.Mvc.ApiExplorerSettingsAttribute;
 global using ApiSystemStartup = ASC.ApiSystem.Startup;
 global using ApiVersion = Asp.Versioning.ApiVersion;
+global using AsyncDefaultBasicConsumer = RabbitMQ.Client.AsyncDefaultBasicConsumer;
 global using AttachmentsStorageService = ASCAi::ASC.AI.Service.AttachmentsStorageService;
 global using AuthenticateResult = Microsoft.AspNetCore.Authentication.AuthenticateResult;
 global using AuthenticationScheme = Microsoft.AspNetCore.Authentication.AuthenticationScheme;

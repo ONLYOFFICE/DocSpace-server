@@ -92,12 +92,12 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
 
     private async Task InitializeAsync()
     {
-        // the failures up to now are answered by this attempt
-        _subscriberFailed.Reader.TryRead(out _);
-
         try
         {
             _consumerChannel?.Dispose();
+
+            // the failures up to now, those of the closed channel, are answered by this attempt
+            _subscriberFailed.Reader.TryRead(out _);
 
             await ConnectAsync();
 
@@ -142,6 +142,7 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
         {
             _logger.WarningRecreatingRabbitMQ(ea.Exception);
 
+            // only a signal: closing the channel from its own failure handler never ends
             _subscriberFailed.Writer.TryWrite(true);
 
             return Task.CompletedTask;
@@ -179,9 +180,8 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
         // the closed channel stays in place: a publish running now gets the error of the client
         _consumerChannel?.Dispose();
 
-        var connection = _connection;
-        _connection = null;
-        connection?.Dispose();
+        // in one step: an attempt may set a new one at the same moment
+        Interlocked.Exchange(ref _connection, null)?.Dispose();
     }
 
     public bool IsConnected => _connection is { IsOpen: true } && !_disposed;

@@ -160,6 +160,24 @@ public sealed class RabbitMQCacheTests
         broker.OpenConsumers.Should().Be(1);
     }
 
+    [Fact]
+    public async Task SubscriberFails_AgainWhileItsChannelIsBeingClosed_ReplacesTheChannelOnce()
+    {
+        var broker = new FakeBroker();
+        using var cache = CreateCache(() => Task.FromResult(broker.Connect()));
+        var publish = () => cache.PublishAsync(new CachedItem(), CacheNotifyAction.Remove);
+        await publish.Should().NotThrowAsync();
+        broker.ChannelClosing = () => _ = broker.RaiseCallbackExceptionAsync(new InvalidOperationException("the last delivery failed too"));
+
+        await broker.RaiseCallbackExceptionAsync(new InvalidOperationException("a subscriber failed"));
+        (await Polling.PollAsync(() => broker.Consumers == 2, _patience)).Should().BeTrue();
+        broker.ChannelClosing = null;
+        // a second replacement would follow the pause of two seconds
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+
+        broker.Consumers.Should().Be(2);
+    }
+
     private RabbitMQCache<CachedItem> CreateCache(Func<Task<IConnection>> connect)
     {
         return new RabbitMQCache<CachedItem>(RabbitMQPersistentConnectionTests.CreateFactory(connect), _logger);
@@ -195,6 +213,8 @@ public sealed class RabbitMQCacheTests
         public int OpenConsumers => Volatile.Read(ref _openConsumers);
 
         public Task ChannelOpened { get; set; } = Task.CompletedTask;
+
+        public Action? ChannelClosing { get; set; }
 
         public IConnection Connect()
         {
@@ -263,12 +283,14 @@ public sealed class RabbitMQCacheTests
                     : throw new AlreadyClosedException(new ShutdownEventArgs(ShutdownInitiator.Application, 200, "Goodbye")),
                 [nameof(IChannel.Dispose)] = _ =>
                 {
-                    if (isOpen && isConsuming)
+                    var wasOpen = isOpen;
+                    isOpen = false;
+
+                    if (wasOpen && isConsuming)
                     {
                         Interlocked.Decrement(ref _openConsumers);
+                        ChannelClosing?.Invoke();
                     }
-
-                    isOpen = false;
 
                     return null;
                 }
