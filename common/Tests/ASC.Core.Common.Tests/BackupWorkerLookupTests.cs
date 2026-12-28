@@ -139,6 +139,89 @@ public sealed class BackupWorkerLookupTests
         stand.Jobs.Should().Equal(cancelled, next);
     }
 
+    [Theory]
+    [InlineData(false, Portal)]
+    [InlineData(true, Portal)]
+    [InlineData(true, Portal + 1)]
+    public async Task GetRunningBackup_BackupOfTheKindRuns_ItIsReturned(bool dump, int tenantId)
+    {
+        await using var stand = await Stand.StartAsync();
+        var running = await stand.StartBackupAsync(dump);
+
+        var found = await stand.Worker.GetRunningBackupAsync(tenantId, dump);
+
+        found.Should().NotBeNull();
+        found.TaskId.Should().Be(running.Id);
+        found.Status.Should().Be(DistributedTaskStatus.Running);
+        found.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetRunningBackup_BackupWaitsForAThread_ItIsReturned()
+    {
+        await using var stand = await Stand.StartAsync(maxThreadsCount: 1);
+        await stand.StartBackupAsync(dump: true);
+        var waiting = await stand.EnqueueBackupAsync(dump: false);
+
+        var found = await stand.Worker.GetRunningBackupAsync(Portal, dump: false);
+
+        waiting.Started.IsCompleted.Should().BeFalse("premise: the only thread is taken");
+        found.Should().NotBeNull();
+        found.TaskId.Should().Be(waiting.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRunningBackup_NoWorkerHasTakenTheRequest_NothingIsReturned(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var created = await stand.Worker.StartBackupAsync(CreateRequest(dump), enqueueTask: false);
+
+        var found = await stand.Worker.GetRunningBackupAsync(Portal, dump);
+
+        created.Status.Should().Be(DistributedTaskStatus.Created, "premise: no worker has queued the backup");
+        found.Should().BeNull("a repeated start has to publish a lost request again");
+    }
+
+    [Theory]
+    [InlineData(false, Portal)]
+    [InlineData(true, Portal)]
+    [InlineData(false, Portal + 1)]
+    public async Task GetRunningBackup_OnlyABackupThatDoesNotBlockTheStartRuns_NothingIsReturned(bool dump, int tenantId)
+    {
+        await using var stand = await Stand.StartAsync();
+        await stand.StartBackupAsync(dump: tenantId == Portal && !dump);
+
+        (await stand.Worker.GetRunningBackupAsync(tenantId, dump)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRunningBackup_TheBackupHasEnded_NothingIsReturned(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var ended = await stand.StartBackupAsync(dump);
+        await stand.EndAsync(ended, DistributedTaskStatus.Completed);
+
+        (await stand.Worker.GetRunningBackupAsync(Portal, dump)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetRunningBackup_TheArchiveIsMadeAndTheStatusIsNotWrittenYet_NothingIsReturned()
+    {
+        await using var stand = await Stand.StartAsync();
+        var ending = await stand.StartBackupAsync(dump: false);
+        ending.IsCompleted = true;
+        await ending.PublishChanges();
+
+        var found = await stand.Worker.GetRunningBackupAsync(Portal, dump: false);
+
+        (await stand.PeekAsync(ending)).Status.Should().Be(DistributedTaskStatus.Running, "premise: only the completion is written");
+        found.Should().BeNull("a start makes a new backup then");
+    }
+
     [Fact]
     public async Task Stop_BackupsOfThisWorkerAndOfAnotherOne_OnlyItsOwnAreCancelled()
     {

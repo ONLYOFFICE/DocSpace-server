@@ -232,17 +232,18 @@ public class BackupController(
     /// Starts a backup of the portal and returns the queued job. Requires the EditPortalSettings permission, which the
     /// portal owner and DocSpace admins have. Other callers get 403. With `dump`, a caller without the space access
     /// permission also gets 403. The call queues work. To follow the job, poll `GET api/2.0/backup/getbackupprogress`
-    /// until `isCompleted` is true. Do not repeat it while a backup runs. A repeat returns the running job. But after
-    /// the free backups of the month, it opens another payment session in the wallet. Once the job ends, a repeated
-    /// call makes another backup. After the portal spends its free backups of the month, the call charges each backup
-    /// to the portal wallet. It then also turns on the paid backup service. If the wallet cannot pay for the backup,
-    /// the call returns 402. It also returns 402 if a spending limit of the caller refuses the charge. It also
-    /// returns 402 for a `Documents` backup if the portal is over its storage quota. The
-    /// call returns 400 if `folderId` is missing or does not match `storageType`. It also returns 400 if an item of
-    /// `storageParams` has no key or value, or repeats a key. If `Local` storage has no `filePath`, the call also
-    /// returns 400. On a portal that is not a standalone installation, `Local` storage also returns 400. If the target
-    /// folder does not exist, the call returns 404. It returns 403 if you cannot create files in the folder. The root
-    /// folders of rooms, the archive, and room templates also return 403.
+    /// until `isCompleted` is true. If a backup already runs, the call returns its job. Such a call opens no payment
+    /// session in the wallet. Do not repeat the call while the job has the `Created` status. After the free backups of
+    /// the month, such a repeat opens another payment session. Once the job ends, a repeated call makes another backup.
+    /// After the portal spends its free backups of the month, the call charges each backup to the portal wallet. It
+    /// then also turns on the paid backup service. If the wallet cannot pay for the backup, the call returns 402. It
+    /// also returns 402 if a spending limit of the caller refuses the charge. It also returns 402 for a `Documents`
+    /// backup if the portal is over its storage quota. The call returns 400 if `folderId` is missing or does not match
+    /// `storageType`. It also returns 400 if an item of `storageParams` has no key or value, or repeats a key. If
+    /// `Local` storage has no `filePath`, the call also returns 400. On a portal that is not a standalone installation,
+    /// `Local` storage also returns 400. If the target folder does not exist, the call returns 404. It returns 403 if
+    /// you cannot create files in the folder. The root folders of rooms, the archive, and room templates also return
+    /// 403.
     /// </remarks>
     /// <summary>Start the backup</summary>
     /// <path>api/2.0/backup/startbackup</path>
@@ -324,6 +325,12 @@ public class BackupController(
         try
         {
             lockHandle = await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetFreeBackupsCountCheckKey(tenantId));
+
+            var runningBackup = await backupService.GetRunningBackupAsync(tenantId, inDto.Dump);
+            if (runningBackup != null)
+            {
+                return runningBackup.Map();
+            }
 
             try
             {

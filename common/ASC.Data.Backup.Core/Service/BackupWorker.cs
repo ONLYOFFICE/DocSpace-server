@@ -211,6 +211,21 @@ public class BackupWorker(
         await _backupProgressQueue.DequeueTask(item.Id, cancelRequested: !item.IsCompleted);
     }
 
+    /// <summary>
+    /// The backup a start would return instead of making another one, once a worker has queued it, or null. A backup still
+    /// in the <see cref="DistributedTaskStatus.Created"/> status is left out: a repeated start publishes its request again,
+    /// which is what brings back a backup whose request was lost.
+    /// </summary>
+    public async Task<BackupProgress> GetRunningBackupAsync(int tenantId, bool dump)
+    {
+        await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
+        {
+            var item = await FindBackupToStartAsync(tenantId, dump);
+
+            return item is { IsCompleted: false, Status: DistributedTaskStatus.Running } ? ToBackupProgress(item) : null;
+        }
+    }
+
     /// <summary>A dump of the server and the backup of a portal do not block each other.</summary>
     private Task<BackupProgressItem> FindBackupToStartAsync(int tenantId, bool dump)
     {

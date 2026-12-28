@@ -331,6 +331,12 @@ public class BackupService(
         return await backupWorker.GetBackupProgressAsync(tenantId);
     }
 
+    /// <inheritdoc cref="BackupWorker.GetRunningBackupAsync"/>
+    public async Task<BackupProgress> GetRunningBackupAsync(int tenantId, bool dump)
+    {
+        return await backupWorker.GetRunningBackupAsync(tenantId, dump);
+    }
+
     public async Task<bool> CancelBackupAsync(int tenantId)
     {
         await DemandPermissionsBackupAsync();
