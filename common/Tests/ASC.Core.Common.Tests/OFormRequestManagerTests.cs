@@ -1578,6 +1578,27 @@ public sealed class OFormRequestManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task IsAvailableAsync_TwoReadersOnARestartedNodeDuringASlowCheck_BothKeepTheTrue()
+    {
+        // The expired "available" is only in the distributed cache: the second reader waits for the check of the first one
+        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        using var writer = CreateNodeCache(distributed);
+        using var restarted = CreateNodeCache(distributed);
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.BadGateway).After(TimeSpan.FromSeconds(3)));
+        var token = TestContext.Current.CancellationToken;
+        await writer.SetAsync(AvailabilityCacheKey(gallery), new OFormRequestManager.AvailabilityAnswer(true, DateTimeOffset.UtcNow), options => options
+            .SetDuration(TimeSpan.FromMilliseconds(1))
+            .SetFailSafe(true, TimeSpan.FromDays(1)), token);
+        await Task.Delay(TimeSpan.FromMilliseconds(50), token);
+        var manager = CreateManager(gallery.Url, cache: restarted);
+
+        var answers = await Task.WhenAll(manager.IsAvailableAsync(), manager.IsAvailableAsync());
+
+        answers.Should().AllBeEquivalentTo(true);
+        gallery.CallCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task IsAvailableAsync_TrueOfAnotherNode_EndsTheLocalFalseBeforeItsMinute()
     {
         // A process that failed its check keeps "unavailable" to itself for a minute. When another process gets an

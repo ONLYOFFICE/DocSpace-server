@@ -91,8 +91,9 @@ public class OFormRequestManager(
     public static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long the availability check waits for the gallery: Docker's DNS asks up to 3 servers in turn, 4 seconds each,
-    /// so two dead ones in front of a working one take 8 seconds.
+    /// How long the availability check waits for the gallery: Docker's DNS asks up to 3 servers in turn, 4 seconds each
+    /// (<c>maxExtDNS</c> and <c>extIOTimeout</c> in <c>resolver.go</c> of moby, CODE-ONLY), so two dead ones in front of a
+    /// working one take 8 seconds.
     /// </summary>
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
@@ -413,7 +414,9 @@ public class OFormRequestManager(
     /// longer than 200 ms, a reader with an expired answer of the last day gets that answer while the check continues
     /// in the background, except an "available" a day after the gallery last answered, which that reader gets as
     /// "unavailable"; the check then caches what it gets, or, when it fails with "available" known for less than a day,
-    /// keeps that answer. A check past the hard timeout of the entry with nothing known answers "unavailable" after
+    /// keeps that answer. A second reader that arrives during the check waits for its end when the memory of this process
+    /// holds no answer, also with an expired one in the distributed cache.
+    /// A check past the hard timeout of the entry with nothing known answers "unavailable" after
     /// that timeout, and its late answer still goes into the cache. The probe of the page times out after <see
     /// cref="ProbeTimeout"/>. Distributed cache access and waiting for its local lock can add to the time. The check
     /// does not go through the circuit breaker of the download client (<see cref="HttpClientName"/>), so it may answer
@@ -456,7 +459,7 @@ public class OFormRequestManager(
                     .SetFailSafe(true, _availabilityFailSafe, _unavailableDuration)
                     .SetFactoryTimeouts(TimeSpan.FromMilliseconds(200), _availabilityHardTimeout);
 
-                // Without a limit, a reader with an expired answer waits those 200 ms, one with nothing known the whole check
+                // Without a limit, a reader with an expired answer in memory waits those 200 ms, any other one the whole check
                 entry.LockTimeout = Timeout.InfiniteTimeSpan;
             });
 
