@@ -48,11 +48,14 @@ public sealed class DistributedTaskQueueWaitingTests
         await using var holder = await HoldThreadAsync(running);
         await using var waiting = new QueuedTask();
         await running.Queue.EnqueueTask(waiting);
+        var enqueuedOn = waiting.LastModifiedOn;
         await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
         await running.Worker.RemoveExpiredRecords(running.Queue, TestContext.Current.CancellationToken);
 
-        (await running.Queue.PeekTask(waiting.Id)).Should().NotBeNull("the task still waits for a thread");
+        var record = await running.Queue.PeekTask(waiting.Id);
+        record.Should().NotBeNull("the task still waits for a thread");
+        record.LastModifiedOn.Should().BeAfter(enqueuedOn, "the cleaners of the other processes go by the time of the last change");
         (await running.Queue.LoadKeysFromCache()).Should().Contain(waiting.Id).And.NotContain(holder.Id, "the record of the silent running task has expired, the one of the waiting task has not");
         waiting.Started.IsCompleted.Should().BeFalse();
     }
