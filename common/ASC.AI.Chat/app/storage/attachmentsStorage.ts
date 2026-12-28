@@ -600,8 +600,8 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
   //
   // `input.entityId` is the folder the engine resolved for the round —
   // `contextEntityId ?? entityId` of the request, i.e. the folder the user is
-  // in (or picked as the folder context), the project's folder context inside
-  // an AI project, or nothing at all for a chat opened outside the file tree.
+  // in, the user's My documents inside an AI project, or nothing at all for a
+  // chat opened outside the file tree.
   private async uploadToolImage(input: Omit<Attachment, "id" | "createdAt">): Promise<Attachment> {
     if (!input.base64) {
       // Logged here, not only thrown: the throw is OUTSIDE the try below, so

@@ -79,14 +79,41 @@ public static partial class ServiceLogs
     /// <summary>The environment variable of the test process that asks for the Monolith stack.</summary>
     public const string MonolithVariable = "DOCSPACE_TEST_MONOLITH";
 
-    private static async Task<HashSet<string>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
+    /// <summary>
+    /// The lines of the main log of <paramref name="service"/> that hold <paramref name="text"/> and were written at or
+    /// after <paramref name="since"/>, in the order of the log. A log goes on over several runs, so the date of each line counts.
+    /// </summary>
+    internal static async Task<List<string>> FindLinesAsync(string service, DateTime since, string text)
     {
-        var found = new HashSet<string>();
+        var lines = new List<string>();
+        var paths = EnumerateFiles(service, since)
+            .Where(p => !Path.GetFileName(p).Contains(".sql", StringComparison.Ordinal) && !Path.GetFileName(p).Contains(".asp", StringComparison.Ordinal))
+            .OrderBy(File.GetLastWriteTime);
+
+        foreach (var path in paths)
+        {
+            await foreach (var line in SocketHubRefusals.ReadLinesAsync(path))
+            {
+                if (line.Contains(text, StringComparison.Ordinal)
+                    && line.Length > SocketHubRefusals.LogDateFormat.Length
+                    && DateTime.TryParseExact(line.AsSpan(0, SocketHubRefusals.LogDateFormat.Length), SocketHubRefusals.LogDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                    && date >= since)
+                {
+                    lines.Add(line);
+                }
+            }
+        }
+
+        return lines;
+    }
+
+    private static IEnumerable<string> EnumerateFiles(string service, DateTime since)
+    {
         var directory = AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath);
 
         if (!Directory.Exists(directory))
         {
-            return found;
+            return [];
         }
 
         // A run that asks for the Monolith stack (DOCSPACE_TEST_MONOLITH) finds the lines of every service in the
@@ -94,10 +121,15 @@ public static partial class ServiceLogs
         string[] logNames = MonolithRequested ? [service, MonolithLog] : [service];
 
         // Each file is written from the start of a rotation, so one written before the test began holds none of its lines.
-        var paths = logNames.SelectMany(name => Directory.EnumerateFiles(directory, name + ".*")
+        return logNames.SelectMany(name => Directory.EnumerateFiles(directory, name + ".*")
             .Where(p => OwnFile().IsMatch(Path.GetFileName(p)[(name.Length + 1)..]) && File.GetLastWriteTime(p) >= since));
+    }
 
-        foreach (var path in paths)
+    private static async Task<HashSet<string>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
+    {
+        var found = new HashSet<string>();
+
+        foreach (var path in EnumerateFiles(service, since))
         {
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
 

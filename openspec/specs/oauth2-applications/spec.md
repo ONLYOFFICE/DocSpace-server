@@ -344,7 +344,7 @@ for the next page. A consent unchanged for 30 days whose tokens all expired SHAL
 #### Scenario: No consents yet
 
 - **WHEN** a Guest with their own signature calls `getConsents` with `limit` 50
-- **THEN** the call answers 200 with an empty `data` (bug 81729 asks for 403 instead)
+- **THEN** the call answers 200 with an empty `data`
 
 #### Scenario: Member without consents
 

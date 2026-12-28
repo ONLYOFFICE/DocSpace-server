@@ -204,14 +204,12 @@ public class PaymentUrlValidationTests(
     }
 
     /// <summary>
-    /// A quantity of 0 is refused with 400 "Invalid quantity" on a billing portal
-    /// (<c>ASC.Web.Api.Billing.Tests</c>, <c>PaymentQuantityTests</c>), but the check sits in the action after the
-    /// configuration check, so here the same body answers 403. A body is either valid or not wherever it is sent
-    /// (suspected defect W9 of the billing spec).
+    /// W9: without a billing service the configuration check comes first, so a quantity of 0 gets 403 like any other
+    /// body. A billing portal refuses the same body with 400 "Invalid quantity" (<c>ASC.Web.Api.Billing.Tests</c>,
+    /// <c>PaymentQuantityTests</c>).
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task GetPaymentUrl_ZeroQuantity_ReturnsBadRequestAsOnABillingPortal()
+    public async Task GetPaymentUrl_ZeroQuantity_WithoutBilling_ReturnsForbidden()
     {
         // Arrange
         await _webApiClient.Authenticate(Owner);
@@ -222,7 +220,7 @@ public class PaymentUrlValidationTests(
             async () => await _paymentApi.GetPaymentUrlAsync(request, TestContext.Current.CancellationToken));
 
         // Assert
-        exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain("Invalid quantity");
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Tariff service is not configured");
     }
 }

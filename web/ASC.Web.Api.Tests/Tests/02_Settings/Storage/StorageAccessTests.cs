@@ -128,6 +128,7 @@ public class StorageAccessTests(AspireAppFixture fixture) : StorageTestBase(fixt
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86231")]
     public async Task GetStorageProgress_OwnerNoMigrationStarted_DoesNotFail()
     {
         // Act

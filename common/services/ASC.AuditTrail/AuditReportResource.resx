@@ -1401,4 +1401,10 @@
   <data name="KnowledgeBaseCopied" xml:space="preserve">
     <value>Knowledge base copied: {0}</value>
   </data>
+  <data name="KnowledgeWebsiteAdded" xml:space="preserve">
+    <value>Website with ID {1} added to knowledge base {0}</value>
+  </data>
+  <data name="KnowledgeWebsiteDeleted" xml:space="preserve">
+    <value>Website with ID {1} deleted from knowledge base {0}</value>
+  </data>
 </root>

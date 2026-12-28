@@ -673,6 +673,9 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>De kamer beschermt de inhoud, maar een kennisbank behoudt die bescherming niet. Bevestig om door te gaan</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>De website kon niet worden toegevoegd. Controleer of het adres juist is en of de website openbaar toegankelijk is</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>De metadata kon niet op alle items worden toegepast. Probeer het later opnieuw.</value>
   </data>

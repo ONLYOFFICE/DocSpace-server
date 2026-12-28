@@ -109,6 +109,7 @@ public class FileVersionInfoPermissionsTests(
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86409")]
     public async Task GetFileVersionInfo_Unauthenticated_Returns401()
     {
         // Arrange

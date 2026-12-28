@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Стаята защитава съдържанието си, а базата знания не запазва тази защита. Потвърдете, за да продължите</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Уебсайтът не можа да бъде добавен. Проверете дали адресът е правилен и дали сайтът е достъпен от интернет</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Метаданните не можаха да бъдат приложени към всички записи. Опитайте отново по-късно.</value>
   </data>

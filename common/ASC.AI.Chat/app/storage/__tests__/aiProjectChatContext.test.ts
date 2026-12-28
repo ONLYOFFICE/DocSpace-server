@@ -208,29 +208,18 @@ describe("applyAiProjectChatContext inside a project", () => {
     await expect(applyAiProjectChatContext(body)).rejects.toThrow("500");
   });
 
-  it("keeps the folder the caller picked as the scope", async () => {
+  it("works in My documents whatever folders an older client sends as the chat's context", async () => {
     const body: Record<string, unknown> = {
       entityId: "42",
-      actionArgs: { folderContext: { id: "555", name: "Q4 drafts" } },
+      actionArgs: {
+        folderContext: { id: "555", name: "Q4 drafts" },
+        folderContexts: [{ id: "555" }, { id: "777", name: "Reports" }],
+      },
     };
     expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect(body["contextEntityId"]).toBe("555");
-    expect((body["actionArgs"] as Record<string, unknown>)["folderContext"]).toEqual({
-      id: "555",
-      name: "Q4 drafts",
-    });
-    expect(getMyDocumentsFolderId).not.toHaveBeenCalled();
-  });
-
-  it("scopes the round to the first of several picked context folders and keeps them all", async () => {
-    const folderContexts = [{ id: "555" }, { id: "777", name: "Reports" }];
-    const body: Record<string, unknown> = { entityId: "42", actionArgs: { folderContexts } };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect(body["contextEntityId"]).toBe("555");
-    expect((body["actionArgs"] as Record<string, unknown>)["folderContexts"]).toEqual(
-      folderContexts,
-    );
-    expect(getMyDocumentsFolderId).not.toHaveBeenCalled();
+    expect(body["contextEntityId"]).toBe(await getMyDocumentsFolderId());
+    expect(body["actionArgs"]).not.toHaveProperty("folderContext");
+    expect(body["actionArgs"]).not.toHaveProperty("folderContexts");
   });
 
   it("runs without a folder context when My documents cannot be resolved", async () => {

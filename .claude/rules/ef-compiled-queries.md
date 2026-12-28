@@ -136,8 +136,11 @@ No such line for your methods is what you want:
 grep "WarmupBaseDbContextStartupTask" ../Logs/test/files.log
 ```
 
-The task runs in the background (`IStartupTaskNotAwaitable`) and prints no "completed" line, so an
-empty result means "nothing failed", not "it did not run".
+The task runs in the background (`IWarmupStartupTask`): an empty result means "nothing failed" only after the
+service has logged `Warm-up completed in ... ms`, which it does when all its warm-up tasks have ended
+within `WarmupState.Limit` (3 minutes). When they take longer, it logs the warning `The service reports
+ready after ... although the warm-up has not completed` with their names instead, and nothing when they
+end later. A service that stops during the warm-up logs neither.
 
 Then exercise every new method through a test: the warmup only proves that the query translates,
 not that it returns the right rows.

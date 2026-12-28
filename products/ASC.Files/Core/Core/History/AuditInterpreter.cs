@@ -55,6 +55,7 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
     private static readonly RoomCreateInterpreter _roomCreateInterpreter = new();
     private static readonly RoomRenamedInterpreter _roomRenamedInterpreter = new();
     private static readonly RoomCopiedInterpreter _roomCopiedInterpreter = new();
+    private static readonly KnowledgeWebsiteInterpreter _knowledgeWebsiteInterpreter = new();
 
     private static readonly FrozenDictionary<int, ActionInterpreter> _interpreters = new Dictionary<int, ActionInterpreter>
     {
@@ -134,6 +135,8 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
         { (int)MessageAction.SkillSetRenamed, _roomRenamedInterpreter },
         { (int)MessageAction.KnowledgeBaseCreated, _roomCreateInterpreter },
         { (int)MessageAction.KnowledgeBaseRenamed, _roomRenamedInterpreter },
+        { (int)MessageAction.KnowledgeWebsiteAdded, _knowledgeWebsiteInterpreter },
+        { (int)MessageAction.KnowledgeWebsiteDeleted, _knowledgeWebsiteInterpreter },
         { (int)MessageAction.FileSavedButUserQuotaExceeded, _userFileUpdatedInterpreter },
         { (int)MessageAction.FileNotSavedDueToUserQuota, _userFileUpdatedInterpreter },
         { (int)MessageAction.FileSavedButRoomQuotaExceeded, _userFileUpdatedInterpreter },

@@ -65,7 +65,14 @@ const MARKS_WITHOUT_ASKING: Readonly<Record<string, string>> = {
 // The engine methods that send a request to a provider outside a chat round. `create` and
 // `update` carry these names in every engine and dial only in the profiles one, where they
 // probe the model of the body.
-const DIALS = ["testConnection", "listModels", "listProviderModels", "configure"];
+const DIALS = [
+  "testConnection",
+  "listModels",
+  "listProviderModels",
+  "configure",
+  "search",
+  "crawl",
+];
 const DIALS_IN: Readonly<Record<string, readonly string[]>> = {
   "controllers/profilesController.ts": ["create", "update"],
 };
@@ -83,6 +90,7 @@ const ENGINE_CALLS: Readonly<Record<string, string>> = {
   "controllers/profilesController.ts engine.update": KEY_OF_THE_REQUEST,
   "controllers/webSearchController.ts engine.testConnection": KEY_OF_THE_REQUEST,
   "controllers/webSearchController.ts engine.configure": KEY_OF_THE_REQUEST,
+  "controllers/webSearchController.ts engine.crawl": ASKS,
 };
 
 function sources(dir: string): string[] {
@@ -140,6 +148,7 @@ describe("the scope check next to every mark of a provider call", () => {
       "controllers/editorToolsController.ts",
       "controllers/openaiPassthroughController.ts",
       "controllers/threadsController.ts",
+      "controllers/webSearchController.ts",
       "controllers/webSearchPassthroughController.ts",
       "forms/suggestedQuestions.ts",
       "meta/fillMeta.ts",

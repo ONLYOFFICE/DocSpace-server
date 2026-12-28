@@ -72,6 +72,7 @@ public class TelegramLinkTests(AspireAppFixture fixture) : TelegramTestBase(fixt
 
     // BUG 84692: with no bot configured the returned link is empty (nothing to open in Telegram), yet the call
     // still moves the account from "unlinked" to "linking", a state the user can leave only through unlink.
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84692")]
     [Fact]
     public async Task LinkTelegram_NoBotConfigured_StatusStaysUnlinked()

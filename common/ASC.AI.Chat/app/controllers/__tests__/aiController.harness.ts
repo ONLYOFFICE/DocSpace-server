@@ -78,7 +78,6 @@ export const chat: { snapshot: Partial<ChatContextSnapshot> | undefined } = { sn
 export const primeChatContext = vi.fn();
 export const describeChatContextUsage = vi.fn();
 export const applyAiProjectChatContext = vi.fn();
-export const resolveContextFolders = vi.fn();
 export const resolveLocation = vi.fn();
 export const primeCustomServers = vi.fn();
 export const safeGetToolsPrompt = vi.fn();
@@ -104,7 +103,6 @@ export function resetHarness(): void {
   });
   describeChatContextUsage.mockReset().mockReturnValue("chatContext=hit");
   applyAiProjectChatContext.mockReset().mockResolvedValue(null);
-  resolveContextFolders.mockReset().mockResolvedValue([]);
   resolveLocation.mockReset().mockImplementation(async (id: string) => ({ id }));
   primeCustomServers.mockReset().mockResolvedValue(undefined);
   safeGetToolsPrompt.mockReset().mockResolvedValue("");

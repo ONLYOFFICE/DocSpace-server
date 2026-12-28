@@ -673,6 +673,9 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Der Raum schützt seinen Inhalt, eine Wissensdatenbank behält diesen Schutz jedoch nicht bei. Bestätigen Sie, um fortzufahren</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Die Webseite konnte nicht hinzugefügt werden. Prüfen Sie, ob die Adresse korrekt und die Webseite öffentlich zugänglich ist</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Die Metadaten konnten nicht auf alle Einträge angewendet werden. Versuchen Sie es später erneut.</value>
   </data>

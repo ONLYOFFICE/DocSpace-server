@@ -34,10 +34,10 @@
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// The sign-in capabilities a portal advertises before anyone has signed in: LDAP authentication, the external
+/// The sign-in capabilities a portal reports before anyone has signed in: LDAP authentication, the external
 /// identity providers the login page should offer, SAML single sign-on and the built-in identity server. The single
-/// operation here is anonymous and is normally the first call a login client makes; the settings behind each
-/// capability are read and changed by portal administrators under `api/2.0/settings`.
+/// operation here is anonymous and is normally the first call a login client makes; portal administrators read
+/// and change the settings behind each capability under `api/2.0/settings`.
 /// </remarks>
 /// <name>capabilities</name>
 [ApiEndpoint("capabilities")]
@@ -58,12 +58,12 @@ public class CapabilitiesController(CoreBaseSettings coreBaseSettings,
     /// <remarks>
     /// Returns the portal sign-in methods: LDAP, external identity providers, SAML single sign-on, and the built-in
     /// identity server. A login app calls it before the user signs in. Anyone can call it without signing
-    /// in. It also works while the portal is not paid. The call is read-only. Only the `providers` list depends on
-    /// the caller. Its order follows the country of the caller's IP address. On a server installation, mobile apps
-    /// do not get Facebook and Apple ID in it. If the portal cannot read the settings of a method, it reports the
-    /// method as off. The call still succeeds. The answer holds no settings of these methods. To read them, use
-    /// `GET api/2.0/settings/ssov2` and `GET api/2.0/settings/authservice`. Both need the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have.
+    /// in. It also works while the portal isn't paid. The call is read-only. Only the `providers` list depends on
+    /// the caller. Its order follows the country of the caller's IP address. On a server installation, the
+    /// `providers` list leaves out Facebook and Apple ID for mobile apps. If the portal can't read the settings of a
+    /// method, it reports the method as off. The call still succeeds. The answer holds no settings of these methods.
+    /// To read them, use `GET api/2.0/settings/ssov2` and `GET api/2.0/settings/authservice`. Both need the
+    /// EditPortalSettings permission, which the portal owner and DocSpace admins have.
     /// </remarks>
     /// <summary>
     /// Get portal capabilities
