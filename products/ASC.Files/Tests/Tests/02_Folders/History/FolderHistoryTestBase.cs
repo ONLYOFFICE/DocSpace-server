@@ -118,8 +118,8 @@ public abstract class FolderHistoryTestBase(
     /// Gives up the history report the current caller started on <paramref name="folderId"/>, once the worker has
     /// picked it up. The worker builds reports one at a time, and a spreadsheet report holds it until the document
     /// server answers - here, until the request to the missing one times out - so a report left running delays the
-    /// reports of every test after it. A report still waiting in the queue is run even when given up, hence the wait
-    /// for it to start; the status answer stays empty until the worker has registered the report.
+    /// reports of every test after it. The start and the cancel reach the worker as separate events, and a cancel
+    /// handled before the start leaves the report to run, hence the wait for the worker to have queued it.
     /// </summary>
     protected async Task CancelReportAsync(int folderId)
     {

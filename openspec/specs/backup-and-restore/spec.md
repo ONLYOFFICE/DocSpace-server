@@ -116,8 +116,20 @@ defaults to `Documents`, and every storage type has the `storageParams` it needs
 #### Scenario: Second start while a job is queued
 
 - **WHEN** `startBackup` is called while a backup job of the portal is still queued or running
-- **THEN** no second job is created and the state of the existing job is returned with its `taskId`
+- **THEN** no second job is created, and the state of the existing job is returned with its `taskId` unless the start is refused, which for a job still Created includes the 402 of a new paid backup
 - **AND** when the first job has already finished the start creates a new job with a new `taskId`; either way every job that completed has exactly one history record
+
+#### Scenario: Second start while the job is Running
+
+- **WHEN** `startBackup` passes its permission, body, folder and, for `Documents`, storage allowance checks while a backup job of the portal is Running, which a job also is while it waits for a thread of the worker that has queued it
+- **THEN** the job is returned without a check of the free allowance: no payment session is opened, the backup service is not switched on, and an empty wallet does not answer 402
+- **AND** while the job is still Created the start is judged as a new one: its request is sent to the worker again and, beyond the allowance, another payment session is opened
+
+#### Scenario: Backup of the server next to a backup of the portal
+
+- **WHEN** a backup of the portal is started, by hand or by the schedule, while a `dump` backup runs, or a `dump` backup while one of the portal runs
+- **THEN** the second backup is made next to the first
+- **AND** a second `dump` start returns the `dump` job that has not ended, whichever portal started it
 
 ### Requirement: Bodies startBackup refuses
 
@@ -145,7 +157,7 @@ or has no key or no value, when the body is empty or `{}`, or when a field has t
 #### Scenario: Local storage on a hosted portal
 
 - **WHEN** the owner of a hosted portal calls `startBackup` with `storageType: Local`, or calls it on any installation without `filePath`
-- **THEN** the system answers 400 and nothing is queued
+- **THEN** the system answers 400 and nothing is queued, also while a backup of the portal is Running
 
 ### Requirement: Storages the job cannot write to
 
@@ -197,8 +209,8 @@ uses more than `maxTotalSize`, the backup is refused with 402.
 
 On a hosted portal the tariff SHALL carry a number of free backups per calendar month
 (`countFreeBackup`; the hosted catalogue gives 0 to Startup and Non-profit, 2 to Business). Beyond
-it `startBackup` SHALL open a paid billing session and switch the backup service on. A standalone
-installation and a not-paid tariff SHALL have no limit.
+it `startBackup` SHALL open a paid billing session and switch the backup service on, unless it
+returns a backup that is Running. A standalone installation and a not-paid tariff SHALL have no limit.
 
 #### Scenario: Free allowance available
 
@@ -207,7 +219,7 @@ installation and a not-paid tariff SHALL have no limit.
 
 #### Scenario: Allowance used up and the wallet covers it
 
-- **WHEN** the allowance is used up and a billing session opens
+- **WHEN** the allowance is used up, no backup of the portal is Running, and a billing session opens
 - **THEN** the backup is queued as a paid one, `getBackupsServiceState.enabled` becomes true, and the paid counter grows when the backup completes
 
 #### Scenario: Portal blocked for non-payment
@@ -230,17 +242,17 @@ billing service gave when it refuses the session by a spending limit.
 
 #### Scenario: Allowance used up and the service cannot be charged
 
-- **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
+- **WHEN** the allowance of the month is used up, no backup of the portal is Running, and the portal has no billing customer or the wallet cannot cover one backup
 - **THEN** the system answers 402 and nothing is queued
 
 #### Scenario: Allowance used up and a spending limit refuses the session
 
-- **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
+- **WHEN** the allowance of the month is used up, no backup of the portal is Running, and the billing service refuses the session by a spending limit
 - **THEN** the system answers 402 with the reason of the billing service and nothing is queued
 
 #### Scenario: Allowance used up and the backup service is not sold
 
-- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
+- **WHEN** the allowance of the month is used up, no backup of the portal is Running, and the billing service answers that the backup service is not available (`service_not_found`)
 - **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
 
 ### Requirement: Progress and result of a backup job
@@ -261,6 +273,12 @@ finished job SHALL stay in the queue until a new start or a cancel replaces it.
 - **WHEN** the worker has stored the archive
 - **THEN** `getBackupProgress` answers `isCompleted` true, `progress` 100, `status` Completed, `error` "" and the same `taskId` as the start
 - **AND** two further polls return the same job, and the account that started the backup receives the "backup created" letter and the audit trail records "backup completed"
+
+#### Scenario: Cancelled job ends after the next backup has started
+
+- **WHEN** a backup is cancelled, another one is started, and only then the cancelled job writes its outcome
+- **THEN** `getBackupProgress` reports the job that has not ended and, when both have ended, the one started last
+- **AND** a scheduled run makes no other backup while that next one runs
 
 #### Scenario: Reads during a backup
 
@@ -296,7 +314,7 @@ file still in the database but unreadable SHALL fail the backup.
 When a backup job fails, the server SHALL e-mail the "backup failed" letter to the account that
 started it (to every active DocSpace admin for a scheduled backup), record "backup failed" in the
 audit trail and close the paid billing session (v3.6). `cancelBackup` SHALL drop the job of the
-portal from the queue, running or finished, and answer true, or false when the queue holds none.
+portal from the queue, waiting, running or finished, and answer true, or false when the queue holds none.
 
 #### Scenario: What a cancelled job leaves behind
 
@@ -314,6 +332,12 @@ portal from the queue, running or finished, and answer true, or false when the q
 
 - **WHEN** the owner or a DocSpace admin calls `cancelBackup` while the job is Running
 - **THEN** the system answers true, the audit trail records "backup cancelled", the job settles as Canceled or disappears from the queue, and `getBackupHistory` never lists it
+
+#### Scenario: Cancel while the job waits for its turn
+
+- **WHEN** `cancelBackup` is called after the worker has registered the job, while the job waits because the worker is busy with the backups of other portals
+- **THEN** the system answers true, no archive is made, `getBackupProgress` reports no job or the job as Canceled, and `end-backup` with the result is emitted to the `{tenant}-backup` room
+- **AND** the payment session of a paid backup is closed and not completed, and a `startBackup` right after the cancel makes a new backup
 
 #### Scenario: Cancel after the job finished
 
@@ -333,7 +357,7 @@ portal from the queue, running or finished, and answer true, or false when the q
 #### Scenario: Cancel before the worker has the job
 
 - **WHEN** `cancelBackup` is called right after `startBackup`, before the worker has registered the job
-- **THEN** the call may answer true while the job still runs to the end and is archived, or false when the queue was empty; either way the queue is not left stuck
+- **THEN** the call answers true and the job ends as in "Cancel while the job waits for its turn", or answers false when the queue was empty and the job runs to the end; either way the queue is not left stuck
 
 ### Requirement: Contents of a portal archive
 
@@ -605,11 +629,11 @@ the archives, audit the deletion and answer true even when there was none.
 
 ### Requirement: Running the schedule
 
-The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next
-run time (period and hour in the portal time zone, counted from the last run) has passed, unless
-the tariff is restricted (`billing`). The run counts against the free allowance; beyond it
-a paid session is opened only when the backup service is on. When the quota or the payment refuses
-the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
+The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next run
+time (period and hour in the portal time zone, counted from the last run) has passed, unless the
+tariff is restricted (`billing`) or a backup of the same kind is Running. A run counts against the
+free allowance and beyond it needs the backup service on. When the quota or the payment refuses the
+run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
 
 #### Scenario: Scheduled run on a Business portal
 
@@ -620,6 +644,12 @@ the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed 
 
 - **WHEN** the scheduler finds the allowance used up and the paid service switched off
 - **THEN** the schedule is deleted, the admins receive the failure letter and `getBackupSchedule` answers an empty payload afterwards
+
+#### Scenario: Backup of the same kind is running
+
+- **WHEN** the hour of a schedule passes while a backup of the same kind (of the portal, or of the server for a `dump` schedule) is Running
+- **THEN** the run is skipped before the allowance is checked: no payment session is opened, no letter is sent, and the schedule is kept with `lastBackupTime` updated
+- **AND** while that backup is still Created the run is reserved as usual, and the worker makes no second backup when that one has not ended by then
 
 #### Scenario: Portal in the grace period
 

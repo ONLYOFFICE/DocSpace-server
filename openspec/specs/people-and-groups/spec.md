@@ -626,6 +626,12 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 - **WHEN** the Owner cancels a job just started
 - **THEN** the answer has status Canceled and an empty `error`
 
+#### Scenario: Cancelled while it waits
+
+- **WHEN** the Owner cancels a reassignment that waits for another reassignment to end
+- **THEN** the answer has status Canceled, and the job does not run: the data stays with its owner
+- **AND** if the message of the cancel does not reach the process that holds the job, the answer is the same and the job still runs
+
 ### Requirement: Starting a data removal
 
 `startRemove` SHALL queue the erasure of a disabled user's data and return the running job. The rooms of that user SHALL
@@ -640,7 +646,7 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 
 ### Requirement: Watching and cancelling a data removal
 
-`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator, also after the job deleted that profile.
+`getRemoveProgress` SHALL report the removal job to the Owner and DocSpace admins, and `terminateRemove` SHALL let them cancel one that `startRemove` queued while it waits and the account exists. A removal that already runs, or that the deletion of the account queued or took over, goes on; the call still answers 200. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator, also after the job deleted that profile.
 
 #### Scenario: Reading the job
 
@@ -651,6 +657,24 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 
 - **WHEN** the Owner, or a DocSpace admin on the job of an account that is neither a DocSpace admin nor a People administrator, calls `terminateRemove`
 - **THEN** the call succeeds
+- **AND** a removal started with `startRemove` that still waits for another removal to end does not run, unless the message of the cancel does not reach the process that holds it: then it still runs
+
+#### Scenario: Account already deleted
+
+- **WHEN** the Owner deletes an account and calls `terminateRemove` while the removal of its data waits for another removal to end
+- **THEN** the call succeeds, the removal still runs and the room of the account passes to the Owner
+
+#### Scenario: Account being deleted
+
+- **WHEN** the Owner calls `terminateRemove` after the deletion of an account has queued the removal of its data and before the account is gone
+- **THEN** the call succeeds, the removal still runs and the room of the account passes to the Owner
+- **AND** the same holds if a removal from `startRemove` already waited: the deletion takes it over and queues no other one
+
+#### Scenario: Deletion of the account failed
+
+- **WHEN** the deletion of an account fails after it has queued the removal, for example with 503 while the queue is busy, and the account still exists
+- **THEN** `terminateRemove` succeeds and leaves the waiting removal, which deletes the data of the account and keeps the account
+- **AND** a repeated `deleteMember` finishes the deletion
 
 #### Scenario: Non-administrator
 
@@ -750,6 +774,7 @@ non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSp
 
 - **WHEN** a DocSpace admin cancels a demotion of a Room admin the Owner started before it ran
 - **THEN** the answer has `isCompleted` true and status Canceled, and the target is still a Room admin
+- **AND** if the message of the cancel does not reach the process that holds the job, the answer is the same and the job still runs
 
 ### Requirement: Listing third-party providers
 

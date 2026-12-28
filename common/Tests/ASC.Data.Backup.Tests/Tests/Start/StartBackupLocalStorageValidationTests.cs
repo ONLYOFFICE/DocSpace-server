@@ -70,4 +70,38 @@ public class StartBackupLocalStorageValidationTests(
         // Assert
         rejection.Status.Should().Be(400);
     }
+
+    [Fact]
+    public async Task StartBackup_LocalWithoutFilePathWhileABackupRuns_ReturnsBadRequest()
+    {
+        Assert.SkipWhen(
+            AspireAppFixture.IsDocker("integration-test"),
+            "The running backup writes to a socket of the test process on 127.0.0.1, which the services in containers do not reach.");
+
+        var ct = TestContext.Current.CancellationToken;
+
+        // Arrange
+        using var sink = new SilentS3Sink();
+        await _webApiClient.Authenticate(Owner);
+        var running = await StartHangingBackupAsync(_settingsAuthorizationApi, _backupApi, sink, "running");
+
+        try
+        {
+            (await sink.WaitForBucketsAsync(1, TimeSpan.FromSeconds(60))).Should().Be(1, "premise: the backup is writing to its storage");
+
+            // Act
+            var rejection = await BackupRejection.FromCallAsync(
+                () => _backupApi.StartBackupAsync(new StartBackupRequestDto { StorageType = BackupStorageType.Local }, ct));
+
+            // Assert
+            var job = (await _backupApi.GetBackupProgressAsync(cancellationToken: ct)).Response;
+            job.TaskId.Should().Be(running);
+            job.IsCompleted.Should().BeFalse("premise: the backup still ran when the request arrived");
+            rejection.Status.Should().Be(400);
+        }
+        finally
+        {
+            await _backupApi.CancelBackupAsync(ct);
+        }
+    }
 }

@@ -86,7 +86,7 @@ public class BackupWorker(
 
                 foreach (var t in tasks)
                 {
-                    await _backupProgressQueue.DequeueTask(t.Id);
+                    await CancelBackupTaskAsync(t);
                 }
 
                 _backupProgressQueue = null;
@@ -122,15 +122,8 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            BackupProgressItem item = null;
-            if (request.Dump)
-            {
-                item = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.Dump);
-            }
-            else
-            {
-                item = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == request.TenantId && !t.Dump);
-            }
+            var item = await FindBackupToStartAsync(request.TenantId, request.Dump);
+
             if (item is { IsCompleted: true })
             {
                 await _backupProgressQueue.DequeueTask(item.Id);
@@ -151,6 +144,11 @@ public class BackupWorker(
                 if (enqueueTask)
                 {
                     await _backupProgressQueue.EnqueueTask(item);
+
+                    if (await _backupProgressQueue.IsCancelRequested(item.Id))
+                    {
+                        await _backupProgressQueue.DequeueTask(item.Id, cancelRequested: true);
+                    }
                 }
                 else
                 {
@@ -166,7 +164,7 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            var item = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == schedule.TenantId);
+            var item = await FindBackupToStartAsync(schedule.TenantId, schedule.Dump);
 
             if (item is { IsCompleted: true })
             {
@@ -191,18 +189,77 @@ public class BackupWorker(
 
         foreach (var t in tasks)
         {
-            await _backupProgressQueue.DequeueTask(t.Id);
+            await CancelBackupTaskAsync(t);
             dequeued = true;
         }
 
         return dequeued;
     }
 
+    /// <summary>
+    /// Ends a backup and removes its record. A backup that has not ended is cancelled first, so that its job closes the
+    /// payment session and tells the clients even when it has not started. The record goes, because a start that finds
+    /// one of a job that has not ended returns that job instead of making a new backup.
+    /// </summary>
+    private async Task CancelBackupTaskAsync(BackupProgressItem item)
+    {
+        if (!item.IsCompleted)
+        {
+            await _backupProgressQueue.CancelTask(item.Id);
+        }
+
+        await _backupProgressQueue.DequeueTask(item.Id, cancelRequested: !item.IsCompleted);
+    }
+
+    /// <summary>
+    /// The backup a start would return instead of making another one, once a worker has queued it, or null. A backup still
+    /// in the <see cref="DistributedTaskStatus.Created"/> status is left out: a repeated start publishes its request again,
+    /// which is what brings back a backup whose request was lost. The answer rests on the record the processes share: a
+    /// copy that missed the end of the backup would keep every start from reaching the worker while the copy lives.
+    /// </summary>
+    public async Task<BackupProgress> GetRunningBackupAsync(int tenantId, bool dump)
+    {
+        await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
+        {
+            var item = await FindBackupToStartAsync(tenantId, dump);
+
+            return item is { IsCompleted: false, Status: DistributedTaskStatus.Running } ? ToBackupProgress(item) : null;
+        }
+    }
+
+    /// <summary>
+    /// The backup a start decides on. A dump of the server and the backup of a portal do not block each other. It is read
+    /// from what the processes share: a copy that missed the end or the cancel of the backup would give its id to the next
+    /// one, which the kept mark of the cancel then ends, or drop a scheduled run whose payment session is open already.
+    /// </summary>
+    private async Task<BackupProgressItem> FindBackupToStartAsync(int tenantId, bool dump)
+    {
+        return ChooseBackup(await _backupProgressQueue.GetSharedTasks(t => dump ? t.Dump : t.TenantId == tenantId && !t.Dump));
+    }
+
+    /// <summary>The backup whose progress is shown, from the copies in the memory of this process.</summary>
+    private async Task<BackupProgressItem> FindBackupAsync(Func<BackupProgressItem, bool> predicate)
+    {
+        return ChooseBackup((await _backupProgressQueue.GetAllTasks()).Where(predicate));
+    }
+
+    /// <summary>
+    /// The backup that has not ended or, without one, the one started last. A cancelled job writes its outcome after
+    /// <see cref="CancelBackupAsync"/> has removed its record, so that record can stand next to the one of a newer backup.
+    /// </summary>
+    private static BackupProgressItem ChooseBackup(IEnumerable<BackupProgressItem> backups)
+    {
+        return backups
+            .OrderBy(t => t.IsCompleted)
+            .ThenByDescending(t => t.CreatedOn)
+            .FirstOrDefault();
+    }
+
     public async Task<BackupProgress> GetBackupProgressAsync(int tenantId)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            return ToBackupProgress((await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => !t.Dump && t.TenantId == tenantId && t.BackupProgressItemType == BackupProgressItemType.Backup));
+            return ToBackupProgress(await FindBackupAsync(t => !t.Dump && t.TenantId == tenantId && t.BackupProgressItemType == BackupProgressItemType.Backup));
         }
     }
 
@@ -210,7 +267,7 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            return ToBackupProgress((await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.Dump && t.BackupProgressItemType == BackupProgressItemType.Backup));
+            return ToBackupProgress(await FindBackupAsync(t => t.Dump && t.BackupProgressItemType == BackupProgressItemType.Backup));
         }
     }
 

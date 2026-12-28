@@ -489,9 +489,9 @@ public class DocsCloudController(
     /// call queues the cancellation, and you can repeat it. A 200 response means that the request is queued, not that
     /// the job has stopped. To check, use `GET api/2.0/settings/docscloud/tenant/quota/report`. After the cancellation,
     /// it returns an empty result at first. A job that was running can then appear there again, with `isCompleted` true
-    /// and a cancelled `status`. A job that has not started yet ignores the call and still saves its file. The response
-    /// has no body. A report file that is already saved in the "My documents" folder of the caller stays there. To
-    /// delete it, use `DELETE api/2.0/files/file/{fileId}`.
+    /// and a cancelled `status`. A job that still waits for its turn is removed and saves no file. The response has no
+    /// body. A report file that is already saved in the "My documents" folder of the caller stays there. To delete it,
+    /// use `DELETE api/2.0/files/file/{fileId}`.
     /// </remarks>
     /// <summary>
     /// Cancel the Docs Connect quota report

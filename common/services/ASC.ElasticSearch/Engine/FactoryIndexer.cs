@@ -113,7 +113,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            result = (await _indexer.SelectAsync(expression, true)).Select(r => r.Id).ToList();
+            result = await _indexer.SelectIdsAsync(expression);
         }
         catch (Exception e)
         {
@@ -121,6 +121,12 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
             result = [];
 
             return (false, result);
+        }
+
+        // An answer the ids cannot be read from: the indexer has logged it.
+        if (result == null)
+        {
+            return (false, []);
         }
 
         return (true, result);

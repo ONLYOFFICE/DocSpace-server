@@ -83,14 +83,14 @@ public class MigrationWorker(
 
     public async Task Stop(int tenantId)
     {
-        var tasks = GetJobs(await _queue.GetAllTasks(), tenantId, "parse");
+        var tasks = GetJobs(await _queue.GetAllTasks(), tenantId, OperationType.Parse.ToStringLowerFast());
 
         await RemoveAsync(tenantId, tasks);
     }
 
     public async Task Clear(int tenantId)
     {
-        var tasks = GetJobs(await _queue.GetAllTasks(), tenantId, "migration").Where(t => t.IsCompleted);
+        var tasks = GetJobs(await _queue.GetAllTasks(), tenantId, OperationType.Migration.ToStringLowerFast()).Where(t => t.IsCompleted);
 
         await RemoveAsync(tenantId, tasks);
     }
@@ -105,12 +105,14 @@ public class MigrationWorker(
     }
 
     /// <summary>
-    /// The jobs of the portal with this operation. The queue holds the jobs of every portal, and a parse that has not
-    /// started has no operation to read, so the portal is compared first.
+    /// The jobs of the portal with this operation, those that still wait for a thread included: a new job gets its
+    /// operation from <see cref="MigrationOperation.InitParse"/> or <see cref="MigrationOperation.InitMigrate"/> before
+    /// it is queued. A record without an operation is one the previous version wrote for a parse that had not started,
+    /// so it is taken for a parse.
     /// </summary>
     public static IEnumerable<MigrationOperation> GetJobs(IEnumerable<MigrationOperation> tasks, int tenantId, string operation)
     {
-        return tasks.Where(t => t.TenantId == tenantId && t.MigrationApiInfo.Operation == operation);
+        return tasks.Where(t => t.TenantId == tenantId && (t.MigrationApiInfo?.Operation ?? OperationType.Parse.ToStringLowerFast()) == operation);
     }
 
     private async Task RemoveAsync(int tenantId, IEnumerable<MigrationOperation> tasks)

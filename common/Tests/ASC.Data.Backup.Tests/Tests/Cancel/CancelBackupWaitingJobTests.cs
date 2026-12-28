@@ -38,10 +38,11 @@ namespace ASC.Data.Backup.Tests.Tests.Cancel;
 public class BackupQueueCollection;
 
 /// <summary>
-/// POST /api/2.0/backup/cancelbackup on a backup that waits for a free thread of the backup worker. The cancel removes
-/// the job from the queue record and answers true, but the job stays in the worker's channel, and
-/// <c>DistributedTaskQueueService</c> cancels only a job one of its threads has taken, so the backup runs to its end
-/// once a thread frees up (the same queue defect as F16 of file-operations, bug 86174). The test makes the wait
+/// POST /api/2.0/backup/cancelbackup on a backup that waits for a free thread of the backup worker. The cancel used
+/// to remove the job from the queue record and answer true, but the job stayed in the worker's channel, and
+/// <c>DistributedTaskQueueService</c> cancelled only a job one of its threads had taken, so the backup ran to its end
+/// once a thread freed up (the same queue defect as F16 of file-operations, bug 86174). The queue now ends a waiting
+/// job itself, with a cancelled token. The test makes the wait
 /// certain: every thread of the backup queue is first taken by a backup of another portal into an S3 storage whose
 /// address is a socket of this test that accepts and never answers. The class runs alone, because it holds the whole
 /// backup queue for its duration.
@@ -60,7 +61,6 @@ public class CancelBackupWaitingJobTests(
     private static readonly TimeSpan _markerTimeout = TimeSpan.FromMinutes(3);
 
     [Fact]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "86333")]
     public async Task CancelBackup_JobWaitingForAFreeThread_DoesNotRunAfterTheCancel()
     {
@@ -140,49 +140,14 @@ public class CancelBackupWaitingJobTests(
         }
     }
 
-    /// <summary>A backup of a new portal into an S3 bucket served by <paramref name="sink"/>; the keys are never checked, the sink never answers.</summary>
+    /// <summary>A backup of a new portal into an S3 bucket served by <paramref name="sink"/>.</summary>
     private async Task<PortalClients> StartBlockerAsync(SilentS3Sink sink, string bucket)
     {
-        var ct = TestContext.Current.CancellationToken;
-        var portal = await Fixture.CreatePortalAsync(ct);
+        var portal = await Fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
 
         await portal.WebApiHttpClient.Authenticate(portal.Owner);
-        await portal.SettingsAuthorizationApi.SaveAuthKeysAsync(
-            new SaveAuthKeysRequestDto
-            {
-                Name = "s3",
-                Props = [new AuthKeyRequest("acesskey", "blocker"), new AuthKeyRequest("secretaccesskey", "blocker")]
-            },
-            ct);
-
         await portal.BackupHttpClient.Authenticate(portal.Owner);
-        BackupProgressWrapper started;
-
-        try
-        {
-            started = await portal.BackupApi.StartBackupAsync(
-                new StartBackupRequestDto
-                {
-                    StorageType = BackupStorageType.ThirdPartyConsumer,
-                    StorageParams =
-                    [
-                        new ItemKeyValuePairObjectObject("module", "s3"),
-                        new ItemKeyValuePairObjectObject("bucket", bucket),
-                        new ItemKeyValuePairObjectObject("region", "us-east-1"),
-                        new ItemKeyValuePairObjectObject("serviceurl", sink.Url),
-                        new ItemKeyValuePairObjectObject("forcepathstyle", "true"),
-                        new ItemKeyValuePairObjectObject("usehttp", "true")
-                    ]
-                },
-                ct);
-        }
-        catch (ApiException exception) when (exception.ErrorCode == 400)
-        {
-            throw new InvalidOperationException(
-                $"The service refused the blocker's S3 address {sink.Url}; the blockers need another way to hold the queue.", exception);
-        }
-
-        started.StatusCode.Should().Be(200);
+        await StartHangingBackupAsync(portal.SettingsAuthorizationApi, portal.BackupApi, sink, bucket);
 
         return portal;
     }
@@ -251,99 +216,5 @@ public class CancelBackupWaitingJobTests(
         }
 
         sink.Dispose();
-    }
-
-    /// <summary>
-    /// An HTTP endpoint on 127.0.0.1 that reads each request's head, notes the bucket of its path (path style) and never
-    /// answers, so an S3 client waits on it until its own timeout. Closing it resets every open connection.
-    /// </summary>
-    private sealed class SilentS3Sink : IDisposable
-    {
-        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-        private readonly ConcurrentBag<TcpClient> _connections = [];
-        private readonly ConcurrentDictionary<string, bool> _buckets = new();
-        private readonly CancellationTokenSource _stop = new();
-        private int _disposed;
-
-        public SilentS3Sink()
-        {
-            _listener.Start();
-            _ = AcceptAsync();
-        }
-
-        public string Url => $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
-
-        /// <summary>Polls until <paramref name="count"/> distinct buckets were asked for or the deadline passes; returns how many were.</summary>
-        public async Task<int> WaitForBucketsAsync(int count, TimeSpan timeout)
-        {
-            var deadline = DateTime.UtcNow + timeout;
-
-            while (_buckets.Count < count && DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(250, TestContext.Current.CancellationToken);
-            }
-
-            return _buckets.Count;
-        }
-
-        private async Task AcceptAsync()
-        {
-            try
-            {
-                while (!_stop.IsCancellationRequested)
-                {
-                    var client = await _listener.AcceptTcpClientAsync(_stop.Token);
-                    _connections.Add(client);
-                    _ = ReadHeadAsync(client);
-                }
-            }
-            catch (Exception) when (_stop.IsCancellationRequested)
-            {
-                // the sink was closed
-            }
-        }
-
-        private async Task ReadHeadAsync(TcpClient client)
-        {
-            try
-            {
-                var buffer = new byte[4096];
-                var read = await client.GetStream().ReadAsync(buffer, _stop.Token);
-                var requestLine = Encoding.ASCII.GetString(buffer, 0, read).Split("\r\n")[0];
-                var path = requestLine.Split(' ').ElementAtOrDefault(1) ?? "";
-                var bucket = path.TrimStart('/').Split('/', '?')[0];
-
-                if (bucket.Length > 0)
-                {
-                    _buckets.TryAdd(bucket, true);
-                }
-            }
-            catch (Exception) when (_stop.IsCancellationRequested)
-            {
-                // the sink was closed while the request was read
-            }
-            catch (IOException)
-            {
-                // the client gave up on its own
-            }
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 1)
-            {
-                return;
-            }
-
-            _stop.Cancel();
-            _listener.Stop();
-
-            foreach (var connection in _connections)
-            {
-                connection.Dispose();
-            }
-
-            _stop.Dispose();
-        }
     }
 }

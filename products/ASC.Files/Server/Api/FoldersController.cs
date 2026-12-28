@@ -192,11 +192,11 @@ public class FoldersControllerInternal(
     /// access to the folder can call it, except a guest. Other callers get 403. For an AI project and the folders
     /// inside it, the call returns 403. The call only queues a request to stop the job and returns no body. To check,
     /// use `GET api/2.0/files/folder/{folderId}/log/report`. After the cancellation, it returns an empty response at
-    /// first. A job that was running can then appear there again, with a cancelled `status`. A job that has not started
-    /// yet ignores the call and still saves its file. You can repeat the call. Without a report for this folder, it
-    /// changes nothing. For a finished report, the call deletes only the job record, and the file stays in "My
-    /// documents". If the folder does not exist, the call returns 404. It returns 402 if the login history and audit
-    /// trail section is turned off for the portal.
+    /// first. A job that was running can then appear there again, with a cancelled `status`. A job that still waits for
+    /// its turn is removed and saves no file. You can repeat the call. Without a report for this folder, it changes
+    /// nothing. For a finished report, the call deletes only the job record, and the file stays in "My documents". If
+    /// the folder does not exist, the call returns 404. It returns 402 if the login history and audit trail section is
+    /// turned off for the portal.
     /// </remarks>
     /// <summary>
     /// Terminate the folder history report generation
