@@ -223,6 +223,7 @@ global using ClaimsIdentity = System.Security.Claims.ClaimsIdentity;
 global using ClaimsPrincipal = System.Security.Claims.ClaimsPrincipal;
 global using CommonChunkedUploadSession = ASC.Core.ChunkedUploader.CommonChunkedUploadSession;
 global using CommonChunkedUploadSessionHolder = ASC.Core.ChunkedUploader.CommonChunkedUploadSessionHolder;
+global using ConnectionFactory = RabbitMQ.Client.ConnectionFactory;
 global using ContentResult = Microsoft.AspNetCore.Mvc.ContentResult;
 global using Context = ASC.Notify.Context;
 global using ControllerBase = Microsoft.AspNetCore.Mvc.ControllerBase;
