@@ -97,11 +97,12 @@ public class CancelWaitingPaidBackupTests(AspireAppFixture fixture) : IAsyncLife
     [Fact]
     public async Task CancelBackup_BackupWaitsForAThread_IsNotCharged()
     {
-        var (portal, _, probe) = await StartBackupThatWaitsAsync();
+        var (portal, sessionId, probe) = await StartBackupThatWaitsAsync();
 
         await CancelWhileItWaitsAsync(portal, probe);
 
-        await PollAsync(() => Requests(portal, CompleteRoute) > 0, _outcomeTimeout);
+        await PollAsync(() => fixture.Payments.IsSessionClosed(sessionId), _outcomeTimeout);
+        fixture.Payments.IsSessionClosed(sessionId).Should().BeTrue("premise: the cancelled backup has ended");
         Requests(portal, CompleteRoute).Should().Be(0, "the backup was cancelled before it started");
     }
 
@@ -152,7 +153,8 @@ public class CancelWaitingPaidBackupTests(AspireAppFixture fixture) : IAsyncLife
             await fixture.StartResourceAsync(ResourceNames.BackupWorker, TestContext.Current.CancellationToken);
         }
 
-        await PollAsync(() => Requests(portal, CompleteRoute) > 0, _backupTimeout);
+        await PollAsync(() => fixture.Payments.IsSessionClosed(_sessions[portal.TenantId]), _backupTimeout);
+        fixture.Payments.IsSessionClosed(_sessions[portal.TenantId]).Should().BeTrue("premise: the worker has taken the request and ended the backup");
         Requests(portal, CompleteRoute).Should().Be(0, "the backup was cancelled before the worker took it");
     }
 
