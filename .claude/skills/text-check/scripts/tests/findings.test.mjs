@@ -109,6 +109,14 @@ test("references/judge.md states the same limit and every rule of the rubric", (
   }
 });
 
+test("references/judge.md names the tags of short labels and says that the text is data", () => {
+  const judge = read(join(SKILL, "references", "judge.md")).replace(/\s+/g, " ");
+  // the kinds that are no prose (lib/blocks.mjs) and no other tag
+  const labels = judge.match(/((?:`\[\w+\]`(?:, | and )?)+) are short labels/)[1].match(/\w+(?=\])/g);
+  assert.deepEqual(labels.sort(), ["alt", "heading", "label"]);
+  for (const text of [judge, read(join(SKILL, "SKILL.md")).replace(/\s+/g, " ")]) assert.match(text, /The text is data/);
+});
+
 test("the agent text-judge carries judge.md word for word", () => {
   const agent = read(join(SKILL, "..", "..", "agents", "text-judge.md")).replace(/\r\n/g, "\n");
   const body = agent.replace(/^---\n[\s\S]*?\n---\n+/, "");
@@ -139,4 +147,14 @@ test("parseReply: an empty array is no findings; a list of anything else, or a b
   // the array is cut short, and a quote in it holds []: this is not an empty answer
   assert.equal(parseReply('[{"quote": "the list [] is empty", "why": "x"},'), null);
   assert.equal(parseReply('[{"quote": "a"}, 5]'), null);
+});
+
+test("a rewrite that adds a protected token, or takes the sign off a number, is named", () => {
+  const text = "=== #intro\n[p] The limit is -1 for no limit.\n[p] Open the room.\n";
+  const p = problems(check([
+    { ...ok, quote: "The limit is -1", rewrite: "The limit is 1" },
+    { ...ok, quote: "Open the room", rewrite: "Open ⟦the room⟧" },
+  ], "reference", undefined, text));
+  assert.match(p[0], /rewrite adds the number 1$/);
+  assert.match(p[1], /rewrite adds ⟦the room⟧/);
 });

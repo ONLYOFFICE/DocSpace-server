@@ -43,12 +43,12 @@ public class NotificationController(
 {
     /// <remarks>
     /// Returns whether one kind of notification is turned on for the calling user. Set the kind in the route `type`.
-    /// Kinds 0 and 1 are the new-item badges and the room activity letters. Kinds 2 and 3 are the daily feed digest
-    /// and the tips letters. Any signed-in user can call it, including a guest. The call is read-only and reads only
-    /// the caller's own settings. Badges are on by default. Kinds 1, 2, and 3 are off until
-    /// `POST api/2.0/settings/notification` turns them on. The call returns 400 if `type` is not one of these kinds.
-    /// To list the muted rooms, use `GET api/2.0/settings/notification/rooms`. To list the delivery channels, use
-    /// `GET api/2.0/settings/notification/channels`.
+    /// Kinds 0 and 1 are the new-item badges and the room activity letters. Kinds 2 and 3 are the daily feed digest and
+    /// the tips letters. Any signed-in user can call it, including a guest. The call is read-only and reads only the
+    /// caller's own settings. All four kinds are on by default. To change one, use `POST
+    /// api/2.0/settings/notification`. The call returns 400 if `type` is not one of these kinds. To list the muted
+    /// rooms, use `GET api/2.0/settings/notification/rooms`. To list the delivery channels, use `GET
+    /// api/2.0/settings/notification/channels`.
     /// </remarks>
     /// <summary>Get notification status</summary>
     /// <path>api/2.0/settings/notification/{type}</path>

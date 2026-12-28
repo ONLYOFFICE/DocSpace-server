@@ -335,17 +335,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Returns the state of the caller's login history report job. This is the call to poll after
-    /// `POST api/2.0/security/audit/login/report`. Repeat it until `isCompleted` is true. Requires the
-    /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. In a
-    /// cloud installation, the call returns 402 if the pricing plan has no audit option. It also returns 402 if the
-    /// login history and audit trail section is turned off. The call is read-only and shows only the caller's own
-    /// job, never the report of another admin. The audit trail report has its own status call,
-    /// `GET api/2.0/security/audit/events/report`. An empty answer means the caller has no login history report job.
-    /// After a failed build, `error` holds the failure message. A cancelled job can also have `isCompleted` true, with
-    /// a cancelled `status` and no `error`. After a successful build, `resultFileId`, `resultFileName`, and
-    /// `resultFileUrl` describe the file. The portal saves the file in the caller's My documents section. The portal
-    /// deletes the record of a finished job a short time later. The next report of this kind also replaces it.
+    /// Returns the state of the caller's login history report job. This is the call to poll after `POST
+    /// api/2.0/security/audit/login/report`. Repeat it until `isCompleted` is true. Requires the EditPortalSettings
+    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the
+    /// call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit
+    /// trail section is turned off. The call is read-only and shows only the caller's own job, never the report of
+    /// another admin. The audit trail report has its own status call, `GET api/2.0/security/audit/events/report`. An
+    /// empty answer means the caller has no login history report job. After a failed build, `error` holds the failure
+    /// message. A cancelled job can also have `isCompleted` true, with a cancelled `status` and no `error`. After a
+    /// successful build, `resultFileId`, `resultFileName`, and `resultFileUrl` describe the file. The portal saves the
+    /// file in the caller's My documents section. The portal later deletes the record of a finished job, and the next
+    /// report of this kind replaces it. So read the file link from the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get login history report status
@@ -366,17 +366,18 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Cancels the caller's login history report job and removes it from the queue. Requires the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation,
-    /// the call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and
-    /// audit trail section is turned off. The call queues the cancellation for the service that builds reports. So a
-    /// 200 response means that the service got the request, not that the job has stopped. To check, use `GET
+    /// Cancels the caller's login history report job and deletes its record. Requires the EditPortalSettings
+    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the
+    /// call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit
+    /// trail section is turned off. The call queues the cancellation for the service that builds reports. So a 200
+    /// response means that the service got the request, not that the job has stopped. To check, use `GET
     /// api/2.0/security/audit/login/report`. After the cancellation, it returns an empty answer at first. A job that
     /// was running can then appear there again, with `isCompleted` true and a cancelled `status`. The call affects only
     /// the caller's own login history report. To cancel the audit trail report, use `DELETE
     /// api/2.0/security/audit/events/report`. You can repeat the call, and a call with no running job is not an error.
-    /// A job cancelled before it saved the file leaves nothing in My documents. To build the report again, use
-    /// `POST api/2.0/security/audit/login/report`.
+    /// A running job that stops before it saves the file leaves nothing in My documents. A job that has not started yet
+    /// ignores the call and still saves its file. To build the report again, use `POST
+    /// api/2.0/security/audit/login/report`.
     /// </remarks>
     /// <summary>
     /// Terminate login history report
@@ -439,17 +440,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Returns the state of the caller's audit trail report job. This is the call to poll after
-    /// `POST api/2.0/security/audit/events/report`. Repeat it until `isCompleted` is true. Requires the
-    /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. In a
-    /// cloud installation, the call returns 402 if the pricing plan has no audit option. It also returns 402 if the
-    /// login history and audit trail section is turned off. The call is read-only and shows only the caller's own
-    /// job, never the report of another admin. The login history report has its own status call,
-    /// `GET api/2.0/security/audit/login/report`. An empty answer means the caller has no audit trail report job. After
-    /// a failed build, `error` holds the failure message. A cancelled job can also have `isCompleted` true, with a
-    /// cancelled `status` and no `error`. After a successful build, `resultFileId`, `resultFileName`, and
-    /// `resultFileUrl` describe the file. The portal saves the file in the caller's My documents section. The portal
-    /// deletes the record of a finished job a short time later. The next report of this kind also replaces it.
+    /// Returns the state of the caller's audit trail report job. This is the call to poll after `POST
+    /// api/2.0/security/audit/events/report`. Repeat it until `isCompleted` is true. Requires the EditPortalSettings
+    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the
+    /// call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit
+    /// trail section is turned off. The call is read-only and shows only the caller's own job, never the report of
+    /// another admin. The login history report has its own status call, `GET api/2.0/security/audit/login/report`. An
+    /// empty answer means the caller has no audit trail report job. After a failed build, `error` holds the failure
+    /// message. A cancelled job can also have `isCompleted` true, with a cancelled `status` and no `error`. After a
+    /// successful build, `resultFileId`, `resultFileName`, and `resultFileUrl` describe the file. The portal saves the
+    /// file in the caller's My documents section. The portal later deletes the record of a finished job, and the next
+    /// report of this kind replaces it. So read the file link from the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get audit trail report status
@@ -470,16 +471,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Cancels the caller's audit trail report job and removes it from the queue. Requires the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation,
-    /// the call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and
-    /// audit trail section is turned off. The call queues the cancellation for the service that builds reports. So a
-    /// 200 response means that the service got the request, not that the job has stopped. To check, use `GET
+    /// Cancels the caller's audit trail report job and deletes its record. Requires the EditPortalSettings permission,
+    /// which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the call
+    /// returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit trail
+    /// section is turned off. The call queues the cancellation for the service that builds reports. So a 200 response
+    /// means that the service got the request, not that the job has stopped. To check, use `GET
     /// api/2.0/security/audit/events/report`. After the cancellation, it returns an empty answer at first. A job that
     /// was running can then appear there again, with `isCompleted` true and a cancelled `status`. The call affects only
     /// the caller's own audit trail report. To cancel the login history report, use `DELETE
     /// api/2.0/security/audit/login/report`. You can repeat the call, and a call with no running job is not an error. A
-    /// job cancelled before it saved the file leaves nothing in My documents. To build the report again, use `POST
+    /// running job that stops before it saves the file leaves nothing in My documents. A job that has not started yet
+    /// ignores the call and still saves its file. To build the report again, use `POST
     /// api/2.0/security/audit/events/report`.
     /// </remarks>
     /// <summary>

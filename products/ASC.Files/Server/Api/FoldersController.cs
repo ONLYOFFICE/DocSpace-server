@@ -154,13 +154,13 @@ public class FoldersControllerInternal(
     /// <remarks>
     /// Returns the state of the history report that the caller started for a folder. Each caller sees only their own
     /// report. Any user with read access to the folder can call it, except a guest. Other callers get 403. For an AI
-    /// project and the folders inside it, the call returns 403. The call is read-only. This is the call to poll
-    /// after `POST api/2.0/files/folder/{folderId}/log/report`. Repeat it until `isCompleted` is true. It becomes true
+    /// project and the folders inside it, the call returns 403. The call is read-only. This is the call to poll after
+    /// `POST api/2.0/files/folder/{folderId}/log/report`. Repeat it until `isCompleted` is true. It becomes true
     /// however the job ends, so read `status` for the result. If the job fails, `error` gives the reason. After a
     /// success, `resultFileId`, `resultFileName`, and `resultFileUrl` name the file in "My documents". If the caller
-    /// has no report for this folder, the response is empty. The portal deletes the record of a finished job a short
-    /// time later. If the folder does not exist, the call returns 404. It returns 402 if the login history and audit
-    /// trail section is turned off for the portal.
+    /// has no report for this folder, the response is empty. The portal later deletes the record of a finished job. So
+    /// read the file link from the first answer with `isCompleted` true. If the folder does not exist, the call returns
+    /// 404. It returns 402 if the login history and audit trail section is turned off for the portal.
     /// </remarks>
     /// <summary>
     /// Get the folder history report generation status
@@ -187,15 +187,16 @@ public class FoldersControllerInternal(
     }
 
     /// <remarks>
-    /// Stops the history report that the caller started for a folder with
-    /// `POST api/2.0/files/folder/{folderId}/log/report`. Each caller can stop only their own report. Any user with
-    /// read access to the folder can call it, except a guest. Other callers get 403. For an AI project and the folders
+    /// Stops the history report that the caller started for a folder with `POST
+    /// api/2.0/files/folder/{folderId}/log/report`. Each caller can stop only their own report. Any user with read
+    /// access to the folder can call it, except a guest. Other callers get 403. For an AI project and the folders
     /// inside it, the call returns 403. The call only queues a request to stop the job and returns no body. To check,
     /// use `GET api/2.0/files/folder/{folderId}/log/report`. After the cancellation, it returns an empty response at
-    /// first. A job that was running can then appear there again, with a cancelled `status`. If no report runs, the
-    /// call changes nothing, so you can repeat it. For a finished report, the call deletes only the job record, and the
-    /// file stays in "My documents". If the folder does not exist, the call returns 404. It returns 402 if the login
-    /// history and audit trail section is turned off for the portal.
+    /// first. A job that was running can then appear there again, with a cancelled `status`. A job that has not started
+    /// yet ignores the call and still saves its file. You can repeat the call. Without a report for this folder, it
+    /// changes nothing. For a finished report, the call deletes only the job record, and the file stays in "My
+    /// documents". If the folder does not exist, the call returns 404. It returns 402 if the login history and audit
+    /// trail section is turned off for the portal.
     /// </remarks>
     /// <summary>
     /// Terminate the folder history report generation
@@ -326,15 +327,15 @@ public abstract class FoldersController<T>(
     /// <remarks>
     /// Creates a folder in the parent folder named in the path. Requires the right to create content in the parent
     /// folder. Other callers get 403. The room manager, a content creator, and the owner of a personal section have
-    /// this right. The call changes data. Do not repeat it. Each call creates one more folder. In portal storage, a new
-    /// folder keeps the requested title, even if another folder already has it. In a connected storage, a taken title
-    /// gets a free name instead. The portal notifies the room members about each new folder. Take the ID of the new
-    /// folder from `id`. To upload files into it, use `POST api/2.0/files/{folderId}/upload`. To create a room, use
-    /// `POST api/2.0/files/rooms`. The call returns 400 if the title is empty, has only spaces, or is too long. It
-    /// returns 403 if the parent does not exist or is in the archive. It also returns 403 in the Rooms, Forms, and AI
-    /// agents section roots, which hold only rooms. For a string ID that is not a folder of a connected storage, the
-    /// call returns 404. If the folder is in a full connected storage other than SharePoint, the call can return 400.
-    /// The user has to free up space there first.
+    /// this right. The call changes data. Do not repeat it. Each call creates one more folder. In portal storage, two
+    /// folders can have the same title. In a connected storage, a taken title gets a free name instead. The portal
+    /// notifies the room members about each new folder. Take the ID of the new folder from `id`. To upload files into
+    /// it, use `POST api/2.0/files/{folderId}/upload`. To create a room, use `POST api/2.0/files/rooms`. The call
+    /// returns 400 if the title is empty, has only spaces, or is too long. It returns 403 if the parent does not exist
+    /// or is in the archive. It also returns 403 in the Rooms, Forms, and AI agents section roots, which hold only
+    /// rooms. For a string ID that is not a folder of a connected storage, the call returns 404. If the folder is in a
+    /// full connected storage other than SharePoint, the call can return 400. The user has to free up space there
+    /// first.
     /// </remarks>
     /// <summary>
     /// Create a folder
@@ -1178,12 +1179,12 @@ public class FoldersControllerCommon(
     }
 
     /// <remarks>
-    /// Returns one page of the "Forms" section, the list of form-filling rooms that the caller can read. The
-    /// call does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with
-    /// its ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the
-    /// account's default order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms. The
-    /// call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a
-    /// malformed condition. In `GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.
+    /// Returns one page of the "Forms" section, the list of form-filling rooms that the caller can read. The call does
+    /// not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with its ID. Any
+    /// signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the account's default order. The
+    /// `CustomOrder` value is not saved. The `total` field counts all matching rooms. The call returns 400 if
+    /// `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. By
+    /// default, `GET api/2.0/files/rooms` leaves these rooms out. To list them there, set `searchArea` to `Forms`.
     /// </remarks>
     /// <summary>Get the "Forms" section</summary>
     /// <path>api/2.0/files/@forms</path>
@@ -1199,25 +1200,22 @@ public class FoldersControllerCommon(
     }
 
     /// <remarks>
-    /// Returns the private rooms section: the flat list of end-to-end encrypted rooms the caller is a member of. Such
-    /// rooms are stored under the "Rooms" tree but are surfaced only here, so `GET api/2.0/files/rooms` leaves them out of
-    /// the active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not
-    /// a member does not see a private room here either. The section is not expanded into room content, so `folders`
-    /// carries the rooms while `files` comes back empty; to read what is inside one of them, call
-    /// `GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified. Still, passing `sortBy` saves the
-    /// requested order as the default order for this account. The `CustomOrder` value is not saved. Use `filterType`,
-    /// `filterValue`, `userIdOrGroupId` and the sorting parameters to narrow and order the room list. With
-    /// `metadataTemplateId` and `metadataFilters`, the call keeps only the rooms that carry the template and match the
-    /// conditions. Use `count` and `startIndex` to page through the list. The `total` field counts all rooms that match
-    /// the request, and `current` describes the section folder itself. Archived private rooms stay in the archive area;
-    /// narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.
+    /// Returns one page of the private rooms section. It lists the end-to-end encrypted rooms that the caller is a
+    /// member of. Any signed-in user can call it. A DocSpace admin who is not a member of a room does not see it here
+    /// either. The call does not open the rooms, so `files` is empty. To read a room, use `GET
+    /// api/2.0/files/{folderId}` with its ID. The call is read-only, but a valid `sortBy` becomes the account's default
+    /// order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms, and `current`
+    /// describes the section itself. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown
+    /// template or field, or has a malformed condition. If the end-to-end encrypted rooms app is off, the call returns
+    /// 404. By default, `GET api/2.0/files/rooms` leaves these rooms out. To list them there, set `searchArea` to
+    /// `PrivateRooms`. Archived private rooms are in the archive. To list those, set `searchArea` to `Archive` and
+    /// `privacyFilter` to `Private`.
     /// </remarks>
     /// <summary>Get the private rooms section</summary>
     /// <path>api/2.0/files/@encrypted</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The private rooms section with one page of the private rooms the caller is a member of", typeof(FolderContentDto<int>))]
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the metadata filter names an unknown template or field")]
-    [SwaggerResponse(403, "The caller is not allowed to read the private rooms section")]
     [SwaggerResponse(404, "The end-to-end encrypted rooms app is turned off on this portal")]
     [HttpGet("@encrypted")]
     public async Task<FolderContentDto<int>> GetPrivateRoomsFolder(GetCommonFolderRequestDto inDto)

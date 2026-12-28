@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, usage } from "./lib/args.mjs";
+import { NUMBER } from "./lib/blocks.mjs";
 import { TYPES } from "./lib/detect.mjs";
 
 // The judge's limit of findings per call; references/judge.md states the same number.
@@ -48,7 +49,6 @@ export function rubricFor(type) {
 }
 
 const TOKEN = /⟦[^⟦⟧]*⟧/g;
-const NUMBER = /\d+(?:[.,]\d+)?%?/g;
 const bag = (list) => list.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
 // Occurrences of needle in hay, overlapping ones included.
 const count = (hay, needle) => {

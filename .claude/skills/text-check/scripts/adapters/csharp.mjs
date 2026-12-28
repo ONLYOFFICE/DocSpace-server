@@ -2,11 +2,11 @@
 // (`///`: <summary>, <remarks>, <param>, <typeparam>, <returns>, <value>, <exception>, of actions, DTO
 // properties and enum members) and the description strings of [SwaggerResponse(code, "…")].
 // <see cref>, <see langword>, <paramref>, <typeparamref>, <c>, <code>, routes such as GET api/2.0/… and
-// status codes go into ⟦ ⟧; <see href> keeps its text as prose and its address hidden.
+// status codes and names in backticks go into ⟦ ⟧; <see href> and <a href> keep their text as prose and their address hidden.
 // <example>, <inheritdoc>, <include> and <seealso> at the top of a comment never reach the judge, nor does
 // commented-out code: an attribute or a /// line inside a comment or a string is no text.
 
-import { protectInline, decodeEntities, hiddenIn } from "./inline.mjs";
+import { protectInline, decodeEntities, hiddenIn, oneLine } from "./inline.mjs";
 import { csharpForm, lexCsharp } from "../lib/csharp-lex.mjs";
 
 const PROSE_ELEMENTS = new Set(["summary", "remarks", "param", "typeparam", "returns", "value", "exception"]);
@@ -14,11 +14,14 @@ const OPTS = { statusCodes: true };
 
 function tokenize(xml) {
   const nodes = [];
-  const re = /<(\/?)([A-Za-z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)|</g;
+  const re = /<!--[\s\S]*?-->|<!\[CDATA\[(?<cdata>[\s\S]*?)\]\]>|<(\/?)([A-Za-z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)|</g;
   let m;
   while ((m = re.exec(xml))) {
-    if (m[5] !== undefined || m[0] === "<") nodes.push({ text: m[5] ?? "<", at: m.index });
-    else nodes.push({ close: !!m[1], tag: m[2].toLowerCase(), attrs: m[3], self: !!m[4], at: m.index });
+    const [all, cdata, slash, tag, attrs, self, text] = m;
+    if (all.startsWith("<!--")) continue; // not shown, and guarded by edits.mjs
+    if (cdata !== undefined) nodes.push({ text: cdata.replace(/&/g, "&amp;").replace(/</g, "&lt;"), at: m.index });
+    else if (text !== undefined || all === "<") nodes.push({ text: text ?? "<", at: m.index });
+    else nodes.push({ close: !!slash, tag: tag.toLowerCase(), attrs, self: !!self, at: m.index });
   }
   const root = { tag: "#root", children: [] };
   const stack = [root];
@@ -45,25 +48,39 @@ const attr = (el, name) => el.attrs?.match(new RegExp(`\\b${name}\\s*=\\s*"([^"]
 const textOf = (n) => (n.text !== undefined ? decodeEntities(n.text) : n.children.map(textOf).join(""));
 const cref = (s) => s.replace(/^[TMPFEN]:/, "");
 
+// A link: its text, and its address hidden (shown when there is no text).
+function linkParts(node) {
+  const href = attr(node, "href");
+  const inner = node.children.flatMap(inlineParts);
+  if (href) return inner.length ? [...inner, { protect: href, hidden: true }] : [{ protect: href }];
+  return inner;
+}
+
+// Text of a description: a name in backticks is a code span, on one line or wrapped, as Swagger UI shows it.
+const textParts = (text) =>
+  text
+    .split(/(`[^`]+`)/)
+    .flatMap((s, i) => (i % 2 ? [{ protect: oneLine(s.slice(1, -1)), markup: "code span" }] : s ? protectInline(s, OPTS) : []));
+
 // Renders the inline content of an element into parts.
 function inlineParts(node) {
-  if (node.text !== undefined) return protectInline(decodeEntities(node.text), OPTS);
+  if (node.text !== undefined) return textParts(decodeEntities(node.text));
   switch (node.tag) {
     case "see":
     case "seealso": {
-      const c = attr(node, "cref") ?? attr(node, "langword");
-      if (c) return [{ protect: cref(c) }];
-      const href = attr(node, "href");
-      const inner = node.children.flatMap(inlineParts);
-      if (href) return inner.length ? [...inner, { protect: href, hidden: true }] : [{ protect: href }];
-      return inner;
+      // the text inside a reference is not shown, so it is guarded with the markup
+      const name = ["cref", "langword"].find((a) => attr(node, a));
+      if (name) return [{ protect: cref(attr(node, name)), markup: `<${node.tag} ${name}="${attr(node, name)}">${oneLine(textOf(node))}` }];
+      return linkParts(node);
     }
+    case "a":
+      return linkParts(node);
     case "paramref":
     case "typeparamref":
-      return [{ protect: attr(node, "name") ?? "" }];
+      return [{ protect: attr(node, "name") ?? "", markup: `<${node.tag}>` }];
     case "c":
     case "code":
-      return [{ protect: textOf(node).replace(/\s+/g, " ").trim() }];
+      return [{ protect: oneLine(textOf(node)), markup: `<${node.tag}>` }];
     case "br":
       return [" "];
     default:
@@ -105,36 +122,67 @@ function elementBlocks(el, sub, at) {
   return out;
 }
 
-// The member a comment or an attribute belongs to: the first declaration below it.
-function memberAfter(lines, i) {
-  let depth = 0;
-  for (; i < lines.length; i++) {
-    const t = lines[i].trim();
-    const bare = t.replace(/@?"(?:[^"\\]|\\.|"")*"/g, '""');
-    if (depth > 0 || (t.startsWith("[") && !t.startsWith("[]"))) {
-      for (const ch of bare) depth += ch === "[" ? 1 : ch === "]" ? -1 : 0;
-      if (depth < 0) depth = 0;
-      continue;
-    }
-    if (!t || t.startsWith("//") || t.startsWith("#")) continue;
-    let m;
-    if ((m = /\b(?:class|record|struct|interface|enum)\s+(\w+)/.exec(bare))) return m[1];
-    if ((m = /(\w+)\s*(?:<[^>]*>)?\s*\(/.exec(bare))) return m[1];
-    if ((m = /(\w+)\s*(?:\{|=>)/.exec(bare))) return m[1];
-    if ((m = /^(\w+)\s*(?:=|,|$)/.exec(bare))) return m[1];
-    if ((m = /(\w+)\s*[;=]/.exec(bare))) return m[1];
-    return "";
+const NOT_A_NAME = new Set(["public", "private", "protected", "internal", "static", "async", "virtual", "override", "abstract", "sealed", "partial", "new", "extern", "unsafe", "readonly", "required", "ref", "const", "event", "delegate", "implicit", "explicit"]);
+
+// The member a comment or an attribute belongs to: the name in the first declaration after `at`. `code` is the
+// source without its comments, directives and literals (csharpAdapter).
+function memberAfter(code, at) {
+  const space = () => {
+    while (at < code.length && /\s/.test(code[at])) at++;
+  };
+  // the attributes before the declaration
+  for (space(); code[at] === "["; space()) {
+    let depth = 0;
+    do depth += code[at] === "[" ? 1 : code[at] === "]" ? -1 : 0;
+    while (++at < code.length && depth > 0);
   }
-  return "";
+  // the declaration to its body, its value or its end, without what stands in its brackets
+  let head = "";
+  let round = 0;
+  let square = 0;
+  let angle = 0;
+  for (; at < code.length; at++) {
+    const ch = code[at];
+    if (ch === "(") head += round++ || square || angle ? "" : "(";
+    else if (ch === ")") round--;
+    else if (round) continue;
+    else if (ch === "[") square++;
+    else if (ch === "]") square--;
+    else if (square) continue;
+    else if (ch === "<") angle++;
+    else if (ch === ">") angle--;
+    else if (angle) continue;
+    else if ("{};=,".includes(ch)) break;
+    else head += ch;
+  }
+  if (/\boperator\b/.test(head)) return "operator";
+  const type = /\b(?:class|record\s+struct|record\s+class|record|struct|interface|enum)\s+(\w+)/.exec(head.replace(/\bwhere\b[\s\S]*/, ""));
+  if (type) return type[1];
+  // "public (int a, string b) Pair": the bracket after a modifier is a tuple, not the parameters
+  const method = [...head.matchAll(/(\w+)\s*\(/g)].find((m) => !NOT_A_NAME.has(m[1]));
+  return method?.[1] ?? /(\w+)\W*$/.exec(head)?.[1] ?? "";
+}
+
+// The place of the [ that is open at `at`, or -1: of an attribute list, not of an array in it.
+function openBracket(code, at) {
+  let closed = 0;
+  let i = at;
+  while (--i >= 0) {
+    if (code[i] === "]") closed++;
+    else if (code[i] === "[" && closed-- === 0) break;
+  }
+  return i;
 }
 
 // The text of a string literal: its token of lexCsharp says how it is written.
 function literalText(literal, { verbatim, raw }) {
   if (raw) return literal.slice(raw, -raw);
   if (verbatim) return literal.slice(2, -1).replace(/""/g, '"');
-  return literal.slice(1, -1).replace(/\\(u[0-9a-fA-F]{4}|.)/g, (m, c) =>
-    c[0] === "u" && c.length === 5 ? String.fromCharCode(parseInt(c.slice(1), 16)) : { n: "\n", t: "\t", r: "", 0: "" }[c] ?? c,
-  );
+  return literal.slice(1, -1).replace(/\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{1,4})|(.))/g, (m, u, U, x, c) => {
+    if (c) return { n: "\n", t: "\t" }[c] ?? (/[0abefrv]/.test(c) ? "" : c);
+    const code = parseInt(u ?? U ?? x, 16);
+    return code > 0x10ffff ? m : String.fromCodePoint(code);
+  });
 }
 
 export function csharpAdapter(source) {
@@ -161,15 +209,14 @@ export function csharpAdapter(source) {
       content.push(lines[i].replace(/^\s*\/\/\/ ?/, ""));
       i++;
     }
-    const member = memberAfter(lines, i);
+    const member = memberAfter(code, i ? (lineBreaks[i - 1] ?? source.length) + 1 : 0);
     const xml = content.join("\n");
     const lineAt = (offset) => start + 1 + (xml.slice(0, offset).match(/\n/g) || []).length;
     for (const el of tokenize(xml).children) {
       if (!el.tag || !PROSE_ELEMENTS.has(el.tag)) continue;
       const name = attr(el, "name") ?? (attr(el, "cref") ? cref(attr(el, "cref")) : undefined);
       const sub = name ? `${el.tag} ${name}` : el.tag;
-      const end = xml.indexOf(`</${el.tag}`, el.at);
-      for (const b of elementBlocks(el, sub, end < 0 ? xml.length : end)) {
+      for (const b of elementBlocks(el, sub, el.end ?? xml.length)) {
         blocks.push({ kind: "prose", sub: b.sub, section: member, top: member, line: lineAt(b.from), endLine: lineAt(b.to), parts: b.parts });
       }
     }
@@ -179,7 +226,7 @@ export function csharpAdapter(source) {
   const hidden = [];
   const described = new Set();
   const strings = new Map(lexed.tokens.filter((t) => t.kind === "string" && !t.interpolated).map((t) => [t.from, t]));
-  for (const m of code.matchAll(/\bSwaggerResponse\s*\(\s*([^,()"]+?)\s*,\s*(?=")/g)) {
+  for (const m of code.matchAll(/\bSwaggerResponse\s*\(([^,()"]+),\s*(?=")/g)) {
     const literal = strings.get(m.index + m[0].length);
     if (!literal) continue;
     const line = (source.slice(0, m.index).match(/\n/g) || []).length;
@@ -187,7 +234,7 @@ export function csharpAdapter(source) {
     if (!text.trim()) continue;
     described.add(literal);
     hidden.push(...hiddenIn(text));
-    const member = memberAfter(lines, line);
+    const member = memberAfter(code, openBracket(code, m.index));
     blocks.push({
       kind: "prose",
       sub: `response ${m[1].replace(/\s+/g, "")}`,
@@ -195,7 +242,7 @@ export function csharpAdapter(source) {
       top: member,
       line: line + 1,
       endLine: line + 1 + (source.slice(m.index, literal.to).match(/\n/g) || []).length,
-      parts: protectInline(text, OPTS),
+      parts: textParts(text),
     });
   }
 

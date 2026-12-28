@@ -1657,17 +1657,17 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the state of the `xlsx` operations report that the caller started with
-    /// `POST api/2.0/portal/payment/customer/operationsreport`. This is the call to poll. Repeat it until
-    /// `isCompleted` is true. While the build runs, `percentage` shows its progress. When the file is ready,
-    /// `resultFileId`, `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of
-    /// the caller. If the build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a
-    /// cancelled `status` and no `error`. If the portal has no billing customer, the call returns 404. Requires a
-    /// DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The
-    /// call is read-only. It returns only the operations report of the caller, not the service usage or monthly usage
-    /// reports. An empty result means that the caller has no operations report. Either none was started, or the job was
-    /// stopped or removed. The portal removes a completed job a short time later, and a new report also removes it. So
-    /// read the file link from the first answer with `isCompleted` true.
+    /// Returns the state of the `xlsx` operations report that the caller started with `POST
+    /// api/2.0/portal/payment/customer/operationsreport`. This is the call to poll. Repeat it until `isCompleted` is
+    /// true. While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`,
+    /// `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the
+    /// build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and
+    /// no `error`. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other
+    /// callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only. It
+    /// returns only the operations report of the caller, not the service usage or monthly usage reports. An empty
+    /// result means that the caller has no operations report. Either none was started, or the job was stopped or
+    /// removed. The portal later removes a completed job, and a new report also removes it. So read the file link from
+    /// the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get the operations report status
@@ -1691,12 +1691,13 @@ public class PaymentController(
     /// Stops the `xlsx` operations report that the caller has running and removes its job. Use it for a report with
     /// wrong filters or a report that is no longer needed. If the portal has no billing customer, the call returns 404.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
-    /// service. The call queues a stop request for the worker that builds the file. So
-    /// `GET api/2.0/portal/payment/customer/operationsreport` can still return the job for a short time. Later, a job
-    /// that was running can appear there again, with a cancelled `status`. You can repeat the call. It also deletes a
-    /// finished report job. Without a job, it does nothing. The response has no body. A 200 response means that the
-    /// stop was requested, not that a report was stopped. The call does not stop the service usage or monthly usage
-    /// reports. A finished report keeps its file in My documents.
+    /// service. The call queues a stop request for the worker that builds the file. So `GET
+    /// api/2.0/portal/payment/customer/operationsreport` can still return the job until the worker handles the request.
+    /// Then a job that was running can appear there again, with a cancelled `status`. A job that has not started yet
+    /// ignores the call and still saves its file. You can repeat the call. It also deletes a finished report job.
+    /// Without a job, it does nothing. The response has no body. A 200 response means that the stop was requested, not
+    /// that a report was stopped. The call does not stop the service usage or monthly usage reports. A finished report
+    /// keeps its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the operations report
@@ -1783,17 +1784,17 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the state of the `xlsx` service usage report that the caller started with
-    /// `POST api/2.0/portal/payment/customer/usage/report`. This is the call to poll. Repeat it until `isCompleted`
-    /// is true. While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`,
-    /// `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the
-    /// build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and
-    /// no `error`. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other
-    /// callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only. It
-    /// returns only the service usage report of the caller, not the operations or monthly usage reports. An empty
-    /// result means that the caller has no service usage report. Either none was started, or the job was stopped or
-    /// removed. The portal removes a completed job a short time later, and a new report also removes it. So read the
-    /// file link from the first answer with `isCompleted` true.
+    /// Returns the state of the `xlsx` service usage report that the caller started with `POST
+    /// api/2.0/portal/payment/customer/usage/report`. This is the call to poll. Repeat it until `isCompleted` is true.
+    /// While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`, `resultFileName`,
+    /// and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the build fails,
+    /// `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and no `error`.
+    /// If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other callers get 403.
+    /// The call also returns 403 if the installation has no billing service. The call is read-only. It returns only the
+    /// service usage report of the caller, not the operations or monthly usage reports. An empty result means that the
+    /// caller has no service usage report. Either none was started, or the job was stopped or removed. The portal later
+    /// removes a completed job, and a new report also removes it. So read the file link from the first answer with
+    /// `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get the service usage report status
@@ -1817,12 +1818,13 @@ public class PaymentController(
     /// Stops the `xlsx` service usage report that the caller has running and removes its job. Use it for a report with
     /// wrong filters or a report that is no longer needed. If the portal has no billing customer, the call returns 404.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
-    /// service. The call queues a stop request for the worker that builds the file. So
-    /// `GET api/2.0/portal/payment/customer/usage/report` can still return the job for a short time. Later, a job that
-    /// was running can appear there again, with a cancelled `status`. You can repeat the call. It also deletes a
-    /// finished report job. Without a job, it does nothing. The response has no body. A 200 response means that the
-    /// stop was requested, not that a report was stopped. The call does not stop the operations or monthly usage
-    /// reports. A finished report keeps its file in My documents.
+    /// service. The call queues a stop request for the worker that builds the file. So `GET
+    /// api/2.0/portal/payment/customer/usage/report` can still return the job until the worker handles the request.
+    /// Then a job that was running can appear there again, with a cancelled `status`. A job that has not started yet
+    /// ignores the call and still saves its file. You can repeat the call. It also deletes a finished report job.
+    /// Without a job, it does nothing. The response has no body. A 200 response means that the stop was requested, not
+    /// that a report was stopped. The call does not stop the operations or monthly usage reports. A finished report
+    /// keeps its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the service usage report
@@ -1900,17 +1902,17 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the state of the `xlsx` monthly usage report that the caller started with
-    /// `POST api/2.0/portal/payment/customer/usage/monthly/report`. This is the call to poll. Repeat it until
-    /// `isCompleted` is true. While the build runs, `percentage` shows its progress. When the file is ready,
-    /// `resultFileId`, `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of
-    /// the caller. If the build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a
-    /// cancelled `status` and no `error`. If the portal has no billing customer, the call returns 404. Requires a
-    /// DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The
-    /// call is read-only. It returns only the monthly usage report of the caller, not the operations or service usage
-    /// reports. An empty result means that the caller has no monthly usage report. Either none was started, or the job
-    /// was stopped or removed. The portal removes a completed job a short time later, and a new report also removes it.
-    /// So read the file link from the first answer with `isCompleted` true.
+    /// Returns the state of the `xlsx` monthly usage report that the caller started with `POST
+    /// api/2.0/portal/payment/customer/usage/monthly/report`. This is the call to poll. Repeat it until `isCompleted`
+    /// is true. While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`,
+    /// `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the
+    /// build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and
+    /// no `error`. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other
+    /// callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only. It
+    /// returns only the monthly usage report of the caller, not the operations or service usage reports. An empty
+    /// result means that the caller has no monthly usage report. Either none was started, or the job was stopped or
+    /// removed. The portal later removes a completed job, and a new report also removes it. So read the file link from
+    /// the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get the monthly usage report status
@@ -1934,12 +1936,13 @@ public class PaymentController(
     /// Stops the `xlsx` monthly usage report that the caller has running and removes its job. Use it for a report with
     /// wrong filters or a report that is no longer needed. If the portal has no billing customer, the call returns 404.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
-    /// service. The call queues a stop request for the worker that builds the file. So
-    /// `GET api/2.0/portal/payment/customer/usage/monthly/report` can still return the job for a short time. Later, a
-    /// job that was running can appear there again, with a cancelled `status`. You can repeat the call. It also deletes
-    /// a finished report job. Without a job, it does nothing. The response has no body. A 200 response means that the
-    /// stop was requested, not that a report was stopped. The call does not stop the operations or service usage
-    /// reports. A finished report keeps its file in My documents.
+    /// service. The call queues a stop request for the worker that builds the file. So `GET
+    /// api/2.0/portal/payment/customer/usage/monthly/report` can still return the job until the worker handles the
+    /// request. Then a job that was running can appear there again, with a cancelled `status`. A job that has not
+    /// started yet ignores the call and still saves its file. You can repeat the call. It also deletes a finished
+    /// report job. Without a job, it does nothing. The response has no body. A 200 response means that the stop was
+    /// requested, not that a report was stopped. The call does not stop the operations or service usage reports. A
+    /// finished report keeps its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the monthly usage report

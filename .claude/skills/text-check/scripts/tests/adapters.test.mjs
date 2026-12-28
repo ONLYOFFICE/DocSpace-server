@@ -2,7 +2,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixture, read, judgeView } from "./helpers.mjs";
+import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { fixture, judgeView, read, run, tmp } from "./helpers.mjs";
 import { fromSource } from "../lib/load.mjs";
 import { protectInline, decodeEntities } from "../adapters/inline.mjs";
 import { detectFormat } from "../adapters/index.mjs";
@@ -202,9 +204,10 @@ test("markdown: indented code after a task item or after a list ended by another
     "reference definition": ended(["[guide]: https://example.com/g"]),
     "nested list, code under the outer item": "- Outer item.\n  - Inner item.\n\n  More of the outer item.\n\n      sudo systemctl restart docspace\n",
     "after a break, no blank line": "- Install.\n***\n    sudo systemctl restart docspace\n",
-    // the same blocks straight after the item, with no blank line between: each ends the list
+    // the same blocks straight after the item, with no blank line between: each ends the list (a definition does not: it is no
+    // break in a paragraph)
     ...Object.fromEntries(
-      [["heading", "# Setup"], ["quote", "> Run it as root."], ["fence", "```\napt install docspace\n```"], ["table", "| Key | Value |\n| --- | --- |"], ["HTML line", "<div>"], ["reference definition", "[guide]: https://example.com/g"], ["comment", "<!--\nnote\n-->"]]
+      [["heading", "# Setup"], ["quote", "> Run it as root."], ["fence", "```\napt install docspace\n```"], ["table", "| Key | Value |\n| --- | --- |"], ["HTML line", "<div>"], ["comment", "<!--\nnote\n-->"]]
         .map(([name, block]) => [`${name}, no blank line`, `- Install the package.\n${block}\n\n    sudo systemctl restart docspace\n`]),
     ),
     "after a heading, no blank line": "# Setup\n    sudo systemctl restart docspace\n",
@@ -485,4 +488,133 @@ test("format by file", () => {
   assert.equal(detectFormat("a/b.json", '{"openapi":"3.0.1"}'), "openapi");
   assert.equal(detectFormat("a/b.json", '{"key":"value"}'), null);
   assert.equal(detectFormat("a/b.resx", ""), null);
+});
+
+test("html: a skipped element cut off in its closing tag ends with the file", () => {
+  for (const end of ["</script", "</script ", "</script\n"]) {
+    const file = join(tmp(), "cut.html");
+    writeFileSync(file, `<p>The room is open.</p><script>x()${end}`);
+    // a parser that starts again from the top never ends: stop it by its memory and by time
+    const r = run("measure.mjs", [file, "--no-tools"], { timeout: 10_000, env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=200" } });
+    assert.equal(r.status, 0, JSON.stringify(end));
+  }
+});
+
+test("csharp: the section is the member below the comment, however it is declared", () => {
+  const section = (declaration) => fromSource(`/// <summary>One text.</summary>\n${declaration}\n`, "csharp").blocks[0].section;
+  for (const [declaration, name] of [
+    ["public IEnumerable<JsonElement> RoomIds { get; set; } = new List<JsonElement>();", "RoomIds"],
+    ["public Guid Id { get; set; } = Guid.NewGuid();", "Id"],
+    ["public string SaveUrl => Common.GetFullAbsolutePath(_url);", "SaveUrl"],
+    ["public List<string> Names { get; set; } = new();", "Names"],
+    ["[JsonPropertyName(\"a\")] public string Name { get; set; }", "Name"],
+    ["[Attr]\n[Other(typeof(A[]), \"]\")]\npublic string Name { get; set; }", "Name"],
+    ["public string Name // Old() name\n{ get; set; }", "Name"],
+    ["public Dictionary<string, string>\n    Name { get; set; }", "Name"],
+    ["public (int a, string b) Pair { get; set; }", "Pair"],
+    ["public Task<(int a, string b)> GetPair(int a = 1) => null;", "GetPair"],
+    ["public (int a, string b) GetPair<T>(int a) where T : class { }", "GetPair"],
+    ["public record struct Quota(int A);", "Quota"],
+    ["public sealed class Box<T> : List<T> where T : struct", "Box"],
+    ["public Box(int a) : base(a) { }", "Box"],
+    ["public string this[int i] => Items(i);", "this"],
+    ["public int[] Sizes;", "Sizes"],
+    ["public string? Title = null;", "Title"],
+    ["#if DEBUG\npublic int Debug;\n#endif", "Debug"],
+    ["Admin = 1,", "Admin"],
+    ["Admin,", "Admin"],
+    ["Admin\n}", "Admin"],
+    ["public static bool operator ==(A a, A b) => true;", "operator"],
+    ["", ""],
+  ]) assert.equal(section(declaration), name, declaration);
+});
+
+test("csharp: comments and CDATA in a doc comment, a closing tag that starts like another, escapes of a string", () => {
+  const view = (source) => fromSource(source, "csharp").blocks.map((b) => `${b.text} ${b.line}-${b.endLine}`);
+  assert.deepEqual(view("/// <summary>One <!-- hidden words -->two.</summary>\npublic int A;\n"), ["One two. 1-1"]);
+  assert.deepEqual(view("/// <summary><![CDATA[a <b> &amp; c]]></summary>\npublic int A;\n"), ["a <b> &amp; c 1-1"]);
+  assert.deepEqual(view('/// <param name="a">See <paramref name="b"></paramref> and\n/// more\n/// text.</param>\npublic void A(int a, int b) {}\n'), ["See ⟦b⟧ and more text. 1-3"]);
+  assert.deepEqual(view("/// <Summary>One.</Summary>\n/// <remarks>Two.</remarks>\npublic int A;\n"), ["One. 1-1", "Two. 2-2"]);
+  assert.deepEqual(view('[SwaggerResponse(200, "\\x41 \\U0001F600 \\u0042 \\\\x")]\npublic int A;\n'), ["A \u{1F600} B \\x 1-1"]);
+});
+
+test("html: attributes in every way they are quoted", () => {
+  const file = (source) => fromSource(source, "html");
+  assert.equal(file("<html lang='de'><body><p>Ein Satz.</p></body></html>").adapted.declaredLang, "de");
+  assert.equal(file("<html data-lang=x lang=de><body><p>Ein Satz.</p></body></html>").adapted.declaredLang, "de");
+  assert.equal(file("<section data-id=\"x\" id='limits'><p>One text.</p></section>").blocks[0].section, "limits");
+  const alt = file("<img src=\"x\"\n  alt='Two words'>\n<p>Text.</p>\n").blocks[0];
+  assert.deepEqual([alt.text, alt.line, alt.endLine], ["Two words", 2, 2]);
+});
+
+test("markdown: every escape of CommonMark is removed, and the backslash of a hard line break", () => {
+  const text = (source) => fromSource(source, "markdown").blocks.map((b) => b.text);
+  const all = [...Array(127).keys()].map((c) => String.fromCharCode(c)).filter((c) => /[!-/:-@[-`{-~]/.test(c));
+  assert.equal(all.length, 32);
+  for (const c of all) assert.deepEqual(text(`One \\${c} two.\n`), [`One ${c} two.`], c);
+  assert.deepEqual(text("Costs 5\\% \\& \\$x\\, a \\\nb.\n"), ["Costs 5% & $x, a b."]);
+  assert.deepEqual(text("Escaped \\&nbsp; stays.\n"), ["Escaped &nbsp; stays."]);
+  assert.deepEqual(text("A path C:\\Dir \\w here.\n"), ["A path ⟦C:\\Dir⟧ \\w here."]);
+  assert.deepEqual(text("Run `a \\\nb` now.\n"), ["Run ⟦a \\ b⟧ now."]);
+});
+
+test("markdown: what only looks like a fence, a definition or a table is text", () => {
+  const text = (source) => fromSource(source, "markdown").blocks.map((b) => b.text);
+  assert.deepEqual(text("```npm run x``` starts the client.\n\nMore text.\n"), ["⟦npm run x⟧ starts the client.", "More text."]);
+  assert.deepEqual(text("- An item\n  ~~~\n  code\ntext left of it.\n"), ["An item", "text left of it."]);
+  assert.deepEqual(text("[^1]: The quota is small.\n"), ["^1: The quota is small."]);
+  assert.deepEqual(text("[^1]: Deprecated.\n"), ["^1: Deprecated."]);
+  assert.ok(text("[Note]: this is a sentence.\n")[0].endsWith("this is a sentence."));
+  assert.equal(text("One text\n[label]: address\nmore.\n").length, 1);
+  assert.deepEqual(text('[a]: https://a.example "A title"\n[b]: <https://b.example>\n\nText.\n'), ["Text."]);
+  assert.match(text('[a]: https://a.example\n"A title"\n')[0], /A title/);
+  assert.deepEqual(text("This uses a | b here\n---\n"), ["This uses a | b here"]);
+  assert.deepEqual(text("| a | b |\n|---|---|\n| c | d |\n"), ["a", "b", "c", "d"]);
+  assert.deepEqual(text("# Learn C#\n\n## The end ##\n"), ["Learn C#", "The end"]);
+});
+
+test("markdown: a comment, a script or a style that is not closed in a list item ends with the item", () => {
+  const text = (source) => fromSource(source, "markdown").blocks.map((b) => b.text);
+  const rest = ["Item two.", "Next", "Text."];
+  for (const open of ["<!-- TODO: expand", "<script>", "<style>"]) {
+    assert.deepEqual(text(`- ${open}\n- Item two.\n\n## Next\n\nText.\n`), rest, open);
+    assert.deepEqual(text(`- One.\n\n  ${open}\n  hidden\n- Item two.\n\n## Next\n\nText.\n`), ["One.", ...rest], open);
+    // a marker that cannot interrupt a paragraph starts no item, and no comment in it
+    assert.match(text(`A line of text and\n5. ${open}\nmore of it.\n\nText.\n`)[0], /more of it\.$/, open);
+  }
+  assert.deepEqual(text("- <!-- a\n\n  b -->\n- Item two.\n"), ["Item two."]);
+  // the next item is text, also when its line holds the end mark
+  assert.deepEqual(text("- <!-- TODO: expand\n- Item two. <!-- note -->\n- Item three.\n"), ["Item two.", "Item three."]);
+  assert.match(text("- <script>\n- Item two. </script>\n- Item three.\n")[0], /^Item two\./);
+});
+
+test("markdown: a number indented by four columns or more in its container starts no item, so a comment after it is part of the line", () => {
+  const text = (source) => fromSource(source, "markdown").blocks.map((b) => b.text).join("|");
+  assert.match(text("   - Rooms of the team\n    5. <!-- never closed text\n"), /Rooms of the team 5\. <!-- never closed text/);
+  assert.doesNotMatch(text("   - Rooms of the team\n   5. <!-- never closed text\n"), /never closed/);
+});
+
+test("markdown: a comment or a script in a numbered item right after another item is no text", () => {
+  const text = (source) => fromSource(source, "markdown").blocks.map((b) => b.text);
+  assert.deepEqual(text("- One.\n5. <!-- TODO\n\n   expand the text -->\n\nEnd.\n"), ["One.", "End."]);
+  assert.deepEqual(text("- One.\n2. <script>\n   let x = 1;\n\n   let y = 2;\n   </script>\n\nEnd.\n"), ["One.", "End."]);
+  assert.deepEqual(text("- One.\n  - In.\n  5. <!-- TODO\n\n     expand -->\n\nEnd.\n"), ["One.", "In.", "End."]);
+});
+
+test("markdown: the address of a definition is a protected token, in brackets too", () => {
+  for (const address of ["<Old guide of rooms.md>", "https://a.example/x"])
+    assert.ok(fromSource(`See [g].\n\n[g]: ${address}\n`, "markdown").adapted.extraTokens.includes(address.replace(/[<>]/g, "")), address);
+});
+
+test("csharp: a response after an array in the same brackets keeps its section", () => {
+  const source = '[Foo(new[] { 1 }), SwaggerResponse(200, "Good text")]\npublic void M() { }\n';
+  assert.equal(fromSource(source, "csharp").blocks[0].section, "M");
+});
+
+test("markdown and csharp: a long run of spaces is read in linear time", () => {
+  for (const [format, source] of [["markdown", `# a${" ".repeat(4_000)}x\n`], ["csharp", `[SwaggerResponse(${" ".repeat(4_000)}`]]) {
+    const start = performance.now();
+    fromSource(source, format);
+    assert.ok(performance.now() - start < 500, `${format}: ${performance.now() - start} ms`);
+  }
 });

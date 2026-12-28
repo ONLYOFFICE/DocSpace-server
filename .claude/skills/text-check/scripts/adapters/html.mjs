@@ -33,6 +33,17 @@ function lineIndex(text) {
   };
 }
 
+// The attributes of a tag by name: { value, at, length, raw }, `at` the place of the attribute in `attrs`, `raw` the
+// length of its value as written, at its end. The value is in quotes of either kind or in none; the first of two of one name counts.
+function attributes(attrs) {
+  const out = new Map();
+  for (const m of attrs.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+    const name = m[1].toLowerCase();
+    if (!out.has(name)) out.set(name, { value: m[2] ?? m[3] ?? m[4] ?? "", at: m.index, length: m[0].length, raw: m[0].length - (m[0].match(/^[^=]*=\s*/)?.[0] ?? m[0]).length });
+  }
+  return out;
+}
+
 function parse(source) {
   // The comments and declarations are removed as naturalness.mjs removes them; `shift` maps a
   // position in the stripped text back to the source, for the line numbers.
@@ -69,6 +80,10 @@ function parse(source) {
   const stack = [root];
   // tags without their pair, for edits.mjs: an omitted </p> is one of them, before an edit and after it
   const errors = [];
+  // the place of each alt value in the source, with its quotes, and the source of every tag, without that
+  // value; a plain emphasis tag is left out: an edit may add or take away a pair of them
+  const alts = [];
+  const tags = [];
   const leftOpen = (nodes) => nodes.forEach((n) => errors.push(`<${n.tag}> is not closed`));
   const re = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)|</g;
   let m;
@@ -84,6 +99,8 @@ function parse(source) {
       continue;
     }
     const [, close, rawTag, attrs] = m;
+    const tagSource = [toSource(m.index), toSource(re.lastIndex - 1) + 1];
+    if (!/^<\/?(?:b|em|i|strong)\s*>$/i.test(m[0])) tags.push(source.slice(...tagSource));
     const tag = rawTag.toLowerCase();
     if (close) {
       const i = stack.map((n) => n.tag).lastIndexOf(tag);
@@ -95,12 +112,25 @@ function parse(source) {
     }
     if (SKIP_TAGS.has(tag) && !attrs.endsWith("/")) {
       const end = html.toLowerCase().indexOf(`</${tag}`, re.lastIndex);
-      re.lastIndex = end < 0 ? html.length : html.indexOf(">", end) + 1;
+      // an element with no closing tag, or with one that is cut off, goes to the end of the file
+      const closed = end < 0 ? -1 : html.indexOf(">", end);
+      re.lastIndex = closed < 0 ? html.length : closed + 1;
       hidden.push(oneLine(html.slice(m.index, re.lastIndex)));
       continue;
     }
-    const cls = (attrs.match(/class\s*=\s*"([^"]*)"/)?.[1] ?? "").split(/\s+/).filter(Boolean);
-    const node = { tag, cls, attrs, children: [], pos: toSource(m.index) };
+    const named = attributes(attrs);
+    const cls = (named.get("class")?.value ?? "").split(/\s+/).filter(Boolean);
+    const node = { tag, cls, attrs: named, children: [], pos: toSource(m.index) };
+    const alt = tag === "img" && named.get("alt");
+    if (alt) {
+      const from = m.index + 1 + rawTag.length + alt.at;
+      node.alt = { text: decode(alt.value), pos: toSource(from), end: toSource(from + alt.length - 1) + 1 };
+      if (alt.raw) {
+        const value = toSource(from + alt.length - alt.raw);
+        alts.push([value, node.alt.end]);
+        tags[tags.length - 1] = source.slice(tagSource[0], value) + source.slice(node.alt.end, tagSource[1]);
+      }
+    }
     top.children.push(node);
     if (!VOID.has(tag) && !attrs.endsWith("/")) stack.push(node);
   }
@@ -108,6 +138,11 @@ function parse(source) {
   const { errors: broken, references, unknown } = characterReferences(html);
   Object.assign(root, { errors: [...errors, ...broken], references, unknown });
   root.hidden = hidden;
+  // for edits.mjs: the alt values and their places, the file without them, and the tags without them
+  root.alts = alts.map(([from, to]) => source.slice(from, to));
+  root.aroundAlts = [0, ...alts.map(([, to]) => to)].map((from, i) => source.slice(from, alts[i]?.[0])).join("");
+  root.altPlaces = alts;
+  root.shape = tags;
   return root;
 }
 
@@ -165,10 +200,13 @@ function blocksOf(root, lineOf, source) {
     }
     node.parentTag = parentTag;
     if (has(node, ["toc"])) return;
-    if (node.tag === "section") section = node.attrs.match(/id\s*=\s*"([^"]*)"/)?.[1] ?? "";
+    if (node.tag === "section") section = node.attrs.get("id")?.value ?? "";
     if (node.tag === "img") {
-      const alt = node.attrs.match(/alt\s*=\s*"([^"]*)"/)?.[1] ?? "";
-      if (alt) open("alt", "img", undefined, node).parts.push(decode(alt));
+      if (node.alt?.text) {
+        const b = open("alt", "img", undefined, node.alt);
+        b.parts.push(node.alt.text);
+        b.endLine = lineOf(node.alt.end - 1);
+      }
       return;
     }
     if (has(node, PROTECT_CLS) || PROTECT_TAGS.has(node.tag)) {
@@ -210,9 +248,9 @@ export function htmlAdapter(source) {
     blocks,
     extraTokens: [],
     emptySection: "hero",
-    form: { errors: root.errors, references: root.references, unknown: root.unknown, hidden: root.hidden },
+    form: { errors: root.errors, references: root.references, unknown: root.unknown, hidden: root.hidden, alts: root.alts, aroundAlts: root.aroundAlts, shape: root.shape, altPlaces: root.altPlaces },
     template: usesTemplate(root),
-    declaredLang: (source.match(/<html[^>]*\slang\s*=\s*"([^"]+)"/i) || [])[1],
+    declaredLang: attributes(source.match(/<html(\s[^>]*)>/i)?.[1] ?? "").get("lang")?.value || undefined,
     inlineStyles: (source.match(/<[a-z][^>]*\sstyle\s*=/gi) || []).length,
   };
 }

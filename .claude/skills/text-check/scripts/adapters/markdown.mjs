@@ -5,7 +5,7 @@
 // Inline: code spans and autolinks go into ⟦ ⟧; a link keeps its text as prose and its address as a
 // hidden protected token; then the tokens of inline.mjs.
 
-import { protectInline, decodeEntities, characterReferences, hiddenIn } from "./inline.mjs";
+import { protectInline, decodeEntities, characterReferences, hiddenIn, oneLine } from "./inline.mjs";
 
 const HTML_INLINE = new Set([
   "a", "abbr", "b", "br", "code", "del", "details", "div", "em", "i", "img", "ins", "kbd", "mark", "p",
@@ -15,30 +15,47 @@ const HTML_INLINE = new Set([
 ]);
 
 // An image inside a link's text, as in a badge: [![alt](image)](address). The text holds no other "![".
-const IMAGE = String.raw`!\[[^\]]*\](?:\(\s*<?[^)\s>]+>?(?:\s+"[^"]*")?\s*\)|\[[^\]]*\])`;
-const LINK_TEXT = String.raw`(?:${IMAGE}|(?!!\[)[^\]])+`;
+// The address of a link: in angle brackets, or with its parentheses in pairs (two deep), and a title after it.
+const PAIRS = String.raw`\((?:[^\s()]|\([^\s()]*\))*\)`;
+const ADDRESS = String.raw`(?:<[^<>\n]*>|(?!<)(?:[^\s()]|${PAIRS})+)`;
+const TITLE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?`;
+const IMAGE = String.raw`!\[[^\]]*\](?:\(\s*${ADDRESS}${TITLE}\s*\)|\[[^\]]*\])`;
+// Brackets in a link's text stand in pairs, two deep.
+const LINK_TEXT = String.raw`(?:${IMAGE}|\[(?:[^\[\]]|\[[^\[\]]*\])*\]|(?!!\[)[^\[\]])+`;
 
 const INLINE_RE = new RegExp(
   [
     "(?<code>(?<!`)(?<ticks>`+)(?!`)(?<codeText>[\\s\\S]*?[^`])\\k<ticks>(?!`))",
-    String.raw`(?<image>!\[(?<imageAlt>[^\]]*)\]\(\s*<?(?<imageUrl>[^)\s>]+)>?(?:\s+"[^"]*")?\s*\))`,
+    String.raw`(?<image>!\[(?<imageAlt>[^\]]*)\]\(\s*(?<imageUrl>${ADDRESS})${TITLE}\s*\))`,
     String.raw`(?<refImage>!\[(?<refAlt>[^\]]*)\]\[(?<refImageLabel>[^\]]*)\])`,
-    String.raw`(?<link>\[(?<linkText>${LINK_TEXT})\]\(\s*<?(?<linkUrl>[^)\s>]*)>?(?:\s+"[^"]*")?\s*\))`,
+    String.raw`(?<link>\[(?<linkText>${LINK_TEXT})\]\(\s*(?<linkUrl>${ADDRESS})?${TITLE}\s*\))`,
     String.raw`(?<refLink>\[(?<refText>${LINK_TEXT})\]\[(?<refLabel>[^\]]*)\])`,
+    String.raw`(?<shortcut>\[(?<shortText>${LINK_TEXT})\])`,
     String.raw`(?<autolink><(?<autoUrl>(?:https?|ftp|mailto):[^>\s]+)>)`,
     String.raw`(?<comment><!--[\s\S]*?-->)`,
+    // the words of a script or a style are no text
+    String.raw`(?<script><(?<scriptName>script|style)(?=[\s/>])[^>]*>[\s\S]*?</\k<scriptName>\s*>)`,
     String.raw`(?<tag></?(?<tagName>[a-zA-Z][\w-]*)(?:\s[^<>]*)?/?>)`,
   ].join("|"),
-  "g",
+  "gi",
 );
+// The address without its angle brackets.
+const address = (url) => url.replace(/^<([\s\S]*)>$/, "$1");
+// A link's label as CommonMark compares it.
+const labelOf = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+// The lines of a text as one. One that ends with a backslash is joined by LINE_END, for PARK_RE.
+const LINE_END = "\uF8FF";
+const joinLines = (lines) => lines.map((l, i) => l + (i === lines.length - 1 ? "" : l.endsWith("\\") ? LINE_END : " ")).join("");
 
 const PRIVATE = 0xe000; // escaped characters are parked in the Private Use Area while emphasis is stripped
 // What the parking pass stops at: an escape, a code span, a run of backticks that opens none, an autolink.
-// CommonMark: a backslash inside a code span or an autolink is a character of it, not an escape.
-const PARK_RE = /\\([\\`*_{}\[\]()#+\-.!|>~<])|(`+)(?:(?!`)[\s\S]*?[^`]\2(?!`))?|<(?:https?|ftp|mailto):[^>\s]+>/g;
+// CommonMark: any ASCII punctuation can be escaped, a backslash at the end of a line is a hard line break
+// (joinLines marks it), and a backslash inside a code span or an autolink is a character of it, not an escape.
+const PARK_RE = /\\\uF8FF|\\([!-/:-@[-`{-~])|(`+)(?:(?!`)[\s\S]*?[^`]\2(?!`))?|<(?:https?|ftp|mailto):[^>\s]+>/g;
 
 // What in a text is no place for emphasis: a code span, an autolink, a link's address or label, a comment, a tag.
-const MASK_RE = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)|<(?:https?|ftp|mailto):[^>\s]+>|(?<=\])\([^)]*\)|(?<=\])\[[^\]]*\]|<!--[\s\S]*?-->|<\/?[a-zA-Z][^<>]*>/g;
+const MASK_RE = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)|<(?:https?|ftp|mailto):[^>\s]+>|(?<=\])\((?:[^()]|\([^()]*\))*\)|(?<=\])\[[^\]]*\]|<!--[\s\S]*?-->|<\/?[a-zA-Z][^<>]*>/g;
 const SPACE = /^$|\s/;
 const PUNCT = /[\p{P}\p{S}\uE000-\uF8FF]/u;
 
@@ -89,10 +106,10 @@ function plain(s) {
 export function inlineMarkdown(text, options = {}) {
   const parked = [];
   text = text.replace(PARK_RE, (m, c) => {
-    if (c === undefined) return m;
+    if (c === undefined) return m === `\\${LINE_END}` ? " " : m;
     parked.push(c);
     return String.fromCharCode(PRIVATE + parked.length - 1);
-  });
+  }).replaceAll(LINE_END, " ");
   const stars = textStars(text);
   if (stars.size) {
     // parked as one character, like an escaped star
@@ -105,7 +122,7 @@ export function inlineMarkdown(text, options = {}) {
   const escaped = (s) => s.replace(/[\uE000-\uF8FF]/g, (c) => (c.charCodeAt(0) - PRIVATE < parked.length ? `\\${unpark(c)}` : c));
   const parts = [];
   const pushText = (s) => {
-    if (s) parts.push(...protectInline(decodeEntities(unpark(plain(s))), options));
+    if (s) parts.push(...protectInline(unpark(decodeEntities(plain(s))), options));
   };
   let last = 0;
   // A copy per call: a link's text is parsed by a nested call, which would reset a shared lastIndex.
@@ -114,25 +131,36 @@ export function inlineMarkdown(text, options = {}) {
   while ((m = re.exec(text))) {
     const g = m.groups;
     // a comment, a script: not shown, and guarded by edits.mjs
-    if (g.comment || g.tag) options.hidden?.push(...hiddenIn(m[0]));
+    if (g.comment || g.script || g.tag) options.hidden?.push(...hiddenIn(m[0]));
+    if (g.shortcut && !options.labels?.has(labelOf(escaped(g.shortText)))) {
+      // brackets with no definition are text: what stands in them is read next
+      re.lastIndex = m.index + 1;
+      continue;
+    }
     if (g.tag && !HTML_INLINE.has(g.tagName.toLowerCase())) continue; // <name> is a placeholder
     pushText(text.slice(last, m.index));
     last = m.index + m[0].length;
-    if (g.code) parts.push({ protect: g.codeText.replace(/\s+/g, " ").trim() });
+    if (g.code) parts.push({ protect: g.codeText.replace(/\s+/g, " ").trim(), markup: "code span" });
     else if (g.image) {
-      if (g.imageUrl) parts.push({ protect: unpark(g.imageUrl), hidden: true });
+      parts.push({ protect: unpark(address(g.imageUrl)), markup: "image", hidden: true });
     } else if (g.refImage) {
-      parts.push({ protect: `[${escaped(g.refImageLabel || g.refAlt).toLowerCase()}]`, hidden: true });
+      parts.push({ protect: `[${escaped(g.refImageLabel || g.refAlt).toLowerCase()}]`, markup: "image", hidden: true });
     } else if (g.link) {
       parts.push(...inlineMarkdown(escaped(g.linkText), options));
-      if (g.linkUrl) parts.push({ protect: unpark(g.linkUrl), hidden: true });
+      if (g.linkUrl) parts.push({ protect: unpark(address(g.linkUrl)), hidden: true });
+    } else if (g.shortcut) {
+      parts.push(...inlineMarkdown(escaped(g.shortText), options), { protect: `[${labelOf(escaped(g.shortText))}]`, hidden: true });
     } else if (g.refLink) {
       // the label ties the link to its definition: guarded like an address, hidden like one
       parts.push(...inlineMarkdown(escaped(g.refText), options));
       parts.push({ protect: `[${escaped(g.refLabel || g.refText).toLowerCase()}]`, hidden: true });
     }
-    else if (g.autolink) parts.push({ protect: g.autoUrl });
-    else if (g.tag && g.tagName.toLowerCase() === "br") parts.push(" ");
+    else if (g.autolink) parts.push({ protect: g.autoUrl, markup: "autolink" });
+    else if (g.tag) {
+      if (g.tagName.toLowerCase() === "br") parts.push(" ");
+      for (const [, name, value] of g.tag.matchAll(/\s(href|src)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/gi))
+        parts.push({ protect: unpark(value.replace(/^(["'])(.*)\1$/s, "$2")), markup: name.toLowerCase(), hidden: true });
+    }
   }
   pushText(text.slice(last));
   return parts;
@@ -152,15 +180,20 @@ export function slugger() {
   };
 }
 
-const FENCE = /^\s*(`{3,}|~{3,})/;
-const ATX = /^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/;
+// a line of ```code``` is no fence
+const FENCE = /^\s*(`{3,}(?!.*`)|~{3,})/;
+// [2] the heading with the # that can close it (headingText)
+const ATX = /^\s{0,3}(#{1,6})(?=\s|$)(.*)$/;
+const headingText = (s) => s.trim().replace(/(?:^|\s)#+$/, "").trim();
 const SETEXT = /^\s{0,3}(=+|-+)\s*$/;
 const BREAK = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 // [1] the marker, [2] the spaces after it (the item's text starts after them), [3] a task box, [4] the text
 const ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)]))(\s+)(?:(\[[ xX]\])\s+)?(.*)$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
-const REFDEF = /^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$/;
+// nothing but a title after the address; "[^1]: …" is a footnote, whose words are text
+const REFDEF = /^\s{0,3}\[(?!\^)(?:\\.|[^\[\]\\])+\]:\s*(?:<((?:\\.|[^<>\\])*)>|([^\s<]\S*))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*$/;
 const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const SCRIPT = /^\s{0,3}<(script|style)(?=[\s>]|$)/i;
 const HTML_LINE = /^\s*(?:<\/?[a-zA-Z][^>]*>\s*)+$/;
 
 // The column after a run of characters; a tab advances to the next multiple of 4, as in CommonMark.
@@ -192,9 +225,10 @@ const cells = (line) =>
 
 // options: lineOffset (the source line of the first line, minus one), section / top (fixed, for
 // OpenAPI descriptions), sub (the tag of a paragraph, "p" by default), statusCodes (inline.mjs),
-// hidden (the list a quote adds its comments and HTML lines to)
+// hidden (the list a quote adds its comments and HTML lines to), labels (the link labels the whole text defines)
 export function markdownAdapter(source, options = {}) {
   const { lineOffset = 0, statusCodes = false, hidden = [] } = options;
+  const labels = options.labels ?? new Set([...source.matchAll(/^[ \t>]*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*\S/gm)].map((m) => labelOf(m[1])));
   const fixedSection = options.section;
   const lines = source.split(/\r?\n/);
   const slug = slugger();
@@ -231,6 +265,19 @@ export function markdownAdapter(source, options = {}) {
     close();
   };
 
+  // hides the lines from `from` to the one that matches `end`, blank lines included; without it to the end of
+  // the list item they are in, which a line left of the item's text ends whatever it holds, or of the text
+  // (CommonMark). Returns the last of them.
+  const hide = (from, end) => {
+    const column = items.length ? items[items.length - 1] : 0;
+    let k = from;
+    const left = () => k > from && lines[k].trim() && indentOf(lines[k]) < column;
+    while (k < lines.length && !left() && !end.test(lines[k])) k++;
+    const last = k < lines.length && left() ? k - 1 : k;
+    hidden.push(oneLine(lines.slice(from, last + 1).join(" ")));
+    return last;
+  };
+
   let i = 0;
   if (fixedSection === undefined && /^---\s*$/.test(lines[0] ?? "")) {
     const end = lines.findIndex((l, k) => k > 0 && /^(?:---|\.\.\.)\s*$/.test(l));
@@ -249,18 +296,21 @@ export function markdownAdapter(source, options = {}) {
       base = items.length ? items[items.length - 1] : 0;
       const mark = fence[1];
       let k = i + 1;
-      while (k < lines.length && !new RegExp(`^\\s{0,${base + 3}}${mark[0] === "`" ? "`" : "~"}{${mark.length},}\\s*$`).test(lines[k])) k++;
-      i = k;
+      const closing = new RegExp(`^\\s{0,${base + 3}}${mark[0]}{${mark.length},}\\s*$`);
+      // a line left of the item's text ends the item, and the code in it
+      const left = (l) => l.trim() && indentOf(l) < base;
+      while (k < lines.length && !closing.test(lines[k]) && !left(lines[k])) k++;
+      const from = i;
+      i = k < lines.length && !closing.test(lines[k]) ? k - 1 : k;
+      // not shown, so edits.mjs lets no edit add, remove or change it; the same for the code and the breaks below
+      hidden.push(oneLine(lines.slice(from, i + 1).join(" ")));
       prevBlank = false;
       continue;
     }
     if (/^\s*<!--/.test(line) && !/-->\s*\S/.test(line)) {
       close();
       endItemsRightOf(indentOf(line));
-      let k = i;
-      while (k < lines.length && !lines[k].includes("-->")) k++;
-      hidden.push(lines.slice(i, k + 1).join(" ").replace(/\s+/g, " ").trim());
-      i = k;
+      i = hide(i, /-->/);
       continue;
     }
     if (!line.trim()) {
@@ -271,7 +321,35 @@ export function markdownAdapter(source, options = {}) {
     if ((prevBlank || !cur) && indentOf(line) >= base + 4) {
       // indented code (it cannot continue a paragraph, but follows any other block): this line and
       // every following line indented as far, or blank
+      const from = i;
       while (i + 1 < lines.length && (!lines[i + 1].trim() || indentOf(lines[i + 1]) >= base + 4)) i++;
+      hidden.push(oneLine(lines.slice(from, i + 1).join(" ")));
+      continue;
+    }
+    // A numbered list interrupts a paragraph only when it starts with 1 (CommonMark), so a wrapped line that
+    // starts with "401." stays part of the sentence; the next item of a numbered list that is open has any
+    // number. A line left of a list item's text is such a wrapped line here too, where CommonMark starts a list
+    const inParagraph = cur && cur.kind === "prose" && cur.text[0];
+    const startsList = (marker) => {
+      const outer = items.findIndex((column) => column > indentOf(line));
+      return !/^\s*\d/.test(marker) || /^\s*0*1[.)]/.test(marker) || (outer >= 0 && lists[outer] === marker.at(-1));
+    };
+    // a script or a style, on a line of its own or as the first text of a list item, and a comment there: as
+    // CommonMark has it, left of the item's text with any number, unless it stands four columns or more in
+    let itemText = ITEM.exec(line);
+    const indent = indentOf(line);
+    const container = items.findLast((column) => column <= indent) ?? 0;
+    if (itemText && inParagraph && (indent >= base ? !startsList(itemText[1]) : indent - container >= 4)) itemText = null;
+    const script = SCRIPT.exec(fromColumn(line, base)) ?? SCRIPT.exec(itemText?.[4] ?? "");
+    const comment = !script && /^<!--/.test(itemText?.[4] ?? "") && !/-->\s*\S/.test(line);
+    if (script || comment) {
+      close();
+      endItemsRightOf(indentOf(line));
+      if (itemText) {
+        items.push(columnAfter(itemText[1] + itemText[2]));
+        lists.push(itemText[1].at(-1));
+      }
+      i = hide(i, script ? new RegExp(`</${script[1]}\\s*>`, "i") : /-->/);
       continue;
     }
     const wasBlank = prevBlank;
@@ -282,7 +360,7 @@ export function markdownAdapter(source, options = {}) {
     let m;
     if ((m = ATX.exec(rel))) {
       endItemsRightOf(indentOf(line));
-      heading(m[1].length, m[2] ?? "", i);
+      heading(m[1].length, headingText(m[2]), i);
       continue;
     }
     // a paragraph of a list item has its setext heading too, underlined within the item's text
@@ -291,41 +369,37 @@ export function markdownAdapter(source, options = {}) {
       const p = raw.pop();
       cur = null;
       // a setext heading keeps the lines of its text, which can be more than one
-      heading(m[1][0] === "=" ? 1 : 2, p.text.join(" "), p.line - 1 - lineOffset, p.endLine);
+      heading(m[1][0] === "=" ? 1 : 2, joinLines(p.text), p.line - 1 - lineOffset, p.endLine);
       continue;
     }
     if (BREAK.test(rel)) {
       close();
       endItemsRightOf(indentOf(line));
+      hidden.push(oneLine(line));
       continue;
     }
-    if ((m = REFDEF.exec(rel))) {
+    // a definition does not interrupt a paragraph
+    if (!(cur?.kind === "prose" && cur.text[0]) && (m = REFDEF.exec(rel))) {
       close();
       endItemsRightOf(indentOf(line));
-      extraTokens.push(m[1]);
+      extraTokens.push(m[1] ?? m[2]);
       continue;
     }
-    if (line.includes("|") && TABLE_SEP.test(lines[i + 1] ?? "") && (lines[i + 1] ?? "").includes("-")) {
+    if (line.includes("|") && TABLE_SEP.test(lines[i + 1] ?? "") && lines[i + 1].includes("-") && cells(line).length === cells(lines[i + 1]).length) {
       close();
       endItemsRightOf(indentOf(line));
-      for (const c of cells(line)) if (c) open("prose", "cell", i, c);
+      // edits.mjs guards the column with the nesting: a cell broken over two lines leaves it
+      const row = (text, at) => cells(text).forEach((c, k) => { if (c) open("prose", "cell", at, c).nest += `|${k}`; });
+      row(line, i);
       close();
       i++;
       while (i + 1 < lines.length && lines[i + 1].includes("|") && lines[i + 1].trim()) {
         i++;
-        for (const c of cells(lines[i])) if (c) open("prose", "cell", i, c);
+        row(lines[i], i);
         close();
       }
       continue;
     }
-    // CommonMark: a numbered list interrupts a paragraph, a list item's too, only when it starts with 1, so
-    // a wrapped line that starts with "401." stays part of the sentence; the next item of a numbered
-    // list that is open has any number
-    const inParagraph = cur && cur.kind === "prose" && cur.text[0];
-    const startsList = (marker) => {
-      const outer = items.findIndex((column) => column > indentOf(line));
-      return !/^\s*\d/.test(marker) || /^\s*0*1[.)]/.test(marker) || (outer >= 0 && lists[outer] === marker.at(-1));
-    };
     if ((m = ITEM.exec(line)) && (!inParagraph || startsList(m[1]))) {
       close();
       // a sibling or an outer item ends the items whose text starts right of its marker
@@ -353,7 +427,7 @@ export function markdownAdapter(source, options = {}) {
       const inner = [];
       let k = i;
       for (let q; k < lines.length && (q = QUOTE.exec(fromColumn(lines[k], base))); k++) inner.push(q[1]);
-      const quoted = markdownAdapter(inner.join("\n"), { lineOffset: i + lineOffset, section, top: "", sub: "blockquote", statusCodes, hidden });
+      const quoted = markdownAdapter(inner.join("\n"), { lineOffset: i + lineOffset, section, top: "", sub: "blockquote", statusCodes, hidden, labels });
       for (const b of quoted.blocks) raw.push({ ...b, nest: `${items.length}>${b.nest}`, quoted: true });
       extraTokens.push(...quoted.extraTokens);
       i = k - 1;
@@ -400,12 +474,22 @@ export function markdownAdapter(source, options = {}) {
       endLine: b.endLine,
       marker: b.marker,
       nest: b.nest,
-      parts: inlineMarkdown(b.text.join(" "), { statusCodes, hidden }),
+      parts: inlineMarkdown(joinLines(b.text), { statusCodes, hidden, labels }),
     };
   });
   // a block without text (a row of badges, an image) is dropped later (finalize): its addresses stay
   // guarded; the blocks of a quote are in quoted.extraTokens already
   for (const { parts } of blocks.filter((_, k) => !raw[k].quoted))
     if (parts.every((p) => (typeof p === "string" ? !p.trim() : p.hidden))) extraTokens.push(...parts.filter((p) => p.hidden).map((p) => p.protect));
-  return { blocks, extraTokens, emptySection: "text", form: { ...characterReferences(source), hidden } };
+  // the headings something finds by their words: a link of this file, or OpenSpec, which names a requirement
+  // and a scenario by its heading; an edit keeps them (edits.mjs)
+  const targets = new Set([...extraTokens, ...blocks.flatMap((b) => b.parts.map((p) => p.hidden && p.protect))]);
+  const anchors = raw
+    .filter((b) => b.kind === "heading" && !b.quoted)
+    .flatMap((b) => {
+      const text = b.text[0].trim();
+      if (/^(?:Requirement|Scenario):/.test(text)) return [`the heading "${text}", a name of OpenSpec`];
+      return targets.has(`#${b.section}`) ? [`the heading of #${b.section}, which a link of the file leads to`] : [];
+    });
+  return { blocks, extraTokens, emptySection: "text", form: { ...characterReferences(source), hidden, anchors } };
 }

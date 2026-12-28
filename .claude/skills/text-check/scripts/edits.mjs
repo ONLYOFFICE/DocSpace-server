@@ -19,13 +19,15 @@
  * `was` occurs exactly once in the file, lies within the source lines of one extracted block and, in HTML,
  * only on lines that hold its text, not on a comment or a tag on a line of its own (status "outside"
  * otherwise), `became` is not empty and occurs exactly once after the edit (so revert can find it again),
- * and the protected tokens (⟦ ⟧ tokens, the link addresses of Markdown and of a <see href>, numbers) and
- * the tags the markup gives the blocks stay the same, in the same order, and match the snapshot; plain
+ * and the protected tokens (⟦ ⟧ tokens, the link addresses of Markdown and of a <see href>, numbers), the
+ * markup that writes a ⟦ ⟧ token and the tags the markup gives the blocks stay the same, in the same order, and match the snapshot; plain
  * text has no tags, and its lines stay instead: an edit stays within one line, adds no line break and
  * keeps each list marker with its number. In Markdown the lists and quotes a text is in stay too (nest,
  * lib/blocks.mjs). The form of a file that is not plain text stays whole (formDiff): its comments and
- * scripts, its character references, in a .cs or an HTML file its markup, and in a .cs file the strings of
- * the code that are no text. An edit that changes any of these is undone at once (status "protect"). The check is by line: code or markup that shares a line with
+ * scripts, in Markdown its code blocks and breaks too, its character references, in a .cs or an HTML file its markup, and in a .cs file the strings of
+ * the code that are no text. In Markdown a heading that a link of the file leads to (as far as
+ * references/formats.md says), and the name of an OpenSpec requirement or scenario, keep their words. In HTML an
+ * edit changes no tag but for the value of an alt and a pair of plain emphasis. An edit that changes any of these is undone at once (status "protect"). The check is by line: code or markup that shares a line with
  * a block's text is guarded only by the protected tokens, the block's tag and the form. Line breaks of
  * `was` and `became` follow the file's own (CRLF or LF). The log is written before each file: an existing
  * log is added to, so a second apply with the same --log is reverted with the first. The log names each
@@ -46,22 +48,29 @@
  * cannot be read or written, or that an older log names by a relative path, is named too: the edits of the
  * other files are reverted, its own stay in the log as applied, and the exit code is 2.
  *
+ * The text and the log are each written as a whole (lib/write.mjs): a run that is cut short leaves the old
+ * one or the new one, never a part. A file saved by someone after the run read it is not written: its edits
+ * are "failed" on apply and "not reverted" on revert. On apply a file that cannot be written is the same:
+ * its edits are "failed", and the other files are still done. When the log cannot be written either, the run
+ * stops, and its output names the edits up to there and those it did not reach.
+ *
  * A run holds its log and its files until it ends; another run that needs one of them waits
  * (lib/lock.mjs).
  *
  * Exit code: 0, or 2 on a usage error, when the run fails (a missing file, a snapshot that is not
- * JSON, a file another run holds too long) or when revert could not reach a file. The statuses are in
+ * JSON, a file another run holds too long), when apply could not write a file or when revert could not reach one. The statuses are in
  * the output and the log.
  */
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, normalize, resolve } from "node:path";
 import { parseArgs, usage } from "./lib/args.mjs";
 import { fromSource } from "./lib/load.mjs";
 import { lock } from "./lib/lock.mjs";
 import { placesOf, replaceAt, revertEdits, withEol } from "./lib/places.mjs";
 import { tokenDiff, tokenSequence } from "./lib/blocks.mjs";
-import { REPORT_ONLY } from "./adapters/index.mjs";
+import { writeWhole } from "./lib/write.mjs";
+import { FORMATS, REPORT_ONLY } from "./adapters/index.mjs";
 
 // One key per file: its real path, so a relative or an absolute spelling, another case or a short (8.3)
 // name on Windows, and a path through a link to its folder are one file (edits.test.mjs). Of a file that
@@ -87,9 +96,10 @@ function readText(file) {
   const bom = raw.startsWith("\uFEFF");
   const content = bom ? raw.slice(1) : raw;
   // a file that does not survive the round trip is not UTF-8: its bytes would be lost on writing
-  return { utf8: Buffer.from(raw, "utf8").equals(bytes), bom, content, eol: content.includes("\r\n") ? "\r\n" : "\n" };
+  return { utf8: Buffer.from(raw, "utf8").equals(bytes), bytes, bom, content, eol: content.includes("\r\n") ? "\r\n" : "\n" };
 }
-const writeText = (file, { bom, content }) => writeFileSync(file, (bom ? "\uFEFF" : "") + content);
+// `bytes`: what the file held when it was read; a file saved by someone since is not written
+const writeText = (file, { bom, content, bytes }) => writeWhole(file, (bom ? "\uFEFF" : "") + content, bytes);
 // The first difference of two token sequences, as a protect detail, or null.
 function orderDiff(before, after) {
   for (let k = 0; k < Math.max(before.length, after.length); k++)
@@ -114,26 +124,45 @@ const extra = (list = [], other = []) => {
   });
 };
 
+// The first and the last offset of the characters that differ between was, which starts at `at`, and became.
+function changedPlace(at, was, became) {
+  const shorter = Math.min(was.length, became.length);
+  let start = 0;
+  while (start < shorter && was[start] === became[start]) start++;
+  let tail = 0;
+  while (tail < shorter - start && was.at(-1 - tail) === became.at(-1 - tail)) tail++;
+  return [at + start, at + was.length - tail];
+}
+
 // What an edit broke in the form of the file (an adapter's `form`), or null: a change of what a reader
 // does not see, an error the file did not have as often before, or a change of the shape around the texts.
 // An error from before the edit stays allowed, so a file that has one can be edited.
-function formDiff(before, after) {
+// place: the first and the last offset of what the edit changes in the file before it.
+function formDiff(before, after, place) {
   const hidden = before.hidden ?? [];
   const nowHidden = after.hidden ?? [];
   for (let k = 0; k < Math.max(hidden.length, nowHidden.length); k++)
     if (hidden[k] !== nowHidden[k])
       return `form: the edit changes a comment, a script or another part that is not shown: ${(nowHidden[k] ?? hidden[k]).slice(0, 60)}`;
+  // an edit of an alt text that also changes the file around it: a quote or a > ended the attribute early
+  const same = (list) => before[list].join("\n") === after[list].join("\n");
+  const inAlt = () => before.altPlaces.some(([from, to]) => from <= place[0] && place[1] <= to);
+  if (before.alts && before.aroundAlts !== after.aroundAlts && (!same("alts") || inAlt()))
+    return "form: the edit reaches past the value of an alt attribute: keep it to the value, in quotes that its words do not hold";
   const [error] = extra(after.errors, before.errors);
   if (error) return `form: ${error}`;
   // a new "&word;" of no known name is text ("AT&T;"), unless the edit has it in place of another "&word;",
   // which can be a character reference, known here or not
   const all = (form) => [...(form.references ?? []), ...(form.unknown ?? [])];
+  const [heading] = extra(before.anchors, after.anchors);
+  if (heading) return `form: the edit rewords ${heading}`;
   const [unknown] = extra(after.unknown, before.unknown);
   const [lost] = extra(all(before), all(after));
   if (unknown && lost) return `form: ${lost} is gone, and ${unknown} is no character reference this skill knows (write the character itself, or &amp; for an &)`;
   const shape = before.shape ?? [];
   const now = after.shape ?? [];
   if (shape.length === now.length && shape.every((s, i) => s === now[i])) return null;
+  if (before.alts) return "form: the edit changes a tag: keep every tag and its attributes; only an alt text, or a plain pair of b, em, i or strong, can change";
   return "form: the edit changes the code around the texts, or a line of a doc comment lost its ///";
 }
 
@@ -144,13 +173,18 @@ function apply(flags) {
   // every input is read before the first write, so a bad one leaves every file as it was
   const snapshots = new Map(Object.entries(input.snapshots || {}).map(([f, s]) => [fileKey(f), s]));
   if (given.some((e) => typeof e.file !== "string")) usage(`every edit in ${flags.edits} needs its file`);
+  // revert finds an edit by its number
+  if (given.some((e) => !Number.isSafeInteger(e.n) || e.n < 0) || new Set(given.map((e) => e.n)).size < given.length)
+    usage(`every edit in ${flags.edits} needs its own number n, a whole one from 0 up`);
   const edits = given.map((e) => ({ ...e, file: fileKey(e.file) }));
   const names = [...new Set(edits.map((e) => e.file))];
   lock([fileKey(flags.log), ...names]);
   const files = names.map((file) => {
     const snapPath = snapshots.get(file);
     if (!snapPath) usage(`no snapshot for ${file} in ${flags.edits}: take one with measure.mjs --json before editing`);
-    return { file, snap: JSON.parse(readFileSync(snapPath, "utf8")), text: readText(file) };
+    const snap = JSON.parse(readFileSync(snapPath, "utf8"));
+    if (!snap?.tokens || !FORMATS.includes(snap.format)) usage(`${snapPath} is no snapshot of measure.mjs --json`);
+    return { file, snap, text: readText(file) };
   });
   mkdirSync(dirname(resolve(flags.log)), { recursive: true });
   const log = existsSync(flags.log)
@@ -159,96 +193,122 @@ function apply(flags) {
   log.snapshots = { ...log.snapshots, ...Object.fromEntries([...snapshots].map(([f, s]) => [f, resolve(s)])) };
   const earlier = log.edits;
   const results = [];
-  const save = () => writeFileSync(flags.log, JSON.stringify({ ...log, edits: [...earlier, ...results] }, null, 2));
+  const save = () => writeWhole(flags.log, JSON.stringify({ ...log, edits: [...earlier, ...results] }, null, 2));
+  const report = () => {
+    for (const r of [...results].sort((a, b) => a.n - b.n))
+      console.log(`#${r.n} ${r.status}${r.rule ? ` [${r.rule}]` : ""}${r.detail ? `: ${r.detail}` : ""}`);
+    const applied = results.filter((r) => r.status === "applied").length;
+    const reached = new Set(results.map((r) => r.n));
+    for (const e of edits) if (!reached.has(e.n)) console.log(`#${e.n} not reached: the run stopped before it`);
+    console.log(`Applied ${applied} of ${edits.length}; log ${flags.log}`);
+  };
 
-  for (const { file, snap, text } of files) {
-    const mine = edits.filter((e) => e.file === file);
-    const reject = (e, status, detail) => results.push({ ...e, status, detail });
-
-    if (REPORT_ONLY.has(snap.format)) {
-      mine.forEach((e) => reject(e, "rejected", `${snap.format} is report only: edit the source it is generated from`));
-      continue;
-    }
-    if (!text.utf8) {
-      mine.forEach((e) => reject(e, "rejected", "the file is not UTF-8: its other bytes would be lost on writing"));
-      continue;
-    }
-    const start = tokenDiff(snap.tokens, fromSource(text.content, snap.format).tokens);
-    if (start.length) {
-      // a snapshot taken by an earlier version of the skill can differ too: its reading of the file changed
-      mine.forEach((e) => reject(e, "rejected", `the file, or the skill's reading of it, changed since the snapshot (${start[0]}…): measure it again`));
-      continue;
-    }
-    const mark = results.length;
-    let changed = false;
-    for (const e of mine) {
-      const was = withEol(e.was, text.eol);
-      const became = withEol(e.became, text.eol);
-      const rec = { ...e, was, became };
-      if (typeof was !== "string" || typeof became !== "string") {
-        reject(rec, "rejected", "was and became must be strings");
-        continue;
-      }
-      if (!became) {
-        reject(rec, "rejected", "became is empty: widen was and became by a neighbouring word, so revert can find the place");
-        continue;
-      }
-      const n = count(text.content, was);
-      if (n !== 1) {
-        reject(rec, n ? "ambiguous" : "not-found", `was occurs ${n} times in the file`);
-        continue;
-      }
-      const before = fromSource(text.content, snap.format);
-      const at = text.content.indexOf(was);
-      const first = lineAt(text.content, at);
-      const last = lineAt(text.content, at + was.length - 1);
-      const lines = Array.from({ length: last - first + 1 }, (_, k) => first + k);
-      const holds = (b) => b.line != null && b.line <= first && last <= (b.endLine ?? b.line) && (!b.textLines || lines.every((l) => b.textLines.has(l)));
-      // plain text first: a was across a line break is refused as such, whichever blocks it reaches
-      if (before.adapted.lineShape && was.includes("\n")) {
-        reject(rec, "protect", "plain text: was spans a line break, and an edit of plain text stays within one line");
-        continue;
-      }
-      if (!before.blocks.some(holds)) {
-        reject(rec, "outside", `was spans lines ${first}-${last}, outside the lines of every extracted block`);
-        continue;
-      }
-      const { text: candidate, record } = replaceAt(text.content, at, was, became);
-      const k = count(candidate, became);
-      if (k !== 1) {
-        reject(rec, "rejected", `became occurs ${k} times after the edit: widen it, so revert can find it`);
-        continue;
-      }
-      const after = fromSource(candidate, snap.format);
-      const diff = tokenDiff(snap.tokens, after.tokens);
-      const tags = !before.adapted.derivedTags;
-      const order = orderDiff(tokenSequence(before.blocks, { tags }), tokenSequence(after.blocks, { tags }));
-      const shape = before.adapted.lineShape && shapeDiff(before.adapted.lineShape, after.adapted.lineShape);
-      const form = before.adapted.form && formDiff(before.adapted.form, after.adapted.form);
-      if (diff.length || order || shape || form) {
-        reject(rec, "protect", [...diff, order, shape, form].filter(Boolean).join("; "));
-        continue;
-      }
-      results.push({ ...rec, status: "applied", ...record });
-      text.content = candidate;
-      changed = true;
-    }
-    if (changed) {
-      save();
-      try {
-        writeText(file, text);
-      } catch (err) {
-        for (const r of results.slice(mark)) if (r.status === "applied") Object.assign(r, { status: "failed", detail: `writing the file failed: ${err.message}` });
-        save();
-        throw err;
-      }
-    }
+  // where the results of the file being edited start: until it is written, none of its edits stands
+  let unwritten = 0;
+  try {
+    editFiles();
+    save();
+  } catch (err) {
+    for (const r of results.slice(unwritten)) if (r.status === "applied") Object.assign(r, { status: "failed", detail: `the run stopped before the file was written: ${err.message}` });
+    throw err;
+  } finally {
+    // a run that stops too: the files before that are edited
+    report();
   }
-  save();
-  for (const r of [...results].sort((a, b) => (a.n ?? 0) - (b.n ?? 0)))
-    console.log(`#${r.n} ${r.status}${r.rule ? ` [${r.rule}]` : ""}${r.detail ? `: ${r.detail}` : ""}`);
-  const applied = results.filter((r) => r.status === "applied").length;
-  console.log(`Applied ${applied} of ${results.length}; log ${flags.log}`);
+
+  function editFiles() {
+    for (const { file, snap, text } of files) {
+      unwritten = results.length;
+      const mine = edits.filter((e) => e.file === file);
+      const reject = (e, status, detail) => results.push({ ...e, status, detail });
+
+      if (REPORT_ONLY.has(snap.format)) {
+        mine.forEach((e) => reject(e, "rejected", `${snap.format} is report only: edit the source it is generated from`));
+        continue;
+      }
+      if (!text.utf8) {
+        mine.forEach((e) => reject(e, "rejected", "the file is not UTF-8: its other bytes would be lost on writing"));
+        continue;
+      }
+      const start = tokenDiff(snap.tokens, fromSource(text.content, snap.format).tokens);
+      if (start.length) {
+        // a snapshot taken by an earlier version of the skill can differ too: its reading of the file changed
+        mine.forEach((e) => reject(e, "rejected", `the file, or the skill's reading of it, changed since the snapshot (${start[0]}…): measure it again`));
+        continue;
+      }
+      const mark = results.length;
+      let changed = false;
+      for (const e of mine) {
+        const was = withEol(e.was, text.eol);
+        const became = withEol(e.became, text.eol);
+        const rec = { ...e, was, became };
+        if (typeof was !== "string" || typeof became !== "string") {
+          reject(rec, "rejected", "was and became must be strings");
+          continue;
+        }
+        if (!became) {
+          reject(rec, "rejected", "became is empty: widen was and became by a neighbouring word, so revert can find the place");
+          continue;
+        }
+        const n = count(text.content, was);
+        if (n !== 1) {
+          reject(rec, n ? "ambiguous" : "not-found", `was occurs ${n} times in the file`);
+          continue;
+        }
+        const before = fromSource(text.content, snap.format);
+        const at = text.content.indexOf(was);
+        const first = lineAt(text.content, at);
+        const last = lineAt(text.content, at + was.length - 1);
+        const lines = Array.from({ length: last - first + 1 }, (_, k) => first + k);
+        const holds = (b) => b.line != null && b.line <= first && last <= (b.endLine ?? b.line) && (!b.textLines || lines.every((l) => b.textLines.has(l)));
+        // plain text first: a was across a line break is refused as such, whichever blocks it reaches
+        if (before.adapted.lineShape && was.includes("\n")) {
+          reject(rec, "protect", "plain text: was spans a line break, and an edit of plain text stays within one line");
+          continue;
+        }
+        if (!before.blocks.some(holds)) {
+          reject(rec, "outside", `was spans lines ${first}-${last}, outside the lines of every extracted block`);
+          continue;
+        }
+        const { text: candidate, record } = replaceAt(text.content, at, was, became);
+        const k = count(candidate, became);
+        if (k !== 1) {
+          reject(rec, "rejected", `became occurs ${k} times after the edit: widen it, so revert can find it`);
+          continue;
+        }
+        const after = fromSource(candidate, snap.format);
+        const diff = tokenDiff(snap.tokens, after.tokens);
+        const tags = !before.adapted.derivedTags;
+        const order = orderDiff(tokenSequence(before.blocks, { tags }), tokenSequence(after.blocks, { tags }));
+        const shape = before.adapted.lineShape && shapeDiff(before.adapted.lineShape, after.adapted.lineShape);
+        const form = before.adapted.form && formDiff(before.adapted.form, after.adapted.form, changedPlace(at, was, became));
+        if (diff.length || order || shape || form) {
+          reject(rec, "protect", [...diff, order, shape, form].filter(Boolean).join("; "));
+          continue;
+        }
+        results.push({ ...rec, status: "applied", ...record });
+        text.content = candidate;
+        changed = true;
+      }
+      if (changed) {
+        let target = "log";
+        try {
+          save();
+          target = "file";
+          writeText(file, text);
+        } catch (err) {
+          for (const r of results.slice(mark)) if (r.status === "applied") Object.assign(r, { status: "failed", detail: `writing the ${target} failed: ${err.message}` });
+          process.exitCode = 2;
+          try {
+            save();
+          } catch (second) {
+            throw new Error(`writing ${target === "log" ? flags.log : file} failed: ${err.message}; then the log could not be written: ${second.message}`);
+          }
+        }
+      }
+    }
+    unwritten = results.length;
+  }
 }
 
 function revert(flags) {
@@ -315,9 +375,9 @@ function revert(flags) {
       }
     }
     // after each file, so a run cut short leaves a log that names what is reverted
-    writeFileSync(flags.log, JSON.stringify(log, null, 2));
+    writeWhole(flags.log, JSON.stringify(log, null, 2));
   }
-  writeFileSync(flags.log, JSON.stringify(log, null, 2));
+  writeWhole(flags.log, JSON.stringify(log, null, 2));
 }
 
 try {
@@ -327,5 +387,7 @@ try {
   else if (positional[0] === "revert") revert(flags);
   else usage("Usage: node edits.mjs apply --edits=edits.json --log=applied.json | revert --log=applied.json [--only=3,5]");
 } catch (err) {
-  usage(`edits.mjs: ${err.message}`);
+  // not process.exit, which could cut off the statuses just printed
+  console.error(`edits.mjs: ${err.message}`);
+  process.exitCode = 2;
 }

@@ -450,17 +450,17 @@ public class DocsCloudController(
     }
 
     /// <remarks>
-    /// Returns the state of the Docs Connect user quota report that the caller started with
-    /// `POST api/2.0/settings/docscloud/tenant/quota/report`. It shows only the caller's own job, never a report of
-    /// another admin. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.
-    /// Other callers get 403. The call is read-only. This is the call to poll. Repeat it until `isCompleted` is true.
-    /// The field is also true for a failed or cancelled job. So read `status` for the result. After a failure, `error`
+    /// Returns the state of the Docs Connect user quota report that the caller started with `POST
+    /// api/2.0/settings/docscloud/tenant/quota/report`. It shows only the caller's own job, never a report of another
+    /// admin. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other
+    /// callers get 403. The call is read-only. This is the call to poll. Repeat it until `isCompleted` is true. The
+    /// field is also true for a failed or cancelled job. So read `status` for the result. After a failure, `error`
     /// holds the message. For a built report, `resultFileId` and `resultFileUrl` point to the file. The report file
     /// also stays in the "My documents" folder of the caller. An empty result means that the caller has no job. Either
-    /// none was started, it was cancelled, or the portal deleted its state. The portal deletes the state of a finished
-    /// job a short time later, and a new report also deletes it. This is normal, not an error. After a cancellation, a
-    /// job that was running can appear again, with a cancelled `status`. To cancel a report, use
-    /// `DELETE api/2.0/settings/docscloud/tenant/quota/report`.
+    /// none was started, it was cancelled, or the portal deleted its state. The portal later deletes the state of a
+    /// finished job, and a new report also deletes it. This is normal, not an error. So read the file link from the
+    /// first answer with `isCompleted` true. After a cancellation, a job that was running can appear again, with a
+    /// cancelled `status`. To cancel a report, use `DELETE api/2.0/settings/docscloud/tenant/quota/report`.
     /// </remarks>
     /// <summary>
     /// Get the Docs Connect quota report status
@@ -482,15 +482,16 @@ public class DocsCloudController(
     }
 
     /// <remarks>
-    /// Cancels the Docs Connect user quota report of the caller and deletes its job. After this call, the caller can
+    /// Cancels the Docs Connect user quota report of the caller and deletes its record. After this call, the caller can
     /// start a new report with `POST api/2.0/settings/docscloud/tenant/quota/report`. The call affects only the
-    /// caller's own job, never a report of another admin. It succeeds even when the caller has no report job.
-    /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers
-    /// get 403. The call queues the cancellation, and you can repeat it. A 200 response means that the request is
-    /// queued, not that the job has stopped. To check, use `GET api/2.0/settings/docscloud/tenant/quota/report`. After
-    /// the cancellation, it returns an empty result at first. A job that was running can then appear there again, with
-    /// `isCompleted` true and a cancelled `status`. The response has no body. A report file that is already saved in
-    /// the "My documents" folder of the caller stays there. To delete it, use `DELETE api/2.0/files/file/{fileId}`.
+    /// caller's own job, never a report of another admin. It succeeds even when the caller has no report job. Requires
+    /// the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The
+    /// call queues the cancellation, and you can repeat it. A 200 response means that the request is queued, not that
+    /// the job has stopped. To check, use `GET api/2.0/settings/docscloud/tenant/quota/report`. After the cancellation,
+    /// it returns an empty result at first. A job that was running can then appear there again, with `isCompleted` true
+    /// and a cancelled `status`. A job that has not started yet ignores the call and still saves its file. The response
+    /// has no body. A report file that is already saved in the "My documents" folder of the caller stays there. To
+    /// delete it, use `DELETE api/2.0/files/file/{fileId}`.
     /// </remarks>
     /// <summary>
     /// Cancel the Docs Connect quota report

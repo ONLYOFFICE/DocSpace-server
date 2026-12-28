@@ -718,13 +718,12 @@ public partial class SettingsController(
     }
 
     /// <remarks>
-    /// Sets a custom domain for the portal on a Standalone installation, or removes it. The portal address then
-    /// changes to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On
-    /// SaaS, the call returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace
-    /// admins have. Other callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat
-    /// a removal. After the change, CSP settings that listed the old domain list the new one instead. The call returns
-    /// 400 if `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the name of another
-    /// portal also returns 400. If the installation hides this section, the call returns 402.
+    /// Sets a custom domain for the portal on a Standalone installation, or removes it. The portal address then changes
+    /// to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On SaaS, the call
+    /// returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other
+    /// callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat a removal. The
+    /// call returns 400 if `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the
+    /// name of another portal also returns 400. If the installation hides this section, the call returns 402.
     /// </remarks>
     /// <summary>Save the DNS settings</summary>
     /// <path>api/2.0/settings/dns</path>
@@ -809,24 +808,24 @@ public partial class SettingsController(
     /// license file while its editing service runs a trial. Then the call puts the portal's trial in force instead.
     /// That trial ends by the day the editing service's trial ends. The license then counts as accepted. If the
     /// portal's own trial already ended, a license file is still required. A license file activated later replaces the
-    /// trial.
-    /// If the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a
+    /// trial. If the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a
     /// license file is still required if that trial is not in force or already ended. It is also required if the
-    /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns 400
-    /// and does not complete the wizard. Sign the request with the confirmation token of the setup wizard. The account
-    /// the token was issued for also needs the EditPortalSettings permission. Other callers get 403. Take the token
-    /// from `wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call
-    /// returns 409. If the email changes, the owner must confirm the new address. It returns the wizard settings with
-    /// `completed` set. The call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It
-    /// also returns 400 if the new password is the owner's current password. A license that is invalid or starts later
-    /// also returns 400.
+    /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns
+    /// 400 and does not complete the wizard. Requires the confirmation token of the setup wizard, issued for an account
+    /// with the EditPortalSettings permission. Other signed-in users get 403. An invalid or expired token returns 401.
+    /// Take the token from `wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. A
+    /// repeated call returns 409. If the email changes, the owner must confirm the new address. It returns the wizard
+    /// settings with `completed` set. The call returns 400 if `email` or `passwordHash` is missing, or the email is
+    /// malformed. It also returns 400 if the new password is the owner's current password. A license that is invalid or
+    /// starts later also returns 400.
     /// </remarks>
     /// <summary>Complete the Wizard settings</summary>
     /// <path>api/2.0/settings/wizard/complete</path>
     [Tags("Settings / Common settings")]
     [SwaggerResponse(200, "Resulting wizard settings, including the completed flag", typeof(WizardSettingsDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `email` or `passwordHash`, the email address is empty or malformed, the new password is the current password of the owner, or the license is missing, invalid or starts in the future")]
-    [SwaggerResponse(403, "The account the confirmation link was issued for has no portal-settings right")]
+    [SwaggerResponse(401, "The caller is not signed in and sent no setup wizard token, or the token is invalid or expired")]
+    [SwaggerResponse(403, "The caller is signed in but sent no setup wizard token, or the account has no portal-settings right")]
     [SwaggerResponse(409, "The setup wizard has already been completed")]
     [AllowNotPayment]
     [HttpPut("wizard/complete")]

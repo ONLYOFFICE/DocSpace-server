@@ -44,6 +44,15 @@ export function lexCsharp(source) {
     while (source[i + n] === ch) n++;
     return n;
   };
+  // The text of a raw string of several lines: its closing quotes stand on a line of their own, and every
+  // line of the text starts with the white space before them.
+  const rawLines = (text) => {
+    const lines = text.split(/\r\n|[\r\n\u0085\u2028\u2029]/).slice(1);
+    const indent = lines.pop() ?? "";
+    if (indent.trim()) errors.push("the closing quotes of a raw string literal are not on a line of their own");
+    else if (!lines.length) errors.push("a raw string literal of several lines holds no line");
+    else if (lines.some((l) => !(l.trim() ? l.startsWith(indent) : l.startsWith(indent) || indent.startsWith(l)))) errors.push("a line of a raw string literal starts left of its closing quotes");
+  };
   const STRING = /(?:\$+@?|@\$?)?"/y;
   // The string that starts at i, or null: { to, interpolated, verbatim, raw }.
   const stringAt = (i) => {
@@ -63,7 +72,11 @@ export function lexCsharp(source) {
       if (oneLine && NEWLINE.test(ch)) break;
       if (ch === '"') {
         const n = runAt(k, '"');
-        if (raw && n >= quotes) return { ...token, to: k + n };
+        if (raw && n >= quotes) {
+          if (n > quotes) errors.push("a raw string literal holds as many quotes in a row as it starts with");
+          if (!oneLine) rawLines(source.slice(start + quotes, k));
+          return { ...token, to: k + n };
+        }
         if (raw) k += n;
         else if (verbatim && n > 1) k += 2;
         else return { ...token, to: k + 1 };
@@ -174,13 +187,16 @@ export function docErrors(xml) {
   return errors;
 }
 
+// A piece of code: a number with its fraction, a word, an operator of several characters, another character.
+const CODE = /\d[\d_]*\.\d[\p{L}\p{N}_]*|[\p{L}\p{N}_@]+|>>>=|<<=|>>=|>>>|\?\?=|=>|->|::|\.\.|\+\+|--|&&|\|\||\?\?|\?\.|<<|>>|[-+*/%&|^!=<>]=|[^\s\p{L}\p{N}_@]/gu;
+
 // The form of a .cs file, for edits.mjs: errors, docs (the text of each doc comment), and shape — the code around the texts, with every
 // word of it as "w" and every literal and comment as its kind. The /// lines that follow each other are one
 // "doc", so a comment may be rewrapped; the words of the code are not compared (references/formats.md).
 export function csharpForm(source, { tokens, errors }) {
   const shape = [];
   const docs = [];
-  const code = (from, to) => shape.push(...(source.slice(from, to).match(/[\p{L}\p{N}_@]+|[^\s\p{L}\p{N}_@]/gu) || []).map((t) => (/^[\p{L}\p{N}_@]/u.test(t) ? "w" : t)));
+  const code = (from, to) => shape.push(...(source.slice(from, to).match(CODE) || []).map((t) => (/^[\p{L}\p{N}_@]/u.test(t) ? "w" : t)));
   let last = 0;
   let previous = null;
   for (const t of tokens) {

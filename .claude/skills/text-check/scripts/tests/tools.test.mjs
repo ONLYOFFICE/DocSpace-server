@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { existsSync, writeFileSync } from "node:fs";
 import { read, run, tmp, SKILL } from "./helpers.mjs";
-import { findVale, valeStylesPath, runVale, VALE_CANARY, findTextstatPython, runTextstat, findVacuum, runVacuum, VACUUM_ARGS, run as runTool } from "../tools.mjs";
+import { findVale, valeStylesPath, runVale, VALE_CANARY, findTextstatPython, runTextstat, textstatCanary, findVacuum, runVacuum, VACUUM_ARGS, run as runTool } from "../tools.mjs";
 
 const vale = findVale();
 const valeReady = vale && existsSync(join(valeStylesPath(vale) || "?", "Microsoft"));
@@ -118,4 +118,47 @@ test("a tool that is not there is MISSING, and the check still exits 0", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /MISSING TOOLS: Vale, textstat, vacuum/);
   assert.doesNotMatch(r.stdout, /FAILED TOOLS/);
+});
+
+test("textstat: one that answers with other numbers for the canary is FAILED", () => {
+  assert.equal(textstatCanary({ fkgl: 0.5, fre: 102, fog: 2.4 }), true);
+  for (const numbers of [{ fkgl: 0, fre: 0, fog: 0 }, { fkgl: 0.5, fre: 102 }, { fkgl: 0.5, fre: 60, fog: 2.4 }, null, {}]) assert.equal(textstatCanary(numbers), false);
+  // an interpreter that prints zeros whatever it is asked
+  const dir = tmp();
+  const windows = process.platform === "win32";
+  const fake = join(dir, windows ? "python.cmd" : "python");
+  writeFileSync(fake, windows ? '@echo {"fkgl":0,"fre":0,"fog":0}\r\n' : '#!/bin/sh\necho \'{"fkgl":0,"fre":0,"fog":0}\'\n', { mode: 0o755 });
+  const r = run("tools.mjs", ["--check"], { env: { ...process.env, TEXTSTAT_PYTHON: fake, VALE_BIN: "", VACUUM_BIN: "" } });
+  assert.match(r.stdout, /textstat +failed/);
+  assert.match(r.stdout, /FAILED TOOLS:.*textstat/);
+  // and in a measure: its numbers are dropped
+  const doc = join(dir, "doc.md");
+  writeFileSync(doc, "The owner opens the room.\n");
+  const m = run("measure.mjs", [doc, "--lang=en", `--work=${dir}`], { env: { ...process.env, TEXTSTAT_PYTHON: fake, VALE_BIN: "", VACUUM_BIN: "" } });
+  assert.match(m.stdout, /textstat.*FAILED/);
+  assert.doesNotMatch(m.stdout, /FKGL 0/);
+});
+
+test("vacuum: one that answers but finds nothing in the canary has checked nothing: failed, not ok", () => {
+  const dir = tmp();
+  const windows = process.platform === "win32";
+  const fake = join(dir, windows ? "vacuum.cmd" : "vacuum");
+  writeFileSync(fake, windows ? "@echo []\r\n" : "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
+  const doc = join(dir, "doc.json");
+  writeFileSync(doc, "{}");
+  const saved = process.env.VACUUM_BIN;
+  process.env.VACUUM_BIN = fake;
+  try {
+    const r = runVacuum(doc, dir);
+    assert.equal(r.status, "failed");
+    assert.match(r.note, /the canary .* checked nothing/);
+  } finally {
+    if (saved === undefined) delete process.env.VACUUM_BIN;
+    else process.env.VACUUM_BIN = saved;
+  }
+});
+
+test("a cmd shim is not started with an argument the shell would read as a command", () => {
+  const r = runTool(join(tmp(), "tool.cmd"), ["a.json&calc"]);
+  assert.match(r.error?.message ?? "", /is a cmd shim/);
 });

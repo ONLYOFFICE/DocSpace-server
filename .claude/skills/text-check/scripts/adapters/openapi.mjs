@@ -1,11 +1,13 @@
 // OpenAPI document (JSON or YAML) → blocks: every `summary` and `description`. A summary is a short
-// label ([summary], outside the prose metrics); a description is CommonMark and goes through the
+// label ([heading], outside the prose metrics); a description is CommonMark and goes through the
 // Markdown adapter. The section of a block is its operation (`GET /api/2.0/files`) or its component
 // (`schema FileDto`); the text is split for the judge by operation. The document is
 // generated, so the skill reports on it and never edits it.
 //
 // YAML is read by a line-based extractor of summary and description values (plain, quoted and block
-// scalars), not a full YAML parser: Node has none built in and the skill installs nothing.
+// scalars), not a full YAML parser: Node has none built in and the skill installs nothing. Not read right: a
+// value on the line after its key, an indentation indicator (|2), anchors and aliases, flow maps
+// ({ description: … }).
 
 import { markdownAdapter, inlineMarkdown } from "./markdown.mjs";
 

@@ -11,8 +11,9 @@
 //            keeps an edit off it
 //   marker   optional (Markdown): the marker of a list item with its number, and its task box
 //   nest     optional (Markdown): how many list items the block is in, and the same inside each quote ("1>0")
-//   parts    strings and protected tokens { protect, hidden? }; a hidden token (a link address) is
-//            guarded by --protect but never shown to the judge or counted in the metrics
+//   parts    strings and protected tokens { protect, hidden?, markup? }; a hidden token (a link address) is
+//            guarded by --protect but never shown to the judge or counted in the metrics; markup is how the
+//            source writes the token (a code span, <paramref>), which an edit may not change either
 
 export function finalize(blocks) {
   for (const b of blocks) {
@@ -59,9 +60,10 @@ export function blockMap(blocks, emptySection) {
 }
 
 // Protected tokens: what a rewrite may never lose or add. UI strings and ⟦ ⟧ tokens, hidden link
-// addresses, and numbers (whole, decimal, percent) in the prose around them — the --protect rule of
-// naturalness.mjs, plus the hidden addresses.
-export const NUMBER = /\d+(?:[.,]\d+)?%?/g;
+// addresses, and numbers in the prose around them — the --protect rule of naturalness.mjs, plus the hidden
+// addresses, the sign of a number and all its parts ("4.1.0"). A sign stands after no letter, digit or
+// closing bracket: the hyphen of "10-20" or "UTF-8" is none.
+export const NUMBER = /(?:(?<![\p{L}\p{N}_)\]%])[-+\u2212])?\d+(?:[.,]\d+)*%?/gu;
 
 export function tokens(blocks, extra = []) {
   const m = {};
@@ -96,7 +98,7 @@ export function tokenSequence(blocks, { tags = true } = {}) {
         continue;
       }
       flush();
-      seq.push(p.hidden ? `LINK ${p.protect}` : `UI ${p.protect}`);
+      seq.push(`${p.hidden ? "LINK" : "UI"} ${p.protect}${p.markup ? ` (${p.markup})` : ""}`);
     }
     flush();
   }

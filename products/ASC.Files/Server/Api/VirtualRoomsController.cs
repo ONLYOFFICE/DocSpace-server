@@ -1804,15 +1804,16 @@ public class VirtualRoomsCommonController(
     }
 
     /// <remarks>
-    /// Returns the room index export job of the caller, started with `POST api/2.0/files/rooms/{id}/indexexport`.
-    /// Each account has at most one job, whatever room it exports. Any signed-in user can call it. The call is
-    /// read-only. This is the call to poll. Repeat it until `isCompleted` is true. The `isCompleted` field is also true
-    /// for a failed or cancelled job. So read `status` for the result and `error` for the message. The `percentage`
-    /// field changes in large steps and does not show the remaining time. After a successful export, `resultFileId`,
+    /// Returns the room index export job of the caller, started with `POST api/2.0/files/rooms/{id}/indexexport`. Each
+    /// account has at most one job, whatever room it exports. Any signed-in user can call it. The call is read-only.
+    /// This is the call to poll. Repeat it until `isCompleted` is true. The `isCompleted` field is also true for a
+    /// failed or cancelled job. So read `status` for the result and `error` for the message. The `percentage` field
+    /// changes in large steps and does not show the remaining time. After a successful export, `resultFileId`,
     /// `resultFileName`, and `resultFileUrl` point to the spreadsheet in the My documents section of the caller. If the
     /// account has no job, the response body is null. After a cancellation, it is null at first. Then a job that was
-    /// running can appear again, with `isCompleted` true and a cancelled `status`. The portal deletes the record of a
-    /// finished or cancelled job a short time later. The next export also replaces it.
+    /// running can appear again, with `isCompleted` true and a cancelled `status`. The portal later deletes the record
+    /// of a finished job, and the next export replaces it. So read the file link from the first answer with
+    /// `isCompleted` true.
     /// </remarks>
     /// <summary>Get the room index export</summary>
     /// <path>api/2.0/files/rooms/indexexport</path>
@@ -1830,18 +1831,19 @@ public class VirtualRoomsCommonController(
     }
 
     /// <remarks>
-    /// Cancels the room index export job of the caller and deletes the job. Any signed-in user can call it. The call
+    /// Cancels the room index export job of the caller and deletes its record. Any signed-in user can call it. The call
     /// acts only on the caller's own job, so you cannot stop the job of another account. The call changes data. If the
     /// caller has no job, the call changes nothing, so you can repeat it. The cancellation is asynchronous. A job that
-    /// is already saving the file may still finish. A spreadsheet saved before the cancellation stays in the My
-    /// documents section of the caller. After the cancellation, `GET api/2.0/files/rooms/indexexport` returns an empty
-    /// body at first. A job that was running can then appear there as cancelled for a short time. The response has no
-    /// body and does not say whether a job was running.
+    /// is already saving the file may still finish. A job that has not started yet ignores the call and still saves its
+    /// file. A spreadsheet saved before the cancellation stays in the My documents section of the caller. After the
+    /// cancellation, `GET api/2.0/files/rooms/indexexport` returns an empty body at first. A job that was running can
+    /// then appear there again, with a cancelled `status`. The response has no body and does not say whether a job was
+    /// running.
     /// </remarks>
     /// <summary>Terminate the room index export</summary>
     /// <path>api/2.0/files/rooms/indexexport</path>
     [Tags("Rooms")]
-    [SwaggerResponse(200, "The export of the calling account was cancelled, if there was one")]
+    [SwaggerResponse(200, "The request to cancel the export of the calling account was accepted")]
     [HttpDelete("rooms/indexexport")]
     public async Task TerminateRoomIndexExport()
     {

@@ -160,12 +160,23 @@ export function findTextstatPython() {
   return { python: null };
 }
 
+// What textstat gives for TEXTSTAT_CANARY (tools.test.mjs pins the exact numbers), with room for another version.
+const TEXTSTAT_CANARY = "The service sends the file to the room. The owner reads it.";
+const TEXTSTAT_RANGES = { fkgl: [0, 2], fre: [90, 115], fog: [1.5, 4] };
+export const textstatCanary = (numbers) => Object.entries(TEXTSTAT_RANGES).every(([k, [from, to]]) => numbers?.[k] >= from && numbers[k] <= to);
+
 // text → { status, note, numbers: { fkgl, fre, fog } }
 export function runTextstat(text, lang) {
   if (lang !== "en") return { status: "skipped", note: "English only" };
   const { python, configured } = findTextstatPython();
   if (!python) return { status: "missing", note: "not found (TEXTSTAT_PYTHON, or python3/python with textstat)" };
   if (configured && !isFile(python)) return { status: "failed", note: `TEXTSTAT_PYTHON ${python} does not exist` };
+  const canary = askTextstat(python, TEXTSTAT_CANARY);
+  if (canary.status === "ok" && !textstatCanary(canary.numbers)) return { status: "failed", note: `the canary got other numbers: ${JSON.stringify(canary.numbers)}` };
+  return canary.status === "ok" ? askTextstat(python, text) : canary;
+}
+
+function askTextstat(python, text) {
   const p = run(python, ["-I", join(HERE, "textstat_worker.py")], { input: JSON.stringify({ text }) });
   if (p.error || p.status !== 0) return { status: "failed", note: (p.error?.message || p.stderr || "").trim().split("\n").pop().slice(0, 300) };
   try {
@@ -241,7 +252,7 @@ function check() {
 
   const vale = runVale(sample, "en", work);
   console.log(`  Vale       ${vale.status}: ${vale.note}`);
-  const stat = runTextstat("The service sends the file to the room. The owner reads it.", "en");
+  const stat = runTextstat(TEXTSTAT_CANARY, "en");
   console.log(`  textstat   ${stat.status}: ${stat.note}${stat.numbers ? ` (FKGL ${stat.numbers.fkgl})` : ""}`);
   const doc = join(work, "sample.json");
   writeFileSync(doc, JSON.stringify(VACUUM_CANARY));

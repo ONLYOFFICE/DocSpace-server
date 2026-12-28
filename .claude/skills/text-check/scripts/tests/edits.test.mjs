@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { basename, dirname, join } from "node:path";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { read, run, start, tmp } from "./helpers.mjs";
 
@@ -176,6 +176,19 @@ test("apply: a bad input of a later file leaves the earlier files as they were a
   assert.equal(r.status, 2);
   assert.equal(readFileSync(a.file, "utf8"), before);
   assert.ok(!existsSync(r.log));
+});
+
+test("apply: a snapshot that is JSON but no snapshot leaves every file as it was and writes no log", () => {
+  for (const bad of [{}, { format: "markdown" }, { tokens: {} }, { format: "none", tokens: {} }, null]) {
+    const dir = tmp();
+    const files = ["a.md", "b.md"].map((name) => fileWith(dir, name, "The room keeps the files of a team.\n"));
+    writeFileSync(files[1].snap, JSON.stringify(bad));
+    const before = files.map((f) => readFileSync(f.file, "utf8"));
+    const r = applyEdits(dir, Object.fromEntries(files.map((f) => [f.file, f.snap])), files.map((f, i) => ({ n: i + 1, file: f.file, was: "keeps the files", became: "holds the files" })));
+    assert.equal(r.status, 2, JSON.stringify(bad));
+    assert.deepEqual(files.map((f) => readFileSync(f.file, "utf8")), before, JSON.stringify(bad));
+    assert.ok(!existsSync(r.log), JSON.stringify(bad));
+  }
 });
 
 test("apply: a log in a folder that does not exist yet is created", () => {
@@ -581,7 +594,24 @@ test("apply: code or markup on a line of a block is guarded only by its tokens a
     { n: 1, file: cs.file, was: "typeof(RoomDto)", became: "typeof(object)" },
     { n: 2, file: html.file, was: "https://example.com/docs", became: "https://example.com/other" },
   ]);
-  assert.deepEqual(logStatuses(r.log), ["applied", "applied"]);
+  assert.deepEqual(logStatuses(r.log), ["applied", "protect"]);
+});
+
+test("apply: HTML: every tag stays as it is, but for an alt text and a pair of plain emphasis", () => {
+  const page = '<p>Read <a href="https://a.example/x?a=1&amp;b=2" title="Old guide">the guide</a> <span class="ui">now</span>, then stop.</p>\n';
+  eachCase(".html", [
+    ["an address", page, "a.example/x", "a.example/y", "protect"],
+    ["another attribute", page, "Old guide", "New guide", "protect"],
+    ["an attribute added", page, "<p>Read", "<p hidden>Read", "protect"],
+    ["a space in a tag", page, 'class="ui"', 'class = "ui"', "protect"],
+    ["an attribute of an emphasis", "<p>Read <b class=x>it</b> now.</p>\n", "class=x", "class=y", "protect"],
+    ["a line break added", page, "then stop", "then<br>stop", "protect"],
+    ["a pair of tags added", page, "then stop", "then <small>stop</small>", "protect"],
+    ["a pair of emphasis added", page, "then stop", "then <STRONG>stop</STRONG>", "applied"],
+    ["a pair of emphasis taken away", "<p>Read <i>it</i> now.</p>\n", "<i>it</i>", "it", "applied"],
+    ["the words", page, "the guide", "the whole guide", "applied"],
+    ["the words, CRLF", page.replaceAll("\n", "\r\n"), "then stop", "and then stop", "applied"],
+  ]);
 });
 
 test("apply: a file that cannot be written leaves its edits as failed in the log, and exits 2", () => {
@@ -605,6 +635,22 @@ test("apply: a snapshot that is not JSON exits 2 and leaves the file as it was",
   const r = applyEdits(dir, { [a.file]: a.snap }, [{ n: 1, file: a.file, was: "In order to change", became: "To change" }]);
   assert.equal(r.status, 2);
   assert.equal(read(a.file), "In order to change the room, open it.\n");
+});
+
+test("apply: a run that stops within a file calls none of its edits applied", () => {
+  const dir = tmp();
+  const a = fileWith(dir, "a.html", "<html><body>\n<p>In order to change the room, open it.</p>\n<p>Stop here.</p>\n</body></html>\n");
+  const source = read(a.file);
+  // a page nested too deeply for the parser's own recursion
+  const r = applyEdits(dir, { [a.file]: a.snap }, [
+    { n: 1, file: a.file, was: "In order to change", became: "To change" },
+    { n: 2, file: a.file, was: "Stop here", became: `Stop ${"<b>".repeat(100_000)}here` },
+  ]);
+  assert.equal(r.status, 2);
+  assert.equal(read(a.file), source);
+  assert.match(r.stdout, /#1 failed: the run stopped before the file was written/);
+  assert.match(r.stdout, /#2 not reached/);
+  assert.match(r.stdout, /Applied 0 of 2/);
 });
 
 test("apply: overlapping occurrences make was ambiguous", () => {
@@ -1128,4 +1174,409 @@ test("revert: a file saved with the other line breaks is still reverted, with th
   writeFileSync(s.file, bytes(s.file).replaceAll("\n", "\r\n"));
   assert.match(undo(s).stdout, /#1 reverted/);
   assert.equal(bytes(s.file), BOM + source.replaceAll("\n", "\r\n"));
+});
+
+// Each case: [name, source, was, became, status]; every one on a file of its own.
+function eachCase(ext, cases) {
+  const dir = tmp();
+  const files = cases.map(([, source], i) => fileWith(dir, `case${i}${ext}`, source));
+  const r = applyEdits(dir, Object.fromEntries(files.map((f) => [f.file, f.snap])), cases.map(([, , was, became], i) => ({ n: i + 1, file: files[i].file, was, became })));
+  const log = JSON.parse(readFileSync(r.log, "utf8")).edits;
+  assert.deepEqual(log.map((e, i) => `${cases[i][0]}: ${e.status}`), cases.map(([name, , , , status]) => `${name}: ${status}`), r.stdout);
+}
+
+test("apply: a number is guarded with its sign and all its parts", () => {
+  const cs = "/// <summary>The limit is -1 for no limit.</summary>\npublic int A;\n";
+  eachCase(".cs", [["C#: a sign lost", cs, "is -1 for", "is 1 for", "protect"], ["C#: the words around it", cs, "is -1 for no limit", "is -1 when there is no limit", "applied"]]);
+  const md = "The limit is \u22125 in version 4.1.0, for 10-20 rooms.\n";
+  eachCase(".md", [
+    ["a minus sign lost", md, "is \u22125 in", "is 5 in", "protect"],
+    ["a hyphen as the sign lost", "The limit is -1 here.\n", "is -1 here", "is 1 here", "protect"],
+    ["a sign added", "The limit is 1 here.\n", "is 1 here", "is -1 here", "protect"],
+    ["a part of a version split off", md, "4.1.0", "4.1 0", "protect"],
+    ["a dot of a version lost", md, "4.1.0", "4.10", "protect"],
+    ["the hyphen of a range is no sign", md, "10-20 rooms", "10 to 20 rooms", "applied"],
+  ]);
+});
+
+test("apply: Markdown: the address of every form of a link is guarded (protect), its words are not", () => {
+  const forms = [
+    ["parentheses in the address", "See [x](https://e.com/a(v=vs.85).aspx) for more.\n", ".aspx", ".html"],
+    ["brackets in the text", "See [a [b] c](#sec) for more.\n", "#sec", "#other"],
+    ["a title in single quotes", "See [a](#sec 'T') for more.\n", "#sec", "#other"],
+    ["a title in parentheses", "See [a](#sec (T)) for more.\n", "#sec", "#other"],
+    ["an address in angle brackets", "See [a](<#my sec>) for more.\n", "#my sec", "#my other"],
+    ["an image with a title in single quotes", "See ![a](i.png 'T') for more.\n", "i.png", "j.png"],
+    ["a label alone", "See [guide] for more.\n\n[guide]: https://e.com/g\n", "See [guide] for", "See the guide for"],
+    ["a label with empty brackets", "See [guide][] for more.\n\n[guide]: https://e.com/g\n", "See [guide][] for", "See the guide for"],
+    ["an <a href>", "See <a href=\"https://e.com/g\">it</a> for more.\n", "e.com/g", "e.com/h"],
+    ["an <img src>", "See <img src='i.png'> for more.\n", "i.png", "j.png"],
+  ];
+  eachCase(".md", forms.map((f) => [...f, "protect"]));
+  eachCase(".md", forms.map(([name, source]) => [name, source, " for more", " for the rest", "applied"]));
+  // brackets with no definition are text, and what stands in them is still read
+  eachCase(".md", [
+    ["brackets without a definition", "See [the guide] for more.\n", "[the guide]", "the guide", "applied"],
+    ["a code span in such brackets", "See [the `a` guide] for more.\n", "`a`", "`b`", "protect"],
+  ]);
+});
+
+test("apply: Markdown: a script or a style of several lines is no text, with blank lines in it too", () => {
+  const script = "Text one.\n\n<script>\nlet a = go;\n\nlet b = go;\n</script>\n\nText two.\n";
+  eachCase(".md", [
+    ["a line of a script", script, "let a = go", "let a = stop", "outside"],
+    ["a line of it after a blank one", script, "let b = go", "let b = stop", "outside"],
+    ["the text after it", script, "Text two", "The text two", "applied"],
+    ["a style", "Text one.\n\n<style media=\"x\">\np { color: red }\n</style>\n", "color: red", "color: blue", "outside"],
+    ["a script in a list item", "- Item one.\n\n  <script>\n  let a = go;\n  </script>\n", "let a = go", "let a = stop", "outside"],
+    ["a script that starts an item", "- <script>\n  let a = go;\n  </script>\n- Item two.\n", "let a = go", "let a = stop", "outside"],
+    ["a script inside a sentence", "Text <script>go()</script> one.\n", "go()", "stop()", "protect"],
+    ["a comment inside a sentence, on two lines", "Text <!-- a\nhidden --> one.\n", "hidden", "shown", "protect"],
+    ["a comment that starts an item", "- <!-- hidden\n\n  old words -->\n- Item two.\n", "old words", "new words", "outside"],
+    // formats.md names these three as text
+    ["a script in a line, after a blank line", "Text <script>\nlet a = 1;\n\nlet b = c;\n</script> end.\n", "let b = c", "let d = c", "applied"],
+    ["a comment in a line, after a blank line", "Text <!-- a\n\nhidden words --> after.\n", "hidden words", "shown words", "applied"],
+    ["the words of an <svg>", "Text one.\n\n<svg>\n<text>old words</text>\n</svg>\n", "old words", "new words", "applied"],
+    ["a script no tag closes", "Text one.\n\n<script>\nlet a = go;\n", "let a = go", "let a = stop", "outside"],
+  ]);
+});
+
+test("apply: the markup of a protected token is guarded with it", () => {
+  const cs = (words) => `/// <remarks>Pass ${words} here.</remarks>\npublic int A;\n`;
+  eachCase(".cs", [
+    ["<paramref> to <c>", cs("<paramref name=\"id\"/>"), "<paramref name=\"id\"/>", "<c>id</c>", "protect"],
+    ["<see cref> to <c>", cs("<see cref=\"T:A.B\"/>"), "<see cref=\"T:A.B\"/>", "<c>A.B</c>", "protect"],
+    ["the prefix of a cref", cs("<see cref=\"T:A.B\"/>"), "\"T:A.B\"", "\"M:A.B\"", "protect"],
+    ["langword to cref", cs("<see langword=\"null\"/>"), "langword=", "cref=", "protect"],
+    ["the words inside a <see cref>", cs("<see cref=\"B\">the room</see>"), "the room", "the file", "protect"],
+    ["the address of an <a>", cs("<a href=\"https://e.com/g\">it</a>"), "e.com/g", "e.com/h", "protect"],
+    ["the words around", cs("<paramref name=\"id\"/>"), "Pass <paramref name=\"id\"/> here", "Give <paramref name=\"id\"/> here", "applied"],
+  ]);
+  eachCase(".md", [
+    ["the backticks of a path", "Read `a/b/c.md` first.\n", "`a/b/c.md`", "a/b/c.md", "protect"],
+    ["the angle brackets of an address", "Read <https://e.com/g> first.\n", "<https://e.com/g>", "https://e.com/g", "protect"],
+  ]);
+});
+
+test("apply: C#: a raw literal that no longer compiles and an operator that falls apart are undone (protect)", () => {
+  const raw = "[SwaggerResponse(200, \"\"\"The raw file\"\"\")]\npublic int A;\n";
+  const lines = "[SwaggerResponse(200, \"\"\"\n    The raw file\n    is here\n    \"\"\")]\npublic int A;\n";
+  const code = "[SwaggerResponse(200, \"The file\", X = 1 >= 0, Y = 1.5)]\npublic int A;\n";
+  eachCase(".cs", [
+    ["a quote next to the closing ones", raw, "raw file", "raw \"file\"", "protect"],
+    ["a quote inside", raw, "The raw file", "The \"raw\" file", "applied"],
+    ["text on the closing line", lines, "is here\n    \"\"\"", "is here\"\"\"", "protect"],
+    ["a line left of the closing quotes", lines, "    is here", "  is here", "protect"],
+    ["the words of a line", lines, "is here", "is there", "applied"],
+    ["an operator", code, "1 >= 0", "1 > = 0", "protect"],
+    ["a number of the code", code, "1.5", "1 .5", "protect"],
+    ["the text next to them", code, "The file\"", "The room\"", "applied"],
+  ]);
+});
+
+// One write of the script stops half way (broken-writes.mjs).
+const broken = (at, how, more = {}) => ({ env: { ...process.env, NODE_OPTIONS: `--import=${new URL("broken-writes.mjs", import.meta.url).href}`, BREAK_AT: at, BREAK_HOW: how, ...more } });
+const FILLER = { was: "In order to change", became: "To change" };
+
+test("a disk that fills up while the text is written leaves the whole old text, on apply and on revert", () => {
+  const s = setup([FILLER]);
+  const source = bytes(s.file);
+  const args = ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`];
+  assert.equal(run("edits.mjs", args, broken("doc.md", "full")).status, 2);
+  assert.equal(bytes(s.file), source);
+  assert.deepEqual(statuses(s), ["failed"]);
+  assert.deepEqual(readdirSync(s.dir).sort(), ["applied.json", "before.json", "doc.md", "edits.json"]);
+
+  assert.equal(apply(s).status, 0);
+  const applied = bytes(s.file);
+  assert.equal(run("edits.mjs", ["revert", `--log=${s.log}`], broken("doc.md", "full")).status, 2);
+  assert.equal(bytes(s.file), applied);
+  assert.equal(undo(s).status, 0);
+  assert.equal(bytes(s.file), source);
+});
+
+test("a disk that fills up while the log is written leaves the whole old log, on apply and on revert", () => {
+  const s = setup([FILLER]);
+  const source = bytes(s.file);
+  assert.equal(apply(s).status, 0);
+  const log = read(s.log);
+  const applied = bytes(s.file);
+  // a second apply to the same log
+  const snap = join(s.dir, "second.json");
+  assert.equal(run("measure.mjs", [s.file, "--no-tools", `--json=${snap}`]).status, 0);
+  const second = join(s.dir, "edits2.json");
+  writeFileSync(second, JSON.stringify({ snapshots: { [s.file]: snap }, edits: [{ n: 2, file: s.file, was: "The room is the room.", became: "A room is a room." }] }));
+  assert.equal(run("edits.mjs", ["apply", `--edits=${second}`, `--log=${s.log}`], broken("applied.json", "full")).status, 2);
+  assert.equal(read(s.log), log);
+  assert.equal(bytes(s.file), applied);
+
+  assert.equal(run("edits.mjs", ["revert", `--log=${s.log}`], broken("applied.json", "full")).status, 2);
+  assert.equal(read(s.log), log);
+  assert.equal(undo(s).status, 0);
+  assert.equal(bytes(s.file), source);
+});
+
+test("apply: the log names an edit before the text is written", () => {
+  const s = setup([FILLER]);
+  const source = bytes(s.file);
+  assert.equal(run("edits.mjs", ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`], broken("doc.md", "kill")).status, 9);
+  assert.deepEqual(statuses(s), ["applied"]);
+  assert.equal(undo(s).status, 0);
+  assert.equal(bytes(s.file), source);
+});
+
+test("revert: the log names what is reverted after each file, before the next one is written", () => {
+  const dir = tmp();
+  const files = ["one.md", "two.md"].map((name) => fileWith(dir, name, "In order to change the room, open it.\n"));
+  const r = applyEdits(dir, Object.fromEntries(files.map((f) => [f.file, f.snap])), files.map((f, i) => ({ n: i + 1, file: f.file, ...FILLER })));
+  assert.equal(run("edits.mjs", ["revert", `--log=${r.log}`], broken("two.md", "kill")).status, 9);
+  assert.deepEqual(JSON.parse(read(r.log)).edits.map((e) => !!e.reverted), [true, false]);
+});
+
+test("a save made by hand during the run is kept, on apply and on revert", () => {
+  const s = setup([FILLER]);
+  const source = bytes(s.file);
+  const args = ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`];
+  const r = run("edits.mjs", args, broken("doc.md", "edit", { BREAK_FILE: s.file }));
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /#1 failed.*changed during the run/);
+  assert.equal(bytes(s.file), source + "Saved by hand.\n");
+  assert.deepEqual(statuses(s), ["failed"]);
+
+  const t = setup([FILLER]);
+  assert.equal(apply(t).status, 0);
+  const applied = bytes(t.file);
+  const u = run("edits.mjs", ["revert", `--log=${t.log}`], broken("doc.md", "edit", { BREAK_FILE: t.file }));
+  assert.equal(u.status, 2);
+  assert.match(u.stdout, /#1 not reverted.*changed during the run/);
+  assert.equal(bytes(t.file), applied + "Saved by hand.\n");
+  assert.equal(undo(t).status, 0);
+  assert.ok(bytes(t.file).includes("In order to change") && bytes(t.file).endsWith("Saved by hand.\n"));
+});
+
+test("apply: a file that cannot be written does not stop the others, and every status is printed", () => {
+  const dir = tmp();
+  const files = ["one.md", "two.md", "three.md"].map((name) => fileWith(dir, name, "In order to change the room, open it.\n"));
+  const editsPath = join(dir, "edits.json");
+  const log = join(dir, "applied.json");
+  writeFileSync(editsPath, JSON.stringify({ snapshots: Object.fromEntries(files.map((f) => [f.file, f.snap])), edits: files.map((f, i) => ({ n: i + 1, file: f.file, ...FILLER })) }));
+  const r = run("edits.mjs", ["apply", `--edits=${editsPath}`, `--log=${log}`], broken("two.md", "full"));
+  assert.equal(r.status, 2);
+  assert.deepEqual(logStatuses(log), ["applied", "failed", "applied"]);
+  assert.match(r.stdout, /#1 applied[\s\S]*#2 failed[\s\S]*#3 applied[\s\S]*Applied 2 of 3/);
+  assert.deepEqual(files.map((f) => read(f.file).startsWith("To change")), [true, false, true]);
+});
+
+test("the first error is the one reported when what follows it fails too", () => {
+  // the write of the text fails, then the removal of the temporary file
+  const s = setup([FILLER]);
+  const args = ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`];
+  run("edits.mjs", args, broken("doc.md", "full", { BREAK_RM: "1" }));
+  assert.match(JSON.parse(read(s.log)).edits[0].detail, /ENOSPC/);
+  // the disk is full from the second write on: the text, then the log
+  const t = setup([FILLER]);
+  const source = bytes(t.file);
+  const r = run("edits.mjs", ["apply", `--edits=${t.editsPath}`, `--log=${t.log}`], broken(".tmp", "full", { BREAK_FROM: "2" }));
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /writing .*doc\.md failed: ENOSPC.*the log/);
+  assert.equal(bytes(t.file), source);
+});
+
+test("apply: an edit without a whole number, or with the number of another one, is a usage error", () => {
+  for (const n of [undefined, "1", 1.5, null, -1]) {
+    const s = setup([{ ...FILLER, n }]);
+    const source = bytes(s.file);
+    const r = apply(s);
+    assert.equal(r.status, 2, String(n));
+    assert.match(r.stderr, /number/);
+    assert.equal(bytes(s.file), source);
+  }
+  const t = setup([FILLER, { was: "The room is the room.", became: "A room is a room.", n: 1 }]);
+  const before = bytes(t.file);
+  const twice = apply(t);
+  assert.equal(twice.status, 2);
+  assert.match(twice.stderr, /number/);
+  assert.equal(bytes(t.file), before);
+});
+
+test("apply: when the log cannot be written, the edits already in the files are named, and no other file is changed", () => {
+  // the log fails for good from its second write on; then the text of the second file and the log both fail
+  for (const [at, more, second] of [["applied.json", { BREAK_FROM: "2" }, /#2 failed: writing the log failed/], [".tmp", { BREAK_FROM: "4" }, /#2 failed: writing the file failed/]]) {
+    const dir = tmp();
+    const files = ["one.md", "two.md", "three.md"].map((name) => fileWith(dir, name, "In order to change the room, open it.\n"));
+    const editsPath = join(dir, "edits.json");
+    writeFileSync(editsPath, JSON.stringify({ snapshots: Object.fromEntries(files.map((f) => [f.file, f.snap])), edits: files.map((f, i) => ({ n: i + 1, file: f.file, ...FILLER })) }));
+    const r = run("edits.mjs", ["apply", `--edits=${editsPath}`, `--log=${join(dir, "applied.json")}`], broken(at, "full", more));
+    assert.equal(r.status, 2);
+    assert.match(r.stdout, /#1 applied/);
+    assert.match(r.stdout, second);
+    assert.match(r.stdout, /#3 not reached/);
+    assert.match(r.stdout, /Applied 1 of 3/);
+    assert.match(r.stderr, /ENOSPC/);
+    assert.deepEqual(files.map((f) => read(f.file).startsWith("To change")), [true, false, false]);
+  }
+});
+
+test("apply: Markdown: a heading that something finds by its words keeps them", () => {
+  const doc = "# Guide\n\nSee [the limits](#the-limits).\n\n## The limits\n\nText.\n\n## The rooms\n\nText two.\n";
+  const spec = "### Requirement: Room quota\n\nThe quota SHALL hold.\n\n#### Scenario: Over the quota\n\n- **WHEN** a file is added\n";
+  eachCase(".md", [
+    ["a heading a link of the file leads to", doc, "## The limits", "## Our limits", "protect"],
+    ["another heading", doc, "## The rooms", "## Our rooms", "applied"],
+    ["a requirement", spec, "Room quota", "Quota of a room", "protect"],
+    ["a scenario", spec, "Over the quota", "Past the quota", "protect"],
+    ["the text under it", spec, "a file is added", "a new file is added", "applied"],
+  ]);
+});
+
+test("apply: Markdown: an edit makes no code block and no break out of a text", () => {
+  const doc = "Open the room and read the files.\n\nNext.\n";
+  eachCase(".md", [
+    ["indented code", doc, "room and read", "room.\n\n    Read", "protect"],
+    ["a fence", doc, "read the files.", "read:\n```\nthe files.\n```", "protect"],
+    ["a break", doc, "the files.", "the files.\n\n* * *", "protect"],
+    ["wrapped", doc, "room and read", "room\nand read", "applied"],
+  ]);
+});
+
+test("apply: Markdown: an image stays an image, and a table cell stays in its column", () => {
+  const table = "| Name | Meaning |\n|---|---|\n| Room | A place for the files of a team |\n";
+  eachCase(".md", [
+    ["an image made a link", "Open ![the room](x.png) now.\n", "Open ![the", "Open [the", "protect"],
+    ["a reference image made a link", "Open ![the room][r] now.\n\n[r]: x.png\n", "Open ![the", "Open [the", "protect"],
+    ["the words of an image", "Open ![the room](x.png) now.\n", "Open ![the", "See ![the", "applied"],
+    ["a cell broken over two lines", table, "| Room | A place", "| Room |\nA place", "protect"],
+    ["the words of a cell", table, "A place for", "The place for", "applied"],
+  ]);
+});
+
+test("apply: Markdown: what formats.md lists as not noticed", () => {
+  eachCase(".md", [
+    ["emphasis removed", "Open **the room** now.\n", "**the room**", "the room", "applied"],
+    ["half of an emphasis removed", "Open *now* or later.\n", "*now*", "now*", "applied"],
+    ["an HTML tag without its pair", "Open <b>the room</b> now.\n", "room</b> now", "room now", "applied"],
+    ["a strike-through removed", "Open ~~the room~~ now.\n", "~~the room~~", "the room", "applied"],
+    ["a line break in an address in angle brackets", "Open [it](<my room.md>) now.\n", "<my room", "<my\nroom", "applied"],
+    ["a blank line after a block removed", "| A | B |\n|---|---|\n| c | dd |\n\nNext text.\n", "dd |\n", "dd |", "applied"],
+    ["a hard line break removed", "Open the room.  \nRead it.\n", "room.  \nRead", "room.\nRead", "applied"],
+    ["a heading with an emoji", "See [it](#-the-limits).\n\n## \u{1F680} The limits\n", "The limits", "Our limits", "applied"],
+    ["a heading with a link", "See [it](#the-limits).\n\n## [The limits](https://a.example)\n", "The limits", "Our limits", "applied"],
+    ["a heading with a character reference", "See [it](#rooms--files).\n\n## Rooms &amp; files\n", "Rooms &amp;", "Folders &amp;", "applied"],
+    ["a link in another case", "See [it](#The-Limits).\n\n## The limits\n", "The limits", "Our limits", "applied"],
+    ["a percent-encoded link", "See [it](#caf%C3%A9-rooms).\n\n## Caf\u00e9 rooms\n", "rooms\n", "halls\n", "applied"],
+    ["a heading in a quote", "See [it](#the-limits).\n\n> ## The limits\n", "The limits", "Our limits", "applied"],
+    ["the first of two equal headings", "See [it](#the-limits).\n\n### The limits\n\n## The Limits\n", "### The limits", "### Our limits", "applied"],
+  ]);
+});
+
+test("apply: HTML: a UI string is guarded in every way its class is quoted", () => {
+  eachCase(".html", ['class="ui"', "class='ui'", "class=ui", 'CLASS="ui"', "data-class=x class = 'big ui'"].map((c) => [c, `<p>Press <span ${c}>Create backup</span> now.</p>\n`, "Create backup", "Make a backup", "protect"]));
+  eachCase(".html", [["data-class", '<p>Press <span data-class="ui">Create backup</span> now.</p>\n', "Create backup", "Make a backup", "applied"]]);
+});
+
+test("apply: HTML: an alt text stays within its attribute, in every way it is quoted", () => {
+  const img = (alt) => `<p>Text.</p>\n<img alt=${alt} src=x.png>\n<p>More.</p>\n`;
+  eachCase(".html", [
+    ["no quotes, two words", img("Settings"), "alt=Settings", "alt=Room settings", "protect"],
+    ["no quotes, one word", img("Settings"), "alt=Settings", "alt=Options", "applied"],
+    ["quotes added", img("Settings"), "alt=Settings", 'alt="Room settings"', "applied"],
+    ["a pair of single quotes", img("'The settings'"), "The settings", "The 'room' settings", "protect"],
+    ["a pair of double quotes", img('"The settings"'), "The settings", 'The "room" settings', "protect"],
+    ["the tag closed", '<p>Text.</p>\n<img src=x.png alt="The settings">\n', "The settings", 'The "> settings', "protect"],
+    // the old value stays, and the new words fall outside it
+    ["no quotes, a word added", img("Settings"), "Settings", "Settings page", "protect"],
+    ["no quotes, words added with the name", img("Settings"), "alt=Settings", "alt=Settings of the room", "protect"],
+    ["double quotes ended after the old words", img('"The settings"'), "The settings", 'The settings" of "rooms', "protect"],
+    ["single quotes ended after the old words", img("'The room'"), "The room", "The room' and 'menu", "protect"],
+    ["the tag closed after the old words", '<p>Text.</p>\n<img src=x.png alt="The settings">\n', "The settings", 'The settings"> of rooms', "protect"],
+    ["the tag closed after the old words, single quotes", "<p><img src=x.png alt='The room'> More.</p>\n", "The room", "The room'> of a team", "protect"],
+    ["the tag closed after the old words, double quotes", '<p><img src=x.png alt="The room"> More.</p>\n', "The room", 'The room"> of a team', "protect"],
+    ["the tag closed after the old words, was from the name on", '<p><img src=x.png alt="The room"> More.</p>\n', 'alt="The room"', 'alt="The room"> of a team', "protect"],
+    ["the words and the text after the tag at once", '<p><img src=x.png alt="The room"> More.</p>\n', 'The room"> More', 'Big room"> Less', "protect"],
+    ["the tag closed after the old word, no quotes", "<p><img src=x.png alt=Settings> More.</p>\n", "Settings", "Settings> page", "protect"],
+    ["the text right after the tag", "<p><img src=x.png alt=Settings>More.</p>\n", "Settings>More", "Settings>Some more", "applied"],
+    ["texts on both sides of an image", '<p>One <img alt=Settings src=x.png> two.</p>\n', "One <img alt=Settings src=x.png> two", "First <img alt=Settings page src=x.png> second", "protect"],
+    ["texts on both sides, the image kept", '<p>One <img alt=Settings src=x.png> two.</p>\n', "One <img alt=Settings src=x.png> two", "First <img alt=Settings src=x.png> second", "applied"],
+    ["plain words", img('"The settings"'), "The settings", "The room settings", "applied"],
+    ["a word added in quotes", img('"The settings"'), "The settings", "The settings page", "applied"],
+    ["the other quote", img('"The settings"'), "The settings", "The 'room' settings", "applied"],
+    ["the text next to it", img('"The settings"'), "More.", "More text.", "applied"],
+    ["the text before it", img('"The settings"'), "Text.", "Some text.", "applied"],
+  ]);
+});
+
+test("a link definition of any form is no text, and its address is guarded", () => {
+  eachCase(".md", [
+    ["an address with spaces", "See [g].\n\n[g]: <Old guide of rooms.md>\n", "Old guide", "Older guide", "outside"],
+    ["an escaped quote in the title", 'See [g].\n\n[g]: https://a.example/x "A \\"b\\" c"\n', "a.example/x", "a.example/y", "outside"],
+    ["a bracket in the label", "See [g\\]h].\n\n[g\\]h]: https://a.example/x\n", "a.example/x", "a.example/y", "outside"],
+  ]);
+});
+
+test("apply: a link to the file still leads to it after a write", { skip: process.platform === "win32" && "links to files need a privilege on Windows" }, () => {
+  const s = setup([FILLER]);
+  const link = join(s.dir, "link.md");
+  symlinkSync(s.file, link);
+  apply(s);
+  assert.equal(realpathSync(link), realpathSync(s.file));
+  assert.equal(read(link), bytes(s.file));
+});
+
+test("apply: a file another program has open is tried again, then given up with its text whole", () => {
+  for (const [times, status, expected] of [[2, 0, "applied"], [1000, 2, "failed"]]) {
+    const s = setup([FILLER]);
+    const source = bytes(s.file);
+    assert.equal(run("edits.mjs", ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`], broken("doc.md", String(times))).status, status);
+    assert.deepEqual(statuses(s), [expected]);
+    assert.equal(bytes(s.file) === source, status === 2);
+    assert.deepEqual(readdirSync(s.dir).sort(), ["applied.json", "before.json", "doc.md", "edits.json"]);
+  }
+});
+
+test("a file another program holds for a moment when it is compared is tried again, on apply and on revert", () => {
+  const s = setup([FILLER]);
+  const source = bytes(s.file);
+  assert.equal(run("edits.mjs", ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`], broken("doc.md", "", { BREAK_READS: "2" })).status, 0);
+  assert.deepEqual(statuses(s), ["applied"]);
+  assert.equal(run("edits.mjs", ["revert", `--log=${s.log}`], broken("doc.md", "", { BREAK_READS: "2" })).status, 0);
+  assert.equal(bytes(s.file), source);
+});
+
+test("apply: a file saved between two tries to replace it is kept", () => {
+  const s = setup([FILLER]);
+  const source = bytes(s.file);
+  const r = run("edits.mjs", ["apply", `--edits=${s.editsPath}`, `--log=${s.log}`], broken("doc.md", "1", { BREAK_FILE: s.file }));
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /#1 failed.*changed during the run/);
+  assert.equal(bytes(s.file), source + "Saved by hand.\n");
+});
+
+test("apply: an edit that merges, removes or splits paragraphs is refused, as SKILL.md says", () => {
+  const html = "<html><body>\n<p>The room is open.</p>\n<p>The file is here.</p>\n<p>One line.</p><p>Two lines.</p>\n</body></html>\n";
+  eachCase(".html", [
+    ["merged", html, "open.</p>\n<p>The file", "open. The file", "outside"],
+    ["merged on one line", html, "One line.</p><p>Two", "One line. Two", "protect"],
+    ["removed", html, "<p>The file is here.</p>", "", "rejected"],
+    ["removed on one line", html, "One line.</p><p>Two lines.", "One line.", "protect"],
+    ["split", html, "The room is open.", "The room.</p><p>It is open.", "protect"],
+  ]);
+  eachCase(".md", [
+    ["merged", "The room is open.\n\nThe file is here.\n", "open.\n\nThe file", "open. The file", "outside"],
+    ["split", "The room is open.\n", "The room is open.", "The room.\n\nIt is open.", "protect"],
+    ["a number in digits written with a separator", "It holds 1000 files.\n", "1000 files", "1,000 files", "protect"],
+    ["a number written as a word", "It holds 5 files.\n", "5 files", "five files", "protect"],
+  ]);
+});
+
+test("apply: C#: a name in backticks is guarded in a doc comment and in a [SwaggerResponse]", () => {
+  const cs = "/// <remarks>Pass `ownerId` here, see `GET\n/// api/2.0/files/{id}` first.</remarks>\n[SwaggerResponse(200, \"The `total` field\")]\npublic int A;\n";
+  eachCase(".cs", [
+    ["another name in a comment", cs, "`ownerId`", "`roomId`", "protect"],
+    ["another name in a response", cs, "`total`", "`count`", "protect"],
+    ["the backticks lost", cs, "`ownerId`", "ownerId", "protect"],
+    ["backticks added", cs, "field\"", "`field`\"", "protect"],
+    ["a route on two lines joined", cs, "`GET\n/// api/2.0/files/{id}`", "`GET api/2.0/files/{id}`", "applied"],
+    ["the words around", cs, "Pass `ownerId` here", "Send `ownerId` here", "applied"],
+    ["a backtick without its pair is text", "/// <remarks>The ` sign is here.</remarks>\npublic int A;\n", "is here", "stands here", "applied"],
+  ]);
 });

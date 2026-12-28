@@ -81,27 +81,25 @@ public class ReassignController(
     }
 
     /// <remarks>
-    /// Starts a job that moves the data of a disabled user to another user.
-    /// The job moves the rooms, third-party storage accounts, and files of the source.
-    /// A private room moves only to a recipient or, failing that, the portal owner who holds an encryption key.
-    /// Otherwise it stays with the source, and `keptPrivateRoomIds` of the progress names it.
-    /// Files and folders that the source shared from the personal section move to a new folder of the recipient.
-    /// First, disable the source account through `PUT api/2.0/people/status/{status}`.
-    /// To check whether any data needs to move, use `GET api/2.0/people/reassign/necessary`.
-    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
-    /// Only the portal owner can move the data of a DocSpace admin or People administrator.
-    /// Other callers get 400 for such a source. The call queues work.
-    /// Repeat `GET api/2.0/people/reassign/progress/{userId}` with the source ID until `isCompleted` is true.
-    /// While a job for the source runs, a repeated call returns that job and starts nothing new. After the job ends, a
-    /// repeated call starts a new job. The portal then emails the caller again. If the job deleted the source profile,
-    /// a repeated call returns 400. If `deleteProfile` is true, the job also deletes the other personal files of the
-    /// source, then the profile. It also deletes the chat threads the source created in AI projects, with their files.
-    /// This cannot be undone. Otherwise, the source keeps the personal files that it did not share. It also keeps its
-    /// chat threads in AI projects of other owners. The job deletes its threads in the AI projects that move to the
-    /// recipient. Files inside an AI project keep their creator. The portal emails the caller when the job succeeds or
-    /// fails. The call returns 400 if the recipient is
-    /// unknown or is not an active room admin or DocSpace admin. It also returns 400 if the source is unknown, a system
-    /// account, the portal owner, the caller, or not disabled.
+    /// Starts a job that moves the data of a disabled user to another user. The job moves the rooms, third-party
+    /// storage accounts, and files of the source. A private room moves only to a recipient or, failing that, the portal
+    /// owner who holds an encryption key. Otherwise it stays with the source, and `keptPrivateRoomIds` of the progress
+    /// names it. Files and folders that the source shared from the personal section move to a new folder of the
+    /// recipient. First, disable the source account through `PUT api/2.0/people/status/{status}`. To check whether any
+    /// data needs to move, use `GET api/2.0/people/reassign/necessary`. Requires a DocSpace admin or a People
+    /// administrator. Other callers get 403. Only the portal owner can move the data of a DocSpace admin or People
+    /// administrator. Other callers get 400 for such a source. The job fails for a caller who administers only the
+    /// People module. The call queues work. Repeat `GET api/2.0/people/reassign/progress/{userId}` with the source ID
+    /// until `isCompleted` is true. While the progress shows a running job, a repeated call only returns that job.
+    /// After the job ends, a repeated call starts a new job. The portal then emails the caller again. If the job
+    /// deleted the source profile, a repeated call returns 400. If `deleteProfile` is true, the job also deletes the
+    /// other personal files of the source, then the profile. It also deletes the chat threads the source created in AI
+    /// projects, with their files. This cannot be undone. Otherwise, the source keeps the personal files that it did
+    /// not share. It also keeps its chat threads in AI projects of other owners. The job deletes its threads in the AI
+    /// projects that move to the recipient. Files inside an AI project keep their creator. The portal emails the caller
+    /// when the job succeeds or fails. The call returns 400 if the recipient is unknown or is not an active room admin
+    /// or DocSpace admin. It also returns 400 if the source is unknown, a system account, the portal owner, the caller,
+    /// or not disabled.
     /// </remarks>
     /// <summary>Start the data reassignment</summary>
     /// <path>api/2.0/people/reassign/start</path>
@@ -151,7 +149,8 @@ public class ReassignController(
     /// Requires a DocSpace admin or a People administrator. Other callers get 403.
     /// Only the portal owner can cancel the job of a DocSpace admin or People administrator.
     /// Other callers get 403 for it, also after a job with `deleteProfile` deleted the profile.
-    /// The call changes data. It removes the job from the queue.
+    /// The call changes data. It stops a running job.
+    /// A job that has not started yet ignores the call and still runs.
     /// It does not undo the moves that the job already made. You cannot resume the job.
     /// To start again, use `POST api/2.0/people/reassign/start`.
     /// The returned progress has `status` `Canceled` and `isCompleted` true, even for a job that already finished.

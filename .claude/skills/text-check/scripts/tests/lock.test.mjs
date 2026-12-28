@@ -95,3 +95,9 @@ test("edits.mjs: apply and revert wait for the text and for the log, and leave n
   assert.deepEqual(readdirSync(dir).sort(), ["a.json", "a.md", "applied.json", "edits.json"]);
   assert.ok(existsSync(file));
 });
+
+test("two names that differ by case wait for each other", () => {
+  const key = join(tmp(), "Doc.md");
+  lock([key]);
+  assert.equal(claimsOf(key.toLowerCase()).length, 1);
+});

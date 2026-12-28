@@ -143,19 +143,19 @@ public class OperationController(
     /// <remarks>
     /// Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the
     /// Trash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in
-    /// the Trash or on a third-party storage. The same applies to the encrypted files of a private room. By default,
-    /// its subfolders move to the Trash. For the root folder of a storage, or a room in it, the job only disconnects
-    /// the storage. The call deletes a folder with all its content. Requires the right to delete each listed item.
-    /// Other callers get 403. In a room, a room manager can delete any item, and a content creator only their own. The
-    /// call queues work, and a deletion for good cannot be undone. Repeat `GET api/2.0/files/fileops` until `finished`
-    /// is true. A failure on one item shows in `error`, not as a status code. Do not repeat the call. A repeat deletes
-    /// for good the items that the first call moved to the Trash. It moves the items restored in the meantime to the
-    /// Trash again. After a deletion for good, a repeated call returns 404. The call returns the delete operations of
-    /// the caller, including the new one. An empty selection queues nothing and returns the existing operations. To
-    /// empty the Trash, use `PUT api/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by
-    /// another user or open for editing. It also returns 403 for a room when `immediately` is false. If a listed file
-    /// or folder does not exist, the call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer,
-    /// the call returns 400.
+    /// the Trash or on a third-party storage. The same applies to the listed encrypted files of a private room. By
+    /// default, a subfolder of the room moves to the Trash with its files. For the root folder of a storage, or a room
+    /// in it, the job only disconnects the storage. The call deletes a folder with all its content. Requires the right
+    /// to delete each listed item. Other callers get 403. In a room, a room manager can delete any item, and a content
+    /// creator only their own. The call queues work, and a deletion for good cannot be undone. Repeat `GET
+    /// api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a status code.
+    /// Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash. It moves the
+    /// items restored in the meantime to the Trash again. After a deletion for good, a repeated call returns 404. The
+    /// call returns the delete operations of the caller, including the new one. An empty selection queues nothing and
+    /// returns the existing operations. To empty the Trash, use `PUT api/2.0/files/fileops/emptytrash`. The call also
+    /// returns 403 if an item is locked by another user or open for editing. It also returns 403 for a room when
+    /// `immediately` is false. If a listed file or folder does not exist, the call returns 404. If a number in
+    /// `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Delete files and folders</summary>
     /// <path>api/2.0/files/fileops/delete</path>
@@ -554,9 +554,10 @@ public class OperationController(
     /// Cancels a background file operation of the caller and returns the operations that are left. Without `id`, the
     /// call cancels every running operation of the caller. Anyone can call it without signing in. A caller can cancel
     /// only their own operations. An anonymous caller reaches only the operations of their external link session. The
-    /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. You can repeat
-    /// the call. An unknown `id` cancels nothing and is not an error. The answer is usually empty. After the job
-    /// stops, `GET api/2.0/files/fileops` lists it once, finished, with the status `Canceled`.
+    /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. An operation
+    /// that has not started yet ignores the call and still runs. You can repeat the call. An unknown `id` cancels
+    /// nothing and is not an error. The answer is usually empty. After the job stops, `GET api/2.0/files/fileops` lists
+    /// it once, finished, with the status `Canceled`.
     /// </remarks>
     /// <summary>Cancel file operations</summary>
     /// <path>api/2.0/files/fileops/terminate/{id}</path>
