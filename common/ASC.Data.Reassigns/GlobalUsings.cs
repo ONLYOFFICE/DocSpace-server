@@ -32,6 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 global using System.Security;
+global using System.Text.Json.Serialization;
 
 global using ASC.Api.Core.Socket;
 global using ASC.Common;
