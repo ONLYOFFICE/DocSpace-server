@@ -36,6 +36,7 @@ global using System.Text.Json.Serialization;
 
 global using ASC.Api.Core.Socket;
 global using ASC.Common;
+global using ASC.Common.Caching;
 global using ASC.Common.Threading;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Core;
@@ -57,3 +58,5 @@ global using Microsoft.AspNetCore.Http;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Primitives;
+
+global using ZiggyCreatures.Caching.Fusion;

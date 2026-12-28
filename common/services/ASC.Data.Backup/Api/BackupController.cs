@@ -287,10 +287,18 @@ public class BackupController(
             throw new ArgumentException("backup can`t start as dump");
         }
 
-        // BackupService refuses it too, but only after the payment session below is opened.
-        if (!coreBaseSettings.Standalone && storageType == BackupStorageType.Local)
+        // BackupService refuses both too, but only after the payment session below is opened, and not at all when a running backup is returned.
+        if (storageType == BackupStorageType.Local)
         {
-            throw new ArgumentException(BackupService.LocalStorageStandaloneOnly);
+            if (!coreBaseSettings.Standalone)
+            {
+                throw new ArgumentException(BackupService.LocalStorageStandaloneOnly);
+            }
+
+            if (!storageParams.ContainsKey("filePath"))
+            {
+                throw new ArgumentException(BackupService.LocalStorageWithoutFilePath);
+            }
         }
 
         if (storageType is BackupStorageType.Documents or BackupStorageType.ThridpartyDocuments)

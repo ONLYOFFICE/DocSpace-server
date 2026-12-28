@@ -44,11 +44,11 @@ public class DistributedTask
 
     private long _takenAt;
 
+    private readonly Lock _refreshLock = new();
+    private Task _refreshing = Task.CompletedTask;
+
     [JsonIgnore]
     public Func<DistributedTask, Task> Publication { get; set; }
-
-    /// <summary>Set by the queue: stops refreshing the record of a task that waits for a thread.</summary>
-    internal Func<Task> StopRefreshing { get; set; } = () => Task.CompletedTask;
 
     /// <summary>Set by the queue when the task is enqueued: its token is the one the job runs with.</summary>
     internal CancellationTokenSource Cancellation { get; private set; }
@@ -119,6 +119,31 @@ public class DistributedTask
         var takenAt = Volatile.Read(ref _takenAt);
 
         return takenAt != 0 && Stopwatch.GetElapsedTime(takenAt) >= duration;
+    }
+
+    /// <summary>Publishes the task while it waits, to keep its record from expiring; does nothing once it is taken.</summary>
+    internal Task Refresh()
+    {
+        lock (_refreshLock)
+        {
+            return Volatile.Read(ref _takenAt) != 0 ? Task.CompletedTask : _refreshing = PublishChanges();
+        }
+    }
+
+    /// <summary>
+    /// Waits for a refresh in progress, whatever its outcome. Called by the one that has taken the task: no refresh starts
+    /// after the take, so none is written over what the task publishes from then on.
+    /// </summary>
+    internal async Task WaitForRefresh()
+    {
+        Task refreshing;
+
+        lock (_refreshLock)
+        {
+            refreshing = _refreshing;
+        }
+
+        await refreshing.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     public virtual async Task RunJob(CancellationToken cancellationToken)

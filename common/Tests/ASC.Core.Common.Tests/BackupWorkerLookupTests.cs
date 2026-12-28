@@ -279,6 +279,104 @@ public sealed class BackupWorkerLookupTests
     }
 
     [Fact]
+    public async Task GetRunningBackup_TheMessageOfItsEnqueueWasLost_ItIsReturned()
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        var created = await api.StartBackupAsync(CreateRequest(dump: false), enqueueTask: false);
+        await stand.Worker.StartBackupAsync(CreateRequest(dump: false), taskId: created.TaskId);
+        (await api.GetBackupProgressAsync(Portal)).Status.Should().Be(DistributedTaskStatus.Created, "premise: the memory of the other process holds the older state");
+
+        var found = await api.GetRunningBackupAsync(Portal, dump: false);
+
+        found.Should().NotBeNull("a start would open another payment session");
+        found.TaskId.Should().Be(created.TaskId);
+    }
+
+    [Fact]
+    public async Task GetRunningBackup_TheMessageOfTheListThatNamesItWasLost_ItIsReturned()
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        await stand.StartBackupAsync(dump: true);
+        (await api.GetDumpBackupProgressAsync()).Should().NotBeNull("premise: the other process has read the list of the queue");
+        var running = await stand.StartBackupAsync(dump: false);
+        (await api.GetBackupProgressAsync(Portal)).Should().BeNull("premise: the memory of the other process holds the older list");
+
+        var found = await api.GetRunningBackupAsync(Portal, dump: false);
+
+        found.Should().NotBeNull();
+        found.TaskId.Should().Be(running.Id);
+    }
+
+    [Fact]
+    public async Task StartBackup_TheMessageOfTheCancelWasLost_ANewBackupIsMadeAndRuns()
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        var cancelled = await stand.StartBackupAsync(dump: false);
+        (await api.GetBackupProgressAsync(Portal)).Should().NotBeNull("premise: the other process has read the backup");
+        await stand.Worker.CancelBackupAsync(Portal);
+
+        var started = await api.StartBackupAsync(CreateRequest(dump: false), enqueueTask: false);
+        await stand.Worker.StartBackupAsync(CreateRequest(dump: false), taskId: started.TaskId);
+
+        started.TaskId.Should().NotBe(cancelled.Id, "the mark of the cancel goes by the id and would end the new backup");
+        var next = stand.Jobs[^1];
+        await next.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+        await stand.EndAsync(next, DistributedTaskStatus.Completed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartBackup_TheMessageOfTheEndWasLost_ANewBackupIsMade(bool dump)
+    {
+        var level = new SharedCacheLevel();
+        using var workerCache = ServiceHybridCache.Create(level);
+        using var apiCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: workerCache);
+        var api = stand.CreateWorkerOfAnotherProcess(apiCache);
+        var ended = await stand.StartBackupAsync(dump);
+        (await api.GetRunningBackupAsync(Portal, dump)).Should().NotBeNull("premise: the other process has read the backup while it ran");
+        await stand.EndAsync(ended, DistributedTaskStatus.Completed);
+
+        var started = await api.StartBackupAsync(CreateRequest(dump), enqueueTask: false);
+
+        started.TaskId.Should().NotBe(ended.Id, "the record of the history goes by the id");
+        started.Status.Should().Be(DistributedTaskStatus.Created);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartScheduledBackup_TheMessageOfTheEndWasLost_ANewBackupIsMade(bool dump)
+    {
+        var level = new SharedCacheLevel();
+        using var firstCache = ServiceHybridCache.Create(level);
+        using var secondCache = ServiceHybridCache.Create(level);
+        await using var stand = await Stand.StartAsync(cache: firstCache);
+        var secondWorker = stand.CreateWorkerOfAnotherProcess(secondCache);
+        var ended = await stand.StartBackupAsync(dump);
+        (await secondWorker.GetRunningBackupAsync(Portal, dump)).Should().NotBeNull("premise: the other worker has read the backup while it ran");
+        await stand.EndAsync(ended, DistributedTaskStatus.Completed);
+
+        await secondWorker.StartScheduledBackupAsync(new BackupSchedule { TenantId = Portal, Dump = dump, StorageParams = "{}" }, 0, default);
+
+        stand.Jobs.Should().HaveCount(2, "without a job nothing closes the payment session of the run");
+        stand.Jobs[1].Id.Should().NotBe(ended.Id);
+    }
+
+    [Fact]
     public async Task Stop_BackupsOfThisWorkerAndOfAnotherOne_OnlyItsOwnAreCancelled()
     {
         await using var stand = await Stand.StartAsync(maxThreadsCount: 1);
@@ -407,6 +505,13 @@ public sealed class BackupWorkerLookupTests
         {
             job.Release();
             (await _running.WaitForEndAsync(job)).Should().Equal(expected);
+
+            // the end shows in the memory of the worker before it is written to the level the other processes read
+            var deadline = DateTime.UtcNow + _deadline;
+            while (await _running.Queue.PeekSharedTask(job.Id) is { IsCompleted: false } && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
         }
 
         public ConcurrentQueue<DistributedTaskCancelation> RecordCancels()

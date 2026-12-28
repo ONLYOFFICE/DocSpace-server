@@ -49,7 +49,6 @@ public class DistributedTaskQueue<T>(
     // how long the cache keeps the record of a task after its last change, and the mark of its cancel
     private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
 
-    private static readonly WarningThrottle _refreshWarnings = new();
     private static readonly WarningThrottle _cancelMarkWarnings = new();
 
     private string _name;
@@ -104,7 +103,6 @@ public class DistributedTaskQueue<T>(
         }
         finally
         {
-            distributedTask.StopRefreshing = StartRefreshing(distributedTask);
             await WriteToChannel(distributedTask);
             await DistributedTaskQueueService<T>.EndIfCancelRequested(distributedTask, this, _cancelMarkWarnings, logger);
         }
@@ -116,44 +114,6 @@ public class DistributedTaskQueue<T>(
     {
         DistributedTaskQueueService<T>.Track(distributedTask);
         await channelWriter.WriteAsync(distributedTask);
-    }
-
-    /// <summary>Keeps the record of a waiting task from expiring. The returned delegate stops it and waits for a write in progress.</summary>
-    private Func<Task> StartRefreshing(T distributedTask)
-    {
-        // the queue is not registered in this process
-        if (TimeUntilUnregisterInSeconds <= 0)
-        {
-            return () => Task.CompletedTask;
-        }
-
-        var timer = new PeriodicTimer(TimeSpan.FromSeconds(TimeUntilUnregisterInSeconds / 3.0));
-        var refreshing = RefreshAsync();
-
-        return () =>
-        {
-            timer.Dispose();
-
-            return refreshing;
-        };
-
-        async Task RefreshAsync()
-        {
-            while (await timer.WaitForNextTickAsync())
-            {
-                try
-                {
-                    await distributedTask.PublishChanges();
-                }
-                catch (Exception e)
-                {
-                    if (_refreshWarnings.ShouldLog())
-                    {
-                        logger.WarningRefreshWaitingTask(distributedTask.Id, e);
-                    }
-                }
-            }
-        }
     }
 
     public async Task<List<T>> GetAllTasks(int? instanceId = null)
@@ -186,6 +146,40 @@ public class DistributedTaskQueue<T>(
         return result;
     }
 
+    /// <summary>
+    /// The tasks <paramref name="predicate"/> accepts, as the processes share them, for a decision a copy in the memory of
+    /// this process is not good enough for: the key list is read as in <see cref="LoadKeysForUpdate"/>, the record of each
+    /// accepted task as in <see cref="PeekSharedTask"/>, and a task whose record is gone is left out. The predicate is also
+    /// asked about a copy, to read past the memory only for the tasks it accepts, so it may use only what does not change
+    /// while a task lives (its portal, its kind), never its state.
+    /// </summary>
+    public async Task<List<T>> GetSharedTasks(Func<T, bool> predicate)
+    {
+        var keys = await LoadKeysForUpdate();
+        var tasks = await Task.WhenAll(keys.Select(PeekAcceptedTask));
+
+        List<T> result = [];
+
+        foreach (var task in tasks)
+        {
+            if (task == null)
+            {
+                continue;
+            }
+
+            task.Publication ??= GetPublication();
+            result.Add(task);
+        }
+
+        return result;
+
+        async Task<T> PeekAcceptedTask(string id)
+        {
+            var copy = await PeekTask(id);
+
+            return copy != null && predicate(copy) ? await PeekSharedTask(id) : null;
+        }
+    }
 
     public async Task<T> PeekTask(string id)
     {
@@ -317,10 +311,10 @@ public class DistributedTaskQueue<T>(
     }
 
     /// <summary>
-    /// The key list for a caller that holds the lock of the queue and is about to save a changed list: read from the
-    /// distributed level when the cache has one. The copy in the memory of this process lags behind a list another
-    /// process has just saved until its notification arrives, and a list built from that copy drops the keys the
-    /// other process added.
+    /// The key list for a caller that holds the lock of the queue and is about to save a changed list, or that decides on
+    /// what the processes share (<see cref="GetSharedTasks"/>): read from the distributed level when the cache has one. The
+    /// copy in the memory of this process lags behind a list another process has just saved until its notification arrives,
+    /// and a list built from that copy drops the keys the other process added.
     /// </summary>
     public async Task<List<string>> LoadKeysForUpdate()
     {
@@ -361,12 +355,16 @@ public class DistributedTaskQueueService<T>(
     ILogger<DistributedTaskQueueService<T>> logger
 ) : BackgroundService where T : DistributedTask
 {
+    /// <summary>How many records of the waiting tasks of a queue one process refreshes at a time.</summary>
+    public const int MaxParallelRefreshes = 16;
+
     private static readonly ConcurrentDictionary<string, T> _tasks = new();
 
     // what the threads of the queue inherit, for the tasks that end outside them; null until the service has started
     private static ExecutionContext _threadsContext;
 
     private readonly WarningThrottle _cancelMarkWarnings = new();
+    private readonly WarningThrottle _refreshWarnings = new();
     private readonly WarningThrottle _takenTaskWarnings = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
 
@@ -413,7 +411,7 @@ public class DistributedTaskQueueService<T>(
                 // status) must not fault the reader loop: that would stop the host process itself
                 try
                 {
-                    await distributedTask.StopRefreshing();
+                    await distributedTask.WaitForRefresh();
 
                     if (await IsCancelRequested(distributedTask, queue, _cancelMarkWarnings, logger))
                     {
@@ -456,8 +454,43 @@ public class DistributedTaskQueueService<T>(
         }, stoppingToken);
 
         tasks.Add(cleanerTask);
+        tasks.Add(Task.Run(() => RefreshWaitingTasks(queue, stoppingToken), stoppingToken));
 
         await Task.WhenAll(tasks);
+    }
+
+    /// <summary>
+    /// Keeps the records of the waiting tasks from expiring: one loop for the queue, apart from the cleaner, whose pass
+    /// can wait for the lock of the queue. A record that was not written is tried again on the next tick.
+    /// </summary>
+    private async Task RefreshWaitingTasks(DistributedTaskQueue<T> queue, CancellationToken stoppingToken)
+    {
+        // registered without a time its records are kept for
+        if (queue.TimeUntilUnregisterInSeconds <= 0)
+        {
+            return;
+        }
+
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(queue.TimeUntilUnregisterInSeconds / 3.0));
+        var options = new ParallelOptions { MaxDegreeOfParallelism = MaxParallelRefreshes, CancellationToken = stoppingToken };
+
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            await Parallel.ForEachAsync(_tasks.Values.Where(task => task.KeepsRecord), options, async (task, _) =>
+            {
+                try
+                {
+                    await task.Refresh();
+                }
+                catch (Exception e)
+                {
+                    if (_refreshWarnings.ShouldLog())
+                    {
+                        logger.WarningRefreshWaitingTask(task.Id, e);
+                    }
+                }
+            });
+        }
     }
 
     /// <summary>
@@ -527,7 +560,7 @@ public class DistributedTaskQueueService<T>(
             {
                 try
                 {
-                    await distributedTask.StopRefreshing();
+                    await distributedTask.WaitForRefresh();
 
                     if (await isCancelRequested())
                     {

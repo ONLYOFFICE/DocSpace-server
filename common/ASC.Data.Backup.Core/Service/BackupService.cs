@@ -68,6 +68,11 @@ public class BackupService(
     /// </summary>
     public const string LocalStorageStandaloneOnly = "backup can not use local storage on a portal that is not a standalone installation";
 
+    /// <summary>
+    /// The refusal of a backup to the server's local disk without the path to write it to.
+    /// </summary>
+    public const string LocalStorageWithoutFilePath = "storageParams must contain filePath";
+
     public async Task<string> StartBackupAsync(BackupStorageType storageType, Dictionary<string, string> storageParams, string serverBaseUri, bool dump, bool enqueueTask = true, string taskId = null, long billingSessionId = 0, DateTime billingSessionExpire = default, IDictionary<string, string> headers = null)
     {
         await DemandPermissionsBackupAsync();
@@ -102,7 +107,7 @@ public class BackupService(
                     throw new ArgumentException(LocalStorageStandaloneOnly);
                 }
 
-                backupRequest.StorageBasePath = storageParams.GetValueOrDefault("filePath") ?? throw new ArgumentException("storageParams must contain filePath");
+                backupRequest.StorageBasePath = storageParams.GetValueOrDefault("filePath") ?? throw new ArgumentException(LocalStorageWithoutFilePath);
                 break;
         }
 
@@ -420,7 +425,7 @@ public class BackupService(
                     throw new ArgumentException(LocalStorageStandaloneOnly);
                 }
 
-                scheduleRequest.StorageBasePath = storageParams.GetValueOrDefault("filePath") ?? throw new ArgumentException("storageParams must contain filePath");
+                scheduleRequest.StorageBasePath = storageParams.GetValueOrDefault("filePath") ?? throw new ArgumentException(LocalStorageWithoutFilePath);
                 break;
         }
 

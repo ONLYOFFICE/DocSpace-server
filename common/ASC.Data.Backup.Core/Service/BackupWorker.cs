@@ -223,34 +223,33 @@ public class BackupWorker(
         {
             var item = await FindBackupToStartAsync(tenantId, dump);
 
-            if (IsRunning(item))
-            {
-                item = await _backupProgressQueue.PeekSharedTask(item.Id);
-            }
-
-            return IsRunning(item) ? ToBackupProgress(item) : null;
+            return item is { IsCompleted: false, Status: DistributedTaskStatus.Running } ? ToBackupProgress(item) : null;
         }
     }
 
-    private static bool IsRunning(BackupProgressItem item)
+    /// <summary>
+    /// The backup a start decides on. A dump of the server and the backup of a portal do not block each other. It is read
+    /// from what the processes share: a copy that missed the end or the cancel of the backup would give its id to the next
+    /// one, which the kept mark of the cancel then ends, or drop a scheduled run whose payment session is open already.
+    /// </summary>
+    private async Task<BackupProgressItem> FindBackupToStartAsync(int tenantId, bool dump)
     {
-        return item is { IsCompleted: false, Status: DistributedTaskStatus.Running };
+        return ChooseBackup(await _backupProgressQueue.GetSharedTasks(t => dump ? t.Dump : t.TenantId == tenantId && !t.Dump));
     }
 
-    /// <summary>A dump of the server and the backup of a portal do not block each other.</summary>
-    private Task<BackupProgressItem> FindBackupToStartAsync(int tenantId, bool dump)
+    /// <summary>The backup whose progress is shown, from the copies in the memory of this process.</summary>
+    private async Task<BackupProgressItem> FindBackupAsync(Func<BackupProgressItem, bool> predicate)
     {
-        return FindBackupAsync(t => dump ? t.Dump : t.TenantId == tenantId && !t.Dump);
+        return ChooseBackup((await _backupProgressQueue.GetAllTasks()).Where(predicate));
     }
 
     /// <summary>
     /// The backup that has not ended or, without one, the one started last. A cancelled job writes its outcome after
     /// <see cref="CancelBackupAsync"/> has removed its record, so that record can stand next to the one of a newer backup.
     /// </summary>
-    private async Task<BackupProgressItem> FindBackupAsync(Func<BackupProgressItem, bool> predicate)
+    private static BackupProgressItem ChooseBackup(IEnumerable<BackupProgressItem> backups)
     {
-        return (await _backupProgressQueue.GetAllTasks())
-            .Where(predicate)
+        return backups
             .OrderBy(t => t.IsCompleted)
             .ThenByDescending(t => t.CreatedOn)
             .FirstOrDefault();

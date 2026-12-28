@@ -60,7 +60,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// `keptPrivateRoomIds` field lists such rooms.
     /// A DocSpace admin who is a member of such a room can give it a new owner with `POST api/2.0/files/owner`.
     /// If `POST api/2.0/people/remove/start` started the job, the job still waits, and the account exists, `PUT
-    /// api/2.0/people/remove/terminate` cancels it.
+    /// api/2.0/people/remove/terminate` cancels it. It does not cancel a job that a deletion of the account uses.
     /// You cannot stop a running job.
     /// </remarks>
     /// <summary>Get the deletion progress</summary>
@@ -131,9 +131,9 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// progress shows a running job, a repeated call returns that job and starts nothing new. After the job succeeds, a
     /// repeated call returns 400. After a failed job, a repeated call starts a new one. The portal emails the caller
     /// when the job succeeds or fails. While a job that this call queued still waits, `PUT
-    /// api/2.0/people/remove/terminate` cancels it. You cannot stop a running job. To move the data to a user you
-    /// choose, use `POST api/2.0/people/reassign/start` instead. The call returns 400 if the user is unknown, the portal
-    /// owner, the caller, or not disabled.
+    /// api/2.0/people/remove/terminate` cancels it. It does not cancel a job that a deletion of the account uses. You
+    /// cannot stop a running job. To move the data to a user you choose, use `POST api/2.0/people/reassign/start`
+    /// instead. The call returns 400 if the user is unknown, the portal owner, the caller, or not disabled.
     /// </remarks>
     /// <summary>Start the data deletion</summary>
     /// <path>api/2.0/people/remove/start</path>
@@ -183,15 +183,16 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// Cancels a waiting job that deletes the data of a user, if `POST api/2.0/people/remove/start` started it. Such a
     /// job is removed and deletes nothing. The call does not stop a running job. It removes only the progress record,
     /// and the job still deletes the data and the profile. The call does not cancel a job that the deletion of the
-    /// account queued. After a failed deletion of an account, such a job can remain and delete the data of the existing
-    /// account. To finish the deletion, repeat `DELETE api/2.0/people/{userId}`. If the account is already deleted, the
-    /// call changes nothing, and the job continues. Requires a DocSpace admin or a People administrator. Other callers
-    /// get 403. Only the portal owner can make the call for a DocSpace admin or People administrator. Other callers get
-    /// 403 for it, also after the job deleted the profile. The call changes data and returns no body. If no job exists
-    /// for the user, nothing changes. So you can repeat the call. After a cancel, `GET
-    /// api/2.0/people/remove/progress/{userId}` has no progress object. The object of a running job can appear there
-    /// again when the job reports its next step. Its final `status` can then be `Canceled`, although the job deleted the
-    /// data. The call returns 400 if the body has no `userId`.
+    /// account uses. The deletion queues that job, or takes over one that already waits. After a failed deletion of an
+    /// account, such a job can remain and delete the data of the existing account. To finish the deletion, repeat
+    /// `DELETE api/2.0/people/{userId}`. If the account is already deleted, the call changes nothing, and the job
+    /// continues. Requires a DocSpace admin or a People administrator. Other callers get 403. Only the portal owner can
+    /// make the call for a DocSpace admin or People administrator. Other callers get 403 for it, also after the job
+    /// deleted the profile. The call changes data and returns no body. If no job exists for the user, nothing changes.
+    /// So you can repeat the call. If the data deletion queue is busy, the call returns 503 and cancels nothing. After a
+    /// cancel, `GET api/2.0/people/remove/progress/{userId}` has no progress object. The object of a running job can
+    /// appear there again when the job reports its next step. Its final `status` can then be `Canceled`, although the
+    /// job deleted the data. The call returns 400 if the body has no `userId`.
     /// </remarks>
     /// <summary>Terminate the data deletion</summary>
     /// <path>api/2.0/people/remove/terminate</path>
@@ -199,6 +200,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     [SwaggerResponse(200, "The waiting deletion was cancelled, the progress record of a running one was removed, or nothing changed. No content is returned")]
     [SwaggerResponse(400, "The request body cannot be read or has no `userId`")]
     [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
+    [SwaggerResponse(503, "The data deletion queue is busy; nothing is cancelled, repeat the call after the time in `Retry-After`")]
     [HttpPut("remove/terminate")]
     public async Task TerminateRemove(TerminateRequestDto inDto)
     {
@@ -207,11 +209,9 @@ public class RemoveUserDataController(PermissionContext permissionContext,
         var tenant = tenantManager.GetCurrentTenant();
         await UserJobAccess.DemandOwnerForAdministratorAsync(userManager, webItemSecurity, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
 
-        var progressItem = await queueWorkerRemove.GetProgressItemStatus(tenant.Id, inDto.UserId);
-
-        if (progressItem is { DeleteProfile: true } && await userManager.UserExistsAsync(inDto.UserId))
+        if (await userManager.UserExistsAsync(inDto.UserId))
         {
-            await queueWorkerRemove.Terminate(tenant.Id, inDto.UserId);
+            await queueWorkerRemove.CancelAsync(tenant.Id, inDto.UserId);
         }
     }
 

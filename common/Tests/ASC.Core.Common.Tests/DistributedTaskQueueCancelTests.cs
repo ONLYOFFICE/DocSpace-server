@@ -44,8 +44,7 @@ public sealed class DistributedTaskQueueCancelTests
     public async Task DequeueTask_WaitingTask_ItDoesNotRunAndItsRecordIsNotWritten()
     {
         var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<DelegateTask>>();
-        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         var waiting = new Job();
         await running.Queue.EnqueueTask(waiting.Task);
@@ -145,11 +144,13 @@ public sealed class DistributedTaskQueueCancelTests
         await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, cache: cluster.CreateDefaultCache(), timeUntilUnregisterInSeconds: 3);
         using var cacheOfAnotherProcess = cluster.CreateDefaultCache();
         var another = running.CreateAnotherProcess(cacheOfAnotherProcess);
-        running.Queue.TimeUntilUnregisterInSeconds = 60;
         await using var holder = await HoldThreadAsync(running);
         await using var taken = new Holder(publishesItsEnd: false);
         await running.Queue.EnqueueTask(taken.Task);
+        var publication = taken.Task.Publication;
+        taken.Task.Publication = _ => Task.CompletedTask; // the refreshes do not arrive, so the record is as old as the enqueue
         await Task.Delay(TimeSpan.FromMilliseconds(2800), TestContext.Current.CancellationToken);
+        taken.Task.Publication = publication;
         holder.Release();
         await taken.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
 
@@ -430,8 +431,7 @@ public sealed class DistributedTaskQueueCancelTests
     [Fact]
     public async Task DequeueTask_AThreadHasTakenTheTaskButNotStartedItsJob_TheJobGetsACancelledToken()
     {
-        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var running = await RunningTaskQueue<DelegateTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         var atStart = new TaskCompletionSource<(bool Cancelled, bool HasRecord)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var taken = NewTaskThatLooksForItsRecord(running, atStart);

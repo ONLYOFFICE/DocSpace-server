@@ -43,8 +43,7 @@ public sealed class DistributedTaskQueueWaitingTests
     [Fact]
     public async Task EnqueueTask_TheTaskWaitsLongerThanItsRecordIsKept_TheRecordAndItsKeyStay()
     {
-        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1);
-        running.Queue.TimeUntilUnregisterInSeconds = 3;
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 3);
         await using var holder = await HoldThreadAsync(running);
         await using var waiting = new QueuedTask();
         await running.Queue.EnqueueTask(waiting);
@@ -63,8 +62,7 @@ public sealed class DistributedTaskQueueWaitingTests
     [Fact]
     public async Task RemoveExpiredRecords_AnotherProcessHasRemovedTheRecordsAndTheKeys_TheRefreshAndOnePassPutThemBack()
     {
-        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         await using var first = new QueuedTask();
         await using var second = new QueuedTask();
@@ -88,8 +86,7 @@ public sealed class DistributedTaskQueueWaitingTests
     [Fact]
     public async Task EnqueueTask_AThreadHasTakenTheTask_ItsRecordIsNotRefreshedAnyMore()
     {
-        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         await using var taken = new QueuedTask();
         await running.Queue.EnqueueTask(taken);
@@ -107,8 +104,7 @@ public sealed class DistributedTaskQueueWaitingTests
     [Fact]
     public async Task EnqueueTask_AThreadIsFreeWhileTheRecordIsBeingRefreshed_TheJobStartsAfterTheWrite()
     {
-        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         await using var waiting = new QueuedTask();
         await running.Queue.EnqueueTask(waiting);
@@ -139,8 +135,7 @@ public sealed class DistributedTaskQueueWaitingTests
     [Fact]
     public async Task EnqueueTask_ATaskWithoutARecord_IsNotRefreshed()
     {
-        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         await using var withoutRecord = new QueuedTask(keepsRecord: false);
         await using var withRecord = new QueuedTask();
@@ -158,9 +153,8 @@ public sealed class DistributedTaskQueueWaitingTests
     [Fact]
     public async Task EnqueueTask_TheRefreshFails_ItIsRepeatedOnTheNextTickAndOtherTasksAreRefreshed()
     {
-        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueue<QueuedTask>>();
-        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, logger);
-        running.Queue.TimeUntilUnregisterInSeconds = 1;
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueService<QueuedTask>>();
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, workerLogger: logger, timeUntilUnregisterInSeconds: 1);
         await using var holder = await HoldThreadAsync(running);
         await using var failing = new QueuedTask();
         await using var healthy = new QueuedTask();
@@ -173,6 +167,64 @@ public sealed class DistributedTaskQueueWaitingTests
         await WaitForPublicationsAsync(healthy, 2);
 
         logger.Warnings.Should().ContainSingle("the repeats within a minute are not logged").Which.Should().Contain(failing.Id);
+    }
+
+    /// <summary>
+    /// One loop refreshes the waiting tasks of a queue, a limited number of them at a time: a long queue does not write to
+    /// the cache with all of its tasks at once.
+    /// </summary>
+    [Fact]
+    public async Task EnqueueTask_ManyTasksWait_ALimitedNumberOfThemIsRefreshedAtATimeAndEachIsRefreshed()
+    {
+        const int limit = ASC.Common.Threading.DistributedTaskQueueService<QueuedTask>.MaxParallelRefreshes;
+        await using var running = await RunningTaskQueue<QueuedTask>.StartAsync(maxThreadsCount: 1, timeUntilUnregisterInSeconds: 3);
+        await using var holder = await HoldThreadAsync(running);
+        QueuedTask[] tasks = [.. Enumerable.Range(0, limit * 4).Select(_ => new QueuedTask())];
+        var refreshed = new ConcurrentDictionary<string, bool>();
+        var writing = 0;
+        var most = 0;
+
+        foreach (var task in tasks)
+        {
+            await running.Queue.EnqueueTask(task);
+            task.Publication = async published =>
+            {
+                InterlockedMax(ref most, Interlocked.Increment(ref writing));
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+                Interlocked.Decrement(ref writing);
+                refreshed.TryAdd(published.Id, true);
+            };
+        }
+
+        var elapsed = Stopwatch.StartNew();
+        while (refreshed.Count < tasks.Length && elapsed.Elapsed < _deadline)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        refreshed.Should().HaveCount(tasks.Length);
+        most.Should().BeInRange(2, limit);
+
+        foreach (var task in tasks)
+        {
+            await task.DisposeAsync();
+        }
+    }
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        var current = Volatile.Read(ref target);
+
+        while (value > current)
+        {
+            var seen = Interlocked.CompareExchange(ref target, value, current);
+            if (seen == current)
+            {
+                return;
+            }
+
+            current = seen;
+        }
     }
 
     [Fact]

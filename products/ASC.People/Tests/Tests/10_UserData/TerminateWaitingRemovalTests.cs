@@ -102,46 +102,17 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
     [Fact]
     public async Task TerminateRemove_AccountIsBeingDeletedAndItsRemovalWaits_TheRoomStillPassesToTheOwner()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var blocking = await CreateBlockingActorsAsync();
+        await TerminateWhileTheAccountIsBeingDeletedAsync(removalWaitsBefore: false);
+    }
 
-        var (target, targetRoom) = await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, "Autotest Waiting Room", "Autotest Waiting File");
-
-        foreach (var actor in blocking.Select(b => b.Actor).Append(target))
-        {
-            await TerminateUser(actor);
-        }
-
-        await _peopleClient.Authenticate(Owner);
-
-        Task deletion;
-
-        await using (var connection = await Fixture.OpenDatabaseAsync(ct))
-        await using (var transaction = await connection.BeginTransactionAsync(ct))
-        {
-            await HoldEveryRemovalThreadAsync(connection, transaction, blocking);
-            await HoldAccountRowAsync(connection, transaction, target);
-
-            deletion = _profilesApi.DeleteMemberAsync(target.Id.ToString(), ct);
-
-            (await WaitForDeletionAtTheAccountRowAsync()).Should().BeTrue("premise: the deletion has queued the removal and waits for the account row");
-
-            var waiting = await ProgressAsync(target);
-            waiting.Should().NotBeNull("premise: the removal of the account that is being deleted is queued");
-            waiting.Percentage.Should().Be(0, "premise: the removal of the account that is being deleted waits");
-            waiting.IsCompleted.Should().BeFalse();
-
-            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), ct);
-
-            deletion.IsCompleted.Should().BeFalse("premise: the account row was still there when the terminate was answered");
-
-            await transaction.RollbackAsync(ct);
-        }
-
-        await deletion;
-
-        var ownerId = await RoomCreatorAsync(targetRoom.Id);
-        ownerId.Should().Be(Owner.Id, "the account is deleted, so its rooms have to pass to whoever deleted it");
+    /// <remarks>
+    /// The deletion finds a removal that <c>remove/start</c> queued and queues no other one: that removal is now the only
+    /// one the data of the account gets.
+    /// </remarks>
+    [Fact]
+    public async Task TerminateRemove_TheDeletionTookOverAWaitingRemoval_TheRoomStillPassesToTheOwner()
+    {
+        await TerminateWhileTheAccountIsBeingDeletedAsync(removalWaitsBefore: true);
     }
 
     /// <remarks>
@@ -183,6 +154,57 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
 
         var ownerId = await RoomCreatorAsync(targetRoom.Id);
         ownerId.Should().Be(target.Id, "the removal was cancelled before it started, so the room stays with its owner");
+    }
+
+    private async Task TerminateWhileTheAccountIsBeingDeletedAsync(bool removalWaitsBefore)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var blocking = await CreateBlockingActorsAsync();
+
+        var (target, targetRoom) = await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, "Autotest Waiting Room", "Autotest Waiting File");
+
+        foreach (var actor in blocking.Select(b => b.Actor).Append(target))
+        {
+            await TerminateUser(actor);
+        }
+
+        await _peopleClient.Authenticate(Owner);
+
+        Task deletion;
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            await HoldEveryRemovalThreadAsync(connection, transaction, blocking);
+
+            if (removalWaitsBefore)
+            {
+                await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), ct);
+                (await ProgressAsync(target)).Should().NotBeNull("premise: a removal waits before the account is deleted");
+            }
+
+            await HoldAccountRowAsync(connection, transaction, target);
+
+            deletion = _profilesApi.DeleteMemberAsync(target.Id.ToString(), ct);
+
+            (await WaitForDeletionAtTheAccountRowAsync()).Should().BeTrue("premise: the deletion has its removal and waits for the account row");
+
+            var waiting = await ProgressAsync(target);
+            waiting.Should().NotBeNull("premise: the removal of the account that is being deleted is queued");
+            waiting.Percentage.Should().Be(0, "premise: the removal of the account that is being deleted waits");
+            waiting.IsCompleted.Should().BeFalse();
+
+            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), ct);
+
+            deletion.IsCompleted.Should().BeFalse("premise: the account row was still there when the terminate was answered");
+
+            await transaction.RollbackAsync(ct);
+        }
+
+        await deletion;
+
+        var ownerId = await RoomCreatorAsync(targetRoom.Id);
+        ownerId.Should().Be(Owner.Id, "the account is deleted, so its rooms have to pass to whoever deleted it");
     }
 
     private async Task<List<(User Actor, FolderDto Room)>> CreateBlockingActorsAsync()

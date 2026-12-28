@@ -116,7 +116,7 @@ defaults to `Documents`, and every storage type has the `storageParams` it needs
 #### Scenario: Second start while a job is queued
 
 - **WHEN** `startBackup` is called while a backup job of the portal is still queued or running
-- **THEN** no second job is created and the state of the existing job is returned with its `taskId`
+- **THEN** no second job is created, and the state of the existing job is returned with its `taskId` unless the start is refused, which for a job still Created includes the 402 of a new paid backup
 - **AND** when the first job has already finished the start creates a new job with a new `taskId`; either way every job that completed has exactly one history record
 
 #### Scenario: Second start while the job is Running
@@ -157,7 +157,7 @@ or has no key or no value, when the body is empty or `{}`, or when a field has t
 #### Scenario: Local storage on a hosted portal
 
 - **WHEN** the owner of a hosted portal calls `startBackup` with `storageType: Local`, or calls it on any installation without `filePath`
-- **THEN** the system answers 400 and nothing is queued
+- **THEN** the system answers 400 and nothing is queued, also while a backup of the portal is Running
 
 ### Requirement: Storages the job cannot write to
 
@@ -209,8 +209,8 @@ uses more than `maxTotalSize`, the backup is refused with 402.
 
 On a hosted portal the tariff SHALL carry a number of free backups per calendar month
 (`countFreeBackup`; the hosted catalogue gives 0 to Startup and Non-profit, 2 to Business). Beyond
-it `startBackup` SHALL open a paid billing session and switch the backup service on. A standalone
-installation and a not-paid tariff SHALL have no limit.
+it `startBackup` SHALL open a paid billing session and switch the backup service on, unless it
+returns a backup that is Running. A standalone installation and a not-paid tariff SHALL have no limit.
 
 #### Scenario: Free allowance available
 
@@ -219,7 +219,7 @@ installation and a not-paid tariff SHALL have no limit.
 
 #### Scenario: Allowance used up and the wallet covers it
 
-- **WHEN** the allowance is used up and a billing session opens
+- **WHEN** the allowance is used up, no backup of the portal is Running, and a billing session opens
 - **THEN** the backup is queued as a paid one, `getBackupsServiceState.enabled` becomes true, and the paid counter grows when the backup completes
 
 #### Scenario: Portal blocked for non-payment
@@ -247,12 +247,12 @@ billing service gave when it refuses the session by a spending limit.
 
 #### Scenario: Allowance used up and a spending limit refuses the session
 
-- **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
+- **WHEN** the allowance of the month is used up, no backup of the portal is Running, and the billing service refuses the session by a spending limit
 - **THEN** the system answers 402 with the reason of the billing service and nothing is queued
 
 #### Scenario: Allowance used up and the backup service is not sold
 
-- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
+- **WHEN** the allowance of the month is used up, no backup of the portal is Running, and the billing service answers that the backup service is not available (`service_not_found`)
 - **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
 
 ### Requirement: Progress and result of a backup job
@@ -629,11 +629,11 @@ the archives, audit the deletion and answer true even when there was none.
 
 ### Requirement: Running the schedule
 
-The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next
-run time (period and hour in the portal time zone, counted from the last run) has passed, unless
-the tariff is restricted (`billing`). The run counts against the free allowance; beyond it
-a paid session is opened only when the backup service is on. When the quota or the payment refuses
-the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
+The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next run
+time (period and hour in the portal time zone, counted from the last run) has passed, unless the
+tariff is restricted (`billing`) or a backup of the same kind is Running. A run counts against the
+free allowance and beyond it needs the backup service on. When the quota or the payment refuses the
+run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
 
 #### Scenario: Scheduled run on a Business portal
 
