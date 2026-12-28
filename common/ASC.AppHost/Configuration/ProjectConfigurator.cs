@@ -86,21 +86,65 @@ public class ProjectConfigurator(
         return this;
     }
 
+    /// <summary>
+    /// The .NET services as a cluster runs them: one Monolith per role and ASC.ApiSystem. With IDENTITY_JAVA=true the
+    /// Java containers stand in for the identity role.
+    /// </summary>
+    public ProjectConfigurator AddClusterHosts()
+    {
+        AddMonolithRole(Constants.ApiRole, Constants.WebApiPort);
+        AddMonolithRole(Constants.FilesRole, Constants.FilesPort);
+        AddMonolithRole(Constants.SocketRole, Constants.WebstudioPort);
+        AddMonolithRole(Constants.WorkerRole, Constants.NotifyPort);
+        AddMonolithRole(Constants.FilesWorkerRole, Constants.FilesWorkerPort);
+        AddMonolithRole(Constants.BackupWorkerRole, Constants.BackupWorkerPort);
+        AddProject<ASC_ApiSystem>(Constants.ApiSystemPort);
+
+        return Constants.IsDotNetIdentity(builder.Configuration)
+            ? AddMonolithRole(Constants.IdentityRole, Constants.IdentityPort)
+            : AddIdentity();
+    }
+
     /// <summary>The Monolith as the host of one role: its own process, port, log and event bus queue.</summary>
-    public ProjectConfigurator AddMonolithRole(string role, int projectPort)
+    private ProjectConfigurator AddMonolithRole(string role, int projectPort)
     {
         if (isDocker)
         {
             throw new InvalidOperationException("The hosts of the Monolith roles run from the sources only: start this profile without Docker=true.");
         }
 
-        AddProjectWithDefaultConfiguration<ASC_Monolith>(projectPort, Constants.RoleHost(role))
-            .WithEnvironment("core:hosting:roles", role)
-            .WithEnvironment("log__name", "monolith." + role)
-            // The launch profile of the Monolith names one queue, on which the roles would take events from each other.
-            .WithEnvironment("core__eventBus__subscriptionClientName", $"asc_event_bus_{role.Replace('-', '_')}_queue");
+        var copied = Constants.CopiedRoles(builder.Configuration[Constants.ClusterCopiesKey]).Contains(role);
+
+        AddHost("", projectPort);
+
+        if (copied)
+        {
+            AddHost(Constants.SecondCopySuffix, Constants.SecondCopyPort(projectPort));
+        }
 
         return this;
+
+        void AddHost(string suffix, int port)
+        {
+            var host = AddProjectWithDefaultConfiguration<ASC_Monolith>(port, Constants.RoleHost(role) + suffix)
+                .WithEnvironment("core:hosting:roles", role)
+                .WithEnvironment("log__name", $"monolith.{role}{suffix}")
+                // The launch profile of the Monolith names one queue, on which the roles would take events from each other.
+                // The copies of a role share theirs: each event is for one of them.
+                .WithEnvironment("core__eventBus__subscriptionClientName", $"asc_event_bus_{role.Replace('-', '_')}_queue");
+
+            if (!isIntegrationTest)
+            {
+                // The launch profile of the Monolith names one port for all of them; a test run has set the port already.
+                host.WithEndpoint("http", e => e.Port = port);
+            }
+
+            if (copied)
+            {
+                // The copies agree through the database on which of them runs a background service, as in a cluster.
+                host.WithEnvironment("core:hosting:singletonMode", false.ToString());
+            }
+        }
     }
 
     private IResourceBuilder<ProjectResource> AddProjectWithDefaultConfiguration<TProject>(int projectPort, string? name = null) where TProject : IProjectMetadata, new()

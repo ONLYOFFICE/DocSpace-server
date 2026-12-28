@@ -82,7 +82,7 @@ public sealed class PortalSocket : IAsyncDisposable
         }
 
         _socket = new SocketIO(
-            new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HostPorts.Of(ServiceLogs.MonolithRequested ? AppHostConstants.MonolithPort : AppHostConstants.WebstudioPort)).Uri,
+            new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HostPorts.Of(HubPort())).Uri,
             new SocketIOOptions
             {
                 // A browser cannot put a header on a WebSocket: with one, the client starts by polling.
@@ -117,6 +117,22 @@ public sealed class PortalSocket : IAsyncDisposable
     public static async Task<PortalSocket> ConnectWithHeaderAsync(string portalName, string authorization, CancellationToken cancellationToken)
     {
         return await ConnectAsync(new PortalSocket(portalName, null, authorization), cancellationToken);
+    }
+
+    private static int _connections;
+
+    // Of two copies of the socket role each takes every second connection, so an event reaches some of its listeners
+    // through the copy that did not receive it. A connection stays with its copy, as behind a sticky balancer.
+    private static int HubPort()
+    {
+        if (ServiceLogs.MonolithRequested)
+        {
+            return AppHostConstants.MonolithPort;
+        }
+
+        return ServiceLogs.CopiedRoles.Contains(AppHostConstants.SocketRole) && Interlocked.Increment(ref _connections) % 2 == 0
+            ? AppHostConstants.SecondCopyPort(AppHostConstants.WebstudioPort)
+            : AppHostConstants.WebstudioPort;
     }
 
     private static async Task<PortalSocket> ConnectAsync(PortalSocket socket, CancellationToken cancellationToken)

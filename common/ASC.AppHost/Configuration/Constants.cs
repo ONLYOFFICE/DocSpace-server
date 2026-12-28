@@ -104,9 +104,9 @@ public static class Constants
     public const int TelegramPort = 5050;
     public const int MonolithPort = 5027;
 
-    // The hosts of the integration-test-cluster profile: the Monolith started once per role (core:hosting:roles). They
-    // take the ports of services this profile does not start, and the socket host that of Web.Studio, where the tests
-    // look for the hub.
+    // The hosts of the cluster profiles (integration-test-cluster, development-cluster): the Monolith started once per
+    // role (core:hosting:roles). They take the ports of services these profiles do not start, and the socket host that
+    // of Web.Studio, where the tests look for the hub.
     public const string ApiRole = "api";
     public const string FilesRole = "files";
     public const string SocketRole = "socket";
@@ -115,8 +115,36 @@ public static class Constants
     public const string FilesWorkerRole = "files-worker";
     public const string BackupWorkerRole = "backup-worker";
 
-    /// <summary>The resource of the host that runs <paramref name="role"/> in the integration-test-cluster profile.</summary>
+    /// <summary>The resource of the host that runs <paramref name="role"/> in the cluster profiles.</summary>
     public static string RoleHost(string role) => "onlyoffice-role-" + role;
+
+    private static readonly string[] _roles = [ApiRole, FilesRole, SocketRole, IdentityRole, WorkerRole, FilesWorkerRole, BackupWorkerRole];
+
+    /// <summary>The setting of the AppHost that names the roles the cluster profiles run twice, see <see cref="CopiedRoles"/>.</summary>
+    public const string ClusterCopiesKey = "CLUSTER_COPIES";
+
+    /// <summary>The roles <paramref name="value"/> names, separated by commas; <c>all</c> stands for every role, no value for none.</summary>
+    /// <exception cref="InvalidOperationException">A name is not a role: the run would test one copy and pass for a run with two.</exception>
+    public static IReadOnlyCollection<string> CopiedRoles(string? value)
+    {
+        var names = (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(name => name.ToLowerInvariant()).Distinct().ToList();
+
+        if (names is ["all"])
+        {
+            return _roles;
+        }
+
+        return names.Except(_roles).FirstOrDefault() is { } unknown
+            ? throw new InvalidOperationException($"'{unknown}' is not a role to run twice: name some of {string.Join(", ", _roles)}, or all.")
+            : names;
+    }
+
+    /// <summary>The second host of a role: its suffix in the resource and log names.</summary>
+    public const string SecondCopySuffix = "-2";
+
+    /// <summary>The key of the port of a role's second host; a test run binds a free one in its place (<see cref="HostPorts"/>).</summary>
+    public static int SecondCopyPort(int port) => port + 50000;
 
     // Keep in sync with OPENRESTY_VERSION in
     // buildtools/install/docker/build/Dockerfile, so the dev router runs the

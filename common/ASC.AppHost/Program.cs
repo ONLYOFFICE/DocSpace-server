@@ -48,8 +48,8 @@ var meet = MeetChatConfiguration.Runs(builder.Configuration, "MEET", isIntegrati
 var chat = MeetChatConfiguration.Runs(builder.Configuration, "CHAT", isIntegrationTest);
 // The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
 var isMonolithTest = launchProfile == "integration-test-monolith";
-// The test stack of a cluster: the Monolith started once per role.
-var isClusterTest = launchProfile == "integration-test-cluster";
+// The services as a cluster runs them: the Monolith started once per role. The test stack and the development one.
+var isCluster = launchProfile is "integration-test-cluster" or "development-cluster";
 
 // A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
 // branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
@@ -176,23 +176,8 @@ switch (launchProfile)
             .AllowPortalRegistration();
 
         configurator
-            .AddMonolithRole(Constants.ApiRole, Constants.WebApiPort)
-            .AddMonolithRole(Constants.FilesRole, Constants.FilesPort)
-            .AddMonolithRole(Constants.SocketRole, Constants.WebstudioPort)
-            .AddMonolithRole(Constants.WorkerRole, Constants.NotifyPort)
-            .AddMonolithRole(Constants.FilesWorkerRole, Constants.FilesWorkerPort)
-            .AddMonolithRole(Constants.BackupWorkerRole, Constants.BackupWorkerPort)
-            .AddProject<ASC_ApiSystem>(Constants.ApiSystemPort)
+            .AddClusterHosts()
             .AddAiChat(aiServicePort: Constants.WebApiPort);
-
-        if (Constants.IsDotNetIdentity(builder.Configuration))
-        {
-            configurator.AddMonolithRole(Constants.IdentityRole, Constants.IdentityPort);
-        }
-        else
-        {
-            configurator.AddIdentity();
-        }
 
         break;
     case "integration-test-billing":
@@ -299,6 +284,19 @@ switch (launchProfile)
                 .AddE2ETest();
         }
 
+        if (isCluster)
+        {
+            // development-cluster: everything of development, with the .NET services grouped into the hosts of a cluster.
+            configurator
+                .AddClusterHosts()
+                .AddSsoAuth()
+                .AddDocumentAgent()
+                .AddAiChat(aiServicePort: Constants.WebApiPort)
+                .AddWebDav();
+
+            break;
+        }
+
         configurator
             .AddProject<ASC_Files>(Constants.FilesPort)
             .AddProject<ASC_Files_Worker>(Constants.FilesWorkerPort)
@@ -377,7 +375,7 @@ if (launchProfile is not ("notify-test" or "integration-test-billing"))
     // (SKIP_CLIENT, as the test fixtures run it) has its router serve the pages from its own client server.
     var cspFromRedis = isIntegrationTest && !isMonolithTest;
     var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview,
-        cspFromRedis, clientFromRouter: isIntegrationTest && startPackages == null, isCluster: isClusterTest);
+        cspFromRedis, clientFromRouter: isIntegrationTest && startPackages == null, isCluster: isCluster);
 
     if (cspFromRedis)
     {

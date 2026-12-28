@@ -205,10 +205,10 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         {
             if (resource == ResourceNames.IdentityRegistration && !HasResource(resource))
             {
-                return [AppHostConstants.RoleHost(AppHostConstants.IdentityRole)];
+                return HostsOfRole(AppHostConstants.IdentityRole);
             }
 
-            return _clusterRoles.TryGetValue(resource, out var roles) ? [.. roles.Select(AppHostConstants.RoleHost)] : [resource];
+            return _clusterRoles.TryGetValue(resource, out var roles) ? [.. roles.SelectMany(HostsOfRole)] : [resource];
         }
 
         if (!OnMonolithStack)
@@ -220,6 +220,14 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         var hosted = _monolithServices.Contains(resource) || (resource == ResourceNames.IdentityRegistration && !HasResource(resource));
 
         return [hosted ? ResourceNames.Monolith : resource];
+    }
+
+    // The second copy last: the first host answers the requests, and RoleCopies sends every other one to the copy.
+    private static string[] HostsOfRole(string role)
+    {
+        var host = AppHostConstants.RoleHost(role);
+
+        return ServiceLogs.CopiedRoles.Contains(role) ? [host, host + AppHostConstants.SecondCopySuffix] : [host];
     }
 
     /// <summary>
@@ -353,7 +361,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         // is scoped to its own freshly registered portal; see Standalone for the SaaS stack.
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.ASC_AppHost>(
             [$"DOTNET_LAUNCH_PROFILE={LaunchProfile}", "SKIP_CLIENT=true", $"APP_HOSTING_STANDALONE={(Standalone ? "true" : "false")}",
-             $"Docker={(docker ? "true" : "false")}"]);
+             $"Docker={(docker ? "true" : "false")}", $"{AppHostConstants.ClusterCopiesKey}={string.Join(',', ServiceLogs.CopiedRoles)}"]);
 
         appHost.Configuration["DOTNET_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
         appHost.Configuration["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
@@ -1132,7 +1140,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         // disposeHandler: false — the shared connection pool outlives individual clients and is
         // disposed once with the fixture. Disposing a per-test client must NOT tear down the pool.
-        var client = new HttpClient(RequestTrace.Over(handler), disposeHandler: false) { BaseAddress = baseAddress };
+        var client = new HttpClient(RoleCopies.Over(RequestTrace.Over(handler), baseAddress), disposeHandler: false) { BaseAddress = baseAddress };
 
         if (!string.IsNullOrEmpty(origin))
         {

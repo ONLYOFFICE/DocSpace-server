@@ -286,6 +286,7 @@ Navigate to `server/common/ASC.AppHost` and choose a profile:
 | Profile | Command | Description |
 |---------|---------|-------------|
 | `development` | `dotnet run --launch-profile development` | Full development setup with all services |
+| `development-cluster` | `dotnet run --launch-profile development-cluster` | `development` with the .NET services grouped as a cluster runs them: `ASC.Monolith` once per role next to `ASC.ApiSystem`, 8 processes in all; a role logs to `monolith.<role>.log` |
 | `frontend-dev` | `dotnet run --launch-profile frontend-dev` | All backend services, skips client build (for separate frontend dev) |
 | `preview` | `dotnet run --launch-profile preview` | Minimal Docker-based setup |
 

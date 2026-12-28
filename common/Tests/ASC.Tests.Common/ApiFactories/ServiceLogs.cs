@@ -85,14 +85,24 @@ public static partial class ServiceLogs
     internal static bool ClusterRequested =>
         string.Equals(Environment.GetEnvironmentVariable(ClusterVariable), "true", StringComparison.OrdinalIgnoreCase);
 
-    // The log of each role's host, as ProjectConfigurator.AddMonolithRole names it.
+    /// <summary>
+    /// The environment variable of the test process that names the roles the cluster stack runs in two copies, separated by
+    /// commas, or <c>all</c>.
+    /// </summary>
+    public const string ClusterCopiesVariable = "DOCSPACE_TEST_CLUSTER_COPIES";
+
+    /// <summary>The roles that run in two copies: none outside the cluster stack.</summary>
+    public static IReadOnlyCollection<string> CopiedRoles =>
+        ClusterRequested ? AppHostConstants.CopiedRoles(Environment.GetEnvironmentVariable(ClusterCopiesVariable)) : [];
+
+    // The logs of each role's host and of its second copy, as ProjectConfigurator.AddMonolithRole names them.
     private static readonly string[] _clusterLogs =
     [
         .. new[]
         {
             AppHostConstants.ApiRole, AppHostConstants.FilesRole, AppHostConstants.SocketRole, AppHostConstants.IdentityRole,
             AppHostConstants.WorkerRole, AppHostConstants.FilesWorkerRole, AppHostConstants.BackupWorkerRole
-        }.Select(role => $"{MonolithLog}.{role}")
+        }.SelectMany(role => (string[])[$"{MonolithLog}.{role}", $"{MonolithLog}.{role}{AppHostConstants.SecondCopySuffix}"])
     ];
 
     private static async Task<HashSet<string>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
