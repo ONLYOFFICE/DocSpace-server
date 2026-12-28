@@ -40,13 +40,13 @@ namespace ASC.Files.Helpers;
 /// <remarks>
 /// <para>
 /// Runs: the construction of the services behind the endpoint, the reading of the template, the settings, the folder
-/// and the access check, the distributed lock, the inserts of EF Core, the answer with its JSON, and the middleware
-/// of a request without credentials.
+/// and the access check, the distributed lock, the inserts of EF Core, the answer with its JSON, the routing, and the
+/// middleware up to the authorization.
 /// </para>
 /// <para>
-/// Does not run: a successful authentication, the MVC filters after the authorization, the binding, the controller,
-/// and the service and DAO methods that create the file, whose inserts are repeated here by hand. Neither does what
-/// cannot be taken back: the content in the storage, the audit record and the events.
+/// Does not run: a successful authentication, the middleware after the authorization, the MVC filters, the binding,
+/// the controller, and the service and DAO methods that create the file, whose inserts are repeated here by hand.
+/// Neither does what cannot be taken back: the content in the storage, the audit record and the events.
 /// </para>
 /// <para>
 /// It works in the tenant of the installation-wide settings; only the request of the last step reads a portal, the
@@ -231,8 +231,8 @@ public class WarmupFileCreationStartupTask(
     }
 
     /// <summary>
-    /// Asks this process to create a file without any credentials. The request passes the middleware and the routing,
-    /// and the authorization filter, the first one of MVC, refuses it before the other filters and the controller.
+    /// Asks this process to create a file without any credentials. The request passes the routing and the middleware
+    /// up to the authorization middleware, which refuses it before MVC runs.
     /// </summary>
     private async Task SendAnonymousRequestAsync(CancellationToken cancellationToken)
     {

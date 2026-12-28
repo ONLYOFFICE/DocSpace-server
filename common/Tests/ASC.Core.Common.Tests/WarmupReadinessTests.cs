@@ -111,6 +111,8 @@ public class WarmupReadinessTests
         host.Stopping.Register(() => warmup.End.SetResult());
 
         await host.StopAsync();
+        // nothing awaits the task that reports the readiness, so a late report needs the time to show up
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         state.IsReady.Should().BeFalse();
         host.Log.Should().NotContain(entry => entry.Message.Contains("reports ready"));
@@ -160,17 +162,25 @@ public class WarmupReadinessTests
     public async Task HealthEndpoint_ProbeGivesUpBeforeTheCheckEnds_LogsTheFailedChecks(string path)
     {
         var deaf = new DeafCheck();
+        var databaseStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var host = await RunningHost.StartAsync(services => services
+            // a check still queued when the probe gives up is cancelled with the whole report: only those the test waits for may run
+            .Configure<HealthCheckServiceOptions>(options => options.Registrations.Clear())
             .AddHealthChecks()
             .Add(new HealthCheckRegistration("deaf", _ => new TimeLimitedHealthCheck(deaf), null, ["services"], _hostTimeout * 2))
-            .AddCheck("database", () => HealthCheckResult.Unhealthy(), tags: ["services"]));
+            .AddCheck("database", () =>
+            {
+                databaseStarted.TrySetResult();
+
+                return HealthCheckResult.Unhealthy();
+            }, tags: ["services"]));
         using var probe = new CancellationTokenSource();
 
-        var status = host.GetStatusAsync(path, probe.Token);
-        await deaf.Started.Task.WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        var answer = host.Client.GetAsync(path, probe.Token);
+        await Task.WhenAll(deaf.Started.Task, databaseStarted.Task).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
         await probe.CancelAsync();
 
-        await FluentActions.Awaiting(() => status).Should().ThrowAsync<OperationCanceledException>();
+        await FluentActions.Awaiting(() => answer).Should().ThrowAsync<OperationCanceledException>();
         await WaitUntilAsync(() => Task.FromResult(host.HealthCheckErrors.Any(message => message.Contains("deaf"))), "the log must name the check without an answer");
         await WaitUntilAsync(() => Task.FromResult(host.HealthCheckErrors.Any(message => message.Contains("database"))), "the results of the other checks must not be lost");
     }
@@ -384,14 +394,11 @@ public class WarmupReadinessTests
 
         public CancellationToken Stopping => app.Lifetime.ApplicationStopping;
 
-        public Task<HttpStatusCode> GetStatusAsync(string path)
-        {
-            return GetStatusAsync(path, TestContext.Current.CancellationToken);
-        }
+        public HttpClient Client => client;
 
-        public async Task<HttpStatusCode> GetStatusAsync(string path, CancellationToken cancellationToken)
+        public async Task<HttpStatusCode> GetStatusAsync(string path)
         {
-            using var response = await client.GetAsync(path, cancellationToken);
+            using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
 
             return response.StatusCode;
         }

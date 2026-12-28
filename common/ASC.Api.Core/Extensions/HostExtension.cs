@@ -155,7 +155,7 @@ public static class HostExtension
         var warmup = Task.WhenAll(warmupTasks.Select(warmupTask => warmupTask.Task));
         await warmup.WaitAsync(warmupState.Limit, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-        // the warm-up tasks end early when the service stops: that must not report it ready
+        // a warm-up task may end early because the service stops: that must not report it ready
         if (cancellationToken.IsCancellationRequested || lifetime.ApplicationStopping.IsCancellationRequested)
         {
             return;
