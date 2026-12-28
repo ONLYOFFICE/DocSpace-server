@@ -59,7 +59,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// Private rooms stay with the user if neither the job's initiator nor the portal owner has an encryption key. The
     /// `keptPrivateRoomIds` field lists such rooms.
     /// A DocSpace admin who is a member of such a room can give it a new owner with `POST api/2.0/files/owner`.
-    /// `PUT api/2.0/people/remove/terminate` cancels a job that still waits for its turn, if the account still exists.
+    /// If the job still waits for its turn and the account exists, `PUT api/2.0/people/remove/terminate` cancels it.
     /// You cannot stop a running job.
     /// </remarks>
     /// <summary>Get the deletion progress</summary>

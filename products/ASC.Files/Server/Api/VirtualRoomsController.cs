@@ -1834,8 +1834,8 @@ public class VirtualRoomsCommonController(
     /// Cancels the room index export job of the caller and deletes its record. Any signed-in user can call it. The call
     /// acts only on the caller's own job, so you cannot stop the job of another account. The call changes data. If the
     /// caller has no job, the call changes nothing, so you can repeat it. The cancellation is asynchronous. A job that
-    /// is already saving the file may still finish. A job that has not started yet ignores the call and still saves its
-    /// file. A spreadsheet saved before the cancellation stays in the My documents section of the caller. After the
+    /// is already saving the file may still finish. A job that still waits for its turn is removed and saves no file. A
+    /// spreadsheet saved before the cancellation stays in the My documents section of the caller. After the
     /// cancellation, `GET api/2.0/files/rooms/indexexport` returns an empty body at first. A job that was running can
     /// then appear there again, with a cancelled `status`. The response has no body and does not say whether a job was
     /// running.

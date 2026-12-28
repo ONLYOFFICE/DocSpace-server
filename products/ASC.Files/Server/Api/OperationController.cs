@@ -555,9 +555,9 @@ public class OperationController(
     /// call cancels every running operation of the caller. Anyone can call it without signing in. A caller can cancel
     /// only their own operations. An anonymous caller reaches only the operations of their external link session. The
     /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. An operation
-    /// that has not started yet ignores the call and still runs. You can repeat the call. An unknown `id` cancels
-    /// nothing and is not an error. The answer is usually empty. After the job stops, `GET api/2.0/files/fileops` lists
-    /// it once, finished, with the status `Canceled`.
+    /// that still waits for its turn ends as cancelled and changes nothing. You can repeat the call. An unknown `id`
+    /// cancels nothing and is not an error. The answer is usually empty. After the job stops, `GET
+    /// api/2.0/files/fileops` lists it once, finished, with the status `Canceled`.
     /// </remarks>
     /// <summary>Cancel file operations</summary>
     /// <path>api/2.0/files/fileops/terminate/{id}</path>

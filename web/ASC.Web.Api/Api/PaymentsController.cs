@@ -1693,11 +1693,11 @@ public class PaymentController(
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. The call queues a stop request for the worker that builds the file. So `GET
     /// api/2.0/portal/payment/customer/operationsreport` can still return the job until the worker handles the request.
-    /// Then a job that was running can appear there again, with a cancelled `status`. A job that has not started yet
-    /// ignores the call and still saves its file. You can repeat the call. It also deletes a finished report job.
-    /// Without a job, it does nothing. The response has no body. A 200 response means that the stop was requested, not
-    /// that a report was stopped. The call does not stop the service usage or monthly usage reports. A finished report
-    /// keeps its file in My documents.
+    /// Then a job that was running can appear there again, with a cancelled `status`. A job that still waits for its
+    /// turn is removed and saves no file. You can repeat the call. It also deletes a finished report job. Without a
+    /// job, it does nothing. The response has no body. A 200 response means that the stop was requested, not that a
+    /// report was stopped. The call does not stop the service usage or monthly usage reports. A finished report keeps
+    /// its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the operations report
@@ -1820,11 +1820,11 @@ public class PaymentController(
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. The call queues a stop request for the worker that builds the file. So `GET
     /// api/2.0/portal/payment/customer/usage/report` can still return the job until the worker handles the request.
-    /// Then a job that was running can appear there again, with a cancelled `status`. A job that has not started yet
-    /// ignores the call and still saves its file. You can repeat the call. It also deletes a finished report job.
-    /// Without a job, it does nothing. The response has no body. A 200 response means that the stop was requested, not
-    /// that a report was stopped. The call does not stop the operations or monthly usage reports. A finished report
-    /// keeps its file in My documents.
+    /// Then a job that was running can appear there again, with a cancelled `status`. A job that still waits for its
+    /// turn is removed and saves no file. You can repeat the call. It also deletes a finished report job. Without a
+    /// job, it does nothing. The response has no body. A 200 response means that the stop was requested, not that a
+    /// report was stopped. The call does not stop the operations or monthly usage reports. A finished report keeps its
+    /// file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the service usage report
@@ -1938,11 +1938,11 @@ public class PaymentController(
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. The call queues a stop request for the worker that builds the file. So `GET
     /// api/2.0/portal/payment/customer/usage/monthly/report` can still return the job until the worker handles the
-    /// request. Then a job that was running can appear there again, with a cancelled `status`. A job that has not
-    /// started yet ignores the call and still saves its file. You can repeat the call. It also deletes a finished
-    /// report job. Without a job, it does nothing. The response has no body. A 200 response means that the stop was
-    /// requested, not that a report was stopped. The call does not stop the operations or service usage reports. A
-    /// finished report keeps its file in My documents.
+    /// request. Then a job that was running can appear there again, with a cancelled `status`. A job that still waits
+    /// for its turn is removed and saves no file. You can repeat the call. It also deletes a finished report job.
+    /// Without a job, it does nothing. The response has no body. A 200 response means that the stop was requested, not
+    /// that a report was stopped. The call does not stop the operations or service usage reports. A finished report
+    /// keeps its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the monthly usage report

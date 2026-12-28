@@ -150,7 +150,7 @@ public class ReassignController(
     /// Only the portal owner can cancel the job of a DocSpace admin or People administrator.
     /// Other callers get 403 for it, also after a job with `deleteProfile` deleted the profile.
     /// The call changes data. It stops a running job.
-    /// A job that has not started yet ignores the call and still runs.
+    /// A job that still waits for its turn is removed and moves nothing.
     /// It does not undo the moves that the job already made. You cannot resume the job.
     /// To start again, use `POST api/2.0/people/reassign/start`.
     /// The returned progress has `status` `Canceled` and `isCompleted` true, even for a job that already finished.
