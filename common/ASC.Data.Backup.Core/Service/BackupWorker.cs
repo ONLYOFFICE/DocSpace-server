@@ -122,15 +122,8 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            BackupProgressItem item = null;
-            if (request.Dump)
-            {
-                item = await FindBackupAsync(t => t.Dump);
-            }
-            else
-            {
-                item = await FindBackupAsync(t => t.TenantId == request.TenantId && !t.Dump);
-            }
+            var item = await FindBackupToStartAsync(request.TenantId, request.Dump);
+
             if (item is { IsCompleted: true })
             {
                 await _backupProgressQueue.DequeueTask(item.Id);
@@ -171,7 +164,7 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            var item = await FindBackupAsync(t => t.TenantId == schedule.TenantId);
+            var item = await FindBackupToStartAsync(schedule.TenantId, schedule.Dump);
 
             if (item is { IsCompleted: true })
             {
@@ -216,6 +209,12 @@ public class BackupWorker(
         }
 
         await _backupProgressQueue.DequeueTask(item.Id, cancelRequested: !item.IsCompleted);
+    }
+
+    /// <summary>A dump of the server and the backup of a portal do not block each other.</summary>
+    private Task<BackupProgressItem> FindBackupToStartAsync(int tenantId, bool dump)
+    {
+        return FindBackupAsync(t => dump ? t.Dump : t.TenantId == tenantId && !t.Dump);
     }
 
     /// <summary>

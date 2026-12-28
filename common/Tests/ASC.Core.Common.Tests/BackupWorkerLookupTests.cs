@@ -34,7 +34,7 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The backup the worker finds when the job of a cancelled one ends after the next backup has started.
+/// The backup the worker finds next to a cancelled one or one of the other kind, and the messages of its cancel.
 /// </summary>
 public sealed class BackupWorkerLookupTests
 {
@@ -85,6 +85,32 @@ public sealed class BackupWorkerLookupTests
         await stand.Worker.StartScheduledBackupAsync(new BackupSchedule { TenantId = Portal, Dump = dump, StorageParams = "{}" }, 0, default);
 
         stand.Jobs.Should().Equal(cancelled, next);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartScheduledBackup_BackupOfTheOtherKindRuns_ItIsStarted(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var other = await stand.StartBackupAsync(!dump);
+
+        await stand.Worker.StartScheduledBackupAsync(new BackupSchedule { TenantId = Portal, Dump = dump, StorageParams = "{}" }, 0, default);
+
+        stand.Jobs.Should().HaveCount(2);
+        stand.Jobs[1].Dump.Should().Be(dump);
+        other.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task StartScheduledBackup_DumpStartedFromAnotherPortalRuns_NoOtherDumpIsMade()
+    {
+        await using var stand = await Stand.StartAsync();
+        var running = await stand.StartBackupAsync(dump: true);
+
+        await stand.Worker.StartScheduledBackupAsync(new BackupSchedule { TenantId = Portal + 1, Dump = true, StorageParams = "{}" }, 0, default);
+
+        stand.Jobs.Should().Equal(running);
     }
 
     [Fact]
