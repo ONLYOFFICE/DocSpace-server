@@ -117,6 +117,14 @@ public class WebStudioModuleSpecifics(ILogger<ModuleProvider> logger, Helpers he
             return (true, preparedRow);
         }
 
+        // The addresses a portal was opened by belong to the installation the archive was taken on: on another one
+        // they would send the links of every letter to the old address until the owner opens the portal.
+        if (prepared && table.Name == "webstudio_settings" && Guid.TryParse(Convert.ToString(row["ID"]), out var addressSettingsId)
+            && addressSettingsId == TenantPortalAddressSettings.ID)
+        {
+            return (false, null);
+        }
+
         if (!prepared || table.Name != "webstudio_settings" || !Guid.TryParse(Convert.ToString(row["ID"]), out var settingsId)
             || (settingsId != WebSearchSettings.ID && settingsId != DocumentAgentSettings.ID))
         {

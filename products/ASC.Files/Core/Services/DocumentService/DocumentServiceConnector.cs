@@ -543,17 +543,53 @@ public class DocumentServiceConnector(ILogger<DocumentServiceConnector> logger,
             return url;
         }
 
+        var publicUrl = filesLinkUtility.GetDocServiceUrl();
+        var externalUri = baseCommonLinkUtility.GetFullAbsolutePath(publicUrl);
+        var internalUri = baseCommonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetDocServiceUrlInternal());
+
+        // A public address given as a path puts the service under the address of the portal, whichever one the
+        // editor was opened by. The service names its files by that address, and the portal may build its own
+        // links from another one it keeps, so a file is recognized by the path as well.
+        return ReplaceDocumentAddress(url, externalUri, publicUrl, internalUri, filesLinkUtility.GetDocServiceUrlInternal());
+    }
+
+    /// <summary>
+    /// <paramref name="url"/> with the public address of the editing service replaced by the internal one: when it
+    /// starts with <paramref name="externalUri"/>, or, for a service kept under the portal's own address
+    /// (<paramref name="publicUrl"/>, the public address as it is set, is a path other than "/" and not an http address), when
+    /// its path starts with that path on any host and the internal address <paramref name="internalUrl"/> is an
+    /// http address of its own. A url that starts with the internal address already, and any other one, is returned
+    /// as it is.
+    /// </summary>
+    internal static string ReplaceDocumentAddress(string url, string externalUri, string publicUrl, string internalUri, string internalUrl)
+    {
         var uri = new UriBuilder(url).ToString();
-        var externalUri = new UriBuilder(baseCommonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetDocServiceUrl())).ToString();
-        var internalUri = new UriBuilder(baseCommonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetDocServiceUrlInternal())).ToString();
-        if (uri.StartsWith(internalUri, true, CultureInfo.InvariantCulture) || !uri.StartsWith(externalUri, true, CultureInfo.InvariantCulture))
+        if (uri.StartsWith(new UriBuilder(internalUri).ToString(), true, CultureInfo.InvariantCulture))
         {
             return url;
         }
 
-        uri = uri.Replace(externalUri, filesLinkUtility.GetDocServiceUrlInternal());
+        var external = new UriBuilder(externalUri).ToString();
+        if (uri.StartsWith(external, true, CultureInfo.InvariantCulture))
+        {
+            return uri.Replace(external, internalUrl);
+        }
 
-        return uri;
+        // a path is told from an address by its text: an absolute path parses as a file address on some systems
+        var prefix = string.IsNullOrEmpty(publicUrl) || IsHttpAddress(publicUrl) ? null : "/" + publicUrl.Trim('/') + "/";
+        if (prefix is { Length: > 2 } && IsHttpAddress(internalUrl) && IsHttpAddress(url) &&
+            Uri.TryCreate(url, UriKind.Absolute, out var address) &&
+            address.PathAndQuery.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return internalUrl.TrimEnd('/') + "/" + address.PathAndQuery[prefix.Length..];
+        }
+
+        return url;
+
+        static bool IsHttpAddress(string value)
+        {
+            return value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>

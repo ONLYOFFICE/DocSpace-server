@@ -60,6 +60,7 @@ public class CookiesManager(
     SettingsManager settingsManager,
     CookieStorage cookieStorage,
     IEventBus eventBus,
+    BaseCommonLinkUtility baseCommonLinkUtility,
     ILogger<CookiesManager> logger)
 {
     public const string AuthCookiesName = "asc_auth_key";
@@ -351,13 +352,14 @@ public class CookiesManager(
         if (checkSuspiciousLogin && loginEventId != 0)
         {
             var tenantId = tenantManager.GetCurrentTenantId();
-            var requestUrl = httpContextAccessor?.HttpContext?.Request.Url();
-            var baseUri = requestUrl == null ? null : new UriBuilder(requestUrl.Scheme, requestUrl.Host, requestUrl.Port).Uri.ToString();
+            // the address the portal's links are built from for this request, not the one the request names: whoever
+            // signs in chooses the latter
+            var baseUri = httpContextAccessor?.HttpContext?.Request == null ? null : baseCommonLinkUtility.ServerRootPath;
 
             // The task outlives the request, so it starts without the request's execution context: the in-memory
             // event bus runs the handler inside the publish call, and a handler that read the HttpContext while the
-            // request was ending failed on it (BaseCommonLinkUtility). The handler gets the address of the request
-            // in the event instead.
+            // request was ending failed on it (BaseCommonLinkUtility). The handler gets the address in the event
+            // instead.
             using (ExecutionContext.SuppressFlow())
             {
                 _ = Task.Run(async () =>

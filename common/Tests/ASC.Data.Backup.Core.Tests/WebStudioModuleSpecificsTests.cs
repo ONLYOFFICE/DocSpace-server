@@ -71,6 +71,36 @@ public class WebStudioModuleSpecificsTests
         return columnMapper;
     }
 
+    /// <summary>
+    /// The addresses a portal without a domain was opened by belong to the installation the archive was taken on, so
+    /// the row that holds them is not restored; a row of another setting of the same portal is.
+    /// </summary>
+    [Fact]
+    public async Task TryPrepareRow_WebstudioSettings_PortalAddresses_AreNotRestored()
+    {
+        // Arrange
+        var specifics = CreateSpecifics();
+
+        DataRowInfo Row(Guid settingsId)
+        {
+            var row = new DataRowInfo("webstudio_settings");
+            row.SetValue("TenantID", OldTenantId);
+            row.SetValue("ID", settingsId.ToString());
+            row.SetValue("UserID", Guid.Empty.ToString());
+            row.SetValue("Data", "{}");
+
+            return row;
+        }
+
+        // Act
+        var (addressesPrepared, _) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "webstudio_settings"), Row(TenantPortalAddressSettings.ID));
+        var (otherPrepared, _) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "webstudio_settings"), Row(TenantCookieSettings.ID));
+
+        // Assert
+        addressesPrepared.Should().BeFalse();
+        otherPrepared.Should().BeTrue();
+    }
+
     [Fact]
     public async Task TryPrepareRow_WebhooksLogs_ManualRetry_RemapsOriginalAndRetriedBy()
     {

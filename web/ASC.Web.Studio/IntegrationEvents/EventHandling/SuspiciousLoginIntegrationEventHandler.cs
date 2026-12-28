@@ -57,8 +57,9 @@ public class SuspiciousLoginIntegrationEventHandler(
                 return;
             }
 
-            // The address in the event is the one of the sign-in the letter warns about, so whoever signed in chose
-            // it (the Host header, the "origin" parameter). It carries the links only when it is the portal's own.
+            // The address in the event comes from the sign-in the letter warns about, and an event of another version
+            // of the sender may carry the address that request named (its Host). For a portal with a domain it
+            // carries the links only when it is the portal's own.
             if (SuspiciousLoginLinkBase.IsPortalAddress(@event.BaseUri, tenant.GetTenantDomain(coreSettings, false), tenant.MappedDomain))
             {
                 commonLinkUtility.ServerUri = @event.BaseUri;

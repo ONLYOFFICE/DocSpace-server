@@ -36,6 +36,7 @@ namespace System.Web;
 public static class HttpRequestExtensions
 {
     public const string RequestTokenHeader = "Request-Token";
+    public const string OriginQueryName = "origin";
 
     extension(HttpContext context)
     {
@@ -121,27 +122,29 @@ public static class HttpRequestExtensions
             return !string.IsNullOrEmpty(request.Headers[HeaderNames.UserAgent]) && (request.Headers[HeaderNames.UserAgent].ToString().Contains("iPhone") || request.Headers[HeaderNames.UserAgent].ToString().Contains("iOS") || request.Headers[HeaderNames.UserAgent].ToString().Contains("Android"));
         }
 
+        /// <summary>
+        /// The address the request came by: scheme, host and port as the request and its forwarded headers give them.
+        /// Whoever sends the request chooses them, so the result names the portal only after it is compared with the
+        /// addresses the portal keeps.
+        /// </summary>
         public Uri Url()
         {
-            var url = request != null ? new Uri(request.GetDisplayUrl()) : null;
+            return request != null ? new Uri(request.GetDisplayUrl()) : null;
+        }
 
-            if (!string.IsNullOrEmpty(url?.Query))
-            {
-                var queryParams = HttpUtility.ParseQueryString(url.Query);
-                var origin = queryParams[HeaderNames.Origin.ToLower()];
-                if (Uri.TryCreate(origin, UriKind.Absolute, out var urlOrigin))
-                {
-                    var result = new UriBuilder(url)
-                    {
-                        Scheme = urlOrigin.Scheme,
-                        Host = urlOrigin.Host,
-                        Port = urlOrigin.Port
-                    };
-                    return result.Uri;
-                }
-            }
+        /// <summary>
+        /// The public portal address the editing service's calls carry in the <c>origin</c> query parameter, when
+        /// they come by the internal address (DocumentServiceConnector.ReplaceCommunityAddress), or null. Whoever
+        /// sends the request chooses it: what it may decide is for the reader to bound (TenantManager selects a
+        /// portal by it only when its host is a portal's address; PortalLinkAddress decides on links).
+        /// </summary>
+        public Uri OriginQuery()
+        {
+            string origin = request?.Query[OriginQueryName];
 
-            return url;
+            return Uri.TryCreate(origin, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+                ? uri
+                : null;
         }
     }
 }

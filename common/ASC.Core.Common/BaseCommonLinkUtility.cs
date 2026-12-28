@@ -42,7 +42,7 @@ public class BaseCommonLinkUtility
     private string _vpath;
 
     protected readonly IHttpContextAccessor _httpContextAccessor;
-    private bool serverUriForce;
+    private bool _serverUriForce;
     public string ServerUri
     {
         set
@@ -50,7 +50,7 @@ public class BaseCommonLinkUtility
             var uri = new Uri(value.Replace('*', 'x').Replace('+', 'x'));
             _serverRoot = new UriBuilder(uri.Scheme, uri.Host != "x" ? uri.Host : LocalHost, uri.Port);
             _vpath = "/" + uri.AbsolutePath.Trim('/');
-            serverUriForce = true;
+            _serverUriForce = true;
         }
     }
 
@@ -110,11 +110,36 @@ public class BaseCommonLinkUtility
         {
             UriBuilder result;
             // first, take from current request
-            if (_httpContextAccessor?.HttpContext?.Request != null && !serverUriForce)
+            if (_httpContextAccessor?.HttpContext?.Request != null && !_serverUriForce)
             {
-                var u = _httpContextAccessor.HttpContext.Request.Url();
+                var context = _httpContextAccessor.HttpContext;
+                var u = context.Request.Url();
 
                 ArgumentNullException.ThrowIfNull(u);
+
+                var portal = _tenantManager.GetCurrentTenant(false);
+                if (portal != null)
+                {
+                    // Whoever sends the request chooses the address it names, so the links follow it only when it is
+                    // an address the portal keeps; otherwise they lead to the kept one.
+                    var baseDomain = _coreSettings.BaseDomain;
+                    var known = context.Items[PortalLinkAddress.KnownAddressesItem] as KnownPortalAddresses;
+                    var chosen = PortalLinkAddress.Choose(
+                        u,
+                        context.Request.OriginQuery(),
+                        portal.GetTenantDomain(_coreSettings, false),
+                        string.IsNullOrEmpty(baseDomain) ? null : $"{portal.Alias}.{baseDomain}",
+                        portal.MappedDomain,
+                        PortalLinkAddress.KnownFor(known, portal.Id));
+
+                    if (_coreBaseSettings.Standalone && !chosen.IsLoopback)
+                    {
+                        // save for stanalone
+                        _serverRoot.Host = chosen.Host;
+                    }
+
+                    return chosen.ToString().TrimEnd('/');
+                }
 
                 result = new UriBuilder(u.Scheme, u.Host, u.Port);
 

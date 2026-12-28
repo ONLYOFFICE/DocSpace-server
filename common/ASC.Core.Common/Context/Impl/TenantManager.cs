@@ -207,10 +207,9 @@ public class TenantManager(
             {
                 string origin = context.Request.Headers.Origin;
 
-                if (!string.IsNullOrEmpty(origin))
+                // a browser sends "Origin: null" from a sandboxed page: it names no portal
+                if (Uri.TryCreate(origin, UriKind.Absolute, out var originUri))
                 {
-                    var originUri = new Uri(origin);
-
                     tenant = await GetTenantAsync(originUri.Host);
                     context.Items[CurrentTenant] = tenant;
                 }
@@ -254,13 +253,25 @@ public class TenantManager(
 
         string origin = context.Request.Headers.Origin;
 
-        if (!string.IsNullOrEmpty(origin))
+        // a browser sends "Origin: null" from a sandboxed page: it names no portal
+        if (Uri.TryCreate(origin, UriKind.Absolute, out var originUri))
         {
-            var originUri = new Uri(origin);
             tenant = await GetTenantAsync(originUri.Host, firstIfNotFoundForStandalone: false);
         }
 
         return tenant;
+    }
+
+    /// <summary>
+    /// The portal the <c>origin</c> query parameter names, or null. The editing service's calls come by one internal
+    /// address for every portal of the installation and carry the portal's public address there. The parameter only
+    /// selects among the portals: a host that is no portal's address selects none, and the request's own host decides.
+    /// </summary>
+    private async Task<Tenant> GetTenantByOriginQuery(HttpContext context)
+    {
+        var origin = context.Request.OriginQuery();
+
+        return origin != null ? await GetTenantAsync(origin.Host, firstIfNotFoundForStandalone: false) : null;
     }
 
     public void SetCurrentTenant(Tenant tenant)
@@ -285,6 +296,8 @@ public class TenantManager(
             {
                 tenant = await GetTenantByOrigin(context);
             }
+
+            tenant ??= await GetTenantByOriginQuery(context);
 
             tenant ??= await GetTenantAsync(context.Request.Url().Host);
 
@@ -456,9 +469,19 @@ public class TenantManager(
 
 public class TenantMiddleware(RequestDelegate next)
 {
-    public async Task Invoke(HttpContext context, TenantManager tenantManager)
+    public async Task Invoke(HttpContext context, TenantManager tenantManager, CoreBaseSettings coreBaseSettings, CoreSettings coreSettings)
     {
         await tenantManager.SetCurrentTenantAsync();
+
+        // A portal of a self-hosted installation without a domain of its own tells its address from a Host that the
+        // sender of a request chose by the addresses its owner opened it by. They are read here, before any link is
+        // built, because the links are built by synchronous code (BaseCommonLinkUtility.ServerRootPath).
+        var tenant = coreBaseSettings.Standalone ? tenantManager.GetCurrentTenant(false) : null;
+        if (tenant != null && !PortalLinkAddress.HasOwnHost(tenant.GetTenantDomain(coreSettings, false), tenant.MappedDomain))
+        {
+            var settings = await context.RequestServices.GetRequiredService<SettingsManager>().LoadAsync<TenantPortalAddressSettings>(tenant.Id);
+            context.Items[PortalLinkAddress.KnownAddressesItem] = new KnownPortalAddresses(tenant.Id, settings.Addresses);
+        }
 
         await next.Invoke(context);
     }

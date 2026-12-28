@@ -562,6 +562,8 @@ public abstract class BaseStartup
 
         app.UseAuthorization();
 
+        app.UsePortalAddressMiddleware();
+
         app.UseCultureMiddleware();
 
         app.UseLoggerMiddleware();

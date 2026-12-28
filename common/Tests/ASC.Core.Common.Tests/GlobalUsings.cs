@@ -247,6 +247,7 @@ global using DocumentBuilderScriptRunner = ASC.Files.Core.Services.DocumentBuild
 global using DocumentServerLicenseDtoMapper = ASC.ApiSystem.Models.DocumentServerLicenseDtoMapper;
 global using DocumentService = ASC.Files.Core.Helpers.DocumentService;
 global using DocumentServiceLicense = ASC.Files.Core.Helpers.DocumentServiceLicense;
+global using DocumentServiceConnector = ASC.Web.Files.Services.DocumentService.DocumentServiceConnector;
 global using DocumentServicePolling = ASC.Web.Files.Services.DocumentService.DocumentServicePolling;
 global using DynamicCorsPolicyProvider = ASC.Api.Core.Cors.DynamicCorsPolicyProvider;
 global using EventBusProtobufSerializer = ASC.EventBus.Serializers.ProtobufSerializer;
