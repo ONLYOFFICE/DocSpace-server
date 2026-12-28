@@ -1433,8 +1433,9 @@ public sealed class OFormRequestManagerTests : IDisposable
         _cache.Events.BackgroundFactorySuccess += (_, _) => checkEnded.TrySetResult();
         _cache.Events.BackgroundFactoryError += (_, _) => checkEnded.TrySetResult();
 
+        // The check holds the lock of the entry until it ends; a second reader must not wait for that
         var watch = Stopwatch.StartNew();
-        (await manager.IsAvailableAsync()).Should().BeTrue();
+        (await Task.WhenAll(manager.IsAvailableAsync(), manager.IsAvailableAsync())).Should().AllBeEquivalentTo(true);
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
 
         // The check goes on in the background: the test ends after it, not under it with the cache disposed

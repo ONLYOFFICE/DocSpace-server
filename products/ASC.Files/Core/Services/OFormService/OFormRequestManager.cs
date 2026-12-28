@@ -136,9 +136,8 @@ public class OFormRequestManager(
     private static readonly TimeSpan _availabilityFailSafe = TimeSpan.FromDays(1);
 
     /// <summary>
-    /// How long the cache waits for the check: above <see cref="ProbeTimeout"/>, so the readers of this process that
-    /// arrive meanwhile wait for this check instead of starting their own
-    /// (<c>IsAvailableAsync_ReadersDuringACheck_WaitForItAndShareItsAnswer</c>).
+    /// How long the cache waits for the check with nothing known: above <see cref="ProbeTimeout"/>, so the check ends by
+    /// its own deadline, not by the 5 seconds of the cache's default.
     /// </summary>
     private static readonly TimeSpan _availabilityHardTimeout = ProbeTimeout + TimeSpan.FromSeconds(1);
 
@@ -456,7 +455,9 @@ public class OFormRequestManager(
                 entry.SetDuration(_availableDuration)
                     .SetFailSafe(true, _availabilityFailSafe, _unavailableDuration)
                     .SetFactoryTimeouts(TimeSpan.FromMilliseconds(200), _availabilityHardTimeout);
-                entry.LockTimeout = _availabilityHardTimeout;
+
+                // Without a limit, a reader with an expired answer waits those 200 ms, one with nothing known the whole check
+                entry.LockTimeout = Timeout.InfiniteTimeSpan;
             });
 
             // The cache answers a stale value itself, past the check above, while a slow check runs on: an "available"
