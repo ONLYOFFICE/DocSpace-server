@@ -61,6 +61,7 @@ public class CookiesManager(
     CookieStorage cookieStorage,
     IEventBus eventBus,
     BaseCommonLinkUtility baseCommonLinkUtility,
+    PortalAddressKeeper portalAddressKeeper,
     ILogger<CookiesManager> logger)
 {
     public const string AuthCookiesName = "asc_auth_key";
@@ -347,6 +348,9 @@ public class CookiesManager(
                 await SetCookiesAsync(CookiesType.AuthKey, cookies, session);
             }
         }
+
+        // the owner's session starts here: the address it is opened by is kept before any link of the request is built
+        await portalAddressKeeper.RememberAsync(httpContextAccessor?.HttpContext, userId);
 
         var (loginEventId, _) = cookieStorage.GetLoginEventIdFromCookie(cookies);
         if (checkSuspiciousLogin && loginEventId != 0)

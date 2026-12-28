@@ -31,9 +31,9 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Api.Core.Log;
-internal static partial class PortalAddressMiddlewareLogger
+namespace ASC.Core.Common.Log;
+internal static partial class PortalAddressKeeperLogger
 {
     [LoggerMessage(LogLevel.Warning, "The address of the portal owner's request was not saved for tenant {tenantId}")]
-    public static partial void WarningPortalAddressNotSaved(this ILogger<PortalAddressMiddleware> logger, int tenantId, Exception exception);
+    public static partial void WarningPortalAddressNotSaved(this ILogger<PortalAddressKeeper> logger, int tenantId, Exception exception);
 }

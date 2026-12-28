@@ -88,7 +88,7 @@ public static class PortalLinkAddress
     /// Scheme, host and port for the portal's links.
     /// </summary>
     /// <param name="request">The address the request came by.</param>
-    /// <param name="origin">The address from the <c>origin</c> query parameter, or null. It is tried first; a portal without a domain that keeps no address yet does not use it.</param>
+    /// <param name="origin">The address from the <c>origin</c> query parameter, or null. It is tried after the address of the request, so it decides only for a request by a host the portal does not keep; a portal without a domain that keeps no address yet does not use it.</param>
     /// <param name="portalDomain">The portal's domain without the mapped one, as Tenant.GetTenantDomain gives it.</param>
     /// <param name="aliasDomain">The portal's alias under the base domain portals are found by, or null.</param>
     /// <param name="mappedDomain">The portal's mapped domain, with or without a scheme, or null.</param>
@@ -102,7 +102,7 @@ public static class PortalLinkAddress
 
         if (mappedHost != null || hasDomain)
         {
-            foreach (var candidate in new[] { origin, request })
+            foreach (var candidate in new[] { request, origin })
             {
                 if (candidate != null &&
                     (IsHost(candidate, mappedHost) || hasDomain && (IsHost(candidate, portalDomain) || IsHost(candidate, aliasDomain))))
@@ -132,7 +132,7 @@ public static class PortalLinkAddress
 
         if (known.Count > 0)
         {
-            foreach (var candidate in new[] { origin, request })
+            foreach (var candidate in new[] { request, origin })
             {
                 if (candidate == null)
                 {
@@ -193,6 +193,33 @@ public static class PortalLinkAddress
         }
 
         return known.Where(x => !x.Equals(address, StringComparison.OrdinalIgnoreCase)).Append(address).TakeLast(MaxKnownAddresses).ToList();
+    }
+
+    /// <summary>
+    /// Whether the request is signed by the session of a browser and not by a key or a token: a client that sends
+    /// an Authorization header names the Host and the Origin of its request itself, whatever it is allowed to do,
+    /// so no address is kept from it.
+    /// </summary>
+    public static bool IsSessionRequest(HttpRequest request)
+    {
+        return request != null && string.IsNullOrEmpty(request.Headers.Authorization);
+    }
+
+    /// <summary>
+    /// The list for the rest of a callback of the editing service whose signature is checked, when the portal has
+    /// no host of its own and keeps no address yet: the address the callback names in its origin parameter, which
+    /// the portal itself wrote into the callback's URL. Null when there is nothing to change. The address is not
+    /// stored: only the owner's requests do that.
+    /// </summary>
+    public static KnownPortalAddresses WithCallbackOrigin(KnownPortalAddresses known, Uri origin)
+    {
+        if (known == null || origin == null || origin.IsLoopback ||
+            known.Addresses != null && known.Addresses.Any(x => Uri.TryCreate(x, UriKind.Absolute, out _)))
+        {
+            return null;
+        }
+
+        return known with { Addresses = [origin.GetLeftPart(UriPartial.Authority).ToLowerInvariant()] };
     }
 
     private static bool IsDomain(string portalDomain)

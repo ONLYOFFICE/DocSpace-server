@@ -380,6 +380,7 @@ global using RuntimeTypeModel = ProtoBuf.Meta.RuntimeTypeModel;
 global using SchemaFilterContext = Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext;
 global using SchemaRepository = Swashbuckle.AspNetCore.SwaggerGen.SchemaRepository;
 global using ScopesAuthorizationHandler = ASC.Api.Core.Auth.ScopesAuthorizationHandler;
+global using SecureHelper = ASC.Data.Storage.SecureHelper;
 global using ServiceClientListener = ASC.Data.Storage.Migration.ServiceClientListener;
 global using SdkPaths = ASC.Api.Documentation.SdkPaths;
 global using SettingsController = ASC.ApiSystem.Controllers.SettingsController;

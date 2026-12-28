@@ -37,6 +37,9 @@ namespace ASC.Core.Common;
 public class BaseCommonLinkUtility
 {
     private const string LocalHost = "localhost";
+    private const string ChosenAddressItem = "PortalLinkAddress";
+
+    private sealed record ChosenAddress(int TenantId, string Alias, string MappedDomain, KnownPortalAddresses Known, Uri Address);
 
     private UriBuilder _serverRoot;
     private string _vpath;
@@ -122,15 +125,25 @@ public class BaseCommonLinkUtility
                 {
                     // Whoever sends the request chooses the address it names, so the links follow it only when it is
                     // an address the portal keeps; otherwise they lead to the kept one.
-                    var baseDomain = _coreSettings.BaseDomain;
                     var known = context.Items[PortalLinkAddress.KnownAddressesItem] as KnownPortalAddresses;
-                    var chosen = PortalLinkAddress.Choose(
-                        u,
-                        context.Request.OriginQuery(),
-                        portal.GetTenantDomain(_coreSettings, false),
-                        string.IsNullOrEmpty(baseDomain) ? null : $"{portal.Alias}.{baseDomain}",
-                        portal.MappedDomain,
-                        PortalLinkAddress.KnownFor(known, portal.Id));
+
+                    // the address is the same for every link of a request while the portal and its list are the same
+                    if (context.Items[ChosenAddressItem] is not ChosenAddress cached ||
+                        cached.TenantId != portal.Id || cached.Alias != portal.Alias || cached.MappedDomain != portal.MappedDomain ||
+                        !ReferenceEquals(cached.Known, known))
+                    {
+                        var baseDomain = _coreSettings.BaseDomain;
+                        cached = new ChosenAddress(portal.Id, portal.Alias, portal.MappedDomain, known, PortalLinkAddress.Choose(
+                            u,
+                            context.Request.OriginQuery(),
+                            portal.GetTenantDomain(_coreSettings, false),
+                            string.IsNullOrEmpty(baseDomain) ? null : $"{portal.Alias}.{baseDomain}",
+                            portal.MappedDomain,
+                            PortalLinkAddress.KnownFor(known, portal.Id)));
+                        context.Items[ChosenAddressItem] = cached;
+                    }
+
+                    var chosen = cached.Address;
 
                     if (_coreBaseSettings.Standalone && !chosen.IsLoopback)
                     {

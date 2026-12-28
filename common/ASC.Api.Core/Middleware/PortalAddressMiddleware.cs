@@ -34,52 +34,16 @@
 namespace ASC.Api.Core.Middleware;
 
 /// <summary>
-/// Keeps the addresses a portal without a domain of its own was opened by, from the requests of its owner: the
-/// addresses its links may be built from (<see cref="PortalLinkAddress"/>). Only a self-hosted installation has such
-/// portals, and only their owner's requests read the stored list here.
+/// Hands each request of a signed-in user of a self-hosted installation to <see cref="PortalAddressKeeper"/>, which
+/// keeps the address of a request of the portal's owner.
 /// </summary>
 public class PortalAddressMiddleware(RequestDelegate next)
 {
-    public async Task Invoke(
-        HttpContext context,
-        TenantManager tenantManager,
-        AuthContext authContext,
-        CoreBaseSettings coreBaseSettings,
-        CoreSettings coreSettings,
-        ILogger<PortalAddressMiddleware> logger)
+    public async Task Invoke(HttpContext context, AuthContext authContext, CoreBaseSettings coreBaseSettings)
     {
-        if (coreBaseSettings.Standalone && authContext.IsAuthenticated)
+        if (coreBaseSettings.Standalone && authContext.IsAuthenticated && PortalLinkAddress.IsSessionRequest(context.Request))
         {
-            var tenant = tenantManager.GetCurrentTenant(false);
-
-            if (tenant != null &&
-                authContext.CurrentAccount.ID == tenant.OwnerId &&
-                !PortalLinkAddress.HasOwnHost(tenant.GetTenantDomain(coreSettings, false), tenant.MappedDomain))
-            {
-                try
-                {
-                    var settingsManager = context.RequestServices.GetRequiredService<SettingsManager>();
-                    var settings = await settingsManager.LoadAsync<TenantPortalAddressSettings>(tenant.Id);
-                    var addresses = PortalLinkAddress.Remember(settings.Addresses, context.Request.Headers.Origin, context.Request.Url());
-
-                    if (addresses != null)
-                    {
-                        // two requests of the owner at once may each write a list without the other's address;
-                        // the one that is lost is added by the next request from it
-                        if (await settingsManager.SaveAsync(new TenantPortalAddressSettings { Addresses = addresses }, tenant.Id))
-                        {
-                            context.Items[PortalLinkAddress.KnownAddressesItem] = new KnownPortalAddresses(tenant.Id, addresses);
-                        }
-
-                        // a save that failed is logged by SettingsManager; the list of the request stays as it was read
-                    }
-                }
-                catch (Exception e)
-                {
-                    // a failed read; the request itself does not depend on the address being kept
-                    logger.WarningPortalAddressNotSaved(tenant.Id, e);
-                }
-            }
+            await context.RequestServices.GetRequiredService<PortalAddressKeeper>().RememberAsync(context, authContext.CurrentAccount.ID);
         }
 
         await next.Invoke(context);

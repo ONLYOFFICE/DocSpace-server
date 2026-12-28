@@ -39,7 +39,10 @@ public static class SecureHelper
     {
         try
         {
-            return httpContext != null && Uri.UriSchemeHttps.Equals(httpContext.Request.Url().Scheme, StringComparison.OrdinalIgnoreCase);
+            // the editing service's calls come by the internal address and name the portal's in the origin parameter
+            var url = httpContext?.Request.OriginQuery() ?? httpContext?.Request.Url();
+
+            return url != null && Uri.UriSchemeHttps.Equals(url.Scheme, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception err)
         {
