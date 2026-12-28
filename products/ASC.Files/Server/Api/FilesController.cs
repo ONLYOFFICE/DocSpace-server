@@ -193,7 +193,7 @@ public abstract class FilesController<T>(
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The versions of the file after the change", typeof(IAsyncEnumerable<FileDto<int>>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `version`")]
-    [SwaggerResponse(402, "Completing the current version needs more space than the room or user storage quota leaves")]
+    [SwaggerResponse(402, "Copying the current version needs more space than the room or user storage quota leaves")]
     [SwaggerResponse(403, "The caller may not change the version history of the file, or the file is locked by somebody else, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing")]
     [HttpPut("file/{fileId}/history")]
@@ -381,9 +381,9 @@ public abstract class FilesController<T>(
     /// Requires the right to create files in the folder. Other callers get 403. The call changes data. Do not repeat
     /// it. Each call adds a file or a version. If the folder does not exist, the call returns 404. If the content
     /// exceeds the maximum upload size or the storage quota, the call returns 402. If `content` is missing, the call
-    /// returns 400. To create the file in your own section, use `POST api/2.0/files/@my/html`.
-    /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
-    /// The user has to free up space there first.
+    /// returns 400. To create the file in the caller's own section, use `POST api/2.0/files/@my/html`. If the folder is
+    /// in a full connected storage other than SharePoint, the call returns 400. The user has to free up space there
+    /// first.
     /// </remarks>
     /// <summary>
     /// Create an HTML file
@@ -437,7 +437,8 @@ public abstract class FilesController<T>(
     /// <remarks>
     /// Queues the deletion of a file. It returns the file operations of the caller, including this one. By default,
     /// the call moves the file to the trash, where you can restore it. With `immediately=true`, the call deletes the
-    /// file for good. It always deletes for good a file in the trash, an encrypted file, or a third-party file.
+    /// file for good. It always deletes for good a file in the trash or on a third-party storage. The same applies to
+    /// an encrypted file of a private room.
     /// Requires the right to delete the file. Other callers get 403, including an editor. A room manager has this
     /// right, and a content creator has it for their own files. The call queues work. Do not repeat it. A repeat
     /// after the move to the trash deletes the file for good. The file may still be there when the response arrives.
@@ -487,7 +488,7 @@ public abstract class FilesController<T>(
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The result of the completed form-filling session", typeof(FillingFormResultDto<int>))]
     [SwaggerResponse(400, "The `fillingSessionId` is missing or empty")]
-    [SwaggerResponse(404, "No completed form-filling session with this identifier is remembered")]
+    [SwaggerResponse(404, "The portal has no completed form-filling session with this identifier, or its result has expired")]
     [AllowAnonymous]
     [HttpGet("file/fillresult")]
     public async Task<FillingFormResultDto<T>> GetFillResult(GetFillResultRequestDto inDto)
@@ -520,7 +521,7 @@ public abstract class FilesController<T>(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The addresses and keys the editor needs to show the changes", typeof(EditHistoryDataDto))]
-    [SwaggerResponse(403, "The caller may not read the history of the file, as with an anonymous caller, read-only or commenting access, or a file in a third-party storage, or the file is an encrypted file of a private room")]
+    [SwaggerResponse(403, "The caller may not read the history of the file (an anonymous caller, read-only or commenting access), or the file lies in a third-party storage, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing")]
     [AllowAnonymous]
     [HttpGet("file/{fileId}/edit/diff")]
@@ -603,7 +604,7 @@ public abstract class FilesController<T>(
     /// `GET api/2.0/files/file/{fileId}/history`. Requires the right to read the file history, which editing access
     /// gives. Other callers get 403, including read-only and commenting access. An anonymous caller and a file in a
     /// third-party storage also get 403. The call is read-only. If no file has this id, the call returns 404. To show
-    /// the changes of an entry, use `GET api/2.0/files/file/{fileId}/edit/diff`. To restore an entry, use
+    /// the changes of a version, use `GET api/2.0/files/file/{fileId}/edit/diff`. To restore a version, use
     /// `POST api/2.0/files/file/{fileId}/restoreversion`.
     /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
@@ -615,7 +616,7 @@ public abstract class FilesController<T>(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The editing revisions of the file, oldest first", typeof(IAsyncEnumerable<EditHistoryDto>))]
-    [SwaggerResponse(403, "The caller may not read the history of the file, as with an anonymous caller, read-only or commenting access, or a file in a third-party storage, or the file is an encrypted file of a private room")]
+    [SwaggerResponse(403, "The caller may not read the history of the file (an anonymous caller, read-only or commenting access), or the file lies in a third-party storage, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
     [AllowAnonymous]
     [HttpGet("file/{fileId}/edit/history")]
@@ -758,7 +759,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(200, "The editing revisions of the file after the restore", typeof(IAsyncEnumerable<EditHistoryDto>))]
     [SwaggerResponse(400, "The version is missing or is already the current one, `url` is not an absolute address, or the document service refuses to convert the content at `url`")]
     [SwaggerResponse(402, "The restored content does not fit into the storage quota")]
-    [SwaggerResponse(403, "The caller may not change the version history of the file, the file is locked by somebody else, or, with `url`, may not edit the file or the file is being edited")]
+    [SwaggerResponse(403, "The caller may not change the version history of the file, the file is locked by somebody else, or, with `url`, the caller may not edit the file or the file is being edited")]
     [SwaggerResponse(404, "The file id or the requested version resolves to nothing")]
     [SwaggerResponse(502, "With `url`, the address did not answer or answered with an error, or the document service failed to convert the content")]
     [AllowAnonymous]
@@ -874,7 +875,7 @@ public abstract class FilesController<T>(
     [ApiExplorerSettings(IgnoreApi = true)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "Updated file information", typeof(FileDto<int>))]
-    [SwaggerResponse(403, "You do not have enough permissions to edit the file")]
+    [SwaggerResponse(403, "The caller may not edit the file")]
     [SwaggerResponse(404, "File not found")]
     [HttpPut("{fileId}/update")]
     public async Task<FileDto<T>> UpdateFileStreamFromForm(FileStreamRequestDto<T> inDto)
@@ -898,17 +899,18 @@ public abstract class FilesController<T>(
     /// `expirationDate` is over 10 years ahead. If no file has this id, the call returns 404. The address is in
     /// `sharedTo.shareLink`. To change the link, use `PUT api/2.0/files/file/{id}/links`. On an item of a private room, a
     /// link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. It may also carry `linkSecretWraps`, the
-    /// link's secret wrapped for the room owner and room managers. Such a link reads only and takes `passwordRequired`
-    /// instead of `password`. A new link without `passwordRequired` asks for a password. Only a file link with
-    /// `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
-    /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
-    /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers create links. Other
-    /// callers get 403. Such a link without key fields also returns 403. One with other access or with `denyDownload` also
-    /// returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the
-    /// portal setting for them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts
-    /// downloading also close them. Then the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
-    /// base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A
-    /// wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400.
+    /// link's secret wrapped for the room owner and room managers. Such a link is read-only and takes
+    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. Only a file
+    /// link with `expirationDate` may set `passwordRequired` to false. On other items, the call ignores
+    /// `passwordRequired`, `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof,
+    /// through `POST api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers
+    /// create links. Other callers get 403. Such a link without key fields also returns 403. One with other access or
+    /// with `denyDownload` also returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such
+    /// links are closed while the portal setting for them or the encrypted rooms app is off. An archived room and a
+    /// Virtual Data Room that restricts downloading also close them. Then the call returns 403. It returns 400 if
+    /// `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also
+    /// returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for anybody but the room owner and
+    /// room managers also returns 400.
     /// </remarks>
     /// <summary>
     /// Create the file primary external link
@@ -1019,7 +1021,7 @@ public abstract class FilesController<T>(
     /// the link as it is. If no file has this id, the call returns 404. On an item of a private room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A
     /// change of a link may leave them out. It may send only `linkSecretWraps`, to add a manager's wrap of the link's
     /// secret. A new password sends a new `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a
-    /// link reads only and takes `passwordRequired` instead of `password`. A new link without `passwordRequired` asks
+    /// link is read-only and takes `passwordRequired` instead of `password`. A new link without `passwordRequired` asks
     /// for a password. A changed link keeps its value, and only new key fields may change it. Only a file link with
     /// `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
     /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
@@ -1033,7 +1035,7 @@ public abstract class FilesController<T>(
     /// returns 400. A wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400. A
     /// new `linkId` that belongs to a user, a group, or another link also returns 400. A changed link with another
     /// `linkPublicKey` also returns 400. A changed `passwordRequired` without new key fields also returns 400. A change
-    /// that meets a revocation of the link under way returns 404. A change sent after the revocation sets a new link
+    /// made while the link is being revoked returns 404. A change sent after the revocation sets a new link
     /// under that id.
     /// </remarks>
     /// <summary>
@@ -1346,8 +1348,8 @@ public abstract class FilesController<T>(
 
     /// <remarks>
     /// Stores the file keys that let the named users open a file of an end-to-end encrypted private room. Each entry
-    /// names the account, the public key, and the key encrypted with it. So the portal never gets the plain key. Before
-    /// the call, encrypt the key for each recipient with the public key from `GET
+    /// names the account, the public key, and the key encrypted with it. The portal therefore never gets the plain key.
+    /// Before the call, encrypt the key for each recipient with the public key from `GET
     /// api/2.0/files/file/{fileId}/publickeys`. The call replaces the keys of the named accounts and keeps all other
     /// keys. Requires read access to the file and the right to create content in the room. Other callers get 403. The
     /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also
@@ -1438,7 +1440,7 @@ public class FilesControllerCommon(
     [ApiExplorerSettings(IgnoreApi = true)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "New file information", typeof(FileDto<int>))]
-    [SwaggerResponse(403, "You don't have enough permission to create")]
+    [SwaggerResponse(403, "The caller may not create files in the \"Common\" section")]
     [HttpPost("@common/html")]
     public async Task<FileDto<int>> CreateHtmlFileInCommon(CreateTextOrHtmlFileRequest inDto)
     {

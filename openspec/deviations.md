@@ -1,5 +1,7 @@
 # Known deviations between the specifications and the server
 
+2026-12-25: PG-4, PG-5 and PG-6 added from a reading of the code of the People jobs; no test was written for them.
+
 2026-11-28: PR7, PR8, MD11, FS3, PG-3, A38 and A39 added from the port of the TypeScript tests written since `d462123` (red tests of that day).
 
 Last updated 2026-11-24: the rows whose 500 answers were fixed (D7, SI11, Q1, T2, T4, the taken name of T7, M3, L9, SI9,
@@ -153,6 +155,9 @@ Evidence column:
 | FX6 | files-settings | `setFilesOrder` applies items one at a time with no transaction, so a later item's 403 or 404 leaves earlier items reordered while the caller sees an error. | red by code reading | OPEN |
 | SI4 | storage-and-integrations | A storage migration, if it were started, marks the task failed on failure but leaves the portal status at Migrating. | red by code reading | OPEN |
 | PG-2 | people-and-groups | `updateGroup` takes any non-null `groupName`, so a blank name would be stored while `addGroup` refuses it with 400; `SaveGroupInfoAsync` itself was not read. | red by code reading | OPEN |
+| PG-4 | people-and-groups | `terminateRemove` does not stop the removal: it deletes the progress record, and the job, waiting or running, still deletes the data and the profile. A running job then ends with status Canceled although it deleted them. "Watching and cancelling a data removal" says it cancels the job. | red by code reading | OPEN |
+| PG-5 | people-and-groups | `terminateReassign` and `terminateUserTypeUpdate` that arrive while the job waits for a free worker thread are dropped, so the job runs to its end (the mechanism of F16). "Cancelling a data reassignment" and "Cancelling a type conversion" say they cancel the job. | red by code reading | OPEN |
+| PG-6 | people-and-groups | `startRemove` and `startReassign` accept a caller who administers only the People module and answer 200, but the job of that caller fails: it demands an administrator of the portal or of the Documents module. | red by code reading | OPEN |
 | W6 | billing | Service-limit writes commit to accounting before the audit record and socket event; a late failure answers 500 with the limit already changed. | static | OPEN |
 | W4 | billing | `moveSubscriptionToWallet` compares a price in the request region's currency with a USD wallet balance. | static | OPEN |
 | M6 | data-import | Unreachable RoomAdmin branch: the paid-user socket update never fires for imported Room admins; an imported `Guest` gets no type group. | static | OPEN |
