@@ -72,7 +72,7 @@ public static class CustomHealthCheck
                     tags: ["redis", "services"],
                     timeout: new TimeSpan(0, 0, 15));
 
-                // without Redis its client answers only after SyncTimeout, a minute in redis.json, whatever the limit above says
+                // without Redis the check itself goes on after the limit above, until its client gives up
                 hcBuilder.Services.Configure<HealthCheckServiceOptions>(options =>
                 {
                     var registration = options.Registrations.Single(r => r.Name == "redis");

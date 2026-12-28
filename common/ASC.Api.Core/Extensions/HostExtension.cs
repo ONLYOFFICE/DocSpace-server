@@ -138,7 +138,7 @@ public static class HostExtension
 
             if (warmupState != null)
             {
-                _ = MarkReadyAfterWarmupAsync(warmupState, warmupTasks, totalStart, logger, cancellationToken);
+                _ = MarkReadyAfterWarmupAsync(warmupState, warmupTasks, totalStart, logger, webHost.Lifetime, cancellationToken);
             }
         }
     }
@@ -148,13 +148,15 @@ public static class HostExtension
         List<(string Name, Task Task)> warmupTasks,
         long start,
         ILogger logger,
+        IHostApplicationLifetime lifetime,
         CancellationToken cancellationToken)
     {
         // a failed task is logged where it was started and leaves the service cold, not unready
         var warmup = Task.WhenAll(warmupTasks.Select(warmupTask => warmupTask.Task));
         await warmup.WaitAsync(warmupState.Limit, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-        if (cancellationToken.IsCancellationRequested)
+        // the warm-up tasks end early when the service stops: that must not report it ready
+        if (cancellationToken.IsCancellationRequested || lifetime.ApplicationStopping.IsCancellationRequested)
         {
             return;
         }

@@ -34,13 +34,24 @@
 namespace ASC.Files.Helpers;
 
 /// <summary>
-/// Runs the code of a file creation once before the first user does, who otherwise waits until JIT has compiled it:
-/// the services, the template, the checks, the rows, the answer and the HTTP pipeline.
+/// Runs a part of the code of a file creation once before the first user does, who otherwise waits until JIT has
+/// compiled it. The rest stays cold and is compiled during the first request.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Runs: the construction of the services behind the endpoint, the reading of the template, the settings, the folder
+/// and the access check, the distributed lock, the inserts of EF Core, the answer with its JSON, and the middleware
+/// of a request without credentials.
+/// </para>
+/// <para>
+/// Does not run: a successful authentication, the MVC filters after the authorization, the binding, the controller,
+/// and the service and DAO methods that create the file, whose inserts are repeated here by hand. Neither does what
+/// cannot be taken back: the content in the storage, the audit record and the events.
+/// </para>
+/// <para>
 /// It works in the tenant of the installation-wide settings; only the request of the last step reads a portal, the
-/// one its local address resolves to. The rows are rolled back, which still takes one id of the folders table. What
-/// cannot be taken back is left cold: the content in the storage, the audit record and the events.
+/// one its local address resolves to. The rows are rolled back, which still takes one id of the folders table.
+/// </para>
 /// </remarks>
 public class WarmupFileCreationStartupTask(
     IServiceProvider provider,
@@ -220,7 +231,8 @@ public class WarmupFileCreationStartupTask(
     }
 
     /// <summary>
-    /// Asks this process to create a file without any credentials: the request is refused, after the pipeline has run.
+    /// Asks this process to create a file without any credentials. The request passes the middleware and the routing,
+    /// and the authorization filter, the first one of MVC, refuses it before the other filters and the controller.
     /// </summary>
     private async Task SendAnonymousRequestAsync(CancellationToken cancellationToken)
     {

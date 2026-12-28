@@ -103,6 +103,20 @@ public class WarmupReadinessTests
     }
 
     [Fact]
+    public async Task Ready_ServiceStopsDuringTheWarmup_DoesNotReportReady()
+    {
+        var state = new WarmupState();
+        var warmup = new PendingWarmupTask();
+        await using var host = await RunningHost.StartAsync(services => services.AddSingleton(state).AddSingleton<IStartupTask>(warmup));
+        host.Stopping.Register(() => warmup.End.SetResult());
+
+        await host.StopAsync();
+
+        state.IsReady.Should().BeFalse();
+        host.Log.Should().NotContain(entry => entry.Message.Contains("reports ready"));
+    }
+
+    [Fact]
     public async Task Ready_CheckOfTheServicesFails_Answers503AndLogsIt()
     {
         await using var host = await RunningHost.StartAsync(services => services
@@ -140,6 +154,27 @@ public class WarmupReadinessTests
         status.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
+    [Theory]
+    [InlineData(HealthPath)]
+    [InlineData(ReadyPath)]
+    public async Task HealthEndpoint_ProbeGivesUpBeforeTheCheckEnds_LogsTheFailedChecks(string path)
+    {
+        var deaf = new DeafCheck();
+        await using var host = await RunningHost.StartAsync(services => services
+            .AddHealthChecks()
+            .Add(new HealthCheckRegistration("deaf", _ => new TimeLimitedHealthCheck(deaf), null, ["services"], _hostTimeout * 2))
+            .AddCheck("database", () => HealthCheckResult.Unhealthy(), tags: ["services"]));
+        using var probe = new CancellationTokenSource();
+
+        var status = host.GetStatusAsync(path, probe.Token);
+        await deaf.Started.Task.WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        await probe.CancelAsync();
+
+        await FluentActions.Awaiting(() => status).Should().ThrowAsync<OperationCanceledException>();
+        await WaitUntilAsync(() => Task.FromResult(host.HealthCheckErrors.Any(message => message.Contains("deaf"))), "the log must name the check without an answer");
+        await WaitUntilAsync(() => Task.FromResult(host.HealthCheckErrors.Any(message => message.Contains("database"))), "the results of the other checks must not be lost");
+    }
+
     [Fact]
     public void AddCustomHealthCheck_RedisIsConfigured_ItsCheckIsTimeLimited()
     {
@@ -156,10 +191,12 @@ public class WarmupReadinessTests
         var registration = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Single(r => r.Name == "redis");
 
         registration.Factory(provider).Should().BeOfType<TimeLimitedHealthCheck>();
+        registration.Timeout.Should().Be(TimeSpan.FromSeconds(15), "without a timeout nothing ends the check early");
     }
 
     /// <summary>
-    /// Characterization of the real check and client, with the keys of buildtools/config/redis.json: the reason for <see cref="TimeLimitedHealthCheck"/>.
+    /// Characterization of the real check and client: the reason for <see cref="TimeLimitedHealthCheck"/>. The timeouts
+    /// are shorter than those of buildtools/config/redis.json.
     /// </summary>
     [Fact]
     public async Task RedisHealthCheck_RedisIsNotThere_IgnoresTheCancellationWithoutTheTimeLimit()
@@ -179,11 +216,11 @@ public class WarmupReadinessTests
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
 
         var unlimited = check.CheckHealthAsync(context, cancellation.Token);
-        var limited = () => new TimeLimitedHealthCheck(check).CheckHealthAsync(context, cancellation.Token);
+        var limited = await new TimeLimitedHealthCheck(check).CheckHealthAsync(context, cancellation.Token);
 
-        await limited.Should().ThrowAsync<OperationCanceledException>();
+        limited.Status.Should().Be(HealthStatus.Unhealthy);
         await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
-        unlimited.IsCompleted.Should().BeFalse("the client waits for its SyncTimeout");
+        unlimited.IsCompleted.Should().BeFalse("the check goes on after its cancellation");
     }
 
     [Fact]
@@ -260,10 +297,24 @@ public class WarmupReadinessTests
         }
     }
 
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition, string because)
+    {
+        var start = TimeProvider.System.GetTimestamp();
+        while (!await condition())
+        {
+            TimeProvider.System.GetElapsedTime(start).Should().BeLessThan(_hostTimeout, because);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+    }
+
     private sealed class DeafCheck : IHealthCheck
     {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
         {
+            Started.TrySetResult();
+
             return new TaskCompletionSource<HealthCheckResult>().Task;
         }
     }
@@ -331,28 +382,40 @@ public class WarmupReadinessTests
             return new RunningHost(app, run, new HttpClient { BaseAddress = new Uri(app.Urls.Single()) }, logs);
         }
 
-        public async Task<HttpStatusCode> GetStatusAsync(string path)
+        public CancellationToken Stopping => app.Lifetime.ApplicationStopping;
+
+        public Task<HttpStatusCode> GetStatusAsync(string path)
         {
-            using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+            return GetStatusAsync(path, TestContext.Current.CancellationToken);
+        }
+
+        public async Task<HttpStatusCode> GetStatusAsync(string path, CancellationToken cancellationToken)
+        {
+            using var response = await client.GetAsync(path, cancellationToken);
 
             return response.StatusCode;
         }
 
-        public async Task WaitUntilReadyAsync()
+        public Task WaitUntilReadyAsync()
         {
-            var start = TimeProvider.System.GetTimestamp();
-            while (await GetStatusAsync(ReadyPath) != HttpStatusCode.OK)
+            return WaitUntilAsync(async () => await GetStatusAsync(ReadyPath) == HttpStatusCode.OK, "the service must become ready");
+        }
+
+        public async Task StopAsync()
+        {
+            // the end of the run disposes the host
+            if (!run.IsCompleted)
             {
-                TimeProvider.System.GetElapsedTime(start).Should().BeLessThan(_hostTimeout, "the service must become ready");
-                await Task.Delay(50, TestContext.Current.CancellationToken);
+                app.Lifetime.StopApplication();
             }
+
+            await run.WaitAsync(_hostTimeout);
         }
 
         public async ValueTask DisposeAsync()
         {
             client.Dispose();
-            app.Lifetime.StopApplication();
-            await run.WaitAsync(_hostTimeout);
+            await StopAsync();
         }
     }
 }

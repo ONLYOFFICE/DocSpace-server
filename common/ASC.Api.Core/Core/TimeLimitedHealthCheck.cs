@@ -34,12 +34,21 @@
 namespace ASC.Api.Core.Core;
 
 /// <summary>
-/// Ends a check at the timeout of its registration, even if the client behind the check ignores the cancellation.
+/// Ends a check at the timeout of its registration, or when the request that asked for it is aborted, even if the
+/// client behind the check ignores the cancellation. It is a failed check then, not an exception: that would drop
+/// the results of all checks of an aborted request, and nothing would be logged.
 /// </summary>
 public class TimeLimitedHealthCheck(IHealthCheck check) : IHealthCheck
 {
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        return check.CheckHealthAsync(context, cancellationToken).WaitAsync(cancellationToken);
+        try
+        {
+            return await check.CheckHealthAsync(context, cancellationToken).WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return new HealthCheckResult(context.Registration.FailureStatus, "No answer before the time limit or the end of the request", exception);
+        }
     }
 }
