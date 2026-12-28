@@ -61,6 +61,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
     // the last finished attempt, or the first one while it still runs
     private volatile Task _initializeTask;
+    private readonly WarningThrottle _initializeThrottle = new();
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
     private readonly SemaphoreSlim _recreateSemaphore = new(1, 1);
     private static readonly TimeSpan _initialRecreateDelay = TimeSpan.FromSeconds(1);
@@ -167,7 +168,10 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
             }
             catch (Exception ex)
             {
-                _logger.WarningCouldNotInitialize(delay.TotalSeconds, ex);
+                if (_initializeThrottle.ShouldLog())
+                {
+                    _logger.WarningCouldNotInitialize(delay.TotalSeconds, ex);
+                }
             }
 
             if (!await WaitBeforeRetryAsync(delay))
