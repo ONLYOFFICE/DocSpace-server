@@ -463,6 +463,7 @@ already imported is undone.
 
 - **WHEN** the owner calls `cancelMigration` while the parse waits for a free thread of the worker
 - **THEN** the system answers 200, the parse is removed from the queue and does not run
+- **AND** if the message of the cancel does not reach the process that holds the parse, `getMigrationStatus` is empty for a time and the parse still runs
 
 #### Scenario: Stopped while unpacking
 
