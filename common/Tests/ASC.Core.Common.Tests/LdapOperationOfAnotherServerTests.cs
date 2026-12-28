@@ -39,8 +39,8 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public sealed class LdapOperationOfAnotherServerTests : IDisposable
 {
-    /// <summary>A process id this machine does not have, as the id of a process of another server is.</summary>
-    private const int ProcessOfAnotherServer = int.MaxValue;
+    /// <summary>An instance id other than the one of this process, as a job on another server has.</summary>
+    private const int InstanceOfAnotherServer = int.MaxValue;
 
     private readonly FusionCache _cache = ServiceHybridCache.Create();
 
@@ -55,7 +55,7 @@ public sealed class LdapOperationOfAnotherServerTests : IDisposable
         var queue = CreateQueue();
         var job = new LdapOperationJob { TenantId = 2 };
         await queue.EnqueueTask(job);
-        job.InstanceId = ProcessOfAnotherServer;
+        job.InstanceId = InstanceOfAnotherServer;
         await job.PublishChanges();
 
         await new LdapSaveSyncOperation(null!, new SingleQueueFactory(queue)).ToLdapOperationStatus(1);
@@ -109,7 +109,7 @@ public sealed class LdapOperationOfAnotherServerTests : IDisposable
     {
         var job = new LdapOperationJob { TenantId = 1, Percentage = 40 };
         await queue.EnqueueTask(job);
-        job.InstanceId = ProcessOfAnotherServer;
+        job.InstanceId = InstanceOfAnotherServer;
         job.Status = status;
         await job.PublishChanges();
 
