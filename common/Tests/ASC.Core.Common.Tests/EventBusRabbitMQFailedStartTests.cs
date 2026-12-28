@@ -250,7 +250,26 @@ public sealed class EventBusRabbitMQFailedStartTests
         logger.Warnings.Should().ContainSingle(warning => warning.Contains("could not recreate consumer channel"));
     }
 
-    private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection, ILogger<EventBusRabbitMQ>? logger = null, int retryCount = 5)
+    [Fact]
+    public async Task SubscribeAsync_BrokerKeepsRefusingTheConsumerOfAnotherEvent_FailsInsteadOfWaitingForIt()
+    {
+        var consuming = new FakeChannel();
+        var opened = 0;
+        var connection = new LateBrokerConnection(() => Task.FromResult(++opened == 1 ? consuming.Channel : new FakeChannel(nameof(IChannel.QueueDeclareAsync)).Channel));
+        connection.BringBrokerUp();
+        await using var bus = CreateBus(connection, recreationWait: TimeSpan.FromMilliseconds(500));
+        await bus.SubscribeAsync<TestEvent, TestEventHandler>();
+        consuming.Close(_channelError);
+        await consuming.Consumer!.HandleChannelShutdownAsync(consuming.Channel, _channelError);
+        (await Polling.PollAsync(() => opened >= 2, _patience)).Should().BeTrue();
+
+        var subscribing = bus.SubscribeAsync<OtherTestEvent, OtherTestEventHandler>();
+
+        (await Polling.PollAsync(() => subscribing.IsCompleted, _patience)).Should().BeTrue();
+        subscribing.Exception!.InnerException.Should().BeOfType<TimeoutException>();
+    }
+
+    private static EventBusRabbitMQ CreateBus(IRabbitMQPersistentConnection connection, ILogger<EventBusRabbitMQ>? logger = null, int retryCount = 5, TimeSpan? recreationWait = null)
     {
         return new EventBusRabbitMQ(
             connection,
@@ -260,7 +279,10 @@ public sealed class EventBusRabbitMQFailedStartTests
             // the real one would freeze the process-wide protobuf model that ProtoContractSubTypesTests still has to extend
             DefaultResultProxy<IIntegrationEventSerializer>.Create(),
             "test_queue",
-            retryCount);
+            retryCount)
+        {
+            RecreationWait = recreationWait ?? TimeSpan.FromSeconds(10)
+        };
     }
 
     [ProtoBuf.ProtoContract]
@@ -269,6 +291,17 @@ public sealed class EventBusRabbitMQFailedStartTests
     private sealed class TestEventHandler : ASC.EventBus.Abstractions.IIntegrationEventHandler<TestEvent>
     {
         public Task Handle(TestEvent @event)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    [ProtoBuf.ProtoContract]
+    public sealed record OtherTestEvent() : IntegrationEvent(Guid.NewGuid(), 1);
+
+    private sealed class OtherTestEventHandler : ASC.EventBus.Abstractions.IIntegrationEventHandler<OtherTestEvent>
+    {
+        public Task Handle(OtherTestEvent @event)
         {
             return Task.CompletedTask;
         }

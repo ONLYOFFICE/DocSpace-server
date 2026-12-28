@@ -67,7 +67,6 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     private readonly SemaphoreSlim _recreateSemaphore = new(1, 1);
     private static readonly TimeSpan _initialRecreateDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _maxRecreateDelay = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan _disposeRecreationWait = TimeSpan.FromSeconds(10);
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly ConcurrentBag<IChannel> _publisherChannelPool = [];
     private int _pooledPublisherChannelCount;
@@ -79,6 +78,11 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     private static readonly ResiliencePropertyKey<Guid> _eventIdPropertyKey = new("event-id");
 
     private static ConcurrentDictionary<Guid, byte[]> _rejectedEvents;
+
+    /// <summary>
+    /// How long a new subscription and a stop wait for a recreation of the consumer that is under way.
+    /// </summary>
+    public TimeSpan RecreationWait { get; init; } = TimeSpan.FromSeconds(10);
 
     public EventBusRabbitMQ(IRabbitMQPersistentConnection persistentConnection,
                             ILogger<EventBusRabbitMQ> logger,
@@ -361,7 +365,11 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     // a refused binding or consume closes the channel before there is a consumer to bring it back; a channel lost with its connection is left to automatic recovery
     private async Task ReplaceRefusedChannelAsync()
     {
-        await _recreateSemaphore.WaitAsync(_disposeCts.Token);
+        if (!await _recreateSemaphore.WaitAsync(RecreationWait, _disposeCts.Token))
+        {
+            // a recreation repeats for as long as the broker refuses the channel
+            throw new TimeoutException("The consumer channel of the event bus is still being recreated");
+        }
 
         try
         {
@@ -442,7 +450,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         // until the connection goes; stop its backoff and wait for it, but never hold the shutdown for long
         await _disposeCts.CancelAsync();
 
-        var recreationDone = await _recreateSemaphore.WaitAsync(_disposeRecreationWait);
+        var recreationDone = await _recreateSemaphore.WaitAsync(RecreationWait);
 
         try
         {
