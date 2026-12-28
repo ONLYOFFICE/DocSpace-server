@@ -45,10 +45,11 @@ public class StartBackupS3ServiceUrlTests(
     : BackupFunctionalTestBase(fixture)
 {
     /// <summary>
-    /// Bug 86280: the request was accepted with 200, the backup service dialled the address, and the job error gave the
+    /// Bug 86280: the request is accepted with 200, the backup service dials the address, and the job error gives the
     /// host and port back (<c>Connection refused (127.0.0.1:1)</c>).
     /// </summary>
     [Theory]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86280")]
     [InlineData("http://127.0.0.1:1/")]
     [InlineData("http://127.0.0.1:2/")]

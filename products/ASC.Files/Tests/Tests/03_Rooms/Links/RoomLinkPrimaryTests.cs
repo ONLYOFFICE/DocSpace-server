@@ -237,6 +237,7 @@ public class RoomLinkPrimaryTests(
     /// unconditional "a revoked primary link stays revoked" rule of the 81807 fix for folders.
     /// </remarks>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84873")]
     public async Task RevokePrimaryLink_CustomRoomTheWayTheUiDoes_LinkCanBeReadAgain()
     {

@@ -106,9 +106,11 @@ public class SocketFolderEventsTests(AspireAppFixture fixture) : SocketTestBase(
     /// <summary>
     /// <c>DELETE files/recent</c> is documented to change nothing for a folder id, because Recent lists files only. But
     /// <c>DeleteFromRecentAsync</c> tells the caller's client that the folder was deleted from its real parent, which
-    /// takes a folder that still exists off the open list. Red while it does: what to do about it is not decided yet.
+    /// takes a folder that still exists off the open list. Red while it does.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86021")]
     public async Task DeleteRecent_WithAFolderId_DoesNotTakeTheFolderOffItsParentList()
     {
         await _filesClient.Authenticate(Owner);

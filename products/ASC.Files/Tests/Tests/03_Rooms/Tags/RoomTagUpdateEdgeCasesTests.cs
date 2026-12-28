@@ -163,7 +163,7 @@ public class RoomTagUpdateEdgeCasesTests(
     }
 
     /// <remarks>
-    /// Bug 82374, closed as by-design for the same reason as bug 81682 on create: <c>files_tag.name</c>
+    /// Bug 82374, for the same reason as bug 81682 on create (characters outside the BMP are not supported, support needs a database schema change): <c>files_tag.name</c>
     /// is a <c>utf8</c> column, which cannot hold a character outside the Basic Multilingual Plane.
     /// Cyrillic and other BMP Unicode are accepted (see the Cyrillic test above); a rename to an emoji
     /// is refused, and the old name must survive the refusal.

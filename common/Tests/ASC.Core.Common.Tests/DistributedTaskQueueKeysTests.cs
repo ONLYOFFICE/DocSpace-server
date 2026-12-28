@@ -255,6 +255,39 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
         (await queue.LoadKeysFromCache()).Should().Equal([first, second]);
     }
 
+    [Fact]
+    public async Task GetAllTasks_DistributedLevelCannotBeRead_AnswersAnEmptyQueue()
+    {
+        // the reader is another process: nothing of the queue is in its memory
+        var distributed = new SwitchableDistributedCache();
+        using var cacheOfWriter = CreateCacheOver(distributed);
+        using var cacheOfReader = CreateCacheOver(distributed);
+        var id = await CreateQueue(cache: cacheOfWriter).PublishTask(new ASC.Common.Threading.DistributedTask());
+        var reader = CreateQueue(cache: cacheOfReader);
+
+        distributed.FailReads = true;
+        var duringOutage = await reader.GetAllTasks();
+        distributed.FailReads = false;
+        var afterOutage = await reader.GetAllTasks();
+
+        duringOutage.Should().BeEmpty("the cache takes a failed read for a missing value and does not throw");
+        afterOutage.Select(t => t.Id).Should().Equal([id]);
+    }
+
+    [Fact]
+    public async Task GetAllTasks_RecordCannotBeDeserialized_Throws()
+    {
+        var distributed = new SwitchableDistributedCache();
+        using var cacheOfWriter = CreateCacheOver(distributed);
+        using var cacheOfReader = CreateCacheOver(distributed);
+        var id = await CreateQueue(cache: cacheOfWriter).PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        distributed.UnreadableKeyEnd = id;
+        var read = async () => await CreateQueue(cache: cacheOfReader).GetAllTasks();
+
+        await read.Should().ThrowAsync<Exception>("a record that cannot be read reaches the caller of the queue, unlike an outage");
+    }
+
     private static DefaultDistributedTaskQueueFactory CreateFactory(FusionCache cache)
     {
         var services = new ServiceCollection();
@@ -316,6 +349,9 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
 
         public bool FailReads { get; set; }
 
+        /// <summary>The end of the key whose value is answered as bytes no serializer reads.</summary>
+        public string? UnreadableKeyEnd { get; set; }
+
         public DateTimeOffset ExpirationOf(string keyEnd)
         {
             return _expirations.Single(e => e.Key.EndsWith(keyEnd, StringComparison.Ordinal)).Value;
@@ -328,6 +364,11 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
 
         public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
         {
+            if (UnreadableKeyEnd is not null && key.EndsWith(UnreadableKeyEnd, StringComparison.Ordinal))
+            {
+                return Task.FromResult<byte[]?>([0xFF, 0xFE, 0xFD]);
+            }
+
             return FailReads ? throw new InvalidOperationException("the distributed level does not answer") : _inner.GetAsync(key, token);
         }
 

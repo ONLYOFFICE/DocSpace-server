@@ -253,7 +253,27 @@ public class BaseTest(
         command.Parameters.AddWithValue("@tenant", TenantId);
         command.Parameters.AddWithValue("@link", linkId.ToString());
 
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the link has one record");
+        (await ExecuteWithDeadlockRetryAsync(command)).Should().Be(1, "the link has one record");
+    }
+
+    private const int DeadlockAttempts = 5;
+
+    /// <summary>
+    /// Runs one statement outside a transaction and returns the rows it changed. The classes that run in parallel write to the same tables, and a statement that loses a deadlock to one of them is rolled back whole, so it is run again, up to <see cref="DeadlockAttempts"/> times in all.
+    /// </summary>
+    protected static async Task<int> ExecuteWithDeadlockRetryAsync(MySqlConnector.MySqlCommand command)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            }
+            catch (MySqlConnector.MySqlException exception) when (exception.ErrorCode == MySqlConnector.MySqlErrorCode.LockDeadlock && attempt < DeadlockAttempts)
+            {
+                await Task.Delay(100 * attempt, TestContext.Current.CancellationToken);
+            }
+        }
     }
 
     /// <summary>
@@ -806,4 +826,40 @@ public class BaseTest(
 
         return entries;
     }
+
+    /// <summary>
+    /// The writers of the audit: the readers <c>MessageSenderService</c> hands events to in turn, 7 for a paid portal and
+    /// 3 for the others at the default <c>messaging:maxDegreeOfParallelism</c> of 10. Each writes its share in order.
+    /// </summary>
+    protected const int AuditWriters = 7;
+
+    /// <summary>
+    /// Sends <see cref="AuditWriters"/> marked actions in a row and waits for all of them in the audit. Markers in a row
+    /// reach every writer unless events of other portals come between them; once all are written, so is every event
+    /// handed to the writers before them. The event of the call under test is sent without waiting
+    /// (<c>MessageService</c>), so one that reaches the bus after the first marker is not covered.
+    /// </summary>
+    protected async Task WriteAuditMarkersAsync(Func<Task> send, Func<AuditEventDto, bool> isMarker)
+    {
+        var before = (await ReadAuditAsync()).Count(isMarker);
+
+        for (var i = 0; i < AuditWriters; i++)
+        {
+            await send();
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        int written;
+
+        while ((written = (await ReadAuditAsync()).Count(isMarker) - before) < AuditWriters && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        written.Should().BeGreaterThanOrEqualTo(AuditWriters, "every marker has to be written before the audit is read");
+    }
+
+    /// <summary>The latest 100 audit events of the portal.</summary>
+    protected async Task<List<AuditEventDto>> ReadAuditAsync() =>
+        (await _auditTrailDataApi.GetAuditEventsByFilterAsync(count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [];
 }
