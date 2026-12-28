@@ -139,9 +139,32 @@ public sealed class BackupWorkerLookupTests
         stand.Jobs.Should().Equal(cancelled, next);
     }
 
-    private static StartBackupRequest CreateRequest(bool dump)
+    [Fact]
+    public async Task Stop_BackupsOfThisWorkerAndOfAnotherOne_OnlyItsOwnAreCancelled()
     {
-        return new StartBackupRequest { TenantId = Portal, Dump = dump, StorageParams = [] };
+        await using var stand = await Stand.StartAsync(maxThreadsCount: 1);
+        var other = await stand.PublishBackupAsync(dump: false, ASC.Common.Threading.DistributedTaskQueue<BackupProgressItem>.INSTANCE_ID + 1);
+        var running = await stand.StartBackupAsync(dump: true);
+        var waiting = await stand.EnqueueBackupAsync(dump: false, Portal + 1);
+        var sent = stand.RecordCancels();
+
+        await stand.Worker.StopAsync(TestContext.Current.CancellationToken);
+
+        sent.Should().OnlyContain(message => message.CancelRequested);
+        sent.Select(message => message.Id).Distinct().Should().BeEquivalentTo(running.Id, waiting.Id);
+        (await stand.PeekAsync(other)).Should().NotBeNull();
+        (await stand.PeekAsync(waiting)).Should().BeNull();
+    }
+
+    [Fact]
+    public void InstanceId_IsNotTheProcessIdAlone()
+    {
+        ASC.Common.Threading.DistributedTaskQueue<BackupProgressItem>.INSTANCE_ID.Should().NotBe(Environment.ProcessId, "two containers often have the same one");
+    }
+
+    private static StartBackupRequest CreateRequest(bool dump, int tenantId = Portal)
+    {
+        return new StartBackupRequest { TenantId = tenantId, Dump = dump, StorageParams = [] };
     }
 
     private sealed class Stand : IAsyncDisposable
@@ -170,18 +193,41 @@ public sealed class BackupWorkerLookupTests
 
         public List<Job> Jobs { get; } = [];
 
-        public static async Task<Stand> StartAsync()
+        public static async Task<Stand> StartAsync(int maxThreadsCount = 3)
         {
-            return new Stand(await RunningTaskQueue<BackupProgressItem>.StartAsync(maxThreadsCount: 3));
+            return new Stand(await RunningTaskQueue<BackupProgressItem>.StartAsync(maxThreadsCount));
         }
 
         public async Task<Job> StartBackupAsync(bool dump)
         {
-            await Worker.StartBackupAsync(CreateRequest(dump));
-            var job = Jobs[^1];
+            var job = await EnqueueBackupAsync(dump);
             await job.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
 
             return job;
+        }
+
+        /// <summary>Hands a backup to the worker and does not wait for a thread to take it.</summary>
+        public async Task<Job> EnqueueBackupAsync(bool dump, int tenantId = Portal)
+        {
+            await Worker.StartBackupAsync(CreateRequest(dump, tenantId));
+
+            return Jobs[^1];
+        }
+
+        /// <summary>The record of a backup that another process keeps: this one has no job for it.</summary>
+        public async Task<Job> PublishBackupAsync(bool dump, int instanceId)
+        {
+            await Worker.StartBackupAsync(CreateRequest(dump), enqueueTask: false);
+            var job = Jobs[^1];
+            job.InstanceId = instanceId;
+            await _running.Queue.PublishTask(job);
+
+            return job;
+        }
+
+        public Task<BackupProgressItem> PeekAsync(Job job)
+        {
+            return _running.Queue.PeekTask(job.Id);
         }
 
         public async Task<(Job Cancelled, Job Next)> StartNextAndEndCancelledAsync(bool dump)
