@@ -125,11 +125,11 @@ public class BackupWorker(
             BackupProgressItem item = null;
             if (request.Dump)
             {
-                item = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.Dump);
+                item = await FindBackupAsync(t => t.Dump);
             }
             else
             {
-                item = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == request.TenantId && !t.Dump);
+                item = await FindBackupAsync(t => t.TenantId == request.TenantId && !t.Dump);
             }
             if (item is { IsCompleted: true })
             {
@@ -171,7 +171,7 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            var item = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == schedule.TenantId);
+            var item = await FindBackupAsync(t => t.TenantId == schedule.TenantId);
 
             if (item is { IsCompleted: true })
             {
@@ -218,11 +218,24 @@ public class BackupWorker(
         await _backupProgressQueue.DequeueTask(item.Id);
     }
 
+    /// <summary>
+    /// The backup that has not ended or, without one, the one started last. A cancelled job writes its outcome after
+    /// <see cref="CancelBackupAsync"/> has removed its record, so that record can stand next to the one of a newer backup.
+    /// </summary>
+    private async Task<BackupProgressItem> FindBackupAsync(Func<BackupProgressItem, bool> predicate)
+    {
+        return (await _backupProgressQueue.GetAllTasks())
+            .Where(predicate)
+            .OrderBy(t => t.IsCompleted)
+            .ThenByDescending(t => t.CreatedOn)
+            .FirstOrDefault();
+    }
+
     public async Task<BackupProgress> GetBackupProgressAsync(int tenantId)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            return ToBackupProgress((await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => !t.Dump && t.TenantId == tenantId && t.BackupProgressItemType == BackupProgressItemType.Backup));
+            return ToBackupProgress(await FindBackupAsync(t => !t.Dump && t.TenantId == tenantId && t.BackupProgressItemType == BackupProgressItemType.Backup));
         }
     }
 
@@ -230,7 +243,7 @@ public class BackupWorker(
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
-            return ToBackupProgress((await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.Dump && t.BackupProgressItemType == BackupProgressItemType.Backup));
+            return ToBackupProgress(await FindBackupAsync(t => t.Dump && t.BackupProgressItemType == BackupProgressItemType.Backup));
         }
     }
 

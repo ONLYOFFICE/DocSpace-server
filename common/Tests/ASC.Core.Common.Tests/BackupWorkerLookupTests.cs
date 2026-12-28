@@ -1,0 +1,205 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// The backup the worker finds when the job of a cancelled one ends after the next backup has started.
+/// </summary>
+public sealed class BackupWorkerLookupTests
+{
+    private const int Portal = 1;
+
+    private static readonly TimeSpan _deadline = TimeSpan.FromSeconds(10);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetProgress_CancelledJobEndsWhileTheNextBackupRuns_TheRunningOneIsShown(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var (_, next) = await stand.StartNextAndEndCancelledAsync(dump);
+
+        var progress = await stand.GetProgressAsync(dump);
+
+        progress.TaskId.Should().Be(next.Id);
+        progress.IsCompleted.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetProgress_CancelledJobEndsAfterTheNextBackupHasEnded_TheNextOneIsShown(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var cancelled = await stand.StartBackupAsync(dump);
+        await stand.Worker.CancelBackupAsync(Portal);
+        var next = await stand.StartBackupAsync(dump);
+        await stand.EndAsync(next, DistributedTaskStatus.Completed);
+        await stand.EndAsync(cancelled, DistributedTaskStatus.Canceled);
+
+        var progress = await stand.GetProgressAsync(dump);
+
+        progress.TaskId.Should().Be(next.Id);
+        progress.Status.Should().Be(DistributedTaskStatus.Completed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartScheduledBackup_CancelledJobEndedWhileTheNextBackupRuns_NoOtherBackupIsMade(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var (cancelled, next) = await stand.StartNextAndEndCancelledAsync(dump);
+
+        await stand.Worker.StartScheduledBackupAsync(new BackupSchedule { TenantId = Portal, Dump = dump, StorageParams = "{}" }, 0, default);
+
+        stand.Jobs.Should().Equal(cancelled, next);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartBackup_FromTheApiWhileTheNextBackupRuns_ItIsReturnedAndNothingIsPublished(bool dump)
+    {
+        await using var stand = await Stand.StartAsync();
+        var (cancelled, next) = await stand.StartNextAndEndCancelledAsync(dump);
+
+        var progress = await stand.Worker.StartBackupAsync(CreateRequest(dump), enqueueTask: false);
+
+        progress.TaskId.Should().Be(next.Id);
+        stand.Jobs.Should().Equal(cancelled, next);
+    }
+
+    private static StartBackupRequest CreateRequest(bool dump)
+    {
+        return new StartBackupRequest { TenantId = Portal, Dump = dump, StorageParams = [] };
+    }
+
+    private sealed class Stand : IAsyncDisposable
+    {
+        private readonly RunningTaskQueue<BackupProgressItem> _running;
+        private readonly ServiceProvider _provider;
+
+        private Stand(RunningTaskQueue<BackupProgressItem> running)
+        {
+            _running = running;
+            _provider = new ServiceCollection().AddTransient<BackupProgressItem>(_ =>
+            {
+                var job = new Job();
+                Jobs.Add(job);
+
+                return job;
+            }).BuildServiceProvider();
+
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["web:temp"] = Path.GetTempPath() })
+                .Build();
+            Worker = new BackupWorker(new FactoryOf(running.Queue), _provider, new TempPath(null, configuration), new InMemoryLockProvider(), NullLogger<BackupWorker>.Instance);
+        }
+
+        public BackupWorker Worker { get; }
+
+        public List<Job> Jobs { get; } = [];
+
+        public static async Task<Stand> StartAsync()
+        {
+            return new Stand(await RunningTaskQueue<BackupProgressItem>.StartAsync(maxThreadsCount: 3));
+        }
+
+        public async Task<Job> StartBackupAsync(bool dump)
+        {
+            await Worker.StartBackupAsync(CreateRequest(dump));
+            var job = Jobs[^1];
+            await job.Started.WaitAsync(_deadline, TestContext.Current.CancellationToken);
+
+            return job;
+        }
+
+        public async Task<(Job Cancelled, Job Next)> StartNextAndEndCancelledAsync(bool dump)
+        {
+            var cancelled = await StartBackupAsync(dump);
+            await Worker.CancelBackupAsync(Portal);
+            var next = await StartBackupAsync(dump);
+            await EndAsync(cancelled, DistributedTaskStatus.Canceled);
+
+            return (cancelled, next);
+        }
+
+        public async Task EndAsync(Job job, DistributedTaskStatus expected)
+        {
+            job.Release();
+            (await _running.WaitForEndAsync(job)).Should().Equal(expected);
+        }
+
+        public Task<BackupProgress> GetProgressAsync(bool dump)
+        {
+            return dump ? Worker.GetDumpBackupProgressAsync() : Worker.GetBackupProgressAsync(Portal);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Jobs.ForEach(job => job.Release());
+            await _running.DisposeAsync();
+            await _provider.DisposeAsync();
+        }
+    }
+
+    private sealed class Job : BackupProgressItem
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Started => _started.Task;
+
+        public void Release()
+        {
+            _released.TrySetResult();
+        }
+
+        protected override async Task DoJob()
+        {
+            _started.TrySetResult();
+            await _released.Task;
+            IsCompleted = true;
+        }
+    }
+
+    private sealed class FactoryOf(ASC.Common.Threading.DistributedTaskQueue<BackupProgressItem> queue) : ASC.Common.Threading.IDistributedTaskQueueFactory
+    {
+        public ASC.Common.Threading.DistributedTaskQueue<T> CreateQueue<T>() where T : ASC.Common.Threading.DistributedTask
+        {
+            return (queue as ASC.Common.Threading.DistributedTaskQueue<T>)!;
+        }
+    }
+}
