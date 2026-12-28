@@ -1592,8 +1592,10 @@ public sealed class OFormRequestManagerTests : IDisposable
         await Task.Delay(TimeSpan.FromMilliseconds(50), token);
         var manager = CreateManager(gallery.Url, cache: restarted);
 
+        var watch = Stopwatch.StartNew();
         var answers = await Task.WhenAll(manager.IsAvailableAsync(), manager.IsAvailableAsync());
 
+        watch.Elapsed.Should().BeGreaterThan(TimeSpan.FromSeconds(2));
         answers.Should().AllBeEquivalentTo(true);
         gallery.CallCount.Should().Be(1);
     }

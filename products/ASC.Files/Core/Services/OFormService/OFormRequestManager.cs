@@ -459,7 +459,7 @@ public class OFormRequestManager(
                     .SetFailSafe(true, _availabilityFailSafe, _unavailableDuration)
                     .SetFactoryTimeouts(TimeSpan.FromMilliseconds(200), _availabilityHardTimeout);
 
-                // Without a limit, a reader with an expired answer in memory waits those 200 ms, any other one the whole check
+                // Without a limit, a reader of a running check waits 200 ms with an expired answer in memory, else until it ends
                 entry.LockTimeout = Timeout.InfiniteTimeSpan;
             });
 
