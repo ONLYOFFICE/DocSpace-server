@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[Collection(nameof(HeldFileKeysCollection))]
 public class FileKeysReplaceRuleTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
     private const int FileKeysSet = 5164;

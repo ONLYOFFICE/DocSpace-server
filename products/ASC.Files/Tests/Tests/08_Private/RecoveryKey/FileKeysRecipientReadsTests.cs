@@ -87,8 +87,6 @@ public class FileKeysRecipientReadsTests(AspireAppFixture fixture) : RecoveryKey
 
         await _filesClient.Authenticate(Owner);
 
-        // The first call fills what the service keeps about the accounts and the room.
-        await CountStatements(roomId, files, outsiders);
         var forOne = await CountStatements(roomId, files, outsiders[..1]);
         var forAll = await CountStatements(roomId, files, outsiders);
 
@@ -135,9 +133,6 @@ public class FileKeysRecipientReadsTests(AspireAppFixture fixture) : RecoveryKey
         }
 
         await _filesClient.Authenticate(creator);
-        // The first calls fill what the service keeps about the accounts and the rooms.
-        await CountStatements(rooms[0], ofEachRoom, recipients, [outsider]);
-        await CountStatements(rooms[0], ofOneRoom, recipients, [outsider]);
         var forOneRoom = await CountStatements(rooms[0], ofOneRoom, recipients, [outsider]);
         var forEachRoom = await CountStatements(rooms[0], ofEachRoom, recipients, [outsider]);
 
@@ -159,8 +154,16 @@ public class FileKeysRecipientReadsTests(AspireAppFixture fixture) : RecoveryKey
         items.EnumerateArray().Should().AllSatisfy(item => Ids(item, "skippedUserIds").Should().BeEquivalentTo(skipped ?? recipients));
     });
 
-    /// <summary>The statements the service sent to the database for <paramref name="call"/>; a folder made in the room marks its end.</summary>
-    private async Task<int> CountStatements(int roomId, Func<Task> call)
+    /// <summary>
+    /// The statements the service sends to the database for <paramref name="call"/>, the least of two equal calls: the first
+    /// fills what the service keeps about the accounts and the rooms, and an entry that expires meanwhile is read again in
+    /// one of them only.
+    /// </summary>
+    private async Task<int> CountStatements(int roomId, Func<Task> call) =>
+        Math.Min(await CountStatementsOnce(roomId, call), await CountStatementsOnce(roomId, call));
+
+    /// <summary>The statements of one <paramref name="call"/>; a folder made in the room marks its end.</summary>
+    private async Task<int> CountStatementsOnce(int roomId, Func<Task> call)
     {
         var since = DateTime.Now;
         var traceId = ActivityTraceId.CreateRandom().ToHexString();

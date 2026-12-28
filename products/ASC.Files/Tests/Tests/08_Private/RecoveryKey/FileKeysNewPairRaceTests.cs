@@ -33,7 +33,11 @@
 
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
-/// <summary>Not run in parallel: xUnit runs it after the parallel collections, so nothing else is running then.</summary>
+/// <summary>
+/// The tests that hold an insert into <c>files_file_keys</c> until another call has written to the table. Not run in
+/// parallel: xUnit runs it after the parallel collections, so no other test creates a trigger on the table meanwhile. MySQL
+/// would queue the other call behind that trigger until the hold ends.
+/// </summary>
 [CollectionDefinition(nameof(HeldFileKeysCollection), DisableParallelization = true)]
 public class HeldFileKeysCollection;
 

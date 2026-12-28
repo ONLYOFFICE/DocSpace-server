@@ -91,8 +91,28 @@ public static partial class ServiceLogs
     /// <summary>The environment variable of the test process that asks for the Monolith stack.</summary>
     public const string MonolithVariable = "DOCSPACE_TEST_MONOLITH";
 
-    /// <summary>The values found, each with the number of lines that hold it.</summary>
+    /// <summary>
+    /// The values found, each with the number of lines that hold it. An archive the service is still writing cannot be
+    /// opened, so the files are then read again, for 30 seconds at most.
+    /// </summary>
     private static async Task<Dictionary<string, int>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            try
+            {
+                return await ReadFilesAsync(service, since, values);
+            }
+            catch (InvalidDataException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(500);
+            }
+        }
+    }
+
+    private static async Task<Dictionary<string, int>> ReadFilesAsync(string service, DateTime since, IReadOnlyCollection<string> values)
     {
         var found = new Dictionary<string, int>();
         var directory = AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath);

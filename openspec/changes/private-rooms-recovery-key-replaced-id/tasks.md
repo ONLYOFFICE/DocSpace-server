@@ -36,7 +36,7 @@ seen red once, in one run, before the code.
 - [x] 4.1 The remarks, the response texts and the field by `.claude/rules/openapi-endpoint-docs.md` and `openapi-dto-docs.md`; the
   document of the Files API with this change only; the rows of `verification.md` of the added and modified requirements, by
   test name. Verify: `python3 .claude/skills/review-branch/scan.py --worktree --gate --base HEAD`
-- [ ] 4.2 Once: a mutation per decision (the check for a missing `id`, the comparison, its place after the `publicKey`, the state of
+- [x] 4.2 Once: a mutation per decision (the check for a missing `id`, the comparison, its place after the `publicKey`, the state of
   the event); then every class of the `RecoveryKey` folder on the final code. Verify: the totals in the commit message
 - [x] 4.3 `openspec validate --all --strict` of version 2.3.0, `openspec validate --specs --no-interactive`,
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`. The operations and

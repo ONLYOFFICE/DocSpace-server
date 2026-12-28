@@ -39,6 +39,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
+[Collection(nameof(HeldFileKeysCollection))]
 public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
     [Fact]
