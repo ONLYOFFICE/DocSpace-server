@@ -154,13 +154,13 @@ public class FoldersControllerInternal(
     /// <remarks>
     /// Returns the state of the history report that the caller started for a folder. Each caller sees only their own
     /// report. Any user with read access to the folder can call it, except a guest. Other callers get 403. For an AI
-    /// project and the folders inside it, the call returns 403. The call is read-only. This is the call to poll
-    /// after `POST api/2.0/files/folder/{folderId}/log/report`. Repeat it
-    /// until `isCompleted` is true. It becomes true however the job ends. If the job fails, `error` gives the reason.
-    /// After a success, `resultFileId`, `resultFileName`, and `resultFileUrl` name the file in "My
-    /// documents". If the caller has no report for this folder, the response is empty. If the folder does not exist,
-    /// the call returns 404. It returns 402 if the login history and audit trail section is turned off for the
-    /// portal.
+    /// project and the folders inside it, the call returns 403. The call is read-only. This is the call to poll after
+    /// `POST api/2.0/files/folder/{folderId}/log/report`. Repeat it until `isCompleted` is true. It becomes true
+    /// however the job ends, so read `status` for the result. If the job fails, `error` gives the reason. After a
+    /// success, `resultFileId`, `resultFileName`, and `resultFileUrl` name the file in "My documents". If the caller
+    /// has no report for this folder, the response is empty. The portal later deletes the record of a finished job. So
+    /// read the file link from the first answer with `isCompleted` true. If the folder does not exist, the call returns
+    /// 404. It returns 402 if the login history and audit trail section is turned off for the portal.
     /// </remarks>
     /// <summary>
     /// Get the folder history report generation status
@@ -187,13 +187,16 @@ public class FoldersControllerInternal(
     }
 
     /// <remarks>
-    /// Stops the history report that the caller started for a folder with
-    /// `POST api/2.0/files/folder/{folderId}/log/report`. Each caller can stop only their own report. Any user with
-    /// read access to the folder can call it, except a guest. Other callers get 403. For an AI project and the
-    /// folders inside it, the call returns 403. The call only queues a request to stop the job and returns no body. To see the task end as cancelled, use
-    /// `GET api/2.0/files/folder/{folderId}/log/report`. If no report runs, the call changes nothing, so you can
-    /// repeat it. A finished report stays, and its file remains in "My documents". If the folder does not exist, the
-    /// call returns 404. It returns 402 if the login history and audit trail section is turned off for the portal.
+    /// Stops the history report that the caller started for a folder with `POST
+    /// api/2.0/files/folder/{folderId}/log/report`. Each caller can stop only their own report. Any user with read
+    /// access to the folder can call it, except a guest. Other callers get 403. For an AI project and the folders
+    /// inside it, the call returns 403. The call only queues a request to stop the job and returns no body. To check,
+    /// use `GET api/2.0/files/folder/{folderId}/log/report`. After the cancellation, it returns an empty response at
+    /// first. A job that was running can then appear there again, with a cancelled `status`. A job that has not started
+    /// yet ignores the call and still saves its file. You can repeat the call. Without a report for this folder, it
+    /// changes nothing. For a finished report, the call deletes only the job record, and the file stays in "My
+    /// documents". If the folder does not exist, the call returns 404. It returns 402 if the login history and audit
+    /// trail section is turned off for the portal.
     /// </remarks>
     /// <summary>
     /// Terminate the folder history report generation
@@ -247,11 +250,11 @@ public class FoldersControllerInternal(
     /// the right to update the results of the form, which a room manager has. Other callers get 403. The call changes
     /// data and queues work. You can repeat it. A repeat during a run returns that run. A later repeat rewrites the same
     /// spreadsheet. If that spreadsheet was deleted or moved, it creates a new one. The call returns the original form
-    /// and the queued job in `task`. In `isNewFile`, it says whether it creates a new spreadsheet or rewrites the
-    /// existing one. The file is not ready yet. Repeat `GET api/2.0/files/file/{fileId}/xlsx` with the ID of the form
-    /// until the task is completed. The call returns 404 if the folder does not exist, holds no completed form, or the
-    /// original form is deleted. It also returns 403 for another kind of folder or room, or a form whose filling is not
-    /// started.
+    /// and the queued job in `task`. The `isNewFile` field tells whether the call creates a new spreadsheet or rewrites
+    /// the existing one. The file is not ready yet. Repeat `GET api/2.0/files/file/{fileId}/xlsx` with the ID of the
+    /// form until the task is completed. The call returns 404 if the folder does not exist, holds no completed form, or
+    /// the original form is deleted. It also returns 403 for another kind of folder or room, or a form whose filling is
+    /// not started.
     /// </remarks>
     /// <summary>
     /// Generate XLSX report by folder
@@ -324,15 +327,15 @@ public abstract class FoldersController<T>(
     /// <remarks>
     /// Creates a folder in the parent folder named in the path. Requires the right to create content in the parent
     /// folder. Other callers get 403. The room manager, a content creator, and the owner of a personal section have
-    /// this right. The call changes data. Do not repeat it. Each call creates one more folder. In portal storage, every
-    /// new folder has the same title. In a connected storage, a taken title gets a free name instead. The portal
+    /// this right. The call changes data. Do not repeat it. Each call creates one more folder. In portal storage, two
+    /// folders can have the same title. In a connected storage, a taken title gets a free name instead. The portal
     /// notifies the room members about each new folder. Take the ID of the new folder from `id`. To upload files into
     /// it, use `POST api/2.0/files/{folderId}/upload`. To create a room, use `POST api/2.0/files/rooms`. The call
     /// returns 400 if the title is empty, has only spaces, or is too long. It returns 403 if the parent does not exist
     /// or is in the archive. It also returns 403 in the Rooms, Forms, and AI agents section roots, which hold only
-    /// rooms. For a string ID that is not a folder of a connected storage, the call returns 404.
-    /// If the folder is in a full connected storage other than SharePoint, the call can return 400.
-    /// The user has to free up space there first.
+    /// rooms. For a string ID that is not a folder of a connected storage, the call returns 404. If the folder is in a
+    /// full connected storage other than SharePoint, the call can return 400. The user has to free up space there
+    /// first.
     /// </remarks>
     /// <summary>
     /// Create a folder
@@ -361,11 +364,12 @@ public abstract class FoldersController<T>(
     /// the response arrives. Repeat `GET api/2.0/files/fileops` until the job has `finished` set to true. Then read its
     /// `error` to see if the deletion failed. If `deleteAfter` is true, `GET api/2.0/files/fileops` does not list the
     /// job after it finishes. By default, the job moves the folder to the trash, where you can restore it. If
-    /// `immediately` is true, the deletion is final. The deletion is always final in the trash and for a private room
-    /// itself. Its subfolders go to the trash. The same applies to the root folder of a connected storage. If a file
-    /// inside is blocked, for example open for editing, the job deletes nothing. The call also returns 403 for a room
-    /// if `immediately` is not true. If the folder does not exist, the call returns 404. To delete several items in one
-    /// call, use `PUT api/2.0/files/fileops/delete`.
+    /// `immediately` is true, the deletion is final. The deletion is always final for a folder in the trash or in a
+    /// connected storage. Deleting the root folder of a storage, or a room in it, only disconnects the storage. The
+    /// deletion of any other room is final, with all its content. By default, a subfolder of a private room, deleted on
+    /// its own, moves to the trash. If a file inside is blocked, for example open for editing, the job deletes nothing.
+    /// The call also returns 403 for a room if `immediately` is not true. If the folder does not exist, the call
+    /// returns 404. To delete several items in one call, use `PUT api/2.0/files/fileops/delete`.
     /// </remarks>
     /// <summary>
     /// Delete a folder
@@ -525,7 +529,7 @@ public abstract class FoldersController<T>(
     /// <path>api/2.0/files/folder/{folderId}</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Folders")]
-    [SwaggerResponse(200, "The folder itself - its title, its parent, the moments it was created and changed, the access the caller has to it, how many items in it are new for them, and the room settings when the folder is a room; nothing about the items it holds", typeof(FolderDto<int>))]
+    [SwaggerResponse(200, "The folder itself: its title, its parent, when it was created and changed, the access the caller has to it, how many items in it are new for them, and the room settings when the folder is a room; nothing about the items it holds", typeof(FolderDto<int>))]
     [SwaggerResponse(401, "An anonymous caller has no external link that grants access to the folder")]
     [SwaggerResponse(403, "The caller may not read this folder")]
     [SwaggerResponse(404, "The folder does not exist, or it is a private room or lies in one while the encrypted rooms app is off")]
@@ -720,17 +724,18 @@ public abstract class FoldersController<T>(
     /// outside public rooms also return 403. If the folder does not exist, the call returns 404. If the primary link was
     /// revoked, the call creates a new one with a new ID. Until then, `GET api/2.0/files/folder/{id}/link` returns 404. On
     /// an item of a private room, a link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. It may also carry
-    /// `linkSecretWraps`, the link's secret wrapped for the room owner and room managers. Such a link reads only and takes
-    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. Only a file
-    /// link with `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
-    /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
-    /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers create links. Other
-    /// callers get 403. Such a link without key fields also returns 403. One with other access or with `denyDownload` also
-    /// returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the
-    /// portal setting for them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts
-    /// downloading also close them. Then the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
-    /// base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A
-    /// wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400.
+    /// `linkSecretWraps`, the link's secret wrapped for the room owner and room managers. Such a link is read-only and
+    /// takes `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. Only
+    /// a file link with `expirationDate` may set `passwordRequired` to false. On other items, the call ignores
+    /// `passwordRequired`, `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof,
+    /// through `POST api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers
+    /// create links. Other callers get 403. Such a link without key fields also returns 403. Such a link with other
+    /// access or with `denyDownload` also returns 403. It also returns 403 if `passwordRequired` is false on any other
+    /// link. Such links are closed while the portal setting for them or the encrypted rooms app is off. They are also
+    /// closed in an archived room or a Virtual Data Room that restricts downloading. In these cases the call returns
+    /// 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
+    /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
+    /// anybody but the room owner and room managers also returns 400.
     /// </remarks>
     /// <summary>
     /// Create the folder primary external link
@@ -738,8 +743,8 @@ public abstract class FoldersController<T>(
     /// <path>api/2.0/files/folder/{id}/link</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The primary external link of the folder", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, or `linkSecretWraps` names anybody but the room owner and room managers")]
-    [SwaggerResponse(403, "The caller may not manage the links of this folder, the access level is not available for links to this folder, the link limit is reached, or the admin restricts external links to public rooms, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
+    [SwaggerResponse(400, "The title or password is longer than 255 characters; the password does not meet the portal password policy; `expirationDate` lies more than 10 years ahead; a key field of a link of a private item has the wrong size or is not canonical base64; such a link carries `password`; or `linkSecretWraps` names anybody but the room owner and room managers")]
+    [SwaggerResponse(403, "The caller may not manage the links of this folder; the access level is not available for links to this folder; the link limit is reached; the admin restricts external links to public rooms; a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule; or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
     [SwaggerResponse(404, "The folder does not exist")]
     [HttpPost("folder/{id}/link")]
     public async Task<FileShareDto> CreateFolderPrimaryExternalLink(FolderLinkRequestDto<T> inDto)
@@ -807,22 +812,22 @@ public abstract class FoldersController<T>(
     /// external links can also return 403. If the folder does not exist, the call returns 404. On an item of a private
     /// room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave
     /// them out. It may send only `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends
-    /// a new `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes
+    /// a new `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a link is read-only and takes
     /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. A changed
     /// link keeps its value, and only new key fields may change it. Only a file link with `expirationDate` may set
     /// `passwordRequired` to false. On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key
     /// fields. A visitor opens such a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a
     /// private room, only the room owner and room managers set and revoke links. Other callers get 403. A new such link
-    /// without key fields also returns 403. One with other access or with `denyDownload` also returns 403. It also
-    /// returns 403 if `passwordRequired` is false on any other link. Such links are closed while the portal setting for
-    /// them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also
-    /// close them. Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is
-    /// off. It returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
-    /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
-    /// anybody but the room owner and room managers also returns 400. A new `linkId` that belongs to a user, a group,
-    /// or another link also returns 400. A changed link with another `linkPublicKey` also returns 400. A changed
-    /// `passwordRequired` without new key fields also returns 400. A change that meets a revocation of the link under
-    /// way returns 404. A change sent after the revocation sets a new link under that id.
+    /// without key fields also returns 403. Such a link with other access or with `denyDownload` also returns 403. It
+    /// also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the portal
+    /// setting for them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts
+    /// downloading also close them. Then setting a link returns 403. Revoking returns 403 too in an archived room and
+    /// while the app is off. It returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty
+    /// or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in
+    /// `linkSecretWraps` for anybody but the room owner and room managers also returns 400. A new `linkId` that belongs
+    /// to a user, a group, or another link also returns 400. A changed link with another `linkPublicKey` also returns
+    /// 400. A changed `passwordRequired` without new key fields also returns 400. A change made while the link is being
+    /// revoked returns 404. A change sent after the revocation sets a new link under that id.
     /// </remarks>
     /// <summary>
     /// Set the folder external link
@@ -830,8 +835,8 @@ public abstract class FoldersController<T>(
     /// <path>api/2.0/files/folder/{id}/links</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The link as it now stands, or nothing when it was revoked", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, a new `linkId` belongs to a user, a group, or another link, `linkSecretWraps` names anybody but the room owner and room managers, a changed link carries another `linkPublicKey`, or a changed `passwordRequired` comes without new key fields")]
-    [SwaggerResponse(403, "The caller may not manage the links of this folder, the access level is not available for links to this folder, the link limit is reached, or the admin's restriction on external links forbids the change, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
+    [SwaggerResponse(400, "The title or password is longer than 255 characters; the password does not meet the portal password policy; `expirationDate` lies more than 10 years ahead; a key field of a link of a private item has the wrong size or is not canonical base64; such a link carries `password`; a new `linkId` belongs to a user, a group, or another link; `linkSecretWraps` names anybody but the room owner and room managers; a changed link carries another `linkPublicKey`; or a changed `passwordRequired` comes without new key fields")]
+    [SwaggerResponse(403, "The caller may not manage the links of this folder; the access level is not available for links to this folder; the link limit is reached; the admin's restriction on external links forbids the change; a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule; or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
     [SwaggerResponse(404, "The folder does not exist, or a revocation of the link took effect while the change was under way")]
     [HttpPut("folder/{id}/links")]
     public async Task<FileShareDto> SetFolderPrimaryExternalLink(FolderLinkRequestDto<T> inDto)
@@ -1174,12 +1179,12 @@ public class FoldersControllerCommon(
     }
 
     /// <remarks>
-    /// Returns one page of the "Forms" section, the list of form-filling rooms that the caller can read. The
-    /// call does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with
-    /// its ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the
-    /// account's default order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms. The
-    /// call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a
-    /// malformed condition. In `GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.
+    /// Returns one page of the "Forms" section, the list of form-filling rooms that the caller can read. The call does
+    /// not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with its ID. Any
+    /// signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the account's default order. The
+    /// `CustomOrder` value is not saved. The `total` field counts all matching rooms. The call returns 400 if
+    /// `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. By
+    /// default, `GET api/2.0/files/rooms` leaves these rooms out. To list them there, set `searchArea` to `Forms`.
     /// </remarks>
     /// <summary>Get the "Forms" section</summary>
     /// <path>api/2.0/files/@forms</path>
@@ -1195,25 +1200,22 @@ public class FoldersControllerCommon(
     }
 
     /// <remarks>
-    /// Returns the private rooms section: the flat list of end-to-end encrypted rooms the caller is a member of. Such
-    /// rooms are stored under the "Rooms" tree but are surfaced only here, so `GET api/2.0/files/rooms` leaves them out of
-    /// the active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not
-    /// a member does not see a private room here either. The section is not expanded into room content, so `folders`
-    /// carries the rooms while `files` comes back empty; to read what is inside one of them, call
-    /// `GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified, though passing `sortBy` saves the
-    /// requested order as the default order for this account. The `CustomOrder` value is not saved. `filterType`,
-    /// `filterValue`, `userIdOrGroupId` and the sorting parameters narrow and order the room list, `metadataTemplateId`
-    /// and `metadataFilters` keep only the rooms carrying the template and matching the conditions, `count` and
-    /// `startIndex` page through it, `total` reports how many rooms match the request in full, and `current` describes
-    /// the section folder itself. Archived private rooms stay in the archive area; narrow it with `privacyFilter` of
-    /// `GET api/2.0/files/rooms`.
+    /// Returns one page of the private rooms section. It lists the end-to-end encrypted rooms that the caller is a
+    /// member of. Any signed-in user can call it. A DocSpace admin who is not a member of a room does not see it here
+    /// either. The call does not open the rooms, so `files` is empty. To read a room, use `GET
+    /// api/2.0/files/{folderId}` with its ID. The call is read-only, but a valid `sortBy` becomes the account's default
+    /// order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms, and `current`
+    /// describes the section itself. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown
+    /// template or field, or has a malformed condition. If the end-to-end encrypted rooms app is off, the call returns
+    /// 404. By default, `GET api/2.0/files/rooms` leaves these rooms out. To list them there, set `searchArea` to
+    /// `PrivateRooms`. Archived private rooms are in the archive. To list those, set `searchArea` to `Archive` and
+    /// `privacyFilter` to `Private`.
     /// </remarks>
     /// <summary>Get the private rooms section</summary>
     /// <path>api/2.0/files/@encrypted</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The private rooms section with one page of the private rooms the caller is a member of", typeof(FolderContentDto<int>))]
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the metadata filter names an unknown template or field")]
-    [SwaggerResponse(403, "The caller is not allowed to read the private rooms section")]
     [SwaggerResponse(404, "The end-to-end encrypted rooms app is turned off on this portal")]
     [HttpGet("@encrypted")]
     public async Task<FolderContentDto<int>> GetPrivateRoomsFolder(GetCommonFolderRequestDto inDto)

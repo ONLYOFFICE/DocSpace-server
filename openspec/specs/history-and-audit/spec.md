@@ -475,8 +475,13 @@ the portal-settings right and the plan's audit option (402 on SaaS).
 
 #### Scenario: Status and stopping
 
-- **WHEN** a caller reads the status with no report of their own, while another administrator's report exists, or after stopping a report that is still being built
+- **WHEN** a caller reads the status with no report of their own, or while another administrator's report exists
 - **THEN** the answer carries no task; stopping when nothing runs is accepted, and stopping a finished report keeps its file in My documents
+
+#### Scenario: Stopping a report that is being built
+
+- **WHEN** the caller stops their report while it is being built, then reads the status
+- **THEN** the answer carries no task at first; the task can then appear again, with `isCompleted` true and status Canceled, once the builder handles the request
 
 ### Requirement: Retention settings of the two logs
 

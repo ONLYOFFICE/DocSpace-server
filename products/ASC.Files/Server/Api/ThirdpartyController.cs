@@ -197,7 +197,7 @@ public class ThirdpartyController(
     /// can call it. The list skips the accounts of other users. It also skips the backup account of
     /// `GET api/2.0/files/thirdparty/backup`, even for a DocSpace admin. The call is read-only. It returns a plain array
     /// without paging and in no fixed order. An empty array means that the caller connected nothing. The response has
-    /// no credentials. To browse an account, take its folder ID from `GET api/2.0/files/@root`. The answer of
+    /// no credentials. To browse an account, take its folder ID from `GET api/2.0/files/@root`. The response of
     /// `POST api/2.0/files/thirdparty` also has it.
     /// </remarks>
     /// <summary>Get the third-party accounts</summary>
