@@ -85,7 +85,7 @@ public class AiHubController(
     /// It returns 400 if `roomIds` is empty or too long.
     /// It also returns 400 if the agent would hold more than 20 rooms of one kind.
     /// If the ID is not an AI agent, the call returns 404.
-    /// AI features turned off on the portal also return 403.
+    /// The call also returns 403 if AI features are turned off on the portal.
     /// To see the linked sources, use `GET api/2.0/files/rooms/{id}/sources`.
     /// </remarks>
     /// <summary>Link sources to an AI agent</summary>
@@ -93,7 +93,7 @@ public class AiHubController(
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "for the AI agent, only when the call links a new source")]
     [Tags("Rooms / AI")]
     [SwaggerResponse(204, "The sources are linked")]
-    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active skill set or knowledge base the caller can read other than through another agent, or the agent would hold more than 20 rooms of one kind")]
+    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active skill set or knowledge base that the caller can read (read access through another agent does not count), or the agent would hold more than 20 rooms of one kind")]
     [SwaggerResponse(403, "The caller may not edit the agent, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No AI agent has this id")]
     [HttpPost("{id}/sources")]
@@ -407,13 +407,13 @@ public class AiHubController(
     /// <remarks>
     /// Selects the AI model that answers in the chat of an AI agent.
     /// The new choice replaces the previous one for every agent member.
-    /// Requires the right to manage the agent. Other callers get 403, including members with read access only.
+    /// Requires the right to manage the agent. Other callers get 403. Members with read access only also get 403.
     /// The call changes data, and a repeated call with the same body changes nothing.
-    /// No call clears the selection and returns the agent to the portal-wide model.
+    /// No call clears the selection or returns the agent to the portal-wide model.
     /// The call returns 400 for an invalid body or an unknown `profileId`.
     /// It also returns 400 if the profile serves only other tasks, such as image generation.
     /// If the ID is not an AI agent, the call returns 404.
-    /// AI features turned off on the portal also return 403.
+    /// The call also returns 403 if AI features are turned off on the portal.
     /// </remarks>
     /// <summary>Set the AI agent model</summary>
     /// <path>api/2.0/files/rooms/{id}/model</path>
