@@ -1083,6 +1083,32 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
     }
 
+    /// <summary>
+    /// Waits until a service of this run, one of the <see cref="Resources"/>, answers <c>/ready</c> with 200: its warm-up
+    /// has ended then. A run starts without waiting for that, because <c>/health</c> answers 200 during the warm-up.
+    /// </summary>
+    public async Task WaitUntilReadyAsync(string resourceName, CancellationToken cancellationToken)
+    {
+        using var client = CreateRawClient(_baseAddresses[resourceName], origin: null);
+        var deadline = DateTime.UtcNow.Add(_startUpBudget);
+
+        while (true)
+        {
+            using var response = await client.GetAsync("ready", cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException($"{resourceName} still answered /ready with {(int)response.StatusCode} after {_startUpBudget.TotalMinutes} minutes: {await response.Content.ReadAsStringAsync(cancellationToken)}");
+            }
+
+            await Task.Delay(500, cancellationToken);
+        }
+    }
+
     private async Task WaitForHealthyAsync(List<string> resources)
     {
         using var startUp = new CancellationTokenSource(_startUpBudget);
@@ -1196,6 +1222,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         await WaitForSocketHubAsync();
 
         return await SocketHubRefusals.FindAsync(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt);
+    }
+
+    /// <summary>The lines with the text that this run wrote to the main log of a service, named as its log is, such as <c>files</c>.</summary>
+    public Task<List<string>> FindLogLinesAsync(string service, string text)
+    {
+        return ServiceLogs.FindLinesAsync(service, _startedAt, text);
     }
 
     /// <summary>Whether a log of the process that serves the hub (Web.Studio or the Monolith) holds the text in this run; its SQL and request logs are read too.</summary>
