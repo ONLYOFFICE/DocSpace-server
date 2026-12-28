@@ -58,20 +58,14 @@ public sealed class PortalLinkAddressTests
     [InlineData("https://another.example.net/x", "", "https://files.company.com/")]
     [InlineData("http://localhost:5000/x", "", "http://files.company.com/")]
     [InlineData("https://docs.example.com.another.example.net/x", "", "https://files.company.com/")]
-    // the origin parameter is taken when the request came by another host and it names the portal's
+    // the address a signed callback names is taken when it is the portal's, and is passed over when it is not
     [InlineData("http://internal:8092/x", "https://docs.example.com", "https://docs.example.com/")]
     [InlineData("https://docs.example.com/x", "http://another.example.net", "https://docs.example.com/")]
     [InlineData("http://internal:8092/x", "http://another.example.net", "http://files.company.com/")]
-    // a request by the portal's own host keeps its scheme and port whatever the origin parameter names
-    [InlineData("https://docs.example.com/x", "http://docs.example.com:81", "https://docs.example.com/")]
-    [InlineData("https://files.company.com/x", "http://docs.example.com:81", "https://files.company.com/")]
-    // an https request is not moved to http by the origin parameter, also when it came by another host
-    [InlineData("https://another.example.net/x", "http://docs.example.com:81", "https://files.company.com/")]
-    // an internal call over http by the portal's own host follows the https address the origin parameter names
+    // a callback by the portal's own host follows the scheme and the port the callback names
     [InlineData("http://docs.example.com:8092/x", "https://docs.example.com", "https://docs.example.com/")]
+    [InlineData("http://docs.example.com:8092/x", "http://docs.example.com", "http://docs.example.com/")]
     [InlineData("http://files.company.com:8092/x", "https://files.company.com", "https://files.company.com/")]
-    // the same call with an origin of another host stays the request's
-    [InlineData("http://docs.example.com:8092/x", "https://another.example.net", "http://docs.example.com:8092/")]
     public void Choose_PortalWithMappedDomain_UsesOnlyItsOwnHosts(string request, string origin, string expected)
     {
         var address = PortalLinkAddress.Choose(new Uri(request), ToUri(origin), Domain, AliasDomain, Mapped, _known);
@@ -88,8 +82,6 @@ public sealed class PortalLinkAddressTests
     // an address the owner opened another portal by means nothing to a portal with a domain
     [InlineData("https://203.0.113.7/x", "", "https://docs.example.com/")]
     [InlineData("https://docs.example.com/x", "https://203.0.113.7", "https://docs.example.com/")]
-    // an https request by another host is not moved to http by the origin parameter
-    [InlineData("https://another.example.net/x", "http://docs.example.com:81", "https://docs.example.com/")]
     public void Choose_PortalWithDomain_OtherHostGivesTheDomain(string request, string origin, string expected)
     {
         var address = PortalLinkAddress.Choose(new Uri(request), ToUri(origin), Domain, AliasDomain, null, _known);
@@ -124,14 +116,14 @@ public sealed class PortalLinkAddressTests
     // any other host gives the address kept last
     [InlineData("http://another.example.net/x", "", "http://docspace.lan:8080/")]
     [InlineData("http://localhost:5000/x", "", "http://docspace.lan:8080/")]
-    // the origin parameter is a known address, or it is passed over
+    // the address a signed callback names is a known address, or it is passed over
     [InlineData("http://internal:8092/x", "https://203.0.113.7", "https://203.0.113.7/")]
     [InlineData("https://203.0.113.7/x", "http://another.example.net", "https://203.0.113.7/")]
     [InlineData("http://internal:8092/x", "http://another.example.net", "http://docspace.lan:8080/")]
-    // the origin parameter names a known host by another port: the kept address of that host
+    // a signed callback names a known host by another port: the kept address of that host
     [InlineData("http://internal:8092/x", "http://docspace.lan:9999", "http://docspace.lan:8080/")]
-    // a request by a known address is not moved to another known address by the origin parameter
-    [InlineData("https://203.0.113.7/x", "http://docspace.lan:8080", "https://203.0.113.7/")]
+    // a signed callback by one known address that names another gives the one it names
+    [InlineData("https://203.0.113.7/x", "http://docspace.lan:8080", "http://docspace.lan:8080/")]
     public void Choose_PortalWithoutDomain_UsesOnlyKnownAddresses(string request, string origin, string expected)
     {
         var address = PortalLinkAddress.Choose(new Uri(request), ToUri(origin), "localhost", null, null, _known);
@@ -152,12 +144,13 @@ public sealed class PortalLinkAddressTests
     /// <summary>
     /// Until an address of the owner is kept (its browser names one in a request other than a GET) there is nothing
     /// to compare with, and the address the request came by
-    /// is used; a loopback address gives <c>localhost</c>. The origin parameter is not taken.
+    /// is used; a loopback address gives <c>localhost</c>. A signed callback of the editing service gives the
+    /// address it names, which the portal wrote into the callback's URL itself.
     /// </summary>
     [Theory]
     [InlineData("http://203.0.113.7:8092/x", "", "http://203.0.113.7:8092/")]
     [InlineData("http://127.0.0.1:8092/x", "", "http://localhost:8092/")]
-    [InlineData("http://203.0.113.7/x", "http://another.example.net", "http://203.0.113.7/")]
+    [InlineData("http://internal:8092/x", "https://203.0.113.7:8443", "https://203.0.113.7:8443/")]
     public void Choose_PortalWithoutDomainAndKnownAddresses_UsesTheRequest(string request, string origin, string expected)
     {
         var uri = new Uri(request);
@@ -173,13 +166,15 @@ public sealed class PortalLinkAddressTests
     /// when there is one, and not the address a request came by.
     /// </summary>
     [Theory]
-    [InlineData("http://another.example.net/x", "", "https://docspace.company.com:8443/")]
-    [InlineData("http://127.0.0.1:8092/x", "http://another.example.net", "https://docspace.company.com:8443/")]
-    public void Choose_PortalWithoutDomainAndKnownAddresses_UsesTheConfiguredAddress(string request, string origin, string expected)
+    [InlineData("http://another.example.net/x", "https://docspace.company.com:8443/")]
+    [InlineData("http://127.0.0.1:8092/x", "https://docspace.company.com:8443/")]
+    public void Choose_PortalWithoutDomainAndKnownAddresses_UsesTheConfiguredAddress(string request, string expected)
     {
         var configured = PortalLinkAddress.ConfiguredAddress("https://docspace.company.com:8443/");
 
-        PortalLinkAddress.Choose(new Uri(request), ToUri(origin), "localhost", null, null, [], configured).Should().Be(new Uri(expected));
+        PortalLinkAddress.Choose(new Uri(request), null, "localhost", null, null, [], configured).Should().Be(new Uri(expected));
+        // a request by the configured address keeps it, also when the owner's addresses are other ones
+        PortalLinkAddress.Choose(new Uri("https://docspace.company.com:8443/x"), null, "localhost", null, null, _known, configured).Should().Be(new Uri(expected));
         // the owner's addresses and a host of the portal's own come before it
         PortalLinkAddress.Choose(new Uri(request), null, "localhost", null, null, _known, configured).Should().Be(new Uri("http://docspace.lan:8080/"));
         PortalLinkAddress.Choose(new Uri("https://another.example.net/x"), null, Domain, null, null, [], configured).Should().Be(new Uri("https://docs.example.com/"));
@@ -201,33 +196,35 @@ public sealed class PortalLinkAddressTests
     }
 
     /// <summary>
-    /// The editing service's callback names the portal's address in its origin parameter. Once the callback's
-    /// signature is checked, a portal that keeps no address yet builds the links of that request from it.
+    /// The origin parameter of a request names an address for the links only after the editing service's signature
+    /// is checked: whoever sends a request chooses the parameter, and only the editing service signs a callback.
     /// </summary>
     [Fact]
-    public void WithCallbackOrigin_NoAddressKept_UsesTheOriginForTheRequest()
+    public void CallbackOrigin_OriginParameter_CountsOnlyOnceItIsTrusted()
     {
-        var known = PortalLinkAddress.WithCallbackOrigin(new KnownPortalAddresses(1, []), new Uri("https://203.0.113.7:8443/x?y=1"));
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?origin=https://docs.example.com:8443/path");
 
-        known.Should().NotBeNull();
-        known.TenantId.Should().Be(1);
-        known.Addresses.Should().Equal("https://203.0.113.7:8443");
+        PortalLinkAddress.CallbackOrigin(context).Should().BeNull();
 
-        PortalLinkAddress.Choose(new Uri("http://internal:8092/x"), new Uri("https://203.0.113.7:8443"), "localhost", null, null, known.Addresses)
-            .Should().Be(new Uri("https://203.0.113.7:8443/"));
+        PortalLinkAddress.TrustCallbackOrigin(context);
+
+        PortalLinkAddress.CallbackOrigin(context).Should().Be(new Uri("https://docs.example.com:8443/"));
     }
 
-    [Fact]
-    public void WithCallbackOrigin_NothingToTake_ReturnsNull()
+    [Theory]
+    [InlineData("")]
+    [InlineData("?origin=docs.example.com")]
+    [InlineData("?origin=http://localhost:8092")]
+    [InlineData("?origin=ftp://docs.example.com")]
+    public void TrustCallbackOrigin_NoAddressInTheParameter_TrustsNothing(string query)
     {
-        var origin = new Uri("https://203.0.113.7");
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString(query);
 
-        // a portal with a host of its own has no list
-        PortalLinkAddress.WithCallbackOrigin(null, origin).Should().BeNull();
-        // the owner's addresses are not replaced
-        PortalLinkAddress.WithCallbackOrigin(new KnownPortalAddresses(1, _known), origin).Should().BeNull();
-        PortalLinkAddress.WithCallbackOrigin(new KnownPortalAddresses(1, []), null).Should().BeNull();
-        PortalLinkAddress.WithCallbackOrigin(new KnownPortalAddresses(1, []), new Uri("http://localhost:8092")).Should().BeNull();
+        PortalLinkAddress.TrustCallbackOrigin(context);
+
+        PortalLinkAddress.CallbackOrigin(context).Should().BeNull();
     }
 
     /// <summary>

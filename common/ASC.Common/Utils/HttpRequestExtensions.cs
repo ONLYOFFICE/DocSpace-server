@@ -136,8 +136,9 @@ public static class HttpRequestExtensions
         /// The public portal address the editing service's calls carry in the <c>origin</c> query parameter, when
         /// they come by the internal address (DocumentServiceConnector.ReplaceCommunityAddress), or null. Whoever
         /// sends the request chooses it: what it may decide is for the reader to bound (TenantManager selects a
-        /// portal by it only when its host is a portal's address; PortalLinkAddress decides on links; SecureHelper takes
-        /// the scheme of storage addresses from it).
+        /// portal by it only when its host is a portal's address; links follow it only in a callback whose signature
+        /// is checked, PortalLinkAddress.TrustCallbackOrigin; SecureHelper takes the scheme of storage addresses
+        /// from it).
         /// </summary>
         public Uri OriginQuery()
         {

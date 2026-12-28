@@ -42,7 +42,7 @@ public class BaseCommonLinkUtility
     // entries), so it is a field replaced as a whole and not an item of the HttpContext.
     private volatile ChosenAddress _chosenAddress;
 
-    private sealed record ChosenAddress(HttpContext Context, int TenantId, string Alias, string MappedDomain, KnownPortalAddresses Known, Uri Address);
+    private sealed record ChosenAddress(HttpContext Context, int TenantId, string Alias, string MappedDomain, KnownPortalAddresses Known, Uri Origin, Uri Address);
 
     private UriBuilder _serverRoot;
     private string _vpath;
@@ -131,15 +131,16 @@ public class BaseCommonLinkUtility
                     var known = context.Items[PortalLinkAddress.KnownAddressesItem] as KnownPortalAddresses;
 
                     // the address is the same for every link of a request while the portal and its list are the same
+                    var origin = PortalLinkAddress.CallbackOrigin(context);
                     var cached = _chosenAddress;
                     if (cached == null || !ReferenceEquals(cached.Context, context) ||
                         cached.TenantId != portal.Id || cached.Alias != portal.Alias || cached.MappedDomain != portal.MappedDomain ||
-                        !ReferenceEquals(cached.Known, known))
+                        !ReferenceEquals(cached.Known, known) || !ReferenceEquals(cached.Origin, origin))
                     {
                         var baseDomain = _coreSettings.BaseDomain;
-                        cached = new ChosenAddress(context, portal.Id, portal.Alias, portal.MappedDomain, known, PortalLinkAddress.Choose(
+                        cached = new ChosenAddress(context, portal.Id, portal.Alias, portal.MappedDomain, known, origin, PortalLinkAddress.Choose(
                             u,
-                            context.Request.OriginQuery(),
+                            origin,
                             portal.GetTenantDomain(_coreSettings, false),
                             string.IsNullOrEmpty(baseDomain) ? null : $"{portal.Alias}.{baseDomain}",
                             portal.MappedDomain,

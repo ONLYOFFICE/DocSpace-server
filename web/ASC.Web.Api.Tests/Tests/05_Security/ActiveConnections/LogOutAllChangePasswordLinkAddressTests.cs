@@ -62,6 +62,25 @@ public class LogOutAllChangePasswordLinkAddressTests(
         address.Should().Be(portalAddress);
     }
 
+    /// <summary>
+    /// The origin parameter names an address only in a callback the editing service signed. In any other request
+    /// it does not choose the port of the link either, also when it names the portal's own host.
+    /// </summary>
+    [Fact]
+    public async Task LogOutAllActiveConnectionsChangePassword_OriginQueryOfThePortalWithAPort_PortIsNotTaken()
+    {
+        // Arrange
+        var member = await InviteMember(EmployeeType.User);
+        var portalAddress = new Uri(await GetLinkAddressAsync(member, Path, _ => { }));
+        var withoutOrigin = await GetLinkAddressAsync(member, Path, request => request.Headers.Host = ForeignHost);
+
+        // Act
+        var address = await GetLinkAddressAsync(member, $"{Path}?origin={portalAddress.Scheme}://{portalAddress.Host}:8443", request => request.Headers.Host = ForeignHost);
+
+        // Assert
+        address.Should().Be(withoutOrigin);
+    }
+
     [Fact]
     public async Task LogOutAllActiveConnectionsChangePassword_HostOfAHostThePortalDoesNotKeep_LinkLeadsToThePortal()
     {
