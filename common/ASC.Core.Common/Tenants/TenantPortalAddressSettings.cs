@@ -88,12 +88,13 @@ public static class PortalLinkAddress
     /// Scheme, host and port for the portal's links.
     /// </summary>
     /// <param name="request">The address the request came by.</param>
-    /// <param name="origin">The address from the <c>origin</c> query parameter, or null. It is tried after the address of the request, so it decides only for a request by a host the portal does not keep; a portal without a domain that keeps no address yet does not use it.</param>
+    /// <param name="origin">The address from the <c>origin</c> query parameter, or null. For a portal with a host of its own it decides for a request by another host, and for the scheme of an http request; it never moves an https request to http. A portal without a domain that keeps no address yet does not use it.</param>
     /// <param name="portalDomain">The portal's domain without the mapped one, as Tenant.GetTenantDomain gives it.</param>
     /// <param name="aliasDomain">The portal's alias under the base domain portals are found by, or null.</param>
     /// <param name="mappedDomain">The portal's mapped domain, with or without a scheme, or null.</param>
     /// <param name="knownAddresses">The addresses of the owner, for a portal without a host of its own.</param>
-    public static Uri Choose(Uri request, Uri origin, string portalDomain, string aliasDomain, string mappedDomain, IReadOnlyList<string> knownAddresses)
+    /// <param name="configuredAddress">The address the installation is configured with (<see cref="ConfiguredAddress"/>), or null: the address of a portal without a host of its own while it keeps none.</param>
+    public static Uri Choose(Uri request, Uri origin, string portalDomain, string aliasDomain, string mappedDomain, IReadOnlyList<string> knownAddresses, Uri configuredAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -102,7 +103,15 @@ public static class PortalLinkAddress
 
         if (mappedHost != null || hasDomain)
         {
-            foreach (var candidate in new[] { request, origin })
+            // The address of the request comes first, so that the origin parameter decides only for a request by
+            // another host. The scheme is the exception both ways: an internal call over http follows the https
+            // address the parameter names, and an https request is never moved to http by it.
+            var originScheme = origin?.Scheme;
+            Uri[] candidates = request.Scheme == originScheme ? [request, origin]
+                : originScheme == Uri.UriSchemeHttps ? [origin, request]
+                : [request];
+
+            foreach (var candidate in candidates)
             {
                 if (candidate != null &&
                     (IsHost(candidate, mappedHost) || hasDomain && (IsHost(candidate, portalDomain) || IsHost(candidate, aliasDomain))))
@@ -152,8 +161,29 @@ public static class PortalLinkAddress
         }
 
         // Nothing to compare with: a portal without a domain whose owner has not opened it yet. The address the
-        // request came by is taken; the origin parameter is not, since nothing holds it to the portal.
+        // installation is configured with is taken, and without one the address the request came by; the origin
+        // parameter is not, since nothing holds it to the portal.
+        if (configuredAddress != null)
+        {
+            return Authority(configuredAddress);
+        }
+
         return request.IsLoopback ? new UriBuilder(request.Scheme, LocalHost, request.Port).Uri : Authority(request);
+    }
+
+    /// <summary>
+    /// The public address an installation is configured with (<c>core:server-root</c>), or null when the value is
+    /// empty, is not an http address, names any host (<c>*</c>, <c>+</c>) or a loopback one.
+    /// </summary>
+    public static Uri ConfiguredAddress(string serverRoot)
+    {
+        return !string.IsNullOrEmpty(serverRoot) &&
+               !serverRoot.Contains('*') && !serverRoot.Contains('+') &&
+               Uri.TryCreate(serverRoot, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+               !uri.IsLoopback
+            ? Authority(uri)
+            : null;
     }
 
     /// <summary>The addresses of <paramref name="known"/> when they were read for the portal <paramref name="tenantId"/>.</summary>

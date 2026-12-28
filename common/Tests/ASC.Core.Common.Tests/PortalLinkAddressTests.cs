@@ -65,6 +65,13 @@ public sealed class PortalLinkAddressTests
     // a request by the portal's own host keeps its scheme and port whatever the origin parameter names
     [InlineData("https://docs.example.com/x", "http://docs.example.com:81", "https://docs.example.com/")]
     [InlineData("https://files.company.com/x", "http://docs.example.com:81", "https://files.company.com/")]
+    // an https request is not moved to http by the origin parameter, also when it came by another host
+    [InlineData("https://another.example.net/x", "http://docs.example.com:81", "https://files.company.com/")]
+    // an internal call over http by the portal's own host follows the https address the origin parameter names
+    [InlineData("http://docs.example.com:8092/x", "https://docs.example.com", "https://docs.example.com/")]
+    [InlineData("http://files.company.com:8092/x", "https://files.company.com", "https://files.company.com/")]
+    // the same call with an origin of another host stays the request's
+    [InlineData("http://docs.example.com:8092/x", "https://another.example.net", "http://docs.example.com:8092/")]
     public void Choose_PortalWithMappedDomain_UsesOnlyItsOwnHosts(string request, string origin, string expected)
     {
         var address = PortalLinkAddress.Choose(new Uri(request), ToUri(origin), Domain, AliasDomain, Mapped, _known);
@@ -81,6 +88,8 @@ public sealed class PortalLinkAddressTests
     // an address the owner opened another portal by means nothing to a portal with a domain
     [InlineData("https://203.0.113.7/x", "", "https://docs.example.com/")]
     [InlineData("https://docs.example.com/x", "https://203.0.113.7", "https://docs.example.com/")]
+    // an https request by another host is not moved to http by the origin parameter
+    [InlineData("https://another.example.net/x", "http://docs.example.com:81", "https://docs.example.com/")]
     public void Choose_PortalWithDomain_OtherHostGivesTheDomain(string request, string origin, string expected)
     {
         var address = PortalLinkAddress.Choose(new Uri(request), ToUri(origin), Domain, AliasDomain, null, _known);
@@ -157,6 +166,38 @@ public sealed class PortalLinkAddressTests
         PortalLinkAddress.Choose(uri, originUri, "localhost", null, null, []).Should().Be(new Uri(expected));
         PortalLinkAddress.Choose(uri, originUri, null, null, null, null).Should().Be(new Uri(expected));
         PortalLinkAddress.Choose(uri, originUri, "localhost", null, null, ["not an address"]).Should().Be(new Uri(expected));
+    }
+
+    /// <summary>
+    /// A portal without a domain that keeps no address yet uses the address the installation is configured with,
+    /// when there is one, and not the address a request came by.
+    /// </summary>
+    [Theory]
+    [InlineData("http://another.example.net/x", "", "https://docspace.company.com:8443/")]
+    [InlineData("http://127.0.0.1:8092/x", "http://another.example.net", "https://docspace.company.com:8443/")]
+    public void Choose_PortalWithoutDomainAndKnownAddresses_UsesTheConfiguredAddress(string request, string origin, string expected)
+    {
+        var configured = PortalLinkAddress.ConfiguredAddress("https://docspace.company.com:8443/");
+
+        PortalLinkAddress.Choose(new Uri(request), ToUri(origin), "localhost", null, null, [], configured).Should().Be(new Uri(expected));
+        // the owner's addresses and a host of the portal's own come before it
+        PortalLinkAddress.Choose(new Uri(request), null, "localhost", null, null, _known, configured).Should().Be(new Uri("http://docspace.lan:8080/"));
+        PortalLinkAddress.Choose(new Uri("https://another.example.net/x"), null, Domain, null, null, [], configured).Should().Be(new Uri("https://docs.example.com/"));
+    }
+
+    [Theory]
+    [InlineData("https://docspace.company.com:8443/docs", "https://docspace.company.com:8443/")]
+    [InlineData("HTTP://DocSpace.Company.com", "http://docspace.company.com/")]
+    [InlineData("", "")]
+    [InlineData("http://*/", "")]
+    [InlineData("http://+:80", "")]
+    [InlineData("http://localhost:8092", "")]
+    [InlineData("http://127.0.0.1", "")]
+    [InlineData("docspace.company.com", "")]
+    [InlineData("ftp://docspace.company.com", "")]
+    public void ConfiguredAddress_ServerRoot_IsAPublicHttpAddressOrNothing(string serverRoot, string expected)
+    {
+        PortalLinkAddress.ConfiguredAddress(serverRoot).Should().Be(ToUri(expected));
     }
 
     /// <summary>
