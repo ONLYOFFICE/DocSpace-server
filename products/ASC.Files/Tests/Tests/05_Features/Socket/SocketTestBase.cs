@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._05_Features.Socket;
 public abstract class SocketTestBase(AspireAppFixture fixture) : BaseTest(fixture)
 {
     protected const string ModifyFolder = "s:modify-folder";
+    protected const string ChangeAccessRights = "s:change-access-rights-folder";
 
     /// <summary>How much later a second recipient could get what the first one already has.</summary>
     protected static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(2);
@@ -68,6 +69,13 @@ public abstract class SocketTestBase(AspireAppFixture fixture) : BaseTest(fixtur
                           && payload.GetProperty("id").GetRawText() == id.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Any change of the folder, whatever its command.</summary>
+    protected static Func<JsonElement, bool> OfFolder(int id)
+    {
+        return payload => payload.GetProperty("type").GetString() == "folder"
+                          && payload.GetProperty("id").GetRawText() == id.ToString(CultureInfo.InvariantCulture);
+    }
+
     protected static Task<SocketEvent> WaitForModified(PortalSocket socket, string cmd, string type, int id)
     {
         return socket.WaitForAsync(ModifyFolder, Modified(cmd, type, id), cancellationToken: TestContext.Current.CancellationToken);
@@ -77,5 +85,14 @@ public abstract class SocketTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     protected static JsonDocument DataOf(SocketEvent modified)
     {
         return JsonDocument.Parse(modified.Payload.GetProperty("data").GetString()!);
+    }
+
+    /// <summary>The role the client is told it has in the room now: <c>data</c> maps the account to its access.</summary>
+    protected static async Task<int> RoleToldAsync(PortalSocket socket, User account)
+    {
+        var told = await socket.WaitForAsync(ChangeAccessRights, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        using var data = DataOf(told);
+
+        return data.RootElement.GetProperty(account.Id.ToString()).GetInt32();
     }
 }

@@ -77,7 +77,7 @@ public abstract class MasterFormController<T>(FileStorageService fileStorageServ
     [SwaggerResponse(400, "The request body cannot be read or has no `version`")]
     [SwaggerResponse(401, "An anonymous caller has no external link")]
     [SwaggerResponse(402, "The personal draft does not fit into the storage quota of the portal or the room")]
-    [SwaggerResponse(403, "The caller cannot open the form, asked for a past revision without history access, the form is in Trash, or the caller may fill the form but not the folder it lies in")]
+    [SwaggerResponse(403, "The caller cannot open the form; the caller asked for a past revision without history access; the form is in Trash; or the caller may fill the form but not the folder it lies in")]
     [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing")]
     [SwaggerResponse(415, "The file is in a format the editors can neither edit nor open for viewing")]
     [SwaggerResponse(502, "The third-party storage that holds the form could not deliver it")]

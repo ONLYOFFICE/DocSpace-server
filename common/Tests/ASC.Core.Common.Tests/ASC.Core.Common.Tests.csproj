@@ -55,10 +55,11 @@
          HostHttpClientRegistrationTests calls them on a bare service collection. -->
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
+    <!-- ASC.AI (AI.Server) carries the proxy to the AI gateway: AiGatewayProxyBodyTests runs its controller in an MVC
+         host. It also carries AttachmentsStorageService: TextExtractorRegistrationTests checks the extraction priority
+         it takes. -->
+    <ProjectReference Include="..\..\..\products\ASC.AI\Server\ASC.AI.csproj" Aliases="ASCAi" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
-    <!-- ASC.AI (AI.Server) carries AttachmentsStorageService: TextExtractorRegistrationTests checks the extraction
-         priority it takes. -->
-    <ProjectReference Include="..\..\..\products\ASC.AI\Server\ASC.AI.csproj" />
     <!-- ASC.Files.Worker carries IndexEventProcessingService: IndexEventProcessingServiceTests runs it on a channel of its own. -->
     <ProjectReference Include="..\..\..\products\ASC.Files\Worker\ASC.Files.Worker.csproj" />
     <ProjectReference Include="..\..\ASC.Socket.Server\ASC.Socket.Server.csproj" />

@@ -70,6 +70,7 @@ public class SharedUsersViaLinkTests(
     /// survives and the listing (and the socket events addressed from it) still names them.
     /// </remarks>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85375")]
     public async Task GetSharedUsers_UserAdmittedByALink_IsDroppedWhenTheLinkExpires()
     {

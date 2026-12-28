@@ -91,7 +91,6 @@ public class GroupAndOwnerSharingTests(
     /// so the two could differ only on a database that does not.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
     [Trait("Bug", "79163")]
     public async Task GetGroupsMembersWithFileSecurity_FilterInUpperCase_ListsWhatItCounts()
     {

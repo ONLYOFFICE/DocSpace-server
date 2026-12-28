@@ -126,13 +126,14 @@ public class CommentVersionTests(
     }
 
     /// <summary>
-    /// The answer echoes an emoji but the history stores a question mark in its place (the column cannot
-    /// hold a character outside the Basic Multilingual Plane). The TypeScript suite marks it
-    /// <c>BUG-PENDING</c>: no bug number yet.
+    /// A character outside the Basic Multilingual Plane is not supported (bug 81682): the column is
+    /// <c>utf8</c>, three bytes per character, and supporting four-byte characters needs a database schema change. On a
+    /// strict MySQL, as on this stand, the write fails with 500 and the previous comment stays; a lenient one stores "?"
+    /// instead. The test pins the refusal and goes red if the column moves to <c>utf8mb4</c>.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task Comment_CharacterOutsideTheBasicMultilingualPlane_IsStoredAsSent()
+    [Trait("Bug", "81682")]
+    public async Task Comment_CharacterOutsideTheBasicMultilingualPlane_IsRefused()
     {
         // Arrange
         var room = await CreateCustomRoom("Autotest Comment Emoji Room");
@@ -145,11 +146,11 @@ public class CommentVersionTests(
         const string text = "note 😀 done";
 
         // Act
-        var answer = await SetComment(id, 2, text);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await SetComment(id, 2, text));
 
         // Assert
-        answer.Should().Be(text);
-        (await CommentsOf(id))[2].Should().Be(text);
+        exception.ErrorCode.Should().Be(500);
+        (await CommentsOf(id))[2].Should().Be("Привет", "a refused comment must not replace the stored one");
     }
 
     [Fact]
