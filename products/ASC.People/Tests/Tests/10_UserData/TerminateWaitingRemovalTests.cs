@@ -41,8 +41,8 @@ namespace ASC.People.Tests.Tests._10_UserData;
 public class FullRemovalQueueCollection;
 
 /// <summary>
-/// <c>PUT /people/remove/terminate</c> for an account that is already deleted and whose data removal still waits for a
-/// thread of the queue.
+/// <c>PUT /people/remove/terminate</c> while the data removal of an account waits for a thread of the queue: the account
+/// is already deleted, is being deleted, or exists.
 /// </summary>
 [Collection(nameof(FullRemovalQueueCollection))]
 public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTestBase(fixture)
@@ -90,6 +90,55 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
 
             await transaction.RollbackAsync(ct);
         }
+
+        var ownerId = await RoomCreatorAsync(targetRoom.Id);
+        ownerId.Should().Be(Owner.Id, "the account is deleted, so its rooms have to pass to whoever deleted it");
+    }
+
+    /// <remarks>
+    /// The deletion of an account queues the removal of its data first and deletes the account row after that. A terminate
+    /// between the two finds an account that exists, and the removal it dropped could not be queued again either.
+    /// </remarks>
+    [Fact]
+    public async Task TerminateRemove_AccountIsBeingDeletedAndItsRemovalWaits_TheRoomStillPassesToTheOwner()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var blocking = await CreateBlockingActorsAsync();
+
+        var (target, targetRoom) = await CreateActorWithRoomAndFileAsync(EmployeeType.RoomAdmin, "Autotest Waiting Room", "Autotest Waiting File");
+
+        foreach (var actor in blocking.Select(b => b.Actor).Append(target))
+        {
+            await TerminateUser(actor);
+        }
+
+        await _peopleClient.Authenticate(Owner);
+
+        Task deletion;
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            await HoldEveryRemovalThreadAsync(connection, transaction, blocking);
+            await HoldAccountRowAsync(connection, transaction, target);
+
+            deletion = _profilesApi.DeleteMemberAsync(target.Id.ToString(), ct);
+
+            (await WaitForDeletionAtTheAccountRowAsync()).Should().BeTrue("premise: the deletion has queued the removal and waits for the account row");
+
+            var waiting = await ProgressAsync(target);
+            waiting.Should().NotBeNull("premise: the removal of the account that is being deleted is queued");
+            waiting.Percentage.Should().Be(0, "premise: the removal of the account that is being deleted waits");
+            waiting.IsCompleted.Should().BeFalse();
+
+            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), ct);
+
+            deletion.IsCompleted.Should().BeFalse("premise: the account row was still there when the terminate was answered");
+
+            await transaction.RollbackAsync(ct);
+        }
+
+        await deletion;
 
         var ownerId = await RoomCreatorAsync(targetRoom.Id);
         ownerId.Should().Be(Owner.Id, "the account is deleted, so its rooms have to pass to whoever deleted it");
@@ -173,6 +222,43 @@ public class TerminateWaitingRemovalTests(AspireAppFixture fixture) : UserDataTe
             var held = await PollUntilAsync(() => ProgressAsync(actor), p => p is { Percentage: > 0 });
             held.IsCompleted.Should().BeFalse("premise: the removal holds its thread");
             held.Percentage.Should().BeGreaterThan(0, "premise: the removal has its thread");
+        }
+    }
+
+    /// <summary>Keeps the row of the account until <paramref name="transaction"/> ends: it can be read, not changed.</summary>
+    private static async Task HoldAccountRowAsync(MySqlConnection connection, MySqlTransaction transaction, User user)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT id FROM core_user WHERE id = @id FOR UPDATE";
+        command.Parameters.AddWithValue("@id", user.Id.ToString());
+
+        (await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().NotBeNull("premise: the account has a row to hold");
+    }
+
+    /// <summary>
+    /// Polls until a statement on <c>core_user</c> waits for a row lock or 30 seconds pass; returns whether one does. The
+    /// deletion changes that table after it has queued the removal, and no call tells how far it has got.
+    /// </summary>
+    private async Task<bool> WaitForDeletionAtTheAccountRowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        await using var connection = await Fixture.OpenDatabaseAsync(ct);
+
+        while (true)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT' AND trx_query LIKE '%core_user%'";
+            var waits = Convert.ToInt64(await command.ExecuteScalarAsync(ct)) > 0;
+
+            if (waits || DateTime.UtcNow >= deadline)
+            {
+                return waits;
+            }
+
+            await Task.Delay(200, ct);
         }
     }
 
