@@ -40,13 +40,17 @@ namespace ASC.Common.Utils;
 /// <param name="makeAttempt">The attempt itself.</param>
 /// <param name="warn">Logs a failure with the seconds before the next attempt; called at most once a minute.</param>
 /// <param name="stopping">Ends the attempts.</param>
-public sealed class BackgroundRetry(Func<Task> makeAttempt, Action<double, Exception> warn, CancellationToken stopping)
+/// <param name="clock">Measures the pauses, the system clock by default.</param>
+public sealed class BackgroundRetry(Func<Task> makeAttempt, Action<double, Exception> warn, CancellationToken stopping, TimeProvider clock = null)
 {
     private static readonly TimeSpan _initialDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _maxDelay = TimeSpan.FromSeconds(30);
 
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly WarningThrottle _throttle = new();
     private volatile Task _lastAttempt = Task.CompletedTask;
+    private TimeSpan _delay = _initialDelay;
+    private long? _succeededAt;
 
     /// <summary>
     /// The first attempt of the last run while it runs, then the last finished one: whoever needs its result waits for the first
@@ -55,11 +59,19 @@ public sealed class BackgroundRetry(Func<Task> makeAttempt, Action<double, Excep
     public Task LastAttempt => _lastAttempt;
 
     /// <summary>
-    /// Returns once an attempt succeeds, or with false when the attempts are ended. One run at a time.
+    /// Returns once an attempt succeeds, or with false when the attempts are ended. One run at a time; a short-lived success delays the next.
     /// </summary>
     public async Task<bool> RunAsync()
     {
-        var delay = _initialDelay;
+        if (_succeededAt is not { } succeededAt || _clock.GetElapsedTime(succeededAt) >= _maxDelay)
+        {
+            _delay = _initialDelay;
+        }
+        else if (!await PauseAsync())
+        {
+            return false;
+        }
+
         var attempt = _lastAttempt = makeAttempt();
 
         while (true)
@@ -67,6 +79,8 @@ public sealed class BackgroundRetry(Func<Task> makeAttempt, Action<double, Excep
             try
             {
                 await attempt;
+
+                _succeededAt = _clock.GetTimestamp();
 
                 return true;
             }
@@ -79,22 +93,28 @@ public sealed class BackgroundRetry(Func<Task> makeAttempt, Action<double, Excep
 
                 if (_throttle.ShouldLog())
                 {
-                    warn(delay.TotalSeconds, ex);
+                    warn(_delay.TotalSeconds, ex);
                 }
             }
 
-            await Task.Delay(delay, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-
-            if (stopping.IsCancellationRequested)
+            if (!await PauseAsync())
             {
                 return false;
             }
-
-            delay = delay * 2 < _maxDelay ? delay * 2 : _maxDelay;
 
             attempt = makeAttempt();
             await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             _lastAttempt = attempt;
         }
+    }
+
+    // false when the attempts are ended
+    private async Task<bool> PauseAsync()
+    {
+        await Task.Delay(_delay, _clock, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        _delay = _delay * 2 < _maxDelay ? _delay * 2 : _maxDelay;
+
+        return !stopping.IsCancellationRequested;
     }
 }
