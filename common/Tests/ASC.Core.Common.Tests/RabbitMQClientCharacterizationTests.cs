@@ -112,7 +112,7 @@ public sealed class RabbitMQClientCharacterizationTests
         await SendMethodAsync(stream, 10, [0, 9, 0, 0, 0, 0, 0, 0, 0, 5, .. "PLAIN"u8, 0, 0, 0, 5, .. "en_US"u8], cancellationToken);
         await SkipMethodAsync(stream, 11, cancellationToken);
 
-        // connection.tune: any number of channels, frames of 128 KB, no heartbeat
+        // connection.tune: any number of channels, frames of 128 KB, the heartbeat is left to the client
         await SendMethodAsync(stream, 30, [0, 0, 0, 2, 0, 0, 0, 0], cancellationToken);
         await SkipMethodAsync(stream, 31, cancellationToken);
         await SkipMethodAsync(stream, 40, cancellationToken);
