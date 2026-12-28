@@ -38,8 +38,6 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class WalletServiceDescriptionTests
 {
-    private const string DescriptionPrefix = "AccountingCustomerOperationServiceDesc_";
-
     private static System.Resources.ResourceManager Texts => ASC.Web.Core.PublicResources.Resource.ResourceManager;
 
     // The accounting service sends a refund with no service and with a quantity of its own, which is not a number of
@@ -57,17 +55,28 @@ public class WalletServiceDescriptionTests
         quantity.Should().Be(0);
     }
 
-    // A description added to the neutral texts only would reach the other languages in English.
-    [Fact]
-    public void EveryOperationDescription_IsTranslatedInEveryCulture()
+    [Theory]
+    [InlineData("KnowledgeBase", "Knowledge base")]
+    [InlineData("Unknown", "Unknown")]
+    public void SourceType_IsShownByItsTitle_AnUnknownOneAsItIs(string sourceType, string title)
+    {
+        WithCulture(CultureInfo.InvariantCulture, () => ASC.Web.Core.WalletServiceDescriptionManager.GetSourceTypeTitle(sourceType))
+            .Should().Be(title);
+    }
+
+    // A text added to the neutral resources only would reach the other languages in English.
+    [Theory]
+    [InlineData("AccountingCustomerOperationServiceDesc_", "refund")]
+    [InlineData("AccountingCustomerOperationSourceType_", "KnowledgeBase")]
+    public void EveryOperationText_IsTranslatedInEveryCulture(string prefix, string knownKey)
     {
         var keys = Texts.GetResourceSet(CultureInfo.InvariantCulture, true, false)!
             .Cast<System.Collections.DictionaryEntry>()
             .Select(entry => (string)entry.Key)
-            .Where(key => key.StartsWith(DescriptionPrefix, StringComparison.Ordinal))
+            .Where(key => key.StartsWith(prefix, StringComparison.Ordinal))
             .ToList();
 
-        keys.Should().Contain(DescriptionPrefix + "refund");
+        keys.Should().Contain(prefix + knownKey);
 
         // The cultures the texts are translated into: one folder with a satellite assembly per culture.
         var cultures = Directory.GetDirectories(AppContext.BaseDirectory)

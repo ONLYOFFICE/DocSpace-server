@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Комната защищает свое содержимое, а база знаний эту защиту не сохраняет. Подтвердите, чтобы продолжить</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Не удалось добавить веб-сайт. Проверьте, что адрес указан верно и сайт доступен из интернета</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Не удалось применить метаданные ко всем записям. Повторите попытку позже.</value>
   </data>

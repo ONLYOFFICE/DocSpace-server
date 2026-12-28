@@ -528,6 +528,7 @@ public abstract class VirtualRoomsController<T>(
     {
         var (folderIntIds, _) = FileOperationsManager.GetIds(inDto.RoomIds);
 
+        var rooms = new List<Folder<int>>();
         var roomTitles = new List<string>();
         var aiHubRoomTitles = new List<string>();
 
@@ -539,12 +540,17 @@ public abstract class VirtualRoomsController<T>(
                 continue;
             }
 
+            rooms.Add(room);
             (room.FolderType.IsAiHubRoom() ? aiHubRoomTitles : roomTitles).Add(NotifyConstants.GetRoomTitle(room));
-            yield return await _folderDtoHelper.GetAsync(room);
         }
 
         SendQuotaChanged(roomTitles, MessageAction.CustomQuotaPerRoomChanged, MessageAction.CustomQuotaPerRoomDisabled);
         SendQuotaChanged(aiHubRoomTitles, MessageAction.CustomQuotaPerAiAgentChanged, MessageAction.CustomQuotaPerAiAgentDisabled);
+
+        await foreach (var room in _folderDtoHelper.GetListAsync(rooms))
+        {
+            yield return (FolderDto<int>)room;
+        }
 
         void SendQuotaChanged(List<string> titles, MessageAction changed, MessageAction disabled)
         {
@@ -593,6 +599,7 @@ public abstract class VirtualRoomsController<T>(
     public async IAsyncEnumerable<FolderDto<int>> ResetRoomQuota(UpdateRoomsRoomIdsRequestDto<T> inDto)
     {
         var (folderIntIds, _) = FileOperationsManager.GetIds(inDto.RoomIds);
+        var rooms = new List<Folder<int>>();
         var roomTitles = new List<string>();
         var aiHubRoomTitles = new List<string>();
 
@@ -604,9 +611,8 @@ public abstract class VirtualRoomsController<T>(
                 continue;
             }
 
+            rooms.Add(room);
             (room.FolderType.IsAiHubRoom() ? aiHubRoomTitles : roomTitles).Add(NotifyConstants.GetRoomTitle(room));
-
-            yield return await _folderDtoHelper.GetAsync(room);
         }
 
         if (roomTitles.Count > 0)
@@ -619,6 +625,11 @@ public abstract class VirtualRoomsController<T>(
         {
             var quotaAiAgentSettings = await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>();
             filesMessageService.Send(MessageAction.CustomQuotaPerAiAgentDefault, quotaAiAgentSettings.DefaultQuota.ToString(), aiHubRoomTitles.ToArray());
+        }
+
+        await foreach (var room in _folderDtoHelper.GetListAsync(rooms))
+        {
+            yield return (FolderDto<int>)room;
         }
     }
 

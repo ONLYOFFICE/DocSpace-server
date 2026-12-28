@@ -736,6 +736,42 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The knowledge base already holds this website.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteExists {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteExists", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t add the website. Check that the address is correct and the site is publicly accessible.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteHostRefused {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteHostRefused", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most {0} characters long.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteInvalidUrl {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteInvalidUrl", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The knowledge base holds no such website.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteNotFound {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The file is currently locked by another user.
         /// </summary>
         public static string ErrorMessage_LockedFile {
@@ -1398,6 +1434,24 @@ namespace ASC.Files.Core.Resources {
         public static string KnowledgeFolder {
             get {
                 return ResourceManager.GetString("KnowledgeFolder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Website {0} added to knowledge base {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteAddedReportText {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteAddedReportText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Website {0} deleted from knowledge base {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteDeletedReportText {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteDeletedReportText", resourceCulture);
             }
         }
         

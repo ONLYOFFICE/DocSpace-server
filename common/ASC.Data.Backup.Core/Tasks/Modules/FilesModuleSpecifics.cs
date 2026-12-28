@@ -76,6 +76,11 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
             new("files_order", "tenant_id"),
             new("files_ai_project_room", "tenant_id"),
             new("files_skill", "tenant_id"),
+            new("files_knowledge_website", "tenant_id", "id")
+            {
+                UserIDColumns = ["create_by"],
+                DateColumns = new Dictionary<string, bool> {{"create_on", false}}
+            },
 
             // metadata templates: the template and field ids are autoincrement and get remapped, the link and
             // value rows carry composite keys only and follow the remapped template, field and entry ids
@@ -154,6 +159,8 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
             new("files_folder", "id", "files_ai_project_room", "room_id"),
 
             new("files_file", "id", "files_skill", "file_id"),
+
+            new("files_folder", "id", "files_knowledge_website", "room_id"),
 
             // metadata entry_id columns are int and are stored for the internal entries only, so like
             // files_order the entry type alone tells a file from a folder
@@ -321,6 +328,25 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
     protected override async Task<(bool, Dictionary<string, object>)> TryPrepareRow(bool dump, DbConnection connection, ColumnMapper columnMapper,
         TableInfo table, DataRowInfo row)
     {
+        if (row.TableName == "files_knowledge_website")
+        {
+            if (row.HasColumn("deleted_on") && row["deleted_on"] is not (null or DBNull))
+            {
+                return (false, null);
+            }
+
+            var (prepared, preparedRow) = await base.TryPrepareRow(dump, connection, columnMapper, table, row);
+            if (!prepared)
+            {
+                return (false, null);
+            }
+
+            // the page text is not in a backup, and a completed website cannot be indexed again
+            preparedRow["vectorization_status"] = (int)VectorizationStatus.Failed;
+
+            return (true, preparedRow);
+        }
+
         if (row.TableName == "files_thirdparty_id_mapping")
         {
             //todo: think...

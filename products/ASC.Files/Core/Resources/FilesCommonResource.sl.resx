@@ -673,6 +673,9 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Soba ščiti svojo vsebino, zbirka znanja pa te zaščite ne ohrani. Potrdite za nadaljevanje</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Spletne strani ni bilo mogoče dodati. Preverite, ali je naslov pravilen in ali je stran javno dostopna</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metapodatkov ni bilo mogoče uporabiti za vse vnose. Poskusite znova pozneje.</value>
   </data>

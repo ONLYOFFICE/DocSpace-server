@@ -43,17 +43,28 @@ public class OrphanVectorsCleanerService(
 {
     private const int BatchSize = 100;
 
-    protected override TimeSpan ExecuteTaskPeriod { get; set; } = TimeSpan.Parse(
-        configuration.GetValue<string>("ai:orphanVectorsCleaner:period") ?? "0:10:0"
-        );
+    private static readonly TimeSpan _defaultPeriod = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _minPeriod = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _maxPeriod = TimeSpan.FromDays(1);
+
+    // d.hh:mm:ss, from 5 seconds to 1 day; ten minutes is "0.00:10:00"
+    protected override TimeSpan ExecuteTaskPeriod { get; set; } =
+        configuration.ReadInterval("ai:orphanVectorsCleaner:period", _defaultPeriod, _minPeriod, _maxPeriod, logger);
 
     protected override async Task ExecuteTaskAsync(CancellationToken stoppingToken)
     {
+        var cutoffDate = DateTime.UtcNow - ExecuteTaskPeriod;
+
+        await RequeueFileVectorsAsync(cutoffDate, stoppingToken);
+        await RequeueKnowledgeWebsiteVectorsAsync(cutoffDate, stoppingToken);
+    }
+
+    private async Task RequeueFileVectorsAsync(DateTime cutoffDate, CancellationToken stoppingToken)
+    {
+        var totalCount = 0;
+
         try
         {
-            var cutoffDate = DateTime.UtcNow - ExecuteTaskPeriod;
-            var totalCount = 0;
-
             while (!stoppingToken.IsCancellationRequested)
             {
                 await using var filesDbContext = await dbContextFactory.CreateDbContextAsync(stoppingToken);
@@ -93,15 +104,76 @@ public class OrphanVectorsCleanerService(
                     break;
                 }
             }
-
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.ErrorCleanUpOrphanVectors(e);
+        }
+        finally
+        {
             if (totalCount > 0)
             {
                 logger.InformationRequeuedOrphanVectors(totalCount);
             }
         }
-        catch (Exception e)
+    }
+
+    private async Task RequeueKnowledgeWebsiteVectorsAsync(DateTime cutoffDate, CancellationToken stoppingToken)
+    {
+        var totalCount = 0;
+
+        try
         {
-            logger.ErrorCleanUpOrphanVectors(e);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await using var filesDbContext = await dbContextFactory.CreateDbContextAsync(stoppingToken);
+
+                var websites = await filesDbContext.DeletedKnowledgeWebsitesAsync(cutoffDate, BatchSize)
+                    .ToListAsync(stoppingToken);
+
+                if (websites.Count == 0)
+                {
+                    break;
+                }
+
+                foreach (var group in websites.GroupBy(x => x.TenantId))
+                {
+                    await filesDbContext.UpdateKnowledgeWebsitesDeletedOnAsync(group.Key, group.Select(x => x.Id), DateTime.UtcNow);
+                }
+
+                foreach (var website in websites)
+                {
+                    try
+                    {
+                        await eventBus.PublishAsync(new KnowledgeWebsiteVectorsDeletionIntegrationEvent(Guid.Empty, website.TenantId)
+                        {
+                            WebsiteId = website.Id
+                        });
+
+                        totalCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.ErrorRequeuingKnowledgeWebsiteVectors(website.Id, ex);
+                    }
+                }
+
+                if (websites.Count < BatchSize)
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.ErrorRequeueKnowledgeWebsiteVectors(e);
+        }
+        finally
+        {
+            if (totalCount > 0)
+            {
+                logger.InformationRequeuedKnowledgeWebsiteVectors(totalCount);
+            }
         }
     }
 }

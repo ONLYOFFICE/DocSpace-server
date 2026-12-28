@@ -34,6 +34,7 @@
 global using System.Text;
 global using System.Threading.Channels;
 
+global using ASC.AI.Core.Vectorization;
 global using ASC.AI.Integration.Database;
 global using ASC.AI.Integration.Extensions;
 global using ASC.AI.Migration;

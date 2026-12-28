@@ -45,4 +45,9 @@ public class InMemoryHeartBeatMonitor : IHeartBeatMonitor
     {
         return ValueTask.FromResult(InMemoryHeartBeatStore.Contains(key));
     }
+
+    public ValueTask<IReadOnlySet<string>> GetAliveAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
+    {
+        return ValueTask.FromResult<IReadOnlySet<string>>(keys.Where(InMemoryHeartBeatStore.Contains).ToHashSet());
+    }
 }

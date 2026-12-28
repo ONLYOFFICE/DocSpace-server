@@ -41,6 +41,40 @@ public class VectorizationHelper(IHeartBeatMonitor heartBeatMonitor)
         return await heartBeatMonitor.IsAliveAsync(GetVectorizationKey(fileId));
     }
     
+    /// <summary>
+    /// Whether a website of a Knowledge room may be indexed again: when its indexing failed, or when it is in progress
+    /// while no task holds it (<paramref name="taskAlive"/>), because the task stopped with its process or has not
+    /// started yet.
+    /// </summary>
+    public static bool CanIndexKnowledgeWebsiteAgain(VectorizationStatus status, bool taskAlive)
+    {
+        return status switch
+        {
+            VectorizationStatus.Failed => true,
+            VectorizationStatus.InProgress => !taskAlive,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    /// The ids of the websites that <see cref="CanIndexKnowledgeWebsiteAgain"/> allows, with one read of the
+    /// heartbeats of those in progress.
+    /// </summary>
+    public async Task<IReadOnlySet<int>> GetKnowledgeWebsitesToIndexAgainAsync(IReadOnlyCollection<KnowledgeWebsite> websites)
+    {
+        var inProgress = websites
+            .Where(w => w.VectorizationStatus == VectorizationStatus.InProgress)
+            .Select(w => KnowledgeWebsiteVectors.GetHeartBeatKey(w.Id))
+            .ToList();
+
+        var alive = inProgress.Count == 0 ? new HashSet<string>() : await heartBeatMonitor.GetAliveAsync(inProgress);
+
+        return websites
+            .Where(w => CanIndexKnowledgeWebsiteAgain(w.VectorizationStatus, alive.Contains(KnowledgeWebsiteVectors.GetHeartBeatKey(w.Id))))
+            .Select(w => w.Id)
+            .ToHashSet();
+    }
+
     public static string GetVectorizationKey<T>(T fileId)
     {
         return $"vectorization_{fileId}";

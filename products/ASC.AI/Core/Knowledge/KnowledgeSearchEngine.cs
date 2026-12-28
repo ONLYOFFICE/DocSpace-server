@@ -43,6 +43,8 @@ public class KnowledgeSearchEngine(
     private const int ResultCount = 5;
     private const int SemanticCandidates = 100;
 
+    private static readonly string[] _indexNames = [Chunk.IndexName, KnowledgeWebsiteVectors.IndexName];
+
     public async Task<List<KnowledgeSearchResult>> SearchAsync(Folder<int> chatFolder, IReadOnlyCollection<int> roomIds, string query)
     {
         query = query.Trim();
@@ -59,9 +61,9 @@ public class KnowledgeSearchEngine(
         var generator = await embeddingGeneratorFactory.CreateAsync(chatFolder);
         var embedding = await generator.GenerateAsync(query);
 
-        var searchQuery = new HybridSearchQuery<Chunk>
+        var searchQuery = new HybridSearchQuery<KnowledgeChunk>
         {
-            VectorField = x => x.Embedding,
+            VectorField = x => x.Embedding!,
             Vector = embedding.Vector.ToArray(),
             LexicalQuery = query,
             LexicalFields = [x => x.Title, x => x.TextEmbedding],
@@ -70,14 +72,14 @@ public class KnowledgeSearchEngine(
             Filter = x => x.TenantId == tenantId && roomIds.Contains(x.RoomId)
         };
 
-        return await vectorStore.GetCollection<Chunk>(Chunk.IndexName, null)
+        return await vectorStore.GetSearchView<KnowledgeChunk>(_indexNames)
             .HybridSearchAsync(searchQuery)
             .Select(x => new KnowledgeSearchResult
             {
-                FileId = x.FileId,
                 Title = x.Title,
                 Text = x.TextEmbedding,
-                RelativeUrl = filesLinkUtility.GetFileWebEditorUrl(x.FileId)
+                Url = x.Url ?? filesLinkUtility.GetFileWebEditorUrl(x.FileId!.Value),
+                FileId = x.FileId
             })
             .ToListAsync();
     }
@@ -85,8 +87,10 @@ public class KnowledgeSearchEngine(
 
 public class KnowledgeSearchResult
 {
-    public int FileId { get; init; }
     public required string Title { get; init; }
     public required string Text { get; init; }
-    public required string RelativeUrl { get; init; }
+    public required string Url { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FileId { get; init; }
 }
