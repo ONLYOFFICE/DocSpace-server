@@ -607,6 +607,9 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Échec de la synchronisation des données du formulaire avec la base de données externe.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>L'opération a échoué.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Le formulaire a été modifié. Ce brouillon est obsolète et ne peut pas être soumis.</value>
   </data>

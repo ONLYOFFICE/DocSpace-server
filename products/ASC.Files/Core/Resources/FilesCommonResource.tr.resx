@@ -607,6 +607,9 @@ docx, xlsx, pptx ile en yüksek uyumluluk.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Form verileri harici veritabanıyla senkronize edilemedi.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>İşlem başarısız oldu.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Form değiştirildi. Bu taslak güncel değil ve gönderilemez.</value>
   </data>

@@ -39,6 +39,8 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public sealed class FileOperationResultsTests : IDisposable
 {
+    private const string FailedTextKey = "ErrorMessage_OperationFailed";
+
     private readonly FusionCache _cache = ServiceHybridCache.Create();
     private readonly Guid _owner = Guid.NewGuid();
 
@@ -93,6 +95,52 @@ public sealed class FileOperationResultsTests : IDisposable
 
         (await DistributedTaskQueueKeysTests.CreateHolder(factory).GetOperationResults(_owner, operation.Id))
             .Should().ContainSingle().Which.Error.Should().BeNullOrEmpty();
+    }
+
+    [Theory]
+    [InlineData("ru")]
+    [InlineData("de")]
+    public async Task GetOperationResults_FailedJobWithoutAnError_ReportsTheTextOfTheReadersLanguage(string cultureName)
+    {
+        // the text is taken at the read, in the UI culture of the thread that reads; the web client shows the error
+        // of an operation to the user as it is
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var factory = DistributedTaskQueueKeysTests.CreateFactory(_cache);
+        var operation = new FileDownloadOperation { Owner = _owner, Hold = true, Status = DistributedTaskStatus.Failted };
+        await factory.CreateQueue<FileDownloadOperation>().PublishTask(operation);
+        var holder = DistributedTaskQueueKeysTests.CreateHolder(factory);
+
+        FileOperationResult result;
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = culture;
+        try
+        {
+            result = (await holder.GetOperationResults(_owner, operation.Id)).Should().ContainSingle().Subject;
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+
+        var translated = FilesCommonResource.ResourceManager.GetString(FailedTextKey, culture);
+        result.Error.Should().Be(translated);
+        translated.Should().NotBeNullOrEmpty().And.NotBe(FilesCommonResource.ResourceManager.GetString(FailedTextKey, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void FailedJobText_IsTranslatedInEveryLanguageOfTheResourceFile()
+    {
+        // each language of the resource file has a text of its own; an empty one would read as a success
+        var cultures = Directory.GetDirectories(AppContext.BaseDirectory)
+            .Where(d => File.Exists(Path.Combine(d, "ASC.Files.Core.resources.dll")))
+            .Select(d => CultureInfo.GetCultureInfo(Path.GetFileName(d)))
+            .ToList();
+        var neutral = FilesCommonResource.ResourceManager.GetString(FailedTextKey, CultureInfo.InvariantCulture);
+
+        neutral.Should().NotBeNullOrEmpty();
+        cultures.Should().NotBeEmpty();
+        cultures.Where(c => string.IsNullOrEmpty(FilesCommonResource.ResourceManager.GetResourceSet(c, true, false)?.GetString(FailedTextKey)))
+            .Select(c => c.Name).Should().BeEmpty();
     }
 
     [Theory]

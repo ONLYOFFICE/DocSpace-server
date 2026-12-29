@@ -40,7 +40,9 @@ public class DeleteRoomRequest
 {
     /// <summary>
     /// Whether the portal may delete the record of the finished job as soon as the work is done: `false` keeps it
-    /// readable through `GET api/2.0/files/fileops`. The deletion itself is the same either way.
+    /// readable by its `id` through `GET api/2.0/files/fileops` for the limited time that call describes. The deletion
+    /// of an AI agent reads this field; `DELETE api/2.0/files/rooms/{id}` ignores it and keeps the record. The
+    /// deletion itself is the same either way.
     /// </summary>
     /// <example>false</example>
     public bool DeleteAfter { get; set; }

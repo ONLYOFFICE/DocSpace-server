@@ -607,6 +607,9 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Lomakkeen tietojen synkronointi ulkoiseen tietokantaan epäonnistui.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Toiminto epäonnistui.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Lomaketta on muutettu. Tämä luonnos on vanhentunut eikä sitä voi lähettää.</value>
   </data>

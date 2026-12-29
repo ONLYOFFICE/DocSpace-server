@@ -607,6 +607,9 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Sincronizarea datelor formularului cu baza de date externă a eșuat.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Operațiunea a eșuat.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Formularul a fost modificat. Acest draft este depășit și nu poate fi trimis.</value>
   </data>

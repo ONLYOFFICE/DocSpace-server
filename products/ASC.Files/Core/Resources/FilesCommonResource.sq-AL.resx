@@ -607,6 +607,9 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Dështoi sinkronizimi i të dhënave të formularit me bazën e të dhënave të jashtme.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Operacioni dështoi.</value>
+  </data>
   <data name="ErrorMessage_PromptTooLong" xml:space="preserve">
     <value>Udhëzimi i një agjenti AI nuk mund të jetë më i gjatë se {0} karaktere</value>
   </data>

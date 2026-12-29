@@ -607,6 +607,9 @@ Massima compatibilità con docx, xlsx, pptx.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Sincronizzazione dei dati del modulo con il database esterno non riuscita.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Operazione non riuscita.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Il modulo è stato modificato. Questa bozza è obsoleta e non può essere inviata.</value>
   </data>

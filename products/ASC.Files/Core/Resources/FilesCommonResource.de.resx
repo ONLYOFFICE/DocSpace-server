@@ -607,6 +607,9 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Synchronisierung der Formulardaten mit der externen Datenbank fehlgeschlagen.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Die Operation ist fehlgeschlagen.</value>
+  </data>
   <data name="ErrorMessage_PromptTooLong" xml:space="preserve">
     <value>Die Anweisung eines KI-Agenten darf nicht länger als {0} Zeichen sein</value>
   </data>

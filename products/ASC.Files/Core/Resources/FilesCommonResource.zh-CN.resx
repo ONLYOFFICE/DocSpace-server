@@ -607,6 +607,9 @@
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>无法将表单数据同步到外部数据库。</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>操作失败。</value>
+  </data>
   <data name="ErrorMessage_PromptTooLong" xml:space="preserve">
     <value>AI 代理的指令不能超过 {0} 个字符</value>
   </data>

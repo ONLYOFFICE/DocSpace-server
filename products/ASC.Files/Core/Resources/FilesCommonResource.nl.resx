@@ -607,6 +607,9 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Synchronisatie van formuliergegevens met externe database mislukt.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>De bewerking is mislukt.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Het formulier is gewijzigd. Dit concept is verouderd en kan niet worden ingediend.</value>
   </data>

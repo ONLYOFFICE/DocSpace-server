@@ -607,6 +607,9 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Neizdevās sinhronizēt veidlapas datus ar ārējo datubāzi.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Operācija neizdevās.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Veidlapa ir mainīta. Šis melnraksts ir novecojis un to nevar iesniegt.</value>
   </data>

@@ -288,6 +288,7 @@ global using FileMarkerQueue = ASC.Web.Files.Utils.FileMarkerHelper<int>;
 global using FileMarkerTask = ASC.Web.Files.Utils.AsyncTaskData<int>;
 global using FileOperationResult = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationResult;
 global using FileOperationType = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationType;
+global using FilesCommonResource = ASC.Files.Core.Resources.FilesCommonResource;
 global using FilesDbContext = ASC.Files.Core.EF.FilesDbContext;
 global using FileSecurity = ASC.Files.Core.Security.FileSecurity;
 global using FilesSettings = ASC.Web.Files.Classes.FilesSettings;

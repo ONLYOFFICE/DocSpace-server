@@ -39,8 +39,9 @@ namespace ASC.Files.ApiModels.RequestDto;
 public class DeleteFolderRequest
 {
     /// <summary>
-    /// Whether `GET api/2.0/files/fileops` keeps the finished deletion: `true` removes it from that list, so its
-    /// result cannot be read; `false` keeps it there.
+    /// Whether `GET api/2.0/files/fileops` still reports the finished deletion: `true` stops reporting it when it
+    /// ends, so its result cannot be read; `false` keeps it readable by its `id` for the limited time that call
+    /// describes.
     /// </summary>
     /// <example>false</example>
     public bool DeleteAfter { get; set; }

@@ -145,8 +145,9 @@ public class DeleteBatchRequestDto : FileOperationRequestBaseDto
     public List<JsonElement> FileIds { get; set; } = [];
 
     /// <summary>
-    /// Whether the finished operation is still reported: `false` keeps its final record readable through
-    /// `GET api/2.0/files/fileops`, `true` drops the record as soon as the work is done.
+    /// Whether the finished operation is still reported: `false` keeps its final record readable by its `id` through
+    /// `GET api/2.0/files/fileops` for the limited time that call describes, `true` drops the record as soon as the
+    /// work is done.
     /// It does not postpone the deletion and does not delete anything of its own.
     /// </summary>
     /// <example>false</example>
@@ -168,8 +169,9 @@ public class DeleteBatchRequestDto : FileOperationRequestBaseDto
 public class DeleteVersionBatchRequestDto : FileOperationRequestBaseDto
 {
     /// <summary>
-    /// Whether the finished operation is still reported: `false` keeps its final record readable through
-    /// `GET api/2.0/files/fileops`, `true` drops the record as soon as the work is done.
+    /// Whether the finished operation is still reported: `false` keeps its final record readable by its `id` through
+    /// `GET api/2.0/files/fileops` for the limited time that call describes, `true` drops the record as soon as the
+    /// work is done.
     /// It does not postpone the deletion and does not delete anything of its own.
     /// </summary>
     /// <example>false</example>
@@ -196,8 +198,9 @@ public class DeleteVersionBatchRequestDto : FileOperationRequestBaseDto
 public class DeleteFileRequest
 {
     /// <summary>
-    /// Whether `GET api/2.0/files/fileops` keeps the finished deletion: `true` removes it from that list, so its
-    /// result cannot be read; `false` keeps it there.
+    /// Whether `GET api/2.0/files/fileops` still reports the finished deletion: `true` stops reporting it when it
+    /// ends, so its result cannot be read; `false` keeps it readable by its `id` for the limited time that call
+    /// describes.
     /// </summary>
     /// <example>false</example>
     public bool DeleteAfter { get; set; }
@@ -267,8 +270,9 @@ public class BatchRequestDto : FileOperationRequestBaseDto
     public FileConflictResolveType ConflictResolveType { get; set; }
 
     /// <summary>
-    /// Whether the finished operation is still reported: `false` keeps its final record readable through
-    /// `GET api/2.0/files/fileops`, `true` drops the record as soon as the work is done.
+    /// Whether the finished operation is still reported: `false` keeps its final record readable by its `id` through
+    /// `GET api/2.0/files/fileops` for the limited time that call describes, `true` drops the record as soon as the
+    /// work is done.
     /// It deletes nothing: a move takes the sources away in any case, and a copy always leaves them.
     /// </summary>
     /// <example>false</example>

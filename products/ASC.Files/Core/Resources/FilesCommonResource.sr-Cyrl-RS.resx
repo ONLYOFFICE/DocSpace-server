@@ -607,6 +607,9 @@
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Није успела синхронизација података обрасца са спољном базом података.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Операција није успела.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Образац је промењен. Овај нацрт је застарео и не може бити поднет.</value>
   </data>

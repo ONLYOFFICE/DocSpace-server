@@ -835,6 +835,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The operation failed..
+        /// </summary>
+        public static string ErrorMessage_OperationFailed {
+            get {
+                return ResourceManager.GetString("ErrorMessage_OperationFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The link was revoked while it was being changed.
         /// </summary>
         public static string ErrorMessage_PrivateLinkRevoked {

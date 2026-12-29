@@ -162,4 +162,7 @@
   <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
     <value>අඩවිය එක් කළ නොහැකි විය. ලිපිනය නිවැරදි බවත් අඩවියට පොදුවේ ප්‍රවේශ විය හැකි බවත් පරීක්ෂා කරන්න</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>මෙහෙයුම අසාර්ථක විය.</value>
+  </data>
 </root>

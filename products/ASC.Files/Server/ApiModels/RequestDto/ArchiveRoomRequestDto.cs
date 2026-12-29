@@ -39,8 +39,9 @@ namespace ASC.Files.ApiModels.RequestDto;
 public class ArchiveRoomRequest
 {
     /// <summary>
-    /// Whether the record of the finished job may be dropped without being read. With it off the record waits for the
-    /// first poll, which is what lets the caller learn how the move ended; it has no effect on the room itself.
+    /// Whether the record of the finished job may be dropped without being read. With it off the record stays readable
+    /// by its `id` through `GET api/2.0/files/fileops` for the limited time that call describes, which is what lets
+    /// the caller learn how the move ended; it has no effect on the room itself.
     /// </summary>
     /// <example>false</example>
     public bool DeleteAfter { get; set; }

@@ -9,11 +9,13 @@
 - [x] 1.5 Reword the comments that say the read removes the record (`LeftAfterCancel`, `KeepsRecordWhenCancelled`, `OnCompleted`, `IsTooBusy`, the comment in `DeleteRoom`), and those of the tests, the load tool and the AI chat service that say a finished operation is reported once and dropped; verify by searching the files for the old wording
 - [x] 1.6 Report a cancelled or failed job as finished with an error (design decision 5), with a unit test seen red
 - [x] 1.7 After the merge of the release's queue (its cleaner removes an expired record in `DistributedTaskQueue.RemoveExpiredTask`, not through `DequeueTask`): remove the mark there too, with the unit test `FileOperationResultsTests.cs::CleanUp_EndedOperationThatWasRead_RemovesItsMarkWithTheRecord` seen red
+- [x] 1.8 Take the error of a failed job that set none from `FilesCommonResource.ErrorMessage_OperationFailed`, a text in each language of the resource file, read in the UI culture of the read; unit tests `FileOperationResultsTests.cs::GetOperationResults_FailedJobWithoutAnError_ReportsTheTextOfTheReadersLanguage, FailedJobText_IsTranslatedInEveryLanguageOfTheResourceFile` seen red
 
 ## 2. API texts
 
 - [x] 2.1 Update the remarks of `GetOperationStatuses`, `GetOperationStatusesByType` and `TerminateTasks`, and the 200 text "not yet read"; verify that the build gives no new warning
 - [x] 2.2 Correct the other texts that said the record is kept until it is read once: `deleteAfter` of `DeleteBatchRequestDto`, `DeleteVersionBatchRequestDto`, `BatchRequestDto` and `DeleteRoomRequest`, `finished` of `FileOperationDto`, and the remarks of `DeleteRoom`; verify that the build gives no new warning
+- [x] 2.3 Say in the `deleteAfter` texts that the kept record is readable by its id for a limited time, and in the one of `DeleteRoomRequest` which deletion reads the field: `DeleteBatchRequestDto`, `DeleteVersionBatchRequestDto`, `BatchRequestDto`, `DeleteFileRequest`, `DeleteFolderRequest`, `ArchiveRoomRequest`, `DeleteRoomRequest`; verify that the build gives no new warning
 
 ## 3. Integration tests of the requirements
 

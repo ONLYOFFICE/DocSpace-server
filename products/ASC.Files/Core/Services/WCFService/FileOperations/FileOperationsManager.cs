@@ -146,7 +146,7 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
         return status switch
         {
             DistributedTaskStatus.Canceled => new OperationCanceledException().Message,
-            DistributedTaskStatus.Failted => "The operation failed.",
+            DistributedTaskStatus.Failted => FilesCommonResource.ErrorMessage_OperationFailed,
             _ => error
         };
     }

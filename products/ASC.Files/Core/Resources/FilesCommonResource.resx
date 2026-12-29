@@ -686,6 +686,9 @@ Highest compatibility with docx, xlsx, pptx.</value>
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Failed to synchronize form data to external database.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>The operation failed.</value>
+  </data>
   <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
     <value>The link was revoked while it was being changed</value>
   </data>

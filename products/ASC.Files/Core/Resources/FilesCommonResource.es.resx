@@ -607,6 +607,9 @@
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Error al sincronizar los datos del formulario con la base de datos externa.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>La operación ha fallado.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>El formulario ha sido modificado. Este borrador está desactualizado y no puede enviarse.</value>
   </data>

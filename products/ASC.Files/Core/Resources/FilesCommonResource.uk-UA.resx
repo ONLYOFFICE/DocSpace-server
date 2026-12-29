@@ -607,6 +607,9 @@
   <data name="ErrorMessage_ExternalDbSyncFailed" xml:space="preserve">
     <value>Не вдалося синхронізувати дані форми із зовнішньою базою даних.</value>
   </data>
+  <data name="ErrorMessage_OperationFailed" xml:space="preserve">
+    <value>Не вдалося виконати операцію.</value>
+  </data>
   <data name="ErrorMessage_FillFormDraftObsolete" xml:space="preserve">
     <value>Форму було змінено. Цей чернетка застаріла і не може бути надіслана.</value>
   </data>
