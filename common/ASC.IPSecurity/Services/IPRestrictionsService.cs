@@ -39,21 +39,13 @@ public class IPRestrictionsService(IPRestrictionsRepository iPRestrictionsReposi
     private const string CacheKey = "iprestrictions";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(5);
 
-    public async Task<List<IPRestriction>> GetAsync(int tenant, string etagFromRequest = null)
+    public async Task<List<IPRestriction>> GetAsync(int tenant)
     {
         var key = CacheKey + tenant;
-        return await fusionCache.GetOrSetAsync<List<IPRestriction>>(key, async (ctx, token) =>
-            {
-                if (!string.IsNullOrEmpty(etagFromRequest) && ctx is { HasStaleValue: true, HasETag: true } && ctx.ETag == etagFromRequest)
-                {
-                    return ctx.NotModified();
-                }
 
-                var result = await iPRestrictionsRepository.GetAsync(tenant, token);
-                var etag = EtagOf(result);
-
-                return ctx.Modified(result, etag: etag);
-            },
+        // The list is read from the database whenever its entry has run out. The ETag of a request takes no part in
+        // that: the controller compares it with the list this method returns.
+        return await fusionCache.GetOrSetAsync<List<IPRestriction>>(key, async (_, token) => await iPRestrictionsRepository.GetAsync(tenant, token),
             opt => opt.SetDuration(_timeout).SetFailSafe(true));
     }
 

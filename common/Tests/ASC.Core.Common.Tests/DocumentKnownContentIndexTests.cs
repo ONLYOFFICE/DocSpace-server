@@ -129,7 +129,7 @@ public class DocumentKnownContentIndexTests
     [Theory]
     [InlineData(10, false)]
     [InlineData(11, true)]
-    public async Task BoundedBytesResponseBuilder_ReadsAnAnswerUpToItsLimit_AndNoFurther(int length, bool tooLong)
+    public async Task BoundedBytesResponseBuilder_AnswerUpToItsLimitIsKept_ALongerOneIsNot(int length, bool tooLong)
     {
         var builder = new ASC.ElasticSearch.BoundedBytesResponseBuilder(10);
 
@@ -158,6 +158,116 @@ public class DocumentKnownContentIndexTests
         builder.Stream.Should().NotBeNull();
         builder.Stream.Should().NotBeAssignableTo<MemoryStream>();
         builder.CouldSeek.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// An answer longer than the limit is read one byte past it, which tells it from an answer of that length, and
+    /// no further, whichever way the client reads.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BoundedBytesResponseBuilder_AnswerLongerThanItsLimit_IsReadOneBytePastTheLimit(bool synchronously)
+    {
+        const int limit = 10;
+        var builder = new ASC.ElasticSearch.BoundedBytesResponseBuilder(limit);
+        await using var answer = new CountingStream(new byte[100_000]);
+
+        var read = (ASC.ElasticSearch.BoundedBytesResponse)(synchronously
+            ? builder.DeserializeResponse(null!, null!, answer)
+            : await builder.DeserializeResponseAsync(null!, null!, answer, TestContext.Current.CancellationToken));
+
+        read.TooLong.Should().BeTrue();
+        answer.BytesRead.Should().Be(limit + 1);
+    }
+
+    /// <summary>
+    /// With trace logging of the client on, the client reads the whole answer into memory before the builder gets
+    /// it: the bound of <c>BoundedBytesResponseBuilder</c> then limits what is kept, not what is read.
+    /// </summary>
+    [Fact]
+    public async Task OpenSearchClient_WithTraceLogging_GivesTheCustomResponseBuilderACopyInMemory()
+    {
+        using var index = new IndexStub();
+        var builder = new StreamProbe();
+
+        await index.Client(new TraceLogger()).Instance.LowLevel.GetAsync<ASC.ElasticSearch.BoundedBytesResponse>("probe_document", "5",
+            new OpenSearch.Net.GetRequestParameters { CustomResponseBuilder = builder }, TestContext.Current.CancellationToken);
+
+        builder.Stream.Should().BeAssignableTo<MemoryStream>();
+        builder.CouldSeek.Should().BeTrue();
+    }
+
+    private sealed class TraceLogger : ILogger<ElasticClient>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return true;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+        }
+    }
+
+    /// <summary>A stream that counts the bytes its readers took: every way of reading a stream ends in the one it overrides.</summary>
+    private sealed class CountingStream(byte[] content) : Stream
+    {
+        private readonly MemoryStream _content = new(content);
+
+        public long BytesRead { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = _content.Read(buffer, offset, count);
+            BytesRead += read;
+
+            return read;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _content.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class StreamProbe : OpenSearch.Net.CustomResponseBuilderBase
@@ -422,9 +532,9 @@ public class DocumentKnownContentIndexTests
             return _writtenAgain.ContainsKey(id) ? 1000 + WrittenSequenceNumber(id) : WrittenSequenceNumber(id);
         }
 
-        public ElasticClient Client()
+        public ElasticClient Client(ILogger<ElasticClient>? logger = null)
         {
-            return new ElasticClient(NullLogger<ElasticClient>.Instance, Settings());
+            return new ElasticClient(logger ?? NullLogger<ElasticClient>.Instance, Settings());
         }
 
         private ElasticSettings Settings()

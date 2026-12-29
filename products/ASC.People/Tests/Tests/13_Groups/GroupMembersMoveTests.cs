@@ -117,6 +117,23 @@ public class GroupMembersMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
         after.Response.IsCollaborator.Should().BeTrue("the account was of the type User before the call");
     }
 
+    /// <summary>
+    /// The same with such a group as the source: its members are every account of the type on the portal, and the
+    /// call is not refused after it has begun: they are in the target when it returns.
+    /// </summary>
+    [Fact]
+    public async Task MoveMembersTo_TheGroupOfAnAccountTypeAsSource_IsNotRefusedHalfWay()
+    {
+        var usersOfTheTypeUser = Guid.Parse("88f11e7c-7407-4bea-b4cb-070010cdbb6b");
+        var member = await InviteContact(EmployeeType.User);
+        var target = await CreateGroupAsync(Guid.NewGuid().ToString("N"));
+
+        await _groupApi.MoveMembersToAsync(usersOfTheTypeUser, target.Response.Id, TestContext.Current.CancellationToken);
+
+        var targetAfter = await _groupApi.GetGroupAsync(target.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        targetAfter.Response.Members.Select(m => m.Id).Should().Contain(member.Id);
+    }
+
     [Fact]
     public async Task MoveMembersTo_MultipleMembers_MovesAllOfThem()
     {

@@ -775,12 +775,9 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
             await ProgressStep(fileId: FolderDao.CanCalculateSubitems(fileId) ? default : fileId);
         }
 
-        foreach (var chunk in toDeleteImmediately.Chunk(DeleteBatchSize))
-        {
-            await DeleteFileBatchAsync(chunk, scope, isNeedSendActions);
-        }
-
-        await toTrash.MoveAsync();
+        // the files still collected go to the trash first: a failure of a delete for good finds them moved, and a
+        // cancelled operation deletes no further part
+        await toTrash.EndAsync(toDeleteImmediately.Chunk(DeleteBatchSize), chunk => DeleteFileBatchAsync(chunk, scope, isNeedSendActions), CancellationToken);
     }
 
     /// <summary>
@@ -800,22 +797,24 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                 .Select(t => t.EntryId.ToString())
                 .ToHashSetAsync();
 
-        var trashed = new HashSet<T>();
+        // the files the batch does not take, and those it leaves for the regular path
+        var oneByOne = files.Where(f => openedByLink.Contains(f.Id.ToString())).Select(f => f.Id).ToHashSet();
 
         foreach (var bySection in files.Where(f => !openedByLink.Contains(f.Id.ToString())).GroupBy(f => f.RootFolderType))
         {
-            var moved = await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions);
+            var (moved, left) = await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions);
+
+            oneByOne.UnionWith(left);
 
             // counted at once: a cancellation further on must not leave a file that is in the trash out of the result
             foreach (var fileId in moved)
             {
-                trashed.Add(fileId);
                 ProcessedFile(fileId);
                 await ProgressStep(fileId: fileId);
             }
         }
 
-        foreach (var file in files.Where(f => !trashed.Contains(f.Id)))
+        foreach (var file in files.Where(f => oneByOne.Contains(f.Id)))
         {
             CancellationToken.ThrowIfCancellationRequested();
             await TrashFileAsync(file, scope, isNeedSendActions);
@@ -888,14 +887,17 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
     }
 
     /// <summary>
-    /// Moves files of one section to the trash with one transaction for all of them. Returns the ids it moved: the
-    /// others (moved by somebody in the meantime, files of a form filling room, a failed transaction) go the regular way.
+    /// Moves files of one section to the trash with one transaction for all of them. Returns the ids it moved, and the
+    /// ids that go the regular way: files moved by somebody in the meantime, files of a form filling room, the files of
+    /// a transaction that failed. A transaction that fails after it began may have taken effect (its answer was lost),
+    /// so the files are read again: one that is in the trash counts as moved, and one that cannot be read again is in
+    /// neither answer, since nobody knows where it is: the operation reports the failure and leaves that file alone.
     /// </summary>
-    private async Task<HashSet<T>> TrashFileBatchAsync(IReadOnlyCollection<File<T>> files, bool fromRooms, IServiceScope scope, bool isNeedSendActions)
+    private async Task<(HashSet<T> Moved, HashSet<T> OneByOne)> TrashFileBatchAsync(IReadOnlyCollection<File<T>> files, bool fromRooms, IServiceScope scope, bool isNeedSendActions)
     {
         if (files.Count == 0)
         {
-            return [];
+            return ([], []);
         }
 
         var socketManager = scope.ServiceProvider.GetService<SocketManager>();
@@ -907,7 +909,12 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
         var socketRecipients = new Dictionary<T, (IEnumerable<Guid> Users, IEnumerable<Guid> SharedUsers)>();
         var anyWebhooks = isNeedSendActions && await webhookManager.HasEntitledSubscribersAsync(WebhookTrigger.FileTrashed);
 
+        var fileIds = files.Select(f => f.Id).ToList();
+        var trashId = (T)(object)_trashId;
+
         HashSet<T> trashed;
+        HashSet<T> oneByOne;
+        var moveBegan = false;
 
         try
         {
@@ -921,14 +928,36 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                 socketRecipients[file.Id] = await socketManager.GetDeleteRecipientsAsync(file);
             }
 
-            trashed = (await FileDao.MoveFilesToTrashAsync(files.Select(f => f.Id), (T)(object)_trashId, files.Select(f => f.ParentId), fromRooms)).ToHashSet();
+            moveBegan = true;
+            trashed = (await FileDao.MoveFilesToTrashAsync(fileIds, trashId, files.Select(f => f.ParentId), fromRooms)).ToHashSet();
+            oneByOne = fileIds.Where(id => !trashed.Contains(id)).ToHashSet();
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !CancellationToken.IsCancellationRequested)
         {
-            // The transaction has rolled back: these files go one by one, so a single one does not block the rest. Only
-            // the cancellation of this operation ends it here; one a dependency throws by itself is a failure like the others.
+            // Only the cancellation of this operation ends it here; one a dependency throws by itself is a failure like
+            // the others.
             Logger.ErrorWithException(ex);
-            return [];
+
+            if (!moveBegan)
+            {
+                // nothing was written: these files go one by one, so a single one does not block the rest
+                return ([], [.. fileIds]);
+            }
+
+            // The move may have taken effect although it failed: the answer to its commit did not come. A file that is in
+            // the trash now is not sent there again.
+            var outcome = await TrashBatch<T>.AfterFailureAsync(fileIds,
+                async () => await FileDao.GetFilesAsync(fileIds).ToDictionaryAsync(f => f.Id, f => f.ParentId),
+                trashId,
+                e => Logger.ErrorWithException(e));
+
+            if (outcome.Unknown.Count > 0)
+            {
+                Err = ex.Message;
+            }
+
+            trashed = outcome.InTrash;
+            oneByOne = outcome.OneByOne;
         }
 
         foreach (var file in files.Where(f => trashed.Contains(f.Id)))
@@ -955,21 +984,13 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
 
             if (file.ThumbnailStatus == Thumbnail.Waiting)
             {
-                // as for a file that goes to the trash by itself: no thumbnail is made for a file of the trash
-                try
-                {
-                    file.ThumbnailStatus = Thumbnail.NotRequired;
-                    await FileDao.SetThumbnailStatusAsync(file, Thumbnail.NotRequired);
-                }
-                catch (Exception e)
-                {
-                    Err = e.Message;
-                    Logger.ErrorWithException(e);
-                }
+                // No thumbnail is made for a file of the trash. The statement that moved the rows has taken the waiting
+                // status off them (TrashedFilesQueriesTests), so only the object in memory follows.
+                file.ThumbnailStatus = Thumbnail.NotRequired;
             }
         }
 
-        return trashed;
+        return (trashed, oneByOne);
     }
 
     private async Task DeleteFileBatchAsync(IReadOnlyCollection<File<T>> files, IServiceScope scope, bool isNeedSendActions)
@@ -1209,7 +1230,7 @@ public record FileDeleteOperationScope(
 /// handed over when as many wait as the batch holds, before a file that goes by itself, and at the end of the list.
 /// So a failure of a file that goes by itself finds the files before it in the trash, as when each file was sent
 /// there in its turn; a cancellation between two files leaves only those collected since the last hand-over where
-/// they were.
+/// they were. At the end of the list they are handed over before the first file is deleted for good.
 /// </summary>
 internal sealed class TrashBatch<T>(int size, Func<IReadOnlyList<File<T>>, Task> moveAsync)
 {
@@ -1257,4 +1278,65 @@ internal sealed class TrashBatch<T>(int size, Func<IReadOnlyList<File<T>>, Task>
 
         await moveAsync(files);
     }
+
+    /// <summary>
+    /// Ends the list: hands the files that wait over, then runs the deletes for good part by part. A failure of a
+    /// delete so finds the files that waited in the trash, and the cancellation of the operation, looked at before
+    /// each part, leaves the parts after it undeleted.
+    /// </summary>
+    public async Task EndAsync<TPart>(IEnumerable<TPart> deletes, Func<TPart, Task> deleteAsync, CancellationToken cancellationToken)
+    {
+        await MoveAsync();
+
+        foreach (var part in deletes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await deleteAsync(part);
+        }
+    }
+
+    /// <summary>
+    /// Decides what follows a move of several files to the trash that failed after it began. Whether it took effect is
+    /// not known, so the folder of each file is read again: a file that is in the trash now is not sent there a second
+    /// time, a file that is still in a folder goes by itself, and a file the read does not return is gone and is left
+    /// alone. When the read fails as well, where the files are stays unknown, and none of them is moved again.
+    /// </summary>
+    /// <param name="asked">The files of the move.</param>
+    /// <param name="foldersNowAsync">Reads the folder of each file that still exists, by the id of the file.</param>
+    /// <param name="trashId">The trash the move went to.</param>
+    /// <param name="failed">Reports the failure of the read, usually to the log.</param>
+    internal static async Task<TrashAttemptOutcome<T>> AfterFailureAsync(IReadOnlyCollection<T> asked, Func<Task<Dictionary<T, T>>> foldersNowAsync, T trashId, Action<Exception> failed)
+    {
+        Dictionary<T, T> foldersNow;
+
+        try
+        {
+            foldersNow = await foldersNowAsync();
+        }
+        catch (Exception e)
+        {
+            failed(e);
+
+            return new TrashAttemptOutcome<T>([], [], [.. asked]);
+        }
+
+        var outcome = new TrashAttemptOutcome<T>([], [], []);
+
+        foreach (var id in asked)
+        {
+            if (foldersNow.TryGetValue(id, out var folder))
+            {
+                (EqualityComparer<T>.Default.Equals(folder, trashId) ? outcome.InTrash : outcome.OneByOne).Add(id);
+            }
+        }
+
+        return outcome;
+    }
 }
+
+/// <summary>Where the files of a failed move to the trash are, read again after the failure.</summary>
+/// <param name="InTrash">In the trash: the move, or somebody else, has sent them there.</param>
+/// <param name="OneByOne">Still in a folder: they go to the trash by themselves.</param>
+/// <param name="Unknown">Not known, because the read failed: they are left alone.</param>
+internal sealed record TrashAttemptOutcome<T>(HashSet<T> InTrash, HashSet<T> OneByOne, HashSet<T> Unknown);

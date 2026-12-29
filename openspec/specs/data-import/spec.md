@@ -157,6 +157,12 @@ without a file of the right extension SHALL fail the job and list the uploaded f
 - **WHEN** the dump of a Nextcloud backup was written by pg_dump, which lists the rows of a table after a `COPY … FROM stdin;` line instead of in an `INSERT`
 - **THEN** the parse lists the same users with the same files as for a MySQL dump of the same data
 
+#### Scenario: Nextcloud dump with rows that cannot be read
+
+- **WHEN** the file table of the dump holds a row with too few values or with an id that is not a number
+- **THEN** that row is left out, the files of the other rows are listed, and the log of the import says how many rows of the table were skipped
+- **AND** an `INSERT` the dump breaks off before its `;` is left out whole, without a line in the log, and the statements after it are read
+
 #### Scenario: Nextcloud archive without a folder around the backup
 
 - **WHEN** a `.zip` or `.tar.gz` Nextcloud backup holds `config/`, `data/` and the dump as its top-level entries instead of one folder that holds them

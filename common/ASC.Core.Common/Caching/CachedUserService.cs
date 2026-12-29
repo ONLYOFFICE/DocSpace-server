@@ -355,16 +355,19 @@ public class CachedUserService : IUserService
     }
 
     // After a bulk write of memberships, also one that failed: the batches written before a failed one stay, and the
-    // rows of the users have a new modification date.
+    // rows of the users have a new modification date. Each user has a tag of its own; the removals do not depend on
+    // each other, so they are sent several at a time, and a large group waits for its parts, not for each user in turn.
     private async Task ResetGroupRefsOfUsersAsync(int tenant, IReadOnlyCollection<Guid> userIds)
     {
         await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
 
-        foreach (var userId in userIds.Append(Guid.Empty))
+        foreach (var part in userIds.Append(Guid.Empty).Chunk(UserTagRemovalsAtOnce))
         {
-            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId));
+            await Task.WhenAll(part.Select(userId => _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId)).AsTask()));
         }
     }
+
+    private const int UserTagRemovalsAtOnce = 32;
 
     public async Task RemoveUserGroupRefAsync(int tenant, Guid userId, Guid groupId, UserGroupRefType refType)
     {

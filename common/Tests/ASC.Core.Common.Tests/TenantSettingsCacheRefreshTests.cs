@@ -220,6 +220,53 @@ public sealed class TenantSettingsCacheRefreshTests
     }
 
     /// <summary>
+    /// The same save seen from another process, whose cache gets the removal as a notification: a background read of
+    /// that process that took the row before the save and ends after the notification leaves its value in the entry.
+    /// <c>CachedTenantService.DropSavedSettingAsync</c> answers the case in the process that saved only, so another
+    /// process can answer with the value from before the save until its entry is refreshed again or runs out.
+    /// </summary>
+    [Fact]
+    public async Task FusionCache_ARemoveByTagOfAnotherProcessWhileABackgroundReadRuns_ThatReadLeavesWhatItTook()
+    {
+        const string tag = "settings-tag";
+        var cluster = new ServiceCacheCluster(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
+        using var saving = cluster.CreateMemoryCache();
+        using var other = cluster.CreateMemoryCache();
+        using var factoryMayEnd = new ManualResetEventSlim(false);
+        using var factoryStarted = new ManualResetEventSlim(false);
+
+        other.GetOrSet<string>("setting", (_, _) => "known", Apply, [tag], TestContext.Current.CancellationToken);
+        await Task.Delay(_pastThreshold, TestContext.Current.CancellationToken);
+
+        other.GetOrSet<string>("setting", (_, _) =>
+        {
+            factoryStarted.Set();
+            factoryMayEnd.Wait(TestContext.Current.CancellationToken);
+
+            return "read before the save";
+        }, Apply, [tag], TestContext.Current.CancellationToken).Should().Be("known");
+        factoryStarted.Wait(_atOnce, TestContext.Current.CancellationToken).Should().BeTrue("the background read of the setting has begun");
+
+        await saving.RemoveByTagAndNotifyAsync(tag, TestContext.Current.CancellationToken);
+        other.GetOrDefault<string>("setting", token: TestContext.Current.CancellationToken).Should().BeNull("the notification of the removal has reached the other process");
+
+        factoryMayEnd.Set();
+
+        var deadline = DateTime.UtcNow + _refreshed;
+        string? value;
+        do
+        {
+            value = other.GetOrDefault<string>("setting", token: TestContext.Current.CancellationToken);
+            if (value == null)
+            {
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+        } while (value == null && DateTime.UtcNow < deadline);
+
+        value.Should().Be("read before the save");
+    }
+
+    /// <summary>
     /// The save of a setting against the case above: a background read that took the row before the save and ends
     /// after the removal does not leave its value in the cache of the process that saved.
     /// </summary>

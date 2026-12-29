@@ -153,6 +153,7 @@ public class FileMarker(
                 await ExecMarkAsNewAsync(file, [.. chain], [], obj.CurrentAccountId, socketManager);
             },
             e => logger.ErrorExecMarkFileAsNew(e),
+            left => logger.WarningMarkFilesAsNewCancelled(left, obj.FileEntryIds.Count),
             cancellationToken);
     }
 
@@ -161,47 +162,64 @@ public class FileMarker(
     /// a file that cannot be marked costs its own mark: either failure is reported and the walk goes on. A file that
     /// the read of its part does not return (deleted before the read) gets no mark. Only the cancellation of the task
     /// ends the walk: it is looked at before each part and each file, and what a step throws once the task is
-    /// cancelled reaches the caller. A cancellation a dependency raises by itself, a timeout of a request for one, is
-    /// a failure like the others.
+    /// cancelled reaches the caller, after <paramref name="cancelled"/> was told how many files had not had their turn.
+    /// A cancellation a dependency raises by itself, a timeout of a request for one, is a failure like the others.
     /// </summary>
     internal static async Task MarkInPartsAsync<T>(IReadOnlyList<T> fileIds, int partSize, Func<T[], Task<Dictionary<T, File<T>>>> readAsync,
-        Func<File<T>, Task> markAsync, Action<Exception> failed, CancellationToken cancellationToken)
+        Func<File<T>, Task> markAsync, Action<Exception> failed, Action<int> cancelled, CancellationToken cancellationToken)
     {
-        foreach (var part in fileIds.Chunk(partSize))
+        // the files whose turn is over: marked, failed, or not returned by the read of their part
+        var done = 0;
+
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            Dictionary<T, File<T>> files;
-
-            try
+            foreach (var part in fileIds.Chunk(partSize))
             {
-                files = await readAsync(part);
-            }
-            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
-            {
-                failed(e);
-
-                continue;
-            }
-
-            foreach (var fileId in part)
-            {
-                if (!files.TryGetValue(fileId, out var file))
-                {
-                    continue;
-                }
-
                 cancellationToken.ThrowIfCancellationRequested();
+
+                Dictionary<T, File<T>> files;
 
                 try
                 {
-                    await markAsync(file);
+                    files = await readAsync(part);
                 }
                 catch (Exception e) when (!cancellationToken.IsCancellationRequested)
                 {
                     failed(e);
+                    done += part.Length;
+
+                    continue;
+                }
+
+                foreach (var fileId in part)
+                {
+                    if (!files.TryGetValue(fileId, out var file))
+                    {
+                        done++;
+
+                        continue;
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        await markAsync(file);
+                    }
+                    catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        failed(e);
+                    }
+
+                    done++;
                 }
             }
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            cancelled(fileIds.Count - done);
+
+            throw;
         }
     }
 
@@ -1931,7 +1949,8 @@ public class AsyncTaskData<T> : DistributedTask
         }
         catch (OperationCanceledException) when (CancellationToken.IsCancellationRequested)
         {
-            // the task was cancelled: the files left get no mark, and that is no error
+            // the task was cancelled: the files left get no mark, and that is no error; a task of several files has
+            // logged how many they are
         }
         catch (Exception e)
         {

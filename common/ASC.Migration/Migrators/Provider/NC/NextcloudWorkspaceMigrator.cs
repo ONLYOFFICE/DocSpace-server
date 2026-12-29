@@ -415,7 +415,16 @@ public class NextcloudWorkspaceMigrator : Migrator
         // the returned rows are those of the complete statements only
         var fileRows = NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values =>
         {
-            if (values.Length < 3 || !storages.Contains(values[1]))
+            // a row with too few values cannot say whose file it is: it is counted, before the rows of other storages
+            // are left out
+            if (values.Length < 3)
+            {
+                skipped++;
+
+                return null;
+            }
+
+            if (!storages.Contains(values[1]))
             {
                 return null;
             }

@@ -43,9 +43,11 @@ internal static partial class NextcloudDumpReader
     /// The rows of a table as the dump lists them, each row as its values in column order with NULL as the text
     /// "NULL", or null when the dump has no data for the table. A MySQL or MariaDB dump holds them in one or more
     /// INSERT statements (mysqldump starts a new one when a statement reaches its buffer size), a PostgreSQL dump in
-    /// a COPY block. A statement is taken only where it begins a line: the same text inside a value is data. A value
-    /// in quotes is one value whatever it holds (a comma, a bracket, an escaped quote), and comes without its quotes
-    /// and escapes.
+    /// a COPY block. A statement is taken only where it begins a line outside a COPY block: the same text inside a
+    /// value of an INSERT is data, and so is every line of a COPY block, whatever table the block belongs to. An
+    /// INSERT the dump breaks off is left out: it ends where a line follows that is neither one of its rows nor its
+    /// ";". A value in quotes is one value whatever it holds (a comma, a bracket, an escaped quote), and comes
+    /// without its quotes and escapes.
     /// </summary>
     /// <param name="dumpFile">The path of the dump.</param>
     /// <param name="tableName">The table without a schema.</param>
@@ -60,17 +62,20 @@ internal static partial class NextcloudDumpReader
         List<T> rows = null;
         List<T> statement = null;
         var inCopy = false;
+        var inCopyOfAnotherTable = false;
 
         using var reader = new StreamReader(dumpFile);
         while (reader.ReadLine() is { } line)
         {
-            if (inCopy)
+            if (inCopy || inCopyOfAnotherTable)
             {
+                // every line up to the end of the block is a row, also one that reads like a statement
                 if (line == @"\.")
                 {
                     inCopy = false;
+                    inCopyOfAnotherTable = false;
                 }
-                else
+                else if (inCopy)
                 {
                     Add(rows, line.Split('\t').Select(UnescapeCopyValue).ToArray());
                 }
@@ -78,8 +83,9 @@ internal static partial class NextcloudDumpReader
                 continue;
             }
 
-            // a statement that begins while another is open: the dump broke the open one off, and it is left out
-            if (statement != null && line.StartsWith("INSERT INTO ", StringComparison.Ordinal))
+            // a line that is neither a row of the open statement nor its end: the dump broke the statement off, and it
+            // is left out, so the ";" of what follows does not end it
+            if (statement != null && !ContinuesInsert(line))
             {
                 statement = null;
             }
@@ -89,10 +95,17 @@ internal static partial class NextcloudDumpReader
             {
                 if (!line.StartsWith(insert, StringComparison.Ordinal))
                 {
-                    if (line.StartsWith("COPY ", StringComparison.Ordinal) && copy.IsMatch(line))
+                    if (line.StartsWith("COPY ", StringComparison.Ordinal))
                     {
-                        inCopy = true;
-                        rows ??= [];
+                        if (copy.IsMatch(line))
+                        {
+                            inCopy = true;
+                            rows ??= [];
+                        }
+                        else if (CopyOfAnyTableRegex().IsMatch(line))
+                        {
+                            inCopyOfAnotherTable = true;
+                        }
                     }
 
                     continue;
@@ -123,6 +136,20 @@ internal static partial class NextcloudDumpReader
                 target.Add(row);
             }
         }
+    }
+
+    [GeneratedRegex(@"^COPY .+ FROM stdin;[ \t]*$")]
+    private static partial Regex CopyOfAnyTableRegex();
+
+    /// <summary>
+    /// Whether a line can belong to an INSERT that is open: the rows after VALUES begin with "(", the commas between
+    /// them and the ";" of the statement may stand on a line of their own, and an empty line changes nothing.
+    /// </summary>
+    private static bool ContinuesInsert(string line)
+    {
+        var text = line.AsSpan().TrimStart();
+
+        return text.IsEmpty || text[0] is '(' or ',' or ';';
     }
 
     /// <summary>
@@ -197,8 +224,9 @@ internal static partial class NextcloudDumpReader
     }
 
     /// <summary>
-    /// Appends the text in quotes that begins at a position, as MySQL writes it: a quote inside is doubled or
-    /// follows a backslash, and a backslash begins an escape. False when the line ends before the closing quote.
+    /// Appends the text in quotes that begins at a position, as MySQL reads it: a quote inside is doubled or
+    /// follows a backslash, and a backslash begins an escape. Before "%" and "_" the backslash stays in the value,
+    /// as MySQL keeps it outside a pattern. False when the line ends before the closing quote.
     /// </summary>
     private static bool ReadQuoted(string line, ref int i, StringBuilder value)
     {
@@ -208,7 +236,14 @@ internal static partial class NextcloudDumpReader
 
             if (c == '\\' && i < line.Length)
             {
-                value.Append(line[i++] switch
+                var escaped = line[i++];
+
+                if (escaped is '%' or '_')
+                {
+                    value.Append('\\');
+                }
+
+                value.Append(escaped switch
                 {
                     '0' => '\0',
                     'b' => '\b',
@@ -216,7 +251,7 @@ internal static partial class NextcloudDumpReader
                     'r' => '\r',
                     't' => '\t',
                     'Z' => '\u001a',
-                    var escaped => escaped
+                    _ => escaped
                 });
             }
             else if (c != '\'')

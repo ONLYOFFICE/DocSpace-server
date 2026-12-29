@@ -34,9 +34,10 @@
 namespace ASC.Data.Backup.Core.Tests;
 
 /// <summary>
-/// Covers the id <see cref="RestoreDbModuleTask"/> gives the next row of a table with an integer id: the rows that
-/// wait in the batch are not in the table yet, so the highest id of the table alone would hand one of their ids out
-/// again. They wait there with ids when an attempt of the part failed after it numbered them.
+/// Covers the ids <see cref="RestoreDbModuleTask"/> gives the new rows of a table with an integer id
+/// (<see cref="IntegerIdCounter"/>, the counter the task itself drives): the rows that wait in the batch are not in
+/// the table yet, so the highest id of the table alone would hand one of their ids out again. They wait there with
+/// ids when an attempt of the part failed after it numbered them.
 /// </summary>
 [Trait("Category", "Backup")]
 [Trait("Feature", "Restore")]
@@ -48,46 +49,72 @@ public class RestoreDbModuleTaskIntegerIdTests
     [InlineData(10, 10, 11)]
     [InlineData(10, 11, 12)]
     [InlineData(10, 60, 61)]
-    public void NextIntegerId_RowsWaitingInTheBatch_AreCountedWithTheTable(int inTable, int waiting, int expected)
+    public void Next_RowsWaitingInTheBatch_AreCountedWithTheTable(int inTable, int waiting, int expected)
     {
-        RestoreDbModuleTask.NextIntegerId(inTable, waiting).Should().Be(expected);
+        var ids = new IntegerIdCounter();
+        ids.Waits(waiting);
+        ids.TableEndsAt(inTable);
+
+        ids.Next().Should().Be(expected);
     }
 
-    /// <summary>
-    /// The rows that wait are counted at every new id, not only when the table is read: on a retried part a row
-    /// without an id may be numbered before the rows that kept theirs come, and the id after it must pass them.
-    /// </summary>
-    [Theory]
-    [InlineData(100, 0, 101)]
-    [InlineData(101, 101, 102)]
-    [InlineData(101, 102, 103)]
-    [InlineData(101, 103, 104)]
-    [InlineData(104, 103, 105)]
-    public void NextIntegerId_RowsNumberedBeforeTheRetry_AreNotGivenOutAgain(int last, int waiting, int expected)
+    [Fact]
+    public void Next_RowsWithoutIds_GetTheIdsAfterTheTable()
     {
-        RestoreDbModuleTask.NextIntegerId(last, waiting).Should().Be(expected);
+        var ids = new IntegerIdCounter();
+        ids.NeedsTheTable.Should().BeTrue();
+        ids.TableEndsAt(100);
+
+        var given = new List<int>();
+        for (var i = 0; i < 3; i++)
+        {
+            ids.NeedsTheTable.Should().BeFalse();
+            given.Add(ids.Next());
+            ids.Waits(given[^1]);
+        }
+
+        given.Should().Equal(101, 102, 103);
     }
 
     /// <summary>
     /// The retried part of the finding: the table ends at 100, the first row has no id yet, two rows kept 102 and 103
-    /// from the attempt that failed, and one more row without an id follows them.
+    /// from the attempt that failed, and one more row without an id follows them. The rows that wait are counted at
+    /// every new id, not only when the table is read.
     /// </summary>
     [Fact]
-    public void NextIntegerId_RowWithoutAnIdAfterRowsThatKeptTheirs_GetsAnIdNoneOfThemHolds()
+    public void Next_RowWithoutAnIdAfterRowsThatKeptTheirs_GetsAnIdNoneOfThemHolds()
     {
-        var waiting = 0;
+        var ids = new IntegerIdCounter();
+        ids.TableEndsAt(100);
 
-        var first = RestoreDbModuleTask.NextIntegerId(100, waiting);
-        waiting = Math.Max(waiting, first);
+        var first = ids.Next();
+        ids.Waits(first);
+        ids.Waits(102);
+        ids.Waits(103);
 
-        foreach (var kept in (int[])[102, 103])
-        {
-            waiting = Math.Max(waiting, kept);
-        }
-
-        var next = RestoreDbModuleTask.NextIntegerId(first, waiting);
+        var next = ids.Next();
 
         first.Should().Be(101);
         next.Should().Be(104);
+    }
+
+    /// <summary>
+    /// After a full batch went into the table the table is read again, and it may still end below the rows that have
+    /// waited since: a batch that was not full when it was sent, because the next row did not fit, leaves the counter
+    /// as it is.
+    /// </summary>
+    [Fact]
+    public void Next_AfterAFullBatchWentIntoTheTable_ReadsTheTableAndStillCountsTheRowsThatWaited()
+    {
+        var ids = new IntegerIdCounter();
+        ids.TableEndsAt(100);
+        ids.Waits(ids.Next());
+        ids.Waits(105);
+
+        ids.BatchInserted();
+
+        ids.NeedsTheTable.Should().BeTrue();
+        ids.TableEndsAt(101);
+        ids.Next().Should().Be(106);
     }
 }

@@ -69,8 +69,7 @@ public class IpRestrictionsController(
         await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
 
         var tenant = tenantManager.GetCurrentTenant();
-        var etagFromRequest = HttpContext.Request.Headers.IfNoneMatch;
-        var result = await iPRestrictionsService.GetAsync(tenant.Id, etagFromRequest);
+        var result = await iPRestrictionsService.GetAsync(tenant.Id);
 
         return HttpContext.TryGetFromCache(IPRestrictionsService.EtagOf(result)) ? null : result.Select(r => r.Map());
     }

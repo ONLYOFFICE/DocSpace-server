@@ -301,8 +301,8 @@ public interface IDataStore
 
     /// <summary>
     /// Deletes directories, each with the owner its size is counted to, up to <paramref name="maxDegreeOfParallelism"/>
-    /// at once, and takes the sizes off the quota with one write for an owner. A directory that fails is logged and
-    /// does not stop the others.
+    /// at once, and takes the sizes off the quota with a write for an owner after each group of directories it
+    /// deletes, not after each directory. A directory that fails is logged and does not stop the others.
     /// </summary>
     Task DeleteDirectoriesAsync(IEnumerable<KeyValuePair<string, Guid>> directories, int maxDegreeOfParallelism);
     Task<long> GetFileSizeAsync(string path);

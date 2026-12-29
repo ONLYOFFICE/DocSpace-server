@@ -79,6 +79,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
+        List<int> left = [];
 
         await FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
             part => part.Contains(3) ? throw new InvalidOperationException("the database does not answer") : Task.FromResult(part.ToDictionary(id => id, NewFile)),
@@ -89,10 +90,12 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
+            left.Add,
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(1, 2, 5);
         failures.Should().ContainSingle();
+        left.Should().BeEmpty();
     }
 
     [Fact]
@@ -100,6 +103,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
+        List<int> left = [];
 
         await FileMarker.MarkInPartsAsync<int>([1, 2, 3], 2,
             part => Task.FromResult(part.ToDictionary(id => id, NewFile)),
@@ -115,6 +119,7 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
+            left.Add,
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(2, 3);
@@ -123,7 +128,7 @@ public class FileMarkerSharedTaskTests
 
     /// <summary>
     /// The task was cancelled while a step ran: what the step throws then ends the walk, with no failure reported for
-    /// the files left.
+    /// the files left. How many of them got no mark is reported once, so the log of the task can say it.
     /// </summary>
     [Theory]
     [InlineData(true)]
@@ -132,6 +137,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
+        List<int> left = [];
         using var cancellation = new CancellationTokenSource();
 
         var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
@@ -158,11 +164,13 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
+            left.Add,
             cancellation.Token);
 
         await walk.Should().ThrowAsync<OperationCanceledException>();
         marked.Should().Equal(1, 2);
         failures.Should().BeEmpty();
+        left.Should().Equal(3);
     }
 
     /// <summary>
@@ -174,6 +182,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
+        List<int> left = [];
         using var cancellation = new CancellationTokenSource();
 
         var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
@@ -190,11 +199,13 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
+            left.Add,
             cancellation.Token);
 
         await walk.Should().ThrowAsync<OperationCanceledException>();
         marked.Should().Equal(1, 2, 3);
         failures.Should().BeEmpty();
+        left.Should().Equal(2);
     }
 
     /// <summary>
@@ -208,6 +219,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
+        List<int> left = [];
 
         await FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
             part => whileReading && part.Contains(3) ? throw new TaskCanceledException("the request timed out") : Task.FromResult(part.ToDictionary(id => id, NewFile)),
@@ -223,6 +235,7 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
+            left.Add,
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(whileReading ? [1, 2, 5] : [1, 2, 4, 5]);
@@ -242,6 +255,7 @@ public class FileMarkerSharedTaskTests
 
                 return Task.CompletedTask;
             },
+            _ => { },
             _ => { },
             TestContext.Current.CancellationToken);
 

@@ -1428,7 +1428,8 @@ internal class FileDao(
             var deletedIdsSet = deletedIds.ToHashSet();
 
             // file directories are independent of each other, so they are removed concurrently; their size is taken off
-            // the quota at the end, once for an owner (no limit checks happen on the delete path)
+            // the quota by the store, with a write for an owner after each group of directories it deletes (no limit
+            // checks happen on the delete path)
             await store.DeleteDirectoriesAsync(
                 files.Where(f => deletedIdsSet.Contains(f.Key)).Select(f => KeyValuePair.Create(GetUniqFileDirectory(f.Key), f.Value)),
                 StorageDeleteParallelism);
@@ -2085,10 +2086,13 @@ internal class FileDao(
 
             var rows = await context.DbFilesByIdsAsync(tenantId, ids).ToListAsync();
 
-            // the attempt before has committed and only its answer was lost: nothing is left to move, and the answer
-            // stays the files that attempt chose
-            if (MovedByAttemptBefore(movedIds, rows.Select(r => (r.Id, r.ParentId)), trashId))
+            // the attempt before has committed and only its answer was lost: nothing is moved again, and the answer is
+            // the files of that attempt that are still in the trash
+            var movedBefore = MovedByAttemptBefore(movedIds, rows.Select(r => (r.Id, r.ParentId)), trashId);
+            if (movedBefore.Count > 0)
             {
+                movedIds = movedBefore;
+
                 return;
             }
 
@@ -2168,36 +2172,34 @@ internal class FileDao(
     }
 
     /// <summary>
-    /// Whether every file an attempt of <see cref="MoveFilesToTrashAsync"/> chose is in the trash when the next attempt
-    /// starts. The transaction is run again when its commit gives no answer, also when the commit took effect; the
-    /// files have left their folders then, and a new choice would find none and answer that nothing was moved.
-    /// Files somebody else sent to the trash between two attempts read the same; nothing is left to move then either.
+    /// The files an attempt of <see cref="MoveFilesToTrashAsync"/> chose that are in the trash when the next attempt
+    /// starts; none when no attempt chose any. The transaction is run again when its commit times out, also when the
+    /// commit took effect (<c>TransactionRetryBehaviourTests</c>); the files have left their folders then, and a new
+    /// choice would find none and answer that nothing was moved. The transaction moves all the files it chose or none,
+    /// so one of them in the trash says that it took effect: the answer is the chosen files that are still there, and
+    /// one that has left the trash since (restored, deleted for good) is not in it and is not moved again. Files
+    /// somebody else sent to the trash between two attempts read the same.
     /// </summary>
-    internal static bool MovedByAttemptBefore(IReadOnlyCollection<int> chosenIds, IEnumerable<(int Id, int ParentId)> rows, int trashId)
+    internal static List<int> MovedByAttemptBefore(IReadOnlyCollection<int> chosenIds, IEnumerable<(int Id, int ParentId)> rows, int trashId)
     {
         if (chosenIds is not { Count: > 0 })
         {
-            return false;
+            return [];
         }
 
-        var found = new HashSet<int>();
+        // a file has a row for each of its versions, and all of them are moved together
+        var inTrash = new HashSet<int>();
+        var elsewhere = new HashSet<int>();
 
         foreach (var (id, parentId) in rows)
         {
-            if (!chosenIds.Contains(id))
+            if (chosenIds.Contains(id))
             {
-                continue;
+                (parentId == trashId ? inTrash : elsewhere).Add(id);
             }
-
-            if (parentId != trashId)
-            {
-                return false;
-            }
-
-            found.Add(id);
         }
 
-        return found.Count == chosenIds.Count;
+        return [.. chosenIds.Where(id => inTrash.Contains(id) && !elsewhere.Contains(id))];
     }
 
     public async Task<IEnumerable<string>> GetExistingTitlesAsync(int parentId, IEnumerable<string> titles)
@@ -2353,22 +2355,41 @@ internal class FileDao(
     /// </summary>
     private async Task PublishFileEventAsync(IntegrationEvent @event, int fileId)
     {
+        var failure = await TryPublishAsync(eventBus, @event);
+        if (failure == null)
+        {
+            return;
+        }
+
+        var eventType = @event.GetType().Name;
+
+        if (await IsFirstPublishFailureOfIntervalAsync(eventType))
+        {
+            logger.WarningPublishFileEvent(eventType, fileId, failure);
+        }
+        else
+        {
+            logger.DebugPublishFileEventAgain(eventType, fileId);
+        }
+    }
+
+    /// <summary>
+    /// Publishes an event of a change that is already stored and returns the failure of the bus instead of throwing it.
+    /// The bus takes no cancellation token of the caller, so a cancellation it throws is its own (a wait of its own
+    /// that ran out, a connection that is closing) and is a failure like the others: thrown on, it would fail a move
+    /// whose transaction has committed.
+    /// </summary>
+    internal static async Task<Exception> TryPublishAsync(IEventBus eventBus, IntegrationEvent @event)
+    {
         try
         {
             await eventBus.PublishAsync(@event);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            var eventType = @event.GetType().Name;
 
-            if (await IsFirstPublishFailureOfIntervalAsync(eventType))
-            {
-                logger.WarningPublishFileEvent(eventType, fileId, e);
-            }
-            else
-            {
-                logger.DebugPublishFileEventAgain(eventType, fileId);
-            }
+            return null;
+        }
+        catch (Exception e)
+        {
+            return e;
         }
     }
 

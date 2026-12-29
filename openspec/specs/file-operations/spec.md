@@ -564,6 +564,12 @@ caller's operations cancels nothing and is not an error (200).
 - **WHEN** a bulk download of sixty files is terminated at 10 %
 - **THEN** the record goes away or ends finished, no sample ever carries a `url`, and nothing keeps running
 
+#### Scenario: Delete stopped between its parts
+
+- **WHEN** a delete is cancelled while it walks its files
+- **THEN** the files already handed over are in the Trash, the files collected for the Trash since the last hand-over stay where they were, and no further part of the files is deleted for good
+- **AND** the files collected for the Trash go there before the first file of the same list is deleted for good
+
 #### Scenario: Operations too fast to cancel
 
 - **WHEN** a delete of a hundred files or the archiving of a room is terminated right after the start
@@ -886,6 +892,23 @@ anonymous callers get 401.
 - **WHEN** two files and a folder are deleted together, and a file already in the Trash is deleted with `immediately:true`
 - **THEN** all three are gone from the source and the trashed file is gone from the Trash
 - **AND** a batch may mix files and folders, and an empty selection answers 200
+
+#### Scenario: Audit record of a file sent to the Trash cannot be written
+
+- **WHEN** several files go to the Trash in one operation and the audit record of one of them cannot be written
+- **THEN** the files are in the Trash and the operation ends with that failure in `error`, as for a file sent there by itself
+- **AND** for files deleted for good together the same failure is written to the log only
+
+#### Scenario: Move to the Trash whose outcome is not known
+
+- **WHEN** the move of several files to the Trash fails after it began
+- **THEN** each file is read again: one that is in the Trash is not sent there a second time, one still in its folder goes there by itself
+- **AND** when the files cannot be read again either, none of them is moved again and the operation ends with the failure in `error`
+
+#### Scenario: Search index event of a moved file cannot be published
+
+- **WHEN** files have been moved to the Trash and the event bus does not take the search index event of one of them, also when it gives up waiting by itself
+- **THEN** the move stands, the failure is logged, and the operation goes on to the audit record and the notifications of the files
 
 #### Scenario: Batch refused as a whole
 

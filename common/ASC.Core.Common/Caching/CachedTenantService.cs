@@ -199,7 +199,8 @@ internal class CachedTenantService : ITenantService
     /// entry is dropped again. Only one read of a key runs at a time, so none that began before the save is left
     /// then. A failure of that read is left to the next reader. This holds for the process that saves; in another
     /// process a background read that runs while the notification of the removal arrives can still keep the value
-    /// from before the save until its entry is read again in the background or runs out.
+    /// from before the save until its entry is read again in the background or runs out
+    /// (TenantSettingsCacheRefreshTests: FusionCache_ARemoveByTagOfAnotherProcessWhileABackgroundReadRuns_ThatReadLeavesWhatItTook).
     /// </summary>
     internal static async Task DropSavedSettingAsync(IFusionCache cache, string cacheKey, string tag, Func<Task<byte[]>> readAfterTheSave)
     {

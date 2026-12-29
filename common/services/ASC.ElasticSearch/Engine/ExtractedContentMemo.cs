@@ -47,6 +47,10 @@ namespace ASC.ElasticSearch;
 /// one more parse. The key holds the tenant and the index, so a content is never taken from another portal, and
 /// how many times the process has seen the index cleared: an index created in place of a cleared one numbers its
 /// writes from the start, so a document there can repeat the write an entry names while it holds another content.
+/// The process that clears an index counts it before the index goes away; another process counts it when the
+/// notification arrives, which is sent once the new index exists (<c>BaseIndexer.ClearAsync</c>). Between the two
+/// that process still reads the entries of the index that is gone, and a document of the new index whose id and
+/// write repeat the ones an entry names gives it the extraction of the content that document holds now.
 /// </remarks>
 [Singleton]
 public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
@@ -58,9 +62,10 @@ public class ExtractedContentMemo(IFusionCacheProvider cacheProvider)
     internal const int MaxKeptExtraction = 2 * 1024;
 
     /// <summary>
-    /// The answer to a read of an extraction is read no further than this many bytes: the text extracted from a
-    /// content has no limit of its own (a packed document of <see cref="MaxContentLength"/> can hold far more text),
-    /// and the answer is held in memory whole. A content with a longer one goes to the pipeline each time.
+    /// An answer to a read of an extraction longer than this many bytes is not kept, and its read stops one byte
+    /// past them, which tells it from an answer of that length: the text extracted from a content has no limit of
+    /// its own (a packed document of <see cref="MaxContentLength"/> can hold far more text), and the answer is held
+    /// in memory whole. A content with a longer one goes to the pipeline each time.
     /// </summary>
     internal const int MaxReadExtraction = MaxContentLength;
 
@@ -168,7 +173,7 @@ internal sealed record KnownContent(string Id, long SequenceNumber, long Primary
 /// <param name="TooLong">The answer was longer than <see cref="ExtractedContentMemo.MaxReadExtraction"/> and was not read to its end.</param>
 internal readonly record struct ExtractionRead(byte[] Extraction, bool TooLong);
 
-/// <summary>The answer of OpenSearch as bytes, read no further than a limit.</summary>
+/// <summary>The answer of OpenSearch as bytes, kept only when it is no longer than a limit.</summary>
 public sealed class BoundedBytesResponse : OpenSearchResponseBase
 {
     /// <summary>The body, or null when there was none or it is longer than the limit.</summary>
@@ -179,19 +184,14 @@ public sealed class BoundedBytesResponse : OpenSearchResponseBase
 }
 
 /// <summary>
-/// Reads an answer into a <see cref="BoundedBytesResponse"/> from the stream the client hands over, and stops at the
-/// limit. With trace logging of the client on (<see cref="Client"/> sets DisableDirectStreaming then) the client
-/// itself has read the whole answer into memory before this.
+/// Reads an answer into a <see cref="BoundedBytesResponse"/> from the stream the client hands over, and stops one
+/// byte past the limit. With trace logging of the client on (<see cref="Client"/> sets DisableDirectStreaming then)
+/// the client itself has read the whole answer into memory before this: the limit then bounds what is kept, not
+/// what is read (<c>DocumentKnownContentIndexTests</c> has a test of each).
 /// </summary>
 internal sealed class BoundedBytesResponseBuilder(int limit) : CustomResponseBuilderBase
 {
     private const int BufferSize = 16 * 1024;
-
-    // whether the bytes just read still belong to an answer no longer than the limit
-    private bool Fits(long kept, int read)
-    {
-        return kept + read <= limit;
-    }
 
     public override object DeserializeResponse(IOpenSearchSerializer serializer, IApiCallDetails response, Stream stream)
     {
@@ -200,15 +200,17 @@ internal sealed class BoundedBytesResponseBuilder(int limit) : CustomResponseBui
 
         try
         {
+            // one byte past the limit is asked for at most, as the shared bounded read of the asynchronous path does: it
+            // tells a longer answer from one of that length
             int read;
-            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            while (body.Length <= limit && (read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, limit + 1L - body.Length))) > 0)
             {
-                if (!Fits(body.Length, read))
-                {
-                    return new BoundedBytesResponse { TooLong = true };
-                }
-
                 body.Write(buffer, 0, read);
+            }
+
+            if (body.Length > limit)
+            {
+                return new BoundedBytesResponse { TooLong = true };
             }
         }
         finally

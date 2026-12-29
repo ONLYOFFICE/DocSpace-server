@@ -128,8 +128,7 @@ public class RestoreDbModuleTask : PortalTaskBase
         {
             await using var transaction = await connection.BeginTransactionAsync();
             var rowsSuccess = 0;
-            int? lastIntegerId = null;
-            var waitingIntegerId = 0;
+            var integerIds = new IntegerIdCounter();
             batch.Clear();
 
             foreach (var row in rows)
@@ -162,15 +161,14 @@ public class RestoreDbModuleTask : PortalTaskBase
                             case IdType.Integer:
                                 {
                                     // asked once for the rows of a batch, which are not in the table yet
-                                    if (lastIntegerId == null)
+                                    if (integerIds.NeedsTheTable)
                                     {
                                         var command = connection.CreateCommand();
                                         command.CommandText = $"select max({tableInfo.IdColumn}) from {tableInfo.Name};";
-                                        lastIntegerId = (int)await command.WithTimeout(120).ExecuteScalarAsync();
+                                        integerIds.TableEndsAt((int)await command.WithTimeout(120).ExecuteScalarAsync());
                                     }
 
-                                    lastIntegerId = NextIntegerId(lastIntegerId.Value, waitingIntegerId);
-                                    newIdValue = lastIntegerId.Value;
+                                    newIdValue = integerIds.Next();
                                     break;
                                 }
                         }
@@ -201,14 +199,14 @@ public class RestoreDbModuleTask : PortalTaskBase
 
                 if (tableInfo.HasIdColumn() && tableInfo.IdType == IdType.Integer && newIdValue != null)
                 {
-                    waitingIntegerId = Math.Max(waitingIntegerId, Convert.ToInt32(newIdValue, CultureInfo.InvariantCulture));
+                    integerIds.Waits(Convert.ToInt32(newIdValue, CultureInfo.InvariantCulture));
                 }
 
                 batch.Add(preparedRow, oldIdValue);
                 if (batch.IsFull)
                 {
                     await InsertBatchAsync();
-                    lastIntegerId = null;
+                    integerIds.BatchInserted();
                 }
 
                 if (tableInfo.Name == ThirdPartyAccountTable && row[12] != null && row[12].ToString() != "")
@@ -313,17 +311,6 @@ public class RestoreDbModuleTask : PortalTaskBase
         return rows;
     }
 
-    /// <summary>
-    /// The id of the next new row: one above the last id given out or read from the table, and above the ids of the
-    /// rows that wait in the batch. Those rows are not in the table yet; they wait with ids when an attempt of the
-    /// part numbered them, failed and rolled their rows back, while their ids stayed in the mapper. They are counted
-    /// at every new id: a row without an id may be numbered before the rows that kept theirs are reached.
-    /// </summary>
-    internal static int NextIntegerId(int last, int waiting)
-    {
-        return Math.Max(last, waiting) + 1;
-    }
-
     // Streams the rows of a table that refers to itself so that a parent always comes before its children. A row whose
     // parent is empty or already passed goes on at once; only a row that arrives before its parent is held back, and the
     // held rows follow at the end as a tree, parents first (a row whose parent is not in the archive at all ends up there
@@ -398,5 +385,50 @@ public class RestoreDbModuleTask : PortalTaskBase
     {
         public int TransactionsCommited { get; set; }
         public int RowsInserted { get; set; }
+    }
+}
+
+/// <summary>
+/// The integer ids <see cref="RestoreDbModuleTask"/> gives the new rows of one part of a table. The id of the next
+/// row is one above the last id given out or read from the table, and above the ids of the rows that wait in the
+/// batch. Those rows are not in the table yet; they wait with ids when an attempt of the part numbered them, failed
+/// and rolled their rows back, while their ids stayed in the mapper. They are counted at every new id: a row
+/// without an id may be numbered before the rows that kept theirs are reached.
+/// </summary>
+internal sealed class IntegerIdCounter
+{
+    private int? _last;
+    private int _waiting;
+
+    /// <summary>
+    /// The highest id of the table has to be read before the next id: at the start of the part, and after a full
+    /// batch went into the table.
+    /// </summary>
+    public bool NeedsTheTable => _last == null;
+
+    /// <summary>The highest id the table holds now.</summary>
+    public void TableEndsAt(int highestId)
+    {
+        _last = highestId;
+    }
+
+    /// <summary>The id of the next new row.</summary>
+    public int Next()
+    {
+        _last = Math.Max(_last.Value, _waiting) + 1;
+
+        return _last.Value;
+    }
+
+    /// <summary>A row with this id waits in the batch, whether the id is new or kept from an attempt before.</summary>
+    public void Waits(int id)
+    {
+        _waiting = Math.Max(_waiting, id);
+    }
+
+    /// <summary>A full batch went into the table: the table is read again before the next id.</summary>
+    public void BatchInserted()
+    {
+        _last = null;
     }
 }

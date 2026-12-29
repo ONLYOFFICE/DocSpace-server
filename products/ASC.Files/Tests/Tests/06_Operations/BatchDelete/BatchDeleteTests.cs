@@ -278,6 +278,7 @@ public class BatchDeleteTests(
         await _filesClient.Authenticate(user);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.GetFileInfoAsync(shared.Id, cancellationToken: TestContext.Current.CancellationToken));
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("You don't have enough permission to view the file");
 
         await _filesClient.Authenticate(Owner);
         var moved = (await _filesOperationsApi.MoveBatchItemsAsync(

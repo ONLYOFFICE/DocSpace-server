@@ -68,7 +68,8 @@ public abstract class BaseStorage(TempStream tempStream,
     protected readonly ILoggerFactory _loggerFactory = loggerFactory;
     protected readonly IHttpClientFactory _clientFactory = clientFactory;
 
-    // set while DeleteDirectoriesAsync runs: the sizes of what it deletes, written to the quota at its end
+    // set while DeleteDirectoriesAsync deletes a group of directories: the sizes of what it deletes, written to the
+    // quota when the group is done
     private readonly AsyncLocal<ConcurrentDictionary<(string Domain, Guid OwnerId), long>> _deletedSizes = new();
 
     public TimeSpan GetExpire(string domain)

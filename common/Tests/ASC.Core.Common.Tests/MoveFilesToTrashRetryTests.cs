@@ -37,34 +37,47 @@ namespace ASC.Core.Common.Tests;
 /// The retry of the transaction that sends several files to the trash (<see cref="FileDao.MovedByAttemptBefore"/>).
 /// When a commit succeeds and its answer is lost, the transaction runs again and finds no file in the folders it was
 /// asked about: the files the attempt before chose are in the trash then, and the answer has to stay those files.
+/// The transaction moves all the files it chose or none, so one of them in the trash says that the attempt took effect;
+/// a chosen file that has left the trash since is not in the answer and is not moved again.
 /// </summary>
 public class MoveFilesToTrashRetryTests
 {
     private const int Trash = 9;
 
     [Fact]
-    public void MovedByAttemptBefore_EveryChosenFileIsInTheTrash_IsTrue()
+    public void MovedByAttemptBefore_EveryChosenFileIsInTheTrash_IsAllOfThem()
     {
-        FileDao.MovedByAttemptBefore([1, 2], [(1, Trash), (1, Trash), (2, Trash), (3, 5)], Trash).Should().BeTrue();
+        FileDao.MovedByAttemptBefore([1, 2], [(1, Trash), (1, Trash), (2, Trash), (3, 5)], Trash).Should().Equal(1, 2);
+    }
+
+    /// <summary>
+    /// One of the chosen files was restored between the two attempts: the other one is still the answer, so its events
+    /// are sent and it is not sent to the trash again, and the restored one is not moved back.
+    /// </summary>
+    [Fact]
+    public void MovedByAttemptBefore_OneChosenFileHasLeftTheTrashSince_IsTheOnesStillThere()
+    {
+        FileDao.MovedByAttemptBefore([1, 2], [(1, Trash), (2, 5)], Trash).Should().Equal(1);
+    }
+
+    /// <summary>A chosen file with no row was deleted for good since: the answer is the files still in the trash.</summary>
+    [Fact]
+    public void MovedByAttemptBefore_OneChosenFileHasNoRow_IsTheOnesStillThere()
+    {
+        FileDao.MovedByAttemptBefore([1, 2], [(1, Trash)], Trash).Should().Equal(1);
+    }
+
+    /// <summary>A file with one version in the trash and another in a folder is not taken for a moved one.</summary>
+    [Fact]
+    public void MovedByAttemptBefore_NoChosenFileIsInTheTrash_IsEmpty()
+    {
+        FileDao.MovedByAttemptBefore([1, 2], [(1, 5), (2, 5), (2, Trash)], Trash).Should().BeEmpty();
     }
 
     [Fact]
-    public void MovedByAttemptBefore_OneChosenFileIsStillInItsFolder_IsFalse()
+    public void MovedByAttemptBefore_NoAttemptBeforeOrNoFileChosen_IsEmpty()
     {
-        FileDao.MovedByAttemptBefore([1, 2], [(1, Trash), (2, 5)], Trash).Should().BeFalse();
-    }
-
-    /// <summary>A file with no row was deleted since: nothing says that the attempt before moved it.</summary>
-    [Fact]
-    public void MovedByAttemptBefore_OneChosenFileHasNoRow_IsFalse()
-    {
-        FileDao.MovedByAttemptBefore([1, 2], [(1, Trash)], Trash).Should().BeFalse();
-    }
-
-    [Fact]
-    public void MovedByAttemptBefore_NoAttemptBeforeOrNoFileChosen_IsFalse()
-    {
-        FileDao.MovedByAttemptBefore(null, [(1, Trash)], Trash).Should().BeFalse();
-        FileDao.MovedByAttemptBefore([], [(1, Trash)], Trash).Should().BeFalse();
+        FileDao.MovedByAttemptBefore(null, [(1, Trash)], Trash).Should().BeEmpty();
+        FileDao.MovedByAttemptBefore([], [(1, Trash)], Trash).Should().BeEmpty();
     }
 }

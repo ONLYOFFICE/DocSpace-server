@@ -68,6 +68,23 @@ internal static class RecordedFilesCommand
         return ProviderOptions().UseModel(_model.Value);
     }
 
+    /// <summary>
+    /// The options of a context that retries a failed operation as the contexts of the services do (the values of
+    /// <c>BaseDbContext</c>). Its connection is never opened and its transactions begin and commit without a database,
+    /// unless one of the given interceptors decides otherwise.
+    /// </summary>
+    public static DbContextOptionsBuilder<FilesDbContext> RetryingOptions(params IInterceptor[] interceptors)
+    {
+        return new DbContextOptionsBuilder<FilesDbContext>()
+            .EnableServiceProviderCaching(false)
+            .UseMySql("Server=localhost;Database=none;User ID=none", ServerVersion.Parse("8.4.0-mysql"), providerOptions => providerOptions
+                .UseMicrosoftJson()
+                .EnableRetryOnFailure(maxRetryCount: 15, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null))
+            .UseModel(_model.Value)
+            .AddInterceptors(_closedConnection, _closedTransaction)
+            .AddInterceptors(interceptors);
+    }
+
     private static DbContextOptionsBuilder<FilesDbContext> Options(IInterceptor recorder)
     {
         return ClosedOptions().AddInterceptors(recorder);

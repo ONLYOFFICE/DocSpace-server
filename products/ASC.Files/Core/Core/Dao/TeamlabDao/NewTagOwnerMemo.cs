@@ -112,11 +112,9 @@ internal sealed class NewTagOwnerMemo(IHttpContextAccessor httpContextAccessor)
 
         lock (_gate)
         {
-            _kept = new Kept(tenantId, subject, _ownsOne);
+            _kept = new Kept(tenantId, subject, new Lazy<Task<bool>>(() => Task.FromResult(true)));
         }
     }
-
-    private static readonly Lazy<Task<bool>> _ownsOne = new(() => Task.FromResult(true));
 
     /// <summary>
     /// Marks a write that may link a tag. The answer is forgotten when the write starts and again when it ends, so an

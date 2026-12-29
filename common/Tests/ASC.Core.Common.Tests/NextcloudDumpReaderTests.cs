@@ -116,6 +116,30 @@ public sealed class NextcloudDumpReaderTests : IDisposable
         skipped.Should().Equal(new Dictionary<string, int> { ["oc_filecache"] = 1, ["oc_share"] = 2 });
     }
 
+    /// <summary>A row of the files table with fewer values than a file needs is counted like one that cannot be read.</summary>
+    [Fact]
+    public void ReadFiles_RowsWithTooFewValues_AreSkippedAndCounted()
+    {
+        File.WriteAllText(_path, "INSERT INTO `oc_filecache` VALUES (1,7,'files'),(8,7),(9),(2,7,'files/a.txt');\n");
+        var skipped = new Dictionary<string, int>();
+
+        var files = NextcloudWorkspaceMigrator.ReadFiles(_path, ["7"], skipped.Add);
+
+        files["7"].Select(f => f.Path).Should().Equal("files", "files/a.txt");
+        skipped.Should().Equal(new Dictionary<string, int> { ["oc_filecache"] = 2 });
+    }
+
+    /// <summary>
+    /// MySQL keeps the backslash before "%" and "_" outside a pattern: the value holds both characters
+    /// (<c>MySqlQuotedTextEscapesTests.MySql_BackslashBeforePercentAndUnderscore_StaysInTheValue</c> asks a server).
+    /// </summary>
+    [Fact]
+    public void ReadRows_BackslashBeforePercentOrUnderscore_StaysInTheValue()
+    {
+        Read("INSERT INTO `oc_filecache` VALUES (1,7,'files/50\\% off\\_x\\q');\n")
+            .Should().Equal(@"1|7|files/50\% off\_xq");
+    }
+
     [Fact]
     public void ReadRows_ValueInQuotes_IsOneValueWithoutItsEscapes()
     {
@@ -142,6 +166,38 @@ public sealed class NextcloudDumpReaderTests : IDisposable
         Read("INSERT INTO `oc_filecache` VALUES\n(1,7,'files'),\n(2,7,'files/a.txt'),\n" +
              "INSERT INTO `oc_filecache` VALUES (3,7,'files/b.txt');\n")
             .Should().Equal("3|7|files/b.txt");
+    }
+
+    /// <summary>
+    /// A statement the dump breaks off is left out whatever follows it: a line that is neither a row nor the end of
+    /// the statement begins something else, and its ";" does not end the broken one.
+    /// </summary>
+    [Theory]
+    [InlineData("UNLOCK TABLES;\n")]
+    [InlineData("/*!40000 ALTER TABLE `oc_filecache` ENABLE KEYS */;\n")]
+    [InlineData("-- Dump completed on 2026-12-01;\n")]
+    [InlineData("\nCREATE TABLE `oc_share` (`id` bigint);\n")]
+    public void ReadRows_StatementBrokenOffBeforeAnotherCommand_IsLeftOut(string next)
+    {
+        Read("INSERT INTO `oc_filecache` VALUES\n(1,7,'files'),\n(2,7,'files/a.txt'),\n" + next +
+             "INSERT INTO `oc_filecache` VALUES (3,7,'files/b.txt');\n")
+            .Should().Equal("3|7|files/b.txt");
+    }
+
+    /// <summary>
+    /// The rows of a COPY block are data whatever table they belong to: a row of another table that begins with the
+    /// text of a statement or of a COPY line adds nothing to this table.
+    /// </summary>
+    [Fact]
+    public void ReadRows_StatementTextInARowOfAnotherCopyBlock_IsNotAStatement()
+    {
+        Read("COPY public.oc_appconfig (appid, configkey, configvalue) FROM stdin;\n" +
+             "INSERT INTO `oc_filecache` VALUES (8,7,'files/evil');\tkey\tvalue\n" +
+             "COPY public.oc_filecache (fileid, storage, path) FROM stdin;\n" +
+             "9\t7\tfiles/evil too\n" +
+             "\\.\n" +
+             "COPY public.oc_filecache (fileid, storage, path) FROM stdin;\n1\t7\tfiles\n\\.\n")
+            .Should().Equal("1|7|files");
     }
 
     [Theory]
