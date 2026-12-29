@@ -162,6 +162,31 @@ public class IpRestrictionsRulesTests(
     }
 
     [Fact]
+    [Trait("Bug", "86009")]
+    public async Task GetIpRestrictions_OnlyForAdminChangedAfterTheETag_ReturnsList()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        await _ipRestrictionsApi.SaveIpRestrictionsAsync(
+            new IpRestrictionsDto([new IpRestrictionEntryDto("192.168.1.1", false)], false), TestContext.Current.CancellationToken);
+
+        using var first = await ConditionalGet.GetAsync(_webApiClient, ListPath);
+        var etag = ConditionalGet.Header(first, "ETag");
+
+        await _ipRestrictionsApi.SaveIpRestrictionsAsync(
+            new IpRestrictionsDto([new IpRestrictionEntryDto("192.168.1.1", true)], false), TestContext.Current.CancellationToken);
+
+        // Act
+        using var second = await ConditionalGet.SendAsync(_webApiClient, ListPath, "If-None-Match", etag!);
+
+        // Assert
+        second.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var list = JsonDocument.Parse(await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        list.RootElement.GetProperty("response").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("forAdmin").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ReadIpRestrictionsSettings_IfModifiedSinceIsTheLastModifiedHandedOut_ReturnsNotModified()
     {
         // Arrange

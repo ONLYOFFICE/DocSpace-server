@@ -206,6 +206,11 @@ Once failed password attempts for an account exceed `attemptCount`, `authenticat
 - **WHEN** the stored addresses changed after `getIpRestrictions` handed out an `ETag`, and that `ETag` comes back in `If-None-Match`
 - **THEN** the answer is 200 with the current list
 
+#### Scenario: Only a forAdmin flag changed since the ETag
+
+- **WHEN** the same addresses were saved again with another `forAdmin` flag after `getIpRestrictions` handed out an `ETag`, and that `ETag` comes back in `If-None-Match`
+- **THEN** the answer is 200 with the current list
+
 #### Scenario: Member refused
 
 - **WHEN** a room administrator, user or guest reads either operation

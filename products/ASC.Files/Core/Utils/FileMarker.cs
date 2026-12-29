@@ -93,7 +93,7 @@ public class FileMarker(
 
     private sealed record ListedWithoutNew(object Folder, Guid Account);
 
-    internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
+    internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager, CancellationToken cancellationToken)
     {
         await tenantManager.SetCurrentTenantAsync(obj.TenantId);
 
@@ -104,7 +104,7 @@ public class FileMarker(
 
         if (obj.FileEntryIds is { Count: > 0 })
         {
-            await ExecMarkFilesAsNewAsync(obj, socketManager);
+            await ExecMarkFilesAsNewAsync(obj, socketManager, cancellationToken);
 
             return;
         }
@@ -133,7 +133,7 @@ public class FileMarker(
     /// its own, as the task of one file does it. A file is marked as it was read: one deleted or moved after its part
     /// was read and before its turn is still marked from that state.
     /// </summary>
-    private Task ExecMarkFilesAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
+    private Task ExecMarkFilesAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager, CancellationToken cancellationToken)
     {
         var folderDao = daoFactory.GetFolderDao<T>();
         var fileDao = daoFactory.GetFileDao<T>();
@@ -152,27 +152,32 @@ public class FileMarker(
                 // the lists are the file's own: the marking adds to both of them
                 await ExecMarkAsNewAsync(file, [.. chain], [], obj.CurrentAccountId, socketManager);
             },
-            e => logger.ErrorExecMarkFileAsNew(e));
+            e => logger.ErrorExecMarkFileAsNew(e),
+            cancellationToken);
     }
 
     /// <summary>
     /// Walks the files of a shared task part by part. A part that cannot be read costs the marks of its own files, and
     /// a file that cannot be marked costs its own mark: either failure is reported and the walk goes on. A file that
-    /// the read of its part does not return (deleted before the read) gets no mark. A cancellation is no such
-    /// failure: it ends the walk and reaches the caller.
+    /// the read of its part does not return (deleted before the read) gets no mark. Only the cancellation of the task
+    /// ends the walk: it is looked at before each part and each file, and what a step throws once the task is
+    /// cancelled reaches the caller. A cancellation a dependency raises by itself, a timeout of a request for one, is
+    /// a failure like the others.
     /// </summary>
     internal static async Task MarkInPartsAsync<T>(IReadOnlyList<T> fileIds, int partSize, Func<T[], Task<Dictionary<T, File<T>>>> readAsync,
-        Func<File<T>, Task> markAsync, Action<Exception> failed)
+        Func<File<T>, Task> markAsync, Action<Exception> failed, CancellationToken cancellationToken)
     {
         foreach (var part in fileIds.Chunk(partSize))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             Dictionary<T, File<T>> files;
 
             try
             {
                 files = await readAsync(part);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
                 failed(e);
 
@@ -186,11 +191,13 @@ public class FileMarker(
                     continue;
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
+
                 try
                 {
                     await markAsync(file);
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (!cancellationToken.IsCancellationRequested)
                 {
                     failed(e);
                 }
@@ -1920,7 +1927,11 @@ public class AsyncTaskData<T> : DistributedTask
             await using var scope = _serviceScopeFactory.CreateAsyncScope();
             var fileMarker = scope.ServiceProvider.GetService<FileMarker>();
             var socketManager = scope.ServiceProvider.GetService<SocketManager>();
-            await fileMarker.ExecMarkFileAsNewAsync(this, socketManager);
+            await fileMarker.ExecMarkFileAsNewAsync(this, socketManager, CancellationToken);
+        }
+        catch (OperationCanceledException) when (CancellationToken.IsCancellationRequested)
+        {
+            // the task was cancelled: the files left get no mark, and that is no error
         }
         catch (Exception e)
         {

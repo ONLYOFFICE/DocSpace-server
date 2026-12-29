@@ -166,10 +166,10 @@ public class RestoreDbModuleTask : PortalTaskBase
                                     {
                                         var command = connection.CreateCommand();
                                         command.CommandText = $"select max({tableInfo.IdColumn}) from {tableInfo.Name};";
-                                        lastIntegerId = HighestIntegerId((int)await command.WithTimeout(120).ExecuteScalarAsync(), waitingIntegerId);
+                                        lastIntegerId = (int)await command.WithTimeout(120).ExecuteScalarAsync();
                                     }
 
-                                    lastIntegerId++;
+                                    lastIntegerId = NextIntegerId(lastIntegerId.Value, waitingIntegerId);
                                     newIdValue = lastIntegerId.Value;
                                     break;
                                 }
@@ -314,13 +314,14 @@ public class RestoreDbModuleTask : PortalTaskBase
     }
 
     /// <summary>
-    /// The id the numbering of new rows goes on from: the highest one of the table, or of the rows that wait in the
-    /// batch when that is higher. Those rows are not in the table yet; they wait with ids when an attempt of the part
-    /// numbered them, failed and rolled their rows back, while their ids stayed in the mapper.
+    /// The id of the next new row: one above the last id given out or read from the table, and above the ids of the
+    /// rows that wait in the batch. Those rows are not in the table yet; they wait with ids when an attempt of the
+    /// part numbered them, failed and rolled their rows back, while their ids stayed in the mapper. They are counted
+    /// at every new id: a row without an id may be numbered before the rows that kept theirs are reached.
     /// </summary>
-    internal static int HighestIntegerId(int inTable, int waiting)
+    internal static int NextIntegerId(int last, int waiting)
     {
-        return Math.Max(inTable, waiting);
+        return Math.Max(last, waiting) + 1;
     }
 
     // Streams the rows of a table that refers to itself so that a parent always comes before its children. A row whose

@@ -7,7 +7,8 @@ paths:
 
 ## Checklist
 
-- Caches are FusionCache: no `ConcurrentDictionary`, `Lazy<T>`, raw `IMemoryCache`/`IDistributedCache` (Rule #1)
+- Caches are FusionCache: no static `ConcurrentDictionary`, `Lazy<T>` singleton, raw `IMemoryCache`/`IDistributedCache` (Rule #1)
+- A holder of what one scope has already read is not a cache: it is a `[Scope]` object or a field of one, never static or a singleton, and its summary says what a write in the same scope does to it (Rule #1)
 - A value one process gets and another reads, or that outlives a restart, uses the default cache (Which instance)
 - The `"memory"` cache is cleared only through `RemoveAndNotifyAsync`/`RemoveByTagAndNotifyAsync`; neither cache is cleared whole except by `ClearAndNotifyAsync` on the `"memory"` one (Two FusionCache instances)
 - A value the processes share with no copy per process (a counter, a one-time mark) goes through `TryGetSharedAsync`/`SetSharedAsync`/`RemoveSharedAsync`; a secret is kept there as a keyed hash (Shared values)
@@ -20,6 +21,12 @@ paths:
 
 ## Rule #1: Always use FusionCache — never hand-roll caches
 Do NOT suggest or implement caching via `Interlocked`, static `ConcurrentDictionary`, `Lazy<T>` singletons, or raw `IMemoryCache`/`IDistributedCache`. This project standardizes on FusionCache; hand-rolled caches have no cross-node invalidation, no telemetry, and no expiration discipline.
+
+A holder of what one scope has already read is not a cache in this sense, and may keep its answers in a dictionary: `FolderByIdMemo`, `SubjectRecordsMemo`, `NewTagOwnerMemo`. It lives and dies with one request or one operation, so no other node and no later request can see a stale answer of it. Three conditions keep it so:
+
+- it is registered `[Scope]`, or is an instance field of a `[Scope]` object, and holds no static state; a value that has to outlive the scope goes to FusionCache;
+- its summary says what a write in the same scope does to the answers it keeps (dropped, or kept until the scope ends);
+- it has a unit test of what it keeps and what it drops.
 
 ## Two FusionCache instances — don't mix them up
 - **Default `IFusionCache`** (inject directly): L1 memory + **L2 Redis** + backplane. Distributed — visible to all nodes. Used by `SettingsManager`, `FileTrackerHelper`, `CspSettingsHelper`.

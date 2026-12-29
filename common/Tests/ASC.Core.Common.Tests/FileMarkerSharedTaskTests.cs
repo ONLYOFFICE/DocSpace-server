@@ -88,7 +88,8 @@ public class FileMarkerSharedTaskTests
 
                 return Task.CompletedTask;
             },
-            failures.Add);
+            failures.Add,
+            TestContext.Current.CancellationToken);
 
         marked.Should().Equal(1, 2, 5);
         failures.Should().ContainSingle();
@@ -113,42 +114,119 @@ public class FileMarkerSharedTaskTests
 
                 return Task.CompletedTask;
             },
-            failures.Add);
+            failures.Add,
+            TestContext.Current.CancellationToken);
 
         marked.Should().Equal(2, 3);
         failures.Should().ContainSingle();
     }
 
     /// <summary>
-    /// A cancellation is not a file that could not be marked: it ends the walk and reaches the caller, with no line
-    /// in the log for each of the files that are left.
+    /// The task was cancelled while a step ran: what the step throws then ends the walk, with no failure reported for
+    /// the files left.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task MarkInParts_Cancelled_EndsTheWalkAndReportsNoFailure(bool whileReading)
+    public async Task MarkInParts_TaskCancelledDuringAStep_EndsTheWalkAndReportsNoFailure(bool whileReading)
     {
         List<int> marked = [];
         List<Exception> failures = [];
+        using var cancellation = new CancellationTokenSource();
 
         var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
-            part => whileReading && part.Contains(3) ? throw new OperationCanceledException() : Task.FromResult(part.ToDictionary(id => id, NewFile)),
+            part =>
+            {
+                if (whileReading && part.Contains(3))
+                {
+                    cancellation.Cancel();
+                    throw new OperationCanceledException(cancellation.Token);
+                }
+
+                return Task.FromResult(part.ToDictionary(id => id, NewFile));
+            },
             file =>
             {
                 if (!whileReading && file.Id == 3)
                 {
-                    throw new OperationCanceledException();
+                    cancellation.Cancel();
+                    throw new OperationCanceledException(cancellation.Token);
                 }
 
                 marked.Add(file.Id);
 
                 return Task.CompletedTask;
             },
-            failures.Add);
+            failures.Add,
+            cancellation.Token);
 
         await walk.Should().ThrowAsync<OperationCanceledException>();
         marked.Should().Equal(1, 2);
         failures.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A step that ended normally does not hide the cancellation of the task: the walk stops before the next file,
+    /// also when no step throws.
+    /// </summary>
+    [Fact]
+    public async Task MarkInParts_TaskCancelledBetweenFiles_MarksNoFurtherFile()
+    {
+        List<int> marked = [];
+        List<Exception> failures = [];
+        using var cancellation = new CancellationTokenSource();
+
+        var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
+            part => Task.FromResult(part.ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                marked.Add(file.Id);
+
+                if (file.Id == 3)
+                {
+                    cancellation.Cancel();
+                }
+
+                return Task.CompletedTask;
+            },
+            failures.Add,
+            cancellation.Token);
+
+        await walk.Should().ThrowAsync<OperationCanceledException>();
+        marked.Should().Equal(1, 2, 3);
+        failures.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A cancellation a dependency raises by itself, a timeout of a request for one, is not the cancellation of the
+    /// task: it costs the marks of that part or that file like any other failure, and the walk goes on.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarkInParts_CancellationOfADependency_CostsOnlyItsOwnMarks(bool whileReading)
+    {
+        List<int> marked = [];
+        List<Exception> failures = [];
+
+        await FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
+            part => whileReading && part.Contains(3) ? throw new TaskCanceledException("the request timed out") : Task.FromResult(part.ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                if (!whileReading && file.Id == 3)
+                {
+                    throw new TaskCanceledException("the request timed out");
+                }
+
+                marked.Add(file.Id);
+
+                return Task.CompletedTask;
+            },
+            failures.Add,
+            TestContext.Current.CancellationToken);
+
+        marked.Should().Equal(whileReading ? [1, 2, 5] : [1, 2, 4, 5]);
+        failures.Should().ContainSingle().Which.Should().BeOfType<TaskCanceledException>();
     }
 
     [Fact]
@@ -164,7 +242,8 @@ public class FileMarkerSharedTaskTests
 
                 return Task.CompletedTask;
             },
-            _ => { });
+            _ => { },
+            TestContext.Current.CancellationToken);
 
         marked.Should().Equal(1, 3);
     }

@@ -221,27 +221,9 @@ internal sealed class BoundedBytesResponseBuilder(int limit) : CustomResponseBui
 
     public override async Task<object> DeserializeResponseAsync(IOpenSearchSerializer serializer, IApiCallDetails response, Stream stream, CancellationToken ctx = default)
     {
-        using var body = new MemoryStream();
-        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        // the shared bounded read stops one byte past the limit, which tells a longer answer from one of that length
+        await using var body = await stream.ReadAtMostAsync(limit, ctx);
 
-        try
-        {
-            int read;
-            while ((read = await stream.ReadAsync(buffer, ctx)) > 0)
-            {
-                if (!Fits(body.Length, read))
-                {
-                    return new BoundedBytesResponse { TooLong = true };
-                }
-
-                body.Write(buffer, 0, read);
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-
-        return new BoundedBytesResponse { Body = body.ToArray() };
+        return body.Length > limit ? new BoundedBytesResponse { TooLong = true } : new BoundedBytesResponse { Body = body.ToArray() };
     }
 }

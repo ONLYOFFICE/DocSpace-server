@@ -34,22 +34,60 @@
 namespace ASC.Data.Backup.Core.Tests;
 
 /// <summary>
-/// Covers the id <see cref="RestoreDbModuleTask"/> starts from when it numbers the rows of a table with an integer
-/// id: the rows that wait in the batch are not in the table yet, so the highest id of the table alone would hand
-/// one of their ids out again. They wait there with ids when an attempt of the part failed after it numbered them.
+/// Covers the id <see cref="RestoreDbModuleTask"/> gives the next row of a table with an integer id: the rows that
+/// wait in the batch are not in the table yet, so the highest id of the table alone would hand one of their ids out
+/// again. They wait there with ids when an attempt of the part failed after it numbered them.
 /// </summary>
 [Trait("Category", "Backup")]
 [Trait("Feature", "Restore")]
 public class RestoreDbModuleTaskIntegerIdTests
 {
     [Theory]
-    [InlineData(10, 0, 10)]
-    [InlineData(10, 9, 10)]
-    [InlineData(10, 10, 10)]
-    [InlineData(10, 11, 11)]
-    [InlineData(10, 60, 60)]
-    public void HighestIntegerId_RowsWaitingInTheBatch_AreCountedWithTheTable(int inTable, int waiting, int expected)
+    [InlineData(10, 0, 11)]
+    [InlineData(10, 9, 11)]
+    [InlineData(10, 10, 11)]
+    [InlineData(10, 11, 12)]
+    [InlineData(10, 60, 61)]
+    public void NextIntegerId_RowsWaitingInTheBatch_AreCountedWithTheTable(int inTable, int waiting, int expected)
     {
-        RestoreDbModuleTask.HighestIntegerId(inTable, waiting).Should().Be(expected);
+        RestoreDbModuleTask.NextIntegerId(inTable, waiting).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// The rows that wait are counted at every new id, not only when the table is read: on a retried part a row
+    /// without an id may be numbered before the rows that kept theirs come, and the id after it must pass them.
+    /// </summary>
+    [Theory]
+    [InlineData(100, 0, 101)]
+    [InlineData(101, 101, 102)]
+    [InlineData(101, 102, 103)]
+    [InlineData(101, 103, 104)]
+    [InlineData(104, 103, 105)]
+    public void NextIntegerId_RowsNumberedBeforeTheRetry_AreNotGivenOutAgain(int last, int waiting, int expected)
+    {
+        RestoreDbModuleTask.NextIntegerId(last, waiting).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// The retried part of the finding: the table ends at 100, the first row has no id yet, two rows kept 102 and 103
+    /// from the attempt that failed, and one more row without an id follows them.
+    /// </summary>
+    [Fact]
+    public void NextIntegerId_RowWithoutAnIdAfterRowsThatKeptTheirs_GetsAnIdNoneOfThemHolds()
+    {
+        var waiting = 0;
+
+        var first = RestoreDbModuleTask.NextIntegerId(100, waiting);
+        waiting = Math.Max(waiting, first);
+
+        foreach (var kept in (int[])[102, 103])
+        {
+            waiting = Math.Max(waiting, kept);
+        }
+
+        var next = RestoreDbModuleTask.NextIntegerId(first, waiting);
+
+        first.Should().Be(101);
+        next.Should().Be(104);
     }
 }

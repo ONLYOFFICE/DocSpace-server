@@ -338,13 +338,7 @@ public class CachedUserService : IUserService
         }
         finally
         {
-            // the batches written before a failed one stay; the rows of the users have a new modification date
-            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
-
-            foreach (var userId in userIds.Append(Guid.Empty))
-            {
-                await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId));
-            }
+            await ResetGroupRefsOfUsersAsync(tenant, userIds);
         }
     }
 
@@ -356,13 +350,19 @@ public class CachedUserService : IUserService
         }
         finally
         {
-            // the batches written before a failed one stay; the rows of the users have a new modification date
-            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
+            await ResetGroupRefsOfUsersAsync(tenant, userIds);
+        }
+    }
 
-            foreach (var userId in userIds.Append(Guid.Empty))
-            {
-                await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId));
-            }
+    // After a bulk write of memberships, also one that failed: the batches written before a failed one stay, and the
+    // rows of the users have a new modification date.
+    private async Task ResetGroupRefsOfUsersAsync(int tenant, IReadOnlyCollection<Guid> userIds)
+    {
+        await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(tenant));
+
+        foreach (var userId in userIds.Append(Guid.Empty))
+        {
+            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, userId));
         }
     }
 

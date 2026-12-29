@@ -2083,7 +2083,16 @@ internal class FileDao(
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tx = await context.Database.BeginTransactionAsync();
 
-            var movedFiles = (await context.DbFilesByIdsAsync(tenantId, ids).ToListAsync()).Where(r => parents.Contains(r.ParentId)).ToList();
+            var rows = await context.DbFilesByIdsAsync(tenantId, ids).ToListAsync();
+
+            // the attempt before has committed and only its answer was lost: nothing is left to move, and the answer
+            // stays the files that attempt chose
+            if (MovedByAttemptBefore(movedIds, rows.Select(r => (r.Id, r.ParentId)), trashId))
+            {
+                return;
+            }
+
+            var movedFiles = rows.Where(r => parents.Contains(r.ParentId)).ToList();
             movedIds = movedFiles.Select(f => f.Id).Distinct().ToList();
 
             if (movedIds.Count == 0)
@@ -2156,6 +2165,39 @@ internal class FileDao(
         }
 
         return movedIds;
+    }
+
+    /// <summary>
+    /// Whether every file an attempt of <see cref="MoveFilesToTrashAsync"/> chose is in the trash when the next attempt
+    /// starts. The transaction is run again when its commit gives no answer, also when the commit took effect; the
+    /// files have left their folders then, and a new choice would find none and answer that nothing was moved.
+    /// Files somebody else sent to the trash between two attempts read the same; nothing is left to move then either.
+    /// </summary>
+    internal static bool MovedByAttemptBefore(IReadOnlyCollection<int> chosenIds, IEnumerable<(int Id, int ParentId)> rows, int trashId)
+    {
+        if (chosenIds is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        var found = new HashSet<int>();
+
+        foreach (var (id, parentId) in rows)
+        {
+            if (!chosenIds.Contains(id))
+            {
+                continue;
+            }
+
+            if (parentId != trashId)
+            {
+                return false;
+            }
+
+            found.Add(id);
+        }
+
+        return found.Count == chosenIds.Count;
     }
 
     public async Task<IEnumerable<string>> GetExistingTitlesAsync(int parentId, IEnumerable<string> titles)

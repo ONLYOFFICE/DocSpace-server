@@ -682,7 +682,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
         var (fileMarker, filesMessageService, _) = scopeClass;
 
         var toDeleteImmediately = new List<File<T>>();
-        var toTrash = new Dictionary<T, File<T>>();
+        var toTrash = new TrashBatch<T>(DeleteBatchSize, files => TrashCollectedAsync(files, scope, daoFactory, isNeedSendActions));
 
         var ids = fileIds as IReadOnlyCollection<T> ?? fileIds?.ToList() ?? [];
         if (ids.Count == 0)
@@ -748,19 +748,19 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
             {
                 if (!_immediately && FileDao.UseTrashForRemove(file))
                 {
-                    // a file listed twice goes to the trash once
-                    if (ids.Count > 1 && CanTrashInBatch(file) && toTrash.TryAdd(file.Id, file))
+                    if (ids.Count > 1 && CanTrashInBatch(file))
                     {
+                        // a file listed twice goes to the trash once
+                        if (!await toTrash.AddAsync(file))
+                        {
+                            await ProgressStep(fileId: fileId);
+                        }
+
                         continue;
                     }
 
-                    if (toTrash.ContainsKey(file.Id))
-                    {
-                        await ProgressStep(fileId: fileId);
-                        continue;
-                    }
-
-                    await TrashFileAsync(file, scope, isNeedSendActions);
+                    // the files collected before it go first: a failure of this one finds them in the trash
+                    await toTrash.AloneAsync(() => TrashFileAsync(file, scope, isNeedSendActions));
                 }
                 else
                 {
@@ -780,44 +780,48 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
             await DeleteFileBatchAsync(chunk, scope, isNeedSendActions);
         }
 
-        if (toTrash.Count == 0)
-        {
-            return;
-        }
+        await toTrash.MoveAsync();
+    }
+
+    /// <summary>
+    /// Sends the files a <see cref="TrashBatch{T}"/> hands over to the trash: together by section, and one by one those
+    /// the batch does not take or leaves out.
+    /// </summary>
+    private async Task TrashCollectedAsync(IReadOnlyList<File<T>> files, IServiceScope scope, IDaoFactory daoFactory, bool isNeedSendActions)
+    {
+        CancellationToken.ThrowIfCancellationRequested();
 
         // a file of My documents that somebody opened by a link has a tag for each of them, removed by the regular path
-        var openedByLink = await daoFactory.GetTagDao<T>().GetTagsAsync([TagType.RecentByLink], toTrash.Values.Where(f => f.RootFolderType == FolderType.USER).ToList())
-            .Where(t => t.EntryType == FileEntryType.File && t.EntryId != null)
-            .Select(t => t.EntryId.ToString())
-            .ToHashSetAsync();
+        var ownFiles = files.Where(f => f.RootFolderType == FolderType.USER).ToList();
+        var openedByLink = ownFiles.Count == 0
+            ? []
+            : await daoFactory.GetTagDao<T>().GetTagsAsync([TagType.RecentByLink], ownFiles)
+                .Where(t => t.EntryType == FileEntryType.File && t.EntryId != null)
+                .Select(t => t.EntryId.ToString())
+                .ToHashSetAsync();
 
-        foreach (var chunk in toTrash.Values.Chunk(DeleteBatchSize))
+        var trashed = new HashSet<T>();
+
+        foreach (var bySection in files.Where(f => !openedByLink.Contains(f.Id.ToString())).GroupBy(f => f.RootFolderType))
+        {
+            var moved = await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions);
+
+            // counted at once: a cancellation further on must not leave a file that is in the trash out of the result
+            foreach (var fileId in moved)
+            {
+                trashed.Add(fileId);
+                ProcessedFile(fileId);
+                await ProgressStep(fileId: fileId);
+            }
+        }
+
+        foreach (var file in files.Where(f => !trashed.Contains(f.Id)))
         {
             CancellationToken.ThrowIfCancellationRequested();
+            await TrashFileAsync(file, scope, isNeedSendActions);
 
-            var trashed = new HashSet<T>();
-
-            foreach (var bySection in chunk.Where(f => !openedByLink.Contains(f.Id.ToString())).GroupBy(f => f.RootFolderType))
-            {
-                var moved = await TrashFileBatchAsync(bySection.ToList(), bySection.Key == FolderType.VirtualRooms, scope, isNeedSendActions);
-
-                // counted at once: a cancellation further on must not leave a file that is in the trash out of the result
-                foreach (var fileId in moved)
-                {
-                    trashed.Add(fileId);
-                    ProcessedFile(fileId);
-                    await ProgressStep(fileId: fileId);
-                }
-            }
-
-            foreach (var file in chunk.Where(f => !trashed.Contains(f.Id)))
-            {
-                CancellationToken.ThrowIfCancellationRequested();
-                await TrashFileAsync(file, scope, isNeedSendActions);
-
-                ProcessedFile(file.Id);
-                await ProgressStep(fileId: file.Id);
-            }
+            ProcessedFile(file.Id);
+            await ProgressStep(fileId: file.Id);
         }
     }
 
@@ -1199,3 +1203,58 @@ public record FileDeleteOperationScope(
     FileMarker FileMarker,
     FilesMessageService FilesMessageService,
     RoomLogoManager RoomLogoManager);
+
+/// <summary>
+/// The files of a delete operation that go to the trash together. They are collected in the order of the list and
+/// handed over when as many wait as the batch holds, before a file that goes by itself, and at the end of the list.
+/// So a failure of a file that goes by itself finds the files before it in the trash, as when each file was sent
+/// there in its turn; a cancellation between two files leaves only those collected since the last hand-over where
+/// they were.
+/// </summary>
+internal sealed class TrashBatch<T>(int size, Func<IReadOnlyList<File<T>>, Task> moveAsync)
+{
+    private readonly List<File<T>> _waiting = [];
+    private readonly HashSet<T> _taken = [];
+
+    /// <summary>
+    /// Takes the file, and hands the files that wait over when the batch is full. False for a file taken before,
+    /// also one already handed over: a file listed twice goes to the trash once.
+    /// </summary>
+    public async Task<bool> AddAsync(File<T> file)
+    {
+        if (!_taken.Add(file.Id))
+        {
+            return false;
+        }
+
+        _waiting.Add(file);
+
+        if (_waiting.Count >= size)
+        {
+            await MoveAsync();
+        }
+
+        return true;
+    }
+
+    /// <summary>Runs the work of a file that goes by itself, after the files that wait were handed over.</summary>
+    public async Task AloneAsync(Func<Task> aloneAsync)
+    {
+        await MoveAsync();
+        await aloneAsync();
+    }
+
+    /// <summary>Hands the files that wait over. They wait no longer, whatever the hand-over ends with.</summary>
+    public async Task MoveAsync()
+    {
+        if (_waiting.Count == 0)
+        {
+            return;
+        }
+
+        var files = _waiting.ToList();
+        _waiting.Clear();
+
+        await moveAsync(files);
+    }
+}

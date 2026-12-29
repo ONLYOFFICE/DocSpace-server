@@ -50,11 +50,20 @@ public class IPRestrictionsService(IPRestrictionsRepository iPRestrictionsReposi
                 }
 
                 var result = await iPRestrictionsRepository.GetAsync(tenant, token);
-                var etag = HttpContextExtension.CalculateEtag(result.Select(r => r.Ip));
+                var etag = EtagOf(result);
 
                 return ctx.Modified(result, etag: etag);
             },
             opt => opt.SetDuration(_timeout).SetFailSafe(true));
+    }
+
+    /// <summary>
+    /// The ETag of a list: it follows the addresses and the administrators-only flag of each, so a list that differs
+    /// in either gets another one.
+    /// </summary>
+    public static string EtagOf(IEnumerable<IPRestriction> restrictions)
+    {
+        return HttpContextExtension.CalculateEtag(restrictions.Select(r => $"{r.Ip}|{r.ForAdmin}"));
     }
 
     public async Task<IEnumerable<IpRestrictionBase>> SaveAsync(IEnumerable<IpRestrictionBase> ips, int tenant)
