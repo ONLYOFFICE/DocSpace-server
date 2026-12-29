@@ -34,14 +34,11 @@
 using System.Diagnostics;
 
 using ASC.Api.Core.Cors;
-using ASC.Api.Core.Cors.Enums;
 using ASC.MessagingSystem;
 
 using Asp.Versioning;
 
 using Flurl.Util;
-
-using Microsoft.AspNetCore.Cors.Infrastructure;
 
 using IPNetwork = System.Net.IPNetwork;
 
@@ -551,6 +548,8 @@ public abstract class BaseStartup
         }
 
         app.UseAuthentication();
+
+        app.UseCrossSiteRequestMiddleware();
 
         // TODO: if some client requests very slow, this line will need to remove
         bool.TryParse(_configuration["core:hosting:rateLimiterOptions:enable"], out var enableRateLimiter);

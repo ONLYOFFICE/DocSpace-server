@@ -87,7 +87,7 @@ public class WebPluginsController(
     [HttpPost("")]
     public async Task<WebPluginDto> AddWebPluginFromFile(WebPluginFromFileRequestDto inDto)
     {
-        await DemandSameOriginRequestAsync();
+        DemandSameOriginRequest();
 
         if (inDto.Personal)
         {
@@ -357,7 +357,7 @@ public class WebPluginsController(
         }
     }
 
-    private async Task DemandSameOriginRequestAsync()
+    private void DemandSameOriginRequest()
     {
         var ambientCredentials = Request.Cookies.ContainsKey(CookiesManager.AuthCookiesName) ||
                                  Request.Headers.Authorization.ToString().StartsWith("Basic ", StringComparison.OrdinalIgnoreCase);
@@ -371,29 +371,12 @@ public class WebPluginsController(
 
         var sameOrigin = fetchSite.Length > 0
             ? fetchSite is "same-origin" or "none"
-            : await IsPortalOriginAsync(Request.Headers.Origin.ToString());
+            : tenantManager.IsPortalOrigin(Request);
 
         if (!sameOrigin)
         {
             throw new SecurityException("The request comes from another origin");
         }
-    }
-
-    private async Task<bool> IsPortalOriginAsync(string origin)
-    {
-        if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri))
-        {
-            return false;
-        }
-
-        if (originUri.Host.Equals(Request.Host.Host, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var originTenant = await tenantManager.GetTenantAsync(originUri.Host, false);
-
-        return originTenant?.Id == tenantManager.GetCurrentTenantId();
     }
 
     private async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId, WebPlugin switchedOn = null)

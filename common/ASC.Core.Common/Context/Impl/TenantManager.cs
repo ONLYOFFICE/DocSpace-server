@@ -205,12 +205,8 @@ public class TenantManager(
 
             if (tenant == null)
             {
-                string origin = context.Request.Headers.Origin;
-
-                if (!string.IsNullOrEmpty(origin))
+                if (Uri.TryCreate(context.Request.Headers.Origin.ToString(), UriKind.Absolute, out var originUri))
                 {
-                    var originUri = new Uri(origin);
-
                     tenant = await GetTenantAsync(originUri.Host);
                     context.Items[CurrentTenant] = tenant;
                 }
@@ -248,15 +244,58 @@ public class TenantManager(
         return null;
     }
 
+    /// <summary>
+    /// Whether <c>Origin</c> names the host the request was sent to, as the request or the proxy before the service gives
+    /// it, the portal's own domain or its alias, alone or under the base domain. The names are compared, not searched for:
+    /// a self-hosted installation finds its first portal by an unknown name.
+    /// </summary>
+    public bool IsPortalOrigin(HttpRequest request)
+    {
+        if (!Uri.TryCreate(request.Headers.Origin.ToString(), UriKind.Absolute, out var originUri))
+        {
+            return false;
+        }
+
+        var origin = GetHost(originUri);
+
+        if (string.IsNullOrEmpty(origin))
+        {
+            return false;
+        }
+
+        var tenant = GetCurrentTenant();
+
+        // The header is still here when the proxy before the service is not a trusted one. A page of another site cannot add
+        // it without the consent of CORS.
+        string[] names = [request.Host.Host, .. request.Headers["X-Forwarded-Host"].ToString().Split(','), tenant.MappedDomain, tenant.Alias, $"{tenant.Alias}.{coreSettings.BaseDomain}"];
+
+        return names.Any(name => origin.Equals(GetHost(name), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetHost(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var address = name.Contains(Uri.SchemeDelimiter) ? name : $"{Uri.UriSchemeHttp}{Uri.SchemeDelimiter}{name.Trim()}";
+
+        return Uri.TryCreate(address, UriKind.Absolute, out var uri) ? GetHost(uri) : null;
+    }
+
+    // HostString decodes a national domain name, which comes in punycode or decoded
+    private static string GetHost(Uri uri)
+    {
+        return HostString.FromUriComponent(uri).Host;
+    }
+
     private async Task<Tenant> GetTenantByOrigin(HttpContext context)
     {
         Tenant tenant = null;
 
-        string origin = context.Request.Headers.Origin;
-
-        if (!string.IsNullOrEmpty(origin))
+        if (Uri.TryCreate(context.Request.Headers.Origin.ToString(), UriKind.Absolute, out var originUri))
         {
-            var originUri = new Uri(origin);
             tenant = await GetTenantAsync(originUri.Host, firstIfNotFoundForStandalone: false);
         }
 
