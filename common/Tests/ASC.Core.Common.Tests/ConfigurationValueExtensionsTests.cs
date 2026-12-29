@@ -219,6 +219,38 @@ public class ConfigurationValueExtensionsTests
     }
 
     /// <summary>
+    /// An address is an absolute <c>http</c> or <c>https</c> one, trimmed. Anything else gives no address and a
+    /// warning that names the key and the text, so the feature stays off rather than calling somewhere unintended.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData("", null, false)]
+    [InlineData("   ", null, false)]
+    [InlineData("http://127.0.0.1:9837", "http://127.0.0.1:9837/", false)]
+    [InlineData(" https://ai-chat.example.com/chat ", "https://ai-chat.example.com/chat", false)]
+    [InlineData("127.0.0.1:9837", null, true)]
+    [InlineData("ai-chat:9837", null, true)]
+    [InlineData("/internal", null, true)]
+    [InlineData("ftp://ai-chat.example.com", null, true)]
+    [InlineData("file:///C:/chat", null, true)]
+    [InlineData("not an address", null, true)]
+    public void ReadHttpUri_ReturnsOnlyAnAbsoluteHttpAddress(string? configured, string? expected, bool warned)
+    {
+        var logger = new RecordingLogger();
+
+        var result = Configuration(configured).ReadHttpUri(Key, logger);
+
+        result?.ToString().Should().Be(expected);
+        (result is null).Should().Be(expected is null);
+        logger.Warnings.Should().HaveCount(warned ? 1 : 0);
+
+        if (warned)
+        {
+            logger.Warnings[0].Should().Contain(Key).And.Contain($"\"{configured}\"");
+        }
+    }
+
+    /// <summary>
     /// The default a flag falls back to is written as the configuration spells it, so it can be copied back as is.
     /// </summary>
     [Theory]

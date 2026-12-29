@@ -263,7 +263,12 @@ public class Selector<T>(IServiceProvider serviceProvider)
 
             if (onlyId)
             {
-                result = result.Source(r => r.Includes(a => a.Field("id")));
+                // The id comes from the doc values of the index: a hit then carries the id alone, with no _source and,
+                // with "_none_", no stored field either, the _id among them (IdsSearchEngineTests).
+                result = result
+                    .Source(false)
+                    .StoredFields("_none_")
+                    .DocValueFields(f => f.Field(r => r.Id));
             }
 
             return result;

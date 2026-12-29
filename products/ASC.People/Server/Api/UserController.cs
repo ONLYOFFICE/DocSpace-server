@@ -2838,10 +2838,10 @@ public class UserController(
     /// Cancels the type change job of an account. Requires a DocSpace admin. Other callers get 403. Only the portal
     /// owner can cancel the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403 for
     /// it. The call changes data, and you can repeat it. If no job exists for the account, the call returns 200 with an
-    /// empty body. A job that has not started yet ignores the call and still runs. Cancelling does not undo the type
-    /// change or the moves that the job already made. You cannot resume a cancelled job. To try again, start a new job
-    /// with `POST api/2.0/people/type`. The response has `status` set to `Canceled` and `isCompleted` set to true. If
-    /// `userId` is missing, the call returns 400.
+    /// empty body. A job that still waits for its turn is removed and changes nothing. Cancelling does not undo the
+    /// type change or the moves that the job already made. You cannot resume a cancelled job. To try again, start a new
+    /// job with `POST api/2.0/people/type`. The response has `status` set to `Canceled` and `isCompleted` set to true.
+    /// If `userId` is missing, the call returns 400.
     /// </remarks>
     /// <summary>Terminate updating user type</summary>
     /// <path>api/2.0/people/type/terminate</path>

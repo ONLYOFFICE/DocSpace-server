@@ -451,11 +451,13 @@ by the new path only when it is attached or vectorized again.
   10 minutes for the queue of `VectorizationTask`, `AiWorkerServiceExtensions`);
   `VectorizationTask` publishes only after a batch of embeddings, so a wait in the extraction queue plus a parse
   longer than that ends the task] → the 10 minutes make it rarer, they do not exclude it: the wait for a turn has
-  no limit. The defect itself is pre-existing, left to a separate change of `DistributedTaskQueue` (the service
-  renews the lease of the tasks it runs itself). Before the branch (`d5d515f748`) `OpenSearchTextExtractor.ExtractAsync`
+  no limit. The risk is pre-existing and stays open: the queue does not renew the lease of a task it runs, a running
+  task answers for its own publications (decided 2026-12-25). What would close it is `VectorizationTask` calling
+  `PublishChanges` itself while it waits for the extraction and the parse; this change does not do it (tasks.md,
+  Workflow follow-up). Before the branch (`d5d515f748`) `OpenSearchTextExtractor.ExtractAsync`
   sent `_simulate` with `CancellationToken.None`, so a task waited for OpenSearch's answer, however long, and
   `VectorizationTask` already called `PublishChanges` only after its first batch of embeddings. The lease is renewed
-  only by `PublishChanges`, so the defect is in the queue, not in the extraction.
+  only by `PublishChanges`.
 - [.NET turns the CET shadow stack on for Linux as well] → Linux would then crash on a guest trap as Windows did;
   the bomb test of 5.3 crashes the test process when it happens, so 5.3 runs on `linux-x64` with each .NET update,
   and the fix is the target condition of the trap mode in the engine settings (D6).

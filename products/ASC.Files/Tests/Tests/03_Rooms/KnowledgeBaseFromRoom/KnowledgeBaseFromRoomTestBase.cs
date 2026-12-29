@@ -35,18 +35,13 @@ namespace ASC.Files.Tests.Tests._03_Rooms.KnowledgeBaseFromRoom;
 
 /// <summary>
 /// Helpers for a Knowledge room made from a room. The stand has no embedding provider, so a test that needs
-/// vectorization set up writes the provider settings into the database before its first call. The three operations
+/// vectorization set up writes the provider settings into the database before its first call
+/// (<see cref="AiHubTestBase.SetUpVectorizationAsync"/>). The three operations
 /// and the <c>CreateKnowledgeBase</c> flag are read over raw HTTP, since the pinned SDK predates them; everything else
 /// goes through the SDK.
 /// </summary>
 public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
-    /// <summary>Sets vectorization up on the portal. Call it before the first request of the test.</summary>
-    protected Task SetUpVectorizationAsync()
-    {
-        return Fixture.PlantVectorizationSettingsAsync(TenantId, TestContext.Current.CancellationToken);
-    }
-
     /// <summary><c>security.CreateKnowledgeBase</c> of the room, as the account signed in on the files client reads it.</summary>
     protected async Task<bool> CanCreateKnowledgeBaseAsync(int roomId)
     {
@@ -205,14 +200,6 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
     protected static List<string> FileTitlesOf(FolderContentDto content)
     {
         return [.. content.Files.Select(f => f.Title)];
-    }
-
-    /// <summary>The message of a refusal: several refusals of one operation share a status code.</summary>
-    protected static async Task<string?> ErrorMessageAsync(HttpResponseMessage response)
-    {
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-
-        return body.RootElement.GetProperty("error").GetProperty("message").GetString();
     }
 
     // The text of a 403 for a refused right in these tests; it is not the message of the exception.

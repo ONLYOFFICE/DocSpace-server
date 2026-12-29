@@ -4892,7 +4892,7 @@
                     },
                     "basedOn": {
                       "$ref": "#/components/schemas/AiBuiltinProviderType",
-                      "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time."
+                      "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time."
                     },
                     "baseUrl": {
                       "type": "string",
@@ -9956,11 +9956,18 @@
             }
           },
           "400": {
-            "description": "The configuration is missing or malformed (a field of the wrong type, or a value of `headers` that is not a string), or the provider URL points at a private network address. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The configuration is missing or malformed (a field of the wrong type, a value of `headers` that is not a string, or a `key` with characters that cannot travel in an HTTP header), or the provider URL points at a private network address. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AiErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AiWebSearchMutationResult"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AiErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -10060,7 +10067,7 @@
             }
           },
           "400": {
-            "description": "The configuration is missing or malformed (a field of the wrong type, or a value of `headers` that is not a string), the provider URL points at a private network address, or the provider refused the configuration - the body then carries `success: false` and an `error` naming the field. Nothing is stored in any of these cases. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The configuration is missing or malformed (a field of the wrong type, a value of `headers` that is not a string, or a `key` with characters that cannot travel in an HTTP header), the provider URL points at a private network address, or the provider refused the configuration - the body then carries `success: false` and an `error` naming the field. Nothing is stored in any of these cases. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10180,11 +10187,18 @@
             }
           },
           "400": {
-            "description": "The configuration is missing or malformed (a field of the wrong type, or a value of `headers` that is not a string), or the provider URL points at a private network address. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The configuration is missing or malformed (a field of the wrong type, a value of `headers` that is not a string, or a `key` with characters that cannot travel in an HTTP header), or the provider URL points at a private network address. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AiErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AiWebSearchMutationResult"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AiErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -17283,18 +17297,6 @@
             "description": "A single knowledge room, as an older client sends it. Read only when `knowledgeRooms` is absent; send `knowledgeRooms` instead.",
             "deprecated": true
           },
-          "folderContexts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AiFolderContextRef"
-            },
-            "description": "The folders and rooms connected to the chat as the round's data sources. Each is read again under the caller's credentials, so only its `id` is trusted; one that is gone or that the caller cannot read is left out. The first 20 distinct ids are used and any further entry is ignored."
-          },
-          "folderContext": {
-            "$ref": "#/components/schemas/AiFolderContextRef",
-            "description": "A single data source, as an older client sends it. Read as a list of one when `folderContexts` is absent; send `folderContexts` instead.",
-            "deprecated": true
-          },
           "entityId": {
             "type": "string",
             "description": "The entry the round is attributed to. A hint, resolved against the caller's own access."
@@ -17518,31 +17520,6 @@
         ],
         "additionalProperties": false,
         "description": "One Knowledge room a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`."
-      },
-      "AiFolderContextRef": {
-        "type": "object",
-        "properties": {
-          "cloud": {
-            "type": "string",
-            "description": "The account the folder belongs to; `docspace` for a folder of this portal.",
-            "examples": [
-              "docspace"
-            ]
-          },
-          "id": {
-            "type": "string",
-            "description": "The folder ID.",
-            "examples": [
-              "1234"
-            ]
-          }
-        },
-        "required": [
-          "cloud",
-          "id"
-        ],
-        "additionalProperties": false,
-        "description": "A folder connected as the round's context - any folder of the portal, not only a room - named by its account and ID."
       },
       "AiActionType": {
         "type": "string",
@@ -18275,7 +18252,7 @@
           },
           "basedOn": {
             "$ref": "#/components/schemas/AiBuiltinProviderType",
-            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time.",
             "examples": [
               "openai"
             ]
@@ -18627,7 +18604,7 @@
           },
           "basedOn": {
             "$ref": "#/components/schemas/AiBuiltinProviderType",
-            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time.",
             "examples": [
               "openai"
             ]
@@ -19007,7 +18984,7 @@
           },
           "basedOn": {
             "$ref": "#/components/schemas/AiBuiltinProviderType",
-            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+            "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"`, `\"openrouter\"`, `\"onlyoffice\"` and `\"genai\"`. Any other value is accepted by the type but raises an error at request time.",
             "examples": [
               "openai"
             ]

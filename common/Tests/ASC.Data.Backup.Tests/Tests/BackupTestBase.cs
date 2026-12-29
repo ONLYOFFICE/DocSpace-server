@@ -226,11 +226,7 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
 
     /// <summary>
     /// Starts a backup and returns its id once the job has been seen Running and not yet past its first
-    /// step (progress 0), which is the only moment a cancel is known to take. A cancel sent before the
-    /// backup worker has picked the job up - while the job is not in the queue yet, or is still Created -
-    /// is answered true but the job goes on to run to the end and is archived. A cancel of a job seen
-    /// Running was effective in all 107 measured attempts that were not overtaken by the end of the backup,
-    /// one of a job seen Created in 2 of 16. The job can also be gone past that point before it is seen (a
+    /// step (progress 0), so that a cancel meets a running job. The job can be gone past that point before it is seen (a
     /// backup is about a second long); then that attempt proves nothing about cancel and a new backup is
     /// started. Each attempt that ran to the end is a real backup, so the portal needs a funded wallet.
     /// </summary>

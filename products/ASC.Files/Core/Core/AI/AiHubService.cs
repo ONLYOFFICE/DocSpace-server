@@ -52,6 +52,9 @@ public class AiHubService(
     FilesMessageService filesMessageService,
     SocketManager socketManager,
     WebhookManager webhookManager,
+    IUrlValidator urlValidator,
+    KnowledgeWebsiteManager knowledgeWebsiteManager,
+    IEventBus eventBus,
     ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
@@ -192,7 +195,7 @@ public class AiHubService(
 
         await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
-        await NotifyRoomsUpdatedAsync(added);
+        await socketManager.UpdateRoomsAsync(added, logger);
     }
 
     public async Task UnlinkSourcesAsync(int projectId, IReadOnlySet<int> roomIds)
@@ -225,7 +228,7 @@ public class AiHubService(
 
         await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
-        await NotifyRoomsUpdatedAsync(rooms);
+        await socketManager.UpdateRoomsAsync(rooms, logger);
     }
 
     public async Task<Profile> GetModelAsync(int projectId)
@@ -308,19 +311,148 @@ public class AiHubService(
         return new ThreadFiles(folder, listed, total);
     }
 
-    private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)
+    /// <summary>
+    /// Adds the address to the Knowledge room, queues the indexing of its page and returns the room with the stored website,
+    /// or with null when the room already holds it. A website whose indexing could not be queued is returned <see cref="VectorizationStatus.Failed"/>,
+    /// in the state its indexing left it in when the publish threw after delivering the event, or as it was stored when the
+    /// failure could not be written. When the room was deleted before the website was stored, the website is marked deleted
+    /// and the room is not found.
+    /// </summary>
+    public async Task<(Folder<int> Room, KnowledgeWebsite Website)> AddKnowledgeWebsiteAsync(int roomId, string url)
     {
-        foreach (var room in rooms)
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanCreateWebsiteAsync(room))
         {
-            try
-            {
-                await socketManager.UpdateFolderAsync(room);
-            }
-            catch (Exception e)
-            {
-                logger.WarningRoomUpdateEventNotSent(e, room.Id);
-            }
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
+
+        var address = KnowledgeWebsite.NormalizeUrl(url)
+            ?? throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_KnowledgeWebsiteInvalidUrl, KnowledgeWebsite.MaxUrlLength), nameof(url));
+
+        var hostCheck = await urlValidator.ValidateAsync(address, new UrlValidationOptions { RequireHttps = false });
+        if (!hostCheck.IsValid)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostRefused, nameof(url));
+        }
+
+        return (room, await knowledgeWebsiteManager.AddAsync(room, address));
+    }
+
+    /// <summary>
+    /// Queues the indexing of each of the websites of the Knowledge room that
+    /// <see cref="VectorizationHelper.CanIndexKnowledgeWebsiteAgain"/> allows and skips the others. Returns the room with the
+    /// websites, ordered by id, in the state the call left them in; a website deleted meanwhile is not in the answer, and one
+    /// whose indexing could not be queued is <see cref="VectorizationStatus.Failed"/>, unless that could not be written.
+    /// </summary>
+    public async Task<(Folder<int> Room, List<KnowledgeWebsite> Websites)> RetryKnowledgeWebsitesVectorizationAsync(int roomId, IReadOnlySet<int> websiteIds)
+    {
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanCreateWebsiteAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesByIdsAsync(tenantId, room.Id, websiteIds);
+        if (websites.Count != websiteIds.Count)
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
+        }
+
+        return (room, await knowledgeWebsiteManager.RetryVectorizationAsync(room, websites));
+    }
+
+    /// <summary>
+    /// Deletes the website of the Knowledge room. Whoever may delete any file of the room (the owner, a Room manager) may
+    /// delete it, and so may its creator while they may create content in the room.
+    /// </summary>
+    public async Task DeleteKnowledgeWebsiteAsync(int roomId, int websiteId)
+    {
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanReadAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var website = await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, websiteId)
+            ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
+
+        var mayDelete = await fileSecurity.CanEditRoomAsync(room) ||
+            website.CreateBy == authContext.CurrentAccount.ID && await fileSecurity.CanCreateAsync(room);
+
+        if (!mayDelete)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        if (!await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, room.Id, website.Id))
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
+        }
+
+        try
+        {
+            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteDeleted, room, room.Title, website.Id.ToString(CultureInfo.InvariantCulture), website.Url);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteDeleteAuditNotWritten(e, room.Id, website.Id);
+        }
+
+        try
+        {
+            await socketManager.DeleteKnowledgeWebsiteAsync(room, website.Id);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
+        }
+
+        await socketManager.UpdateRoomsAsync([room], logger);
+
+        try
+        {
+            await eventBus.PublishAsync(new KnowledgeWebsiteVectorsDeletionIntegrationEvent(authContext.CurrentAccount.ID, tenantId)
+            {
+                WebsiteId = website.Id
+            });
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteVectorsDeletionNotQueued(e, room.Id, website.Id);
+        }
+    }
+
+    /// <summary>
+    /// Returns the Knowledge room with one page of its websites whose address or page title holds <paramref name="text"/>,
+    /// and their number.
+    /// </summary>
+    public async Task<(Folder<int> Room, List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesAsync(int roomId, int startIndex, int count, OrderBy orderBy, string text)
+    {
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanReadAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var total = await aiProjectRoomDao.GetKnowledgeWebsitesTotalAsync(tenantId, room.Id, text, null, false);
+        if (startIndex >= total)
+        {
+            return (room, [], total);
+        }
+
+        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, room.Id, text, null, false, orderBy, startIndex, count);
+
+        return (room, websites, total);
     }
 
     private async Task<List<RoomSkills>> BuildRoomSkillsAsync(int tenantId, List<Folder<int>> rooms)
@@ -355,6 +487,17 @@ public class AiHubService(
         }
 
         return project;
+    }
+
+    private async Task<Folder<int>> GetKnowledgeRoomAsync(int roomId)
+    {
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+        if (room is not { FolderType: FolderType.KnowledgeRoom, RootFolderType: FolderType.AiHub })
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        }
+
+        return room;
     }
 
     private async Task<Folder<int>> GetProjectForEditAsync(int projectId)

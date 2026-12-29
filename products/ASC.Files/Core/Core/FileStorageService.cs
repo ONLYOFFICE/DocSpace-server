@@ -113,7 +113,8 @@ public class FileStorageService //: IFileStorageService
     AiAccessibility aiAccessibility,
     DocumentServiceLicense documentServiceLicense,
     PrivateRoomsGate privateRoomsGate,
-    ShareLinkKeyDao shareLinkKeyDao)
+    ShareLinkKeyDao shareLinkKeyDao,
+    AiProjectRoomDao aiProjectRoomDao)
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger("ASC.Files");
 
@@ -265,7 +266,7 @@ public class FileStorageService //: IFileStorageService
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_ViewFolder);
             }
 
-            (entries, _) = await entryManager.GetEntriesAsync(parent, parentRoom, 0, -1, [FilterType.FoldersOnly], false, Guid.Empty, Guid.Empty, string.Empty, [], false, false, new OrderBy(SortedByType.AZ, true));
+            (entries, _, _) = await entryManager.GetEntriesAsync(parent, parentRoom, 0, -1, [FilterType.FoldersOnly], false, Guid.Empty, Guid.Empty, string.Empty, [], false, false, new OrderBy(SortedByType.AZ, true));
         }
         catch (Exception e)
         {
@@ -459,10 +460,11 @@ public class FileStorageService //: IFileStorageService
 
         int total;
         IEnumerable<FileEntry> entries;
+        List<KnowledgeWebsite> websites;
 
         try
         {
-            (entries, total) = await entryManager.GetEntriesAsync(
+            (entries, total, websites) = await entryManager.GetEntriesAsync(
                 parent,
                 parentRoom,
                 from,
@@ -561,6 +563,7 @@ public class FileStorageService //: IFileStorageService
         {
             Total = total,
             Entries = entries.ToList(),
+            Websites = websites,
             FolderPathParts =
             [
                 ..breadCrumbs.Select(object (f) =>
@@ -4391,6 +4394,24 @@ public class FileStorageService //: IFileStorageService
         }
 
         await fileDao.ReassignRoomsFilesAsync(userFromId);
+    }
+
+    /// <summary>
+    /// Gives the websites a user added to Knowledge rooms to another user, as <see cref="ReassignFilesAsync{T}"/> does with
+    /// the files.
+    /// </summary>
+    public async Task ReassignWebsitesAsync(Guid userFromId, Guid userToId)
+    {
+        await aiProjectRoomDao.ReassignKnowledgeWebsitesAsync(tenantManager.GetCurrentTenantId(), userFromId, userToId);
+    }
+
+    /// <summary>
+    /// Gives the websites a user added to Knowledge rooms to the owner of each room, as <see cref="ReassignRoomsFilesAsync"/>
+    /// does with the files. The rooms of the user are reassigned before it.
+    /// </summary>
+    public async Task ReassignRoomsWebsitesAsync(Guid userFromId)
+    {
+        await aiProjectRoomDao.ReassignKnowledgeWebsitesToRoomOwnersAsync(tenantManager.GetCurrentTenantId(), userFromId);
     }
 
     public async Task DeleteAiProjectThreadsAsync(Guid userId)

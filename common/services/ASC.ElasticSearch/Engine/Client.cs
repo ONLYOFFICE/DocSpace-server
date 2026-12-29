@@ -39,6 +39,12 @@ public class Client(ILogger<Client> logger, Settings settings)
     private volatile OpenSearchClient _client;
     private static readonly Lock _locker = new();
 
+    /// <summary>
+    /// Whether the settings name an OpenSearch. <see cref="Instance"/> is null without one, and also while the one they
+    /// name cannot be reached.
+    /// </summary>
+    public bool IsConfigured => settings.IsConfigured;
+
     public OpenSearchClient Instance
     {
         get

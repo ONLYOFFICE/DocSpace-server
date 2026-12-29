@@ -1509,6 +1509,9 @@
   <data name="AccountingCustomerOperationSourceType_Room" xml:space="preserve">
     <value>Telpa</value>
   </data>
+  <data name="AccountingCustomerOperationSourceType_KnowledgeBase" xml:space="preserve">
+    <value>Zināšanu bāze</value>
+  </data>
   <data name="AccountingCustomerOperationSourceType_Form" xml:space="preserve">
     <value>Veidlapa</value>
   </data>

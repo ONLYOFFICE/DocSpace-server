@@ -51,6 +51,7 @@ public static class AiWorkerServiceExtensions
         services.AddDocumentServiceHttpClient(configuration);
 
         services.RegisterQueue<VectorizationTask>(20, timeUntilUnregisterInSeconds: 60 * 10);
+        services.RegisterQueue<KnowledgeWebsiteVectorizationTask>(10, timeUntilUnregisterInSeconds: 60 * 10);
         services.RegisterQueue<MdTextToDocxTask>(10);
         services.RegisterFileMarkerQueues();
 
@@ -69,6 +70,16 @@ public static class AiWorkerServiceExtensions
         services.AddSingleton(svc => svc.GetRequiredService<Channel<VectorsDeletionIntegrationEvent>>().Writer);
         services.AddHostedService<VectorsDeletionProcessingService>();
 
+        services.AddSingleton(Channel.CreateBounded<KnowledgeWebsiteVectorsDeletionIntegrationEvent>(new BoundedChannelOptions(1000)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        }));
+        services.AddSingleton(svc => svc.GetRequiredService<Channel<KnowledgeWebsiteVectorsDeletionIntegrationEvent>>().Reader);
+        services.AddSingleton(svc => svc.GetRequiredService<Channel<KnowledgeWebsiteVectorsDeletionIntegrationEvent>>().Writer);
+        services.AddHostedService<KnowledgeWebsiteVectorsDeletionProcessingService>();
+
         return services;
     }
 
@@ -77,8 +88,12 @@ public static class AiWorkerServiceExtensions
         await Task.WhenAll(
             eventBus.SubscribeAsync<VectorizationIntegrationEvent,
                 VectorizationIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<KnowledgeWebsiteVectorizationIntegrationEvent,
+                KnowledgeWebsiteVectorizationIntegrationEventHandler>(),
             eventBus.SubscribeAsync<VectorsDeletionIntegrationEvent,
                 VectorsDeletionIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<KnowledgeWebsiteVectorsDeletionIntegrationEvent,
+                KnowledgeWebsiteVectorsDeletionIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MdTextToDocxIntegrationEvent,
                 TextToDocxIntegrationHandler>());
     }

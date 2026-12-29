@@ -240,11 +240,12 @@ public class MigrationParseTests(
     {
         // Arrange
         await _migrationApi.UploadAndInitializeMigrationAsync("TotallyNotARealMigrator", TestContext.Current.CancellationToken);
-        (await WaitForStatus(s => s?.IsCompleted == true))!.Error.Should().NotBeEmpty();
+        var failed = await WaitForStatus(s => s?.IsCompleted == true);
+        failed!.Error.Should().NotBeEmpty();
         await UploadBackup("nc.zip", new NextcloudBackup().Account("alice", "Alice Import", NewEmail()).ToZip());
 
         // Act
-        var status = await Parse("Nextcloud");
+        var status = await Parse("Nextcloud", s => s.Error != failed.Error);
 
         // Assert
         status.Should().NotBeNull();

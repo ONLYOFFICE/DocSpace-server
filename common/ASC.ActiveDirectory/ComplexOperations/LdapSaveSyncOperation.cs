@@ -145,20 +145,7 @@ public class LdapSaveSyncOperation(IServiceProvider serviceProvider, IDistribute
 
     public async Task<LdapOperationStatus> ToLdapOperationStatus(int tenantId)
     {
-        var operations = (await _progressQueue.GetAllTasks()).ToList();
-
-        foreach (var o in operations)
-        {
-            if (Process.GetProcesses().Any(p => p.Id == o.InstanceId))
-            {
-                continue;
-            }
-
-            o.Percentage = 100;
-            await _progressQueue.DequeueTask(o.Id);
-        }
-
-        var operation = operations.FirstOrDefault(t => t.TenantId == tenantId);
+        var operation = (await _progressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenantId);
 
         if (operation == null)
         {

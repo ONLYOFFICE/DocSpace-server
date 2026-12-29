@@ -110,6 +110,32 @@ public static class ConfigurationValueExtensions
         return @default;
     }
 
+    /// <summary>
+    /// The absolute <c>http</c> or <c>https</c> address at <paramref name="key"/>, or <c>null</c> when the key is missing
+    /// or empty. Anything else (a relative path, another scheme, text that is no address) gives <c>null</c> and a
+    /// warning: the feature that needs the address stays off rather than calling somewhere that was not meant.
+    /// </summary>
+    public static Uri ReadHttpUri(this IConfiguration configuration, string key, ILogger logger)
+    {
+        var value = configuration[key];
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        if (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && !string.IsNullOrEmpty(uri.Host))
+        {
+            return uri;
+        }
+
+        logger.WarningConfigurationValueNotHttpAddress(key, value);
+
+        return null;
+    }
+
     private static T Read<T>(IConfiguration configuration, string key, T @default, T min, T max, ILogger logger, TryParser<T> tryParse, Func<string, bool> isAmbiguous = null)
         where T : struct, IComparable<T>
     {

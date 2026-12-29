@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Το δωμάτιο προστατεύει το περιεχόμενό του, ενώ η βάση γνώσεων δεν διατηρεί αυτή την προστασία. Επιβεβαιώστε για να συνεχίσετε</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η προσθήκη του ιστότοπου. Ελέγξτε ότι η διεύθυνση είναι σωστή και ότι ο ιστότοπος είναι δημόσια προσβάσιμος</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Τα μεταδεδομένα δεν ήταν δυνατό να εφαρμοστούν σε όλες τις εγγραφές. Δοκιμάστε ξανά αργότερα.</value>
   </data>

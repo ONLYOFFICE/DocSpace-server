@@ -67,16 +67,6 @@ const {
   ...BASE_ATTACHMENTS_ROUTES
 } = DEFAULT_ATTACHMENTS_ROUTES;
 
-// Not served: the account of another DocSpace portal, read from an address and with a key the
-// caller names. The library asks for it for a profile that points at a bare portal, which hosts
-// outside DocSpace have; its widget shows no wallet notice when the call fails.
-const { getPortalAccount: _getPortalAccount, ...PROFILES_ROUTES } = DEFAULT_PROFILES_ROUTES;
-
-// Not served: a search and a crawl outside a chat round, with the search key the portal keeps.
-// The editor's plugin has the web-search passthrough for them, which checks the scope of such a
-// call and bills it to the document; the library's widget calls neither.
-const { search: _search, crawl: _crawl, ...WEB_SEARCH_ROUTES } = DEFAULT_WEB_SEARCH_ROUTES;
-
 // NewAi-only long-poll for an attached form's starter questions (the questions
 // are no longer inlined in save-files-many). Added to the attachments group so
 // it registers via `bindEngine` and documents exactly like the engine's own
@@ -85,6 +75,17 @@ const ATTACHMENTS_ROUTES: Readonly<Record<string, RouteSpec>> = {
   ...BASE_ATTACHMENTS_ROUTES,
   getSuggestedQuestions: { method: "POST", path: "attachments/suggested-questions" },
 };
+
+// Not served: the account of another DocSpace portal, read from an address and with a key the
+// caller names. The library asks for it for a profile that points at a bare portal, which hosts
+// outside DocSpace have; its widget shows no wallet notice when the call fails.
+const { getPortalAccount: _getPortalAccount, ...PROFILES_ROUTES } = DEFAULT_PROFILES_ROUTES;
+
+// `search` and `crawl` call the portal's web-search provider on the portal's key with no model
+// round, so they are not served under the prefix, where any member of the portal could reach
+// them. The server crawls a page through `POST /internal/web-search/crawl` instead
+// (`routes.ts`), which the portal's nginx does not pass from outside.
+const { search: _search, crawl: _crawl, ...WEB_SEARCH_ROUTES } = DEFAULT_WEB_SEARCH_ROUTES;
 
 // Engine groups backed by an `@onlyoffice/ai-chat` service. `name` is the
 // controller key used in `routes.ts`; `tag`/`description` drive the docs.

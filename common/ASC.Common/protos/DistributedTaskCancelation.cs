@@ -38,4 +38,22 @@ public record DistributedTaskCancelation
 {
     [ProtoMember(1)]
     public string Id { get; set; }
+
+    /// <summary>
+    /// The <see cref="DistributedTask.Generation"/> of the record the cancel was asked for. Null when there was no
+    /// record, the record has none, or the sender is a node of a version without this field: the cancel then goes by id.
+    /// </summary>
+    [ProtoMember(2)]
+    public string Generation { get; set; }
+
+    /// <summary>
+    /// Whether the cleaner of a queue sent the message for an expired record, and nobody asked for the cancel. A task
+    /// that waits for a thread is not ended by it: its record can expire while the task is alive.
+    /// </summary>
+    [ProtoMember(3)]
+    public bool Expired { get; set; }
+
+    /// <summary>Whether the task was cancelled, not only dequeued. False from a node of a version without this field.</summary>
+    [ProtoMember(4)]
+    public bool CancelRequested { get; set; }
 }

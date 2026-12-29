@@ -401,16 +401,18 @@ public class OperationController(
 
     /// <remarks>
     /// Starts a background job that copies each listed file and folder into the folder that holds it. A copy gets the
-    /// name of the original with a number added. The call copies a folder with its content. Requires the right to
-    /// create content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing
-    /// or Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.
-    /// Do not repeat this call. Each call adds one more copy of every item, except a skill in an Instructions room. The
-    /// portal does not copy such a skill, and the operation gives the reason in `error`. The call returns the duplicate
-    /// operations of the caller, including the new one. An empty selection queues nothing and returns the existing
-    /// operations. To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for
-    /// an item in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404.
-    /// The call returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or
-    /// `fileIds` is not a 32-bit integer, the call returns 400.
+    /// name of the original with a number added. The call copies a folder with its content. A copied knowledge base
+    /// also gets the websites of the original. Their pages are read and indexed again. While web search is off, the
+    /// copied websites are `Failed`. Requires the right to create content in the folder that holds each item. Other
+    /// callers get 403. In a room, a member with the Editing or Read role also gets 403. The call queues work. Repeat
+    /// `GET api/2.0/files/fileops` until `finished` is true. Do not repeat this call. Each call adds one more copy of
+    /// every item, except a skill in an Instructions room. The portal does not copy such a skill, and the operation
+    /// gives the reason in `error`. The call returns the duplicate operations of the caller, including the new one. An
+    /// empty selection queues nothing and returns the existing operations. To copy items to another folder, use `PUT
+    /// api/2.0/files/fileops/copy`. The call also returns 403 for an item in an archived room or in the Trash. If a
+    /// listed file or folder does not exist, the call returns 404. The call returns 415 for a file format the portal
+    /// does not accept for upload. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns
+    /// 400.
     /// </remarks>
     /// <summary>Duplicate files and folders</summary>
     /// <path>api/2.0/files/fileops/duplicate</path>
@@ -545,9 +547,9 @@ public class OperationController(
         var entries = await fileStorageService.GetItemsAsync(checkedFiles.OfType<int>().Select(Convert.ToInt32), checkedFolders.OfType<int>().Select(Convert.ToInt32), FilterType.None, false);
         entries.AddRange(await fileStorageService.GetItemsAsync(checkedFiles.OfType<string>(), checkedFolders.OfType<string>(), FilterType.None, false));
 
-        foreach (var e in entries)
+        await foreach (var dto in GetFileEntryWrappersAsync(entries))
         {
-            yield return await GetFileEntryWrapperAsync(e);
+            yield return dto;
         }
     }
 
@@ -556,9 +558,9 @@ public class OperationController(
     /// call cancels every running operation of the caller. Anyone can call it without signing in. A caller can cancel
     /// only their own operations. An anonymous caller reaches only the operations of their external link session. The
     /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. An operation
-    /// that has not started yet ignores the call and still runs. You can repeat the call. An unknown `id` cancels
-    /// nothing and is not an error. The answer is usually empty. After the job stops, `GET api/2.0/files/fileops` lists
-    /// it once, finished, with the status `Canceled`.
+    /// that still waits for its turn ends as cancelled and changes nothing. You can repeat the call. An unknown `id`
+    /// cancels nothing and is not an error. The answer is usually empty. After the job stops, `GET
+    /// api/2.0/files/fileops` lists it once, finished, with the status `Canceled`.
     /// </remarks>
     /// <summary>Cancel file operations</summary>
     /// <path>api/2.0/files/fileops/terminate/{id}</path>

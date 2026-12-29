@@ -580,8 +580,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     }
 
     // The plugins of the OpenSearch distribution no service calls, dependents before what they extend. Kept: the
-    // attachment processor of the content index, knn and neural-search of the vector and hybrid search with ml-commons
-    // and job-scheduler they need.
+    // attachment processor of the content index, knn and neural-search of the vector and hybrid search. The node starts
+    // and the hybrid search of the vector store answers without ml-commons and job-scheduler (HybridSearchEngineTests,
+    // which also names the plugins the image keeps).
     private static readonly string[] _opensearchPluginsUnusedInTests =
     [
         "opensearch-skills", "opensearch-flow-framework", "opensearch-search-relevance", "opensearch-security-analytics",
@@ -589,7 +590,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         "opensearch-notifications", "opensearch-notifications-core", "opensearch-observability", "opensearch-ltr",
         "opensearch-sql", "opensearch-geospatial", "opensearch-asynchronous-search", "opensearch-cross-cluster-replication",
         "opensearch-performance-analyzer", "opensearch-ubi", "query-insights", "opensearch-system-templates",
-        "opensearch-security", "opensearch-custom-codecs"
+        "opensearch-security", "opensearch-custom-codecs", "opensearch-ml", "opensearch-job-scheduler"
     ];
 
     public ConnectionStringManager AddOpensearch(bool withDashboard = true, bool withDataVolume = true, bool? isProxied = null)
@@ -606,10 +607,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithMemoryLimit(ContainerMemoryExtensions.OpensearchLimit);
 
         // Only the test runs go without the volume. Their image keeps only the plugins the services call, under a tag of
-        // its own, so the image of a development stand with its data and its dashboard stays the full distribution: the
-        // 22 others held 56 MB of live heap, 60 MB of metaspace and 40 threads at rest (123 against 67 MB of heap, 3.5.0
-        // with a 512 MB heap, measured 2026-12-21). The security plugin goes with them, and so does its setting, which a
-        // node without the plugin refuses to start with.
+        // its own, so the image of a development stand with its data and its dashboard stays the full distribution: 22
+        // of the others held 56 MB of live heap, 60 MB of metaspace and 40 threads at rest (123 against 67 MB of heap,
+        // 3.5.0 with a 512 MB heap, measured 2026-12-21). The security plugin goes with them, and so does its setting,
+        // which a node without the plugin refuses to start with.
         OpensearchResource = withDataVolume
             ? OpensearchResource
                 .WithImageTag(Constants.OpensearchVersion)

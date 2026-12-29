@@ -93,6 +93,35 @@ public class SocketManager(
         });
     }
 
+    public async Task CreateKnowledgeWebsiteAsync(Folder<int> room, int websiteId)
+    {
+        await MakeKnowledgeWebsiteRequest("create-knowledge-website", room, websiteId);
+    }
+
+    public async Task DeleteKnowledgeWebsiteAsync(Folder<int> room, int websiteId)
+    {
+        await MakeKnowledgeWebsiteRequest("delete-knowledge-website", room, websiteId);
+    }
+
+    /// <summary>
+    /// Sends the state of the website's indexing and its title to <paramref name="users"/>, or to the accounts
+    /// <see cref="GetKnowledgeWebsiteReadersAsync"/> finds when none are given.
+    /// </summary>
+    public async Task UpdateKnowledgeWebsiteAsync(Folder<int> room, KnowledgeWebsite website, IEnumerable<Guid> users = null)
+    {
+        await MakeKnowledgeWebsiteRequest("update-knowledge-website", room, website.Id, website.VectorizationStatus, website.Title, users);
+    }
+
+    /// <summary>
+    /// Returns the accounts that get the events of the room's websites, to be computed once for several events.
+    /// </summary>
+    public async Task<List<Guid>> GetKnowledgeWebsiteReadersAsync(Folder<int> room)
+    {
+        var (users, sharedUsers) = await WhoCanRead(room, room.Id);
+
+        return [.. users, .. sharedUsers];
+    }
+
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
     {
         await MakeRequest("update-file", file, true, users: users);
@@ -377,6 +406,25 @@ public class SocketManager(
         }
 
         entry.ParentId = parentId;
+    }
+
+    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId, VectorizationStatus? vectorizationStatus = null, string title = null, IEnumerable<Guid> users = null)
+    {
+        users ??= await GetKnowledgeWebsiteReadersAsync(room);
+        var socketRoom = FolderRoom(room.Id);
+
+        foreach (var userIds in users.Chunk(1000))
+        {
+            await base.MakeRequest(method, new
+            {
+                room = socketRoom,
+                id = websiteId,
+                roomId = room.Id,
+                vectorizationStatus,
+                title,
+                userIds
+            });
+        }
     }
 
     private string FileRoom<T>(T fileId)
