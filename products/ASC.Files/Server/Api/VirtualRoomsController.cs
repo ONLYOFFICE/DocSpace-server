@@ -639,8 +639,8 @@ public abstract class VirtualRoomsController<T>(
     /// move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. For a room
     /// in a third-party storage, the job only disconnects the storage, and the files stay in it. Requires the right to
     /// delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks it
-    /// again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is true. You
-    /// can also read the record by its `id`. The portal keeps the record until you read it once after the job ends. The
+    /// again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` with the `id` of the job
+    /// until `finished` is true. With `id`, the finished record stays readable for about a minute by default. The
     /// job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat after the job
     /// ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to a storage
     /// account that is not connected, the call returns 400.
@@ -659,8 +659,7 @@ public abstract class VirtualRoomsController<T>(
     [HttpDelete("{id}")]
     public async Task<FileOperationDto> DeleteRoom(DeleteRoomRequestDto<T> inDto)
     {
-        // deleteAfter only means "do not keep the record forever"; the operation must still be
-        // trackable at least until the client has polled it once, so the result is always held.
+        // deleteAfter is not passed on: the result of a room deletion is always held, so that the client can read it
         var taskId = await fileDeleteOperationsManager.Publish([inDto.Id], [], false, true, true);
         var tasks = await fileDeleteOperationsManager.GetOperationResults(id: taskId);
 

@@ -73,8 +73,8 @@ public abstract class BatchContentTestBase(
         };
 
     /// <summary>
-    /// Waits for the operation just queued. A record the start answer or an earlier read already handed out is
-    /// gone, in which case there is nothing to check here and the caller's own end-state assertions decide.
+    /// Waits for the operation just queued. A start answer without any record gives no id to ask by, and the
+    /// list may be empty too: then there is nothing to check here and the caller's own end-state assertions decide.
     /// </summary>
     protected async Task<FileOperationDto?> Complete(List<FileOperationDto> started, FileOperationType type)
     {

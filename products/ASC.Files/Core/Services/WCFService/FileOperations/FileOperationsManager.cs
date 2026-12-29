@@ -61,17 +61,48 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
         _busyCheckLock?.Dispose();
     }
 
+    /// <summary>
+    /// The operations of <paramref name="userId"/>, or the one named by <paramref name="id"/>. Without an id, one that
+    /// has finished is not returned again once a call of this method has returned it, also when the caller of that
+    /// call left it out of its answer (a start or a read by kind keeps its own kind); two calls at the same moment
+    /// can both return it. By its id it is there on every read until the record is removed, by the cleaner of the
+    /// queue or by a cancel, as the answer with the result may not reach the client. One that is not to be reported
+    /// (<see cref="FileOperation.Hold"/> is false) is removed by the first read after its final status.
+    /// </summary>
     public async Task<List<FileOperationResult>> GetOperationResults(Guid userId, string id = null)
     {
+        List<T> operations = [.. await GetUserOperations(userId, id)];
+
+        // the marks of all the finished ones are read before the loop, not one in each turn of it
+        var reported = await _tasks.GetReported(operations.Where(o => o.Hold && HasFinished(o)).Select(o => o.Id));
+        List<string> reportedNow = [];
         List<FileOperationResult> results = [];
 
-        foreach (var o in await GetUserOperations(userId, id))
+        foreach (var o in operations)
         {
             if (o.Status > DistributedTaskStatus.Running)
             {
                 o.Progress = 100;
 
-                await _tasks.DequeueTask(o.Id);
+                if (!o.Hold)
+                {
+                    await _tasks.DequeueTask(o.Id);
+                    continue;
+                }
+            }
+
+            // decided as the answer says "finished", not by the final status alone: the job sets its own end first,
+            // the queue writes the final status after it, and a read between the two already tells the caller the end
+            if (o.Hold && HasFinished(o))
+            {
+                if (!reported.Contains(o.Id))
+                {
+                    reportedNow.Add(o.Id);
+                }
+                else if (string.IsNullOrEmpty(id))
+                {
+                    continue;
+                }
             }
 
             if (o.Hold || o.Progress != 100)
@@ -84,14 +115,40 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
                     Progress = o.Progress,
                     Processed = Convert.ToString(o.Process),
                     Result = o.Result,
-                    Error = o.Err,
-                    Finished = o.Finish,
+                    Error = ErrorOf(o.Status, o.Err),
+                    Finished = HasFinished(o),
                     Status = o.Status
                 });
             }
         }
 
+        await _tasks.MarkReported(reportedNow);
+
         return results;
+    }
+
+    private static bool HasFinished(T operation)
+    {
+        return operation.Finish || operation.Status > DistributedTaskStatus.Running;
+    }
+
+    /// <summary>
+    /// The error an operation reports. A job that was cancelled or threw may have ended before it set one (a download
+    /// that is being packed), and an empty error reads as a success: it is the only thing that tells one.
+    /// </summary>
+    internal static string ErrorOf(DistributedTaskStatus status, string error)
+    {
+        if (!string.IsNullOrEmpty(error))
+        {
+            return error;
+        }
+
+        return status switch
+        {
+            DistributedTaskStatus.Canceled => new OperationCanceledException().Message,
+            DistributedTaskStatus.Failted => "The operation failed.",
+            _ => error
+        };
     }
 
     public async Task<List<FileOperationResult>> CancelOperations(Guid userId, string id = null)
@@ -117,19 +174,21 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
     /// <summary>
     /// The answer of a cancel: the caller's operations without those just told to stop that their worker has not
     /// ended yet. Their record stays until the worker ends them, and the answer did not list such an operation while
-    /// a cancel removed the record. One the worker has already ended is listed, as the read that hands it out.
+    /// a cancel removed the record. One the worker has already ended is listed, unless a read already reported it;
+    /// so is one whose job has set its own end while the final status is not written yet, as the read that built
+    /// <paramref name="results"/> has marked it as reported.
     /// </summary>
     internal static List<FileOperationResult> LeftAfterCancel(List<FileOperationResult> results, IReadOnlySet<string> stopping)
     {
-        results.RemoveAll(r => stopping.Contains(r.Id) && KeepsRecordWhenCancelled(r.Status));
+        results.RemoveAll(r => stopping.Contains(r.Id) && KeepsRecordWhenCancelled(r.Status) && !r.Finished);
 
         return results;
     }
 
     /// <summary>
     /// Whether a cancel leaves the record of an operation in this state for its worker to end. An operation that has
-    /// not ended keeps it: the worker that runs it writes the cancelled state over the record, and the read that hands
-    /// that state out removes it. An operation no worker thread has taken yet is run with a cancelled token, at once
+    /// not ended keeps it: the worker that runs it writes the cancelled state over the record, and a client reads
+    /// the end there. An operation no worker thread has taken yet is run with a cancelled token, at once
     /// or when it is enqueued, and writes that state the same way (<see cref="DistributedTaskQueue{T}.CancelTask"/>). An operation that has ended has nothing left to write, and its record is removed by the cancel.
     /// </summary>
     internal static bool KeepsRecordWhenCancelled(DistributedTaskStatus status)
@@ -236,8 +295,7 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
         {
             var instanceTasks = await _tasks.GetAllTasks(DistributedTaskQueue<T>.INSTANCE_ID);
 
-            // finished tasks stay in the queue until their client reads the result or the cleaner
-            // drops them (up to TimeUntilUnregisterInSeconds), so counting them would report a busy
+            // finished tasks stay in the queue after their end, so counting them would report a busy
             // instance while nothing is actually running
             return _tasks.MaxThreadsCount < instanceTasks.Count(t => t.Status <= DistributedTaskStatus.Running);
         }

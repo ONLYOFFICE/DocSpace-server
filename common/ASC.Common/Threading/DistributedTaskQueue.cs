@@ -46,7 +46,7 @@ public class DistributedTaskQueue<T>(
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
     public static readonly int INSTANCE_ID = HashCode.Combine(Environment.MachineName, Environment.ProcessId);
 
-    // how long the cache keeps the record of a task after its last change, and the mark of its cancel
+    // how long the cache keeps the record of a task after its last change, and the marks next to it
     private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
 
     private static readonly WarningThrottle _cancelMarkWarnings = new();
@@ -217,6 +217,52 @@ public class DistributedTaskQueue<T>(
     }
 
     /// <summary>
+    /// Marks the task as one whose end a read of the queue has reported. A mark next to the record, not a field of it:
+    /// the worker writes its own copy over the record, the final state more than once. It is a shared value of the
+    /// cache (<see cref="CacheExtention.SetSharedAsync"/>): the process that reads it is not always the one that wrote
+    /// it. It is kept as long as the cache keeps a record; <see cref="DequeueTask"/> and the cleaner remove it after
+    /// the record. The mark goes by id, as the one of <see cref="CancelTask"/> does: it is for a queue whose tasks
+    /// do not reuse an id.
+    /// </summary>
+    public async Task MarkReported(string id)
+    {
+        await hybridCache.SetSharedAsync(GetReportedKey(id), true, _recordDuration);
+    }
+
+    /// <summary>
+    /// Marks each of the tasks as <see cref="MarkReported(string)"/> does, all together.
+    /// </summary>
+    public async Task MarkReported(IEnumerable<string> ids)
+    {
+        await Task.WhenAll(ids.Select(MarkReported));
+    }
+
+    /// <summary>
+    /// Whether <see cref="MarkReported(string)"/> was called for the task.
+    /// </summary>
+    public async Task<bool> IsReported(string id)
+    {
+        return (await hybridCache.TryGetSharedAsync<bool>(GetReportedKey(id))).HasValue;
+    }
+
+    /// <summary>
+    /// Of the given tasks, those <see cref="MarkReported(string)"/> was called for. The marks are asked for together,
+    /// as <see cref="GetAllTasks"/> asks for the records: a caller that lists a queue has one per ended task.
+    /// </summary>
+    public async Task<HashSet<string>> GetReported(IEnumerable<string> ids)
+    {
+        string[] asked = [.. ids];
+        var reported = await Task.WhenAll(asked.Select(IsReported));
+
+        return asked.Where((_, i) => reported[i]).ToHashSet();
+    }
+
+    private string GetReportedKey(string id)
+    {
+        return _name + "reported" + id;
+    }
+
+    /// <summary>
     /// Removes the record of a task and cancels the task. A waiting task is not run, unless it was cancelled before
     /// (<paramref name="cancelRequested"/>, or the mark of <see cref="CancelTask"/>): its job is then run with a cancelled
     /// token. The job of a task a thread has taken has its token cancelled. A job that is run writes its final state, so
@@ -236,6 +282,10 @@ public class DistributedTaskQueue<T>(
 
         await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id, Generation = generation, CancelRequested = cancelRequested }, CacheNotifyAction.Remove);
 
+        // after the record: a record without its mark would be listed again. And after the cancel, which does not
+        // depend on a mark only the list of file operations reads
+        await hybridCache.RemoveSharedAsync(GetReportedKey(id));
+
         logger.TraceEnqueueTask(id, INSTANCE_ID);
     }
 
@@ -248,6 +298,9 @@ public class DistributedTaskQueue<T>(
         await hybridCache.RemoveAsync(_name + record.Id);
 
         await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = record.Id, Generation = record.Generation, Expired = true }, CacheNotifyAction.Remove);
+
+        // after the record and the cancel, as in DequeueTask
+        await hybridCache.RemoveSharedAsync(GetReportedKey(record.Id));
     }
 
     public async Task<string> PublishTask(T distributedTask)
@@ -729,8 +782,8 @@ public class DistributedTaskQueueService<T>(
 
         await distributedTask.PublishChanges();
 
-        // a cancel of a task that has ended and the read of a final state remove the record, and the cleaner may already
-        // have dropped its id from the key list, after which
+        // a cancel of a task that has ended, and the read of the final state of one that is not to be reported, remove
+        // the record, and the cleaner may already have dropped its id from the key list, after which
         // the final state would sit where no listing finds it: the key is put back then. Only then, so that an ordinary
         // finish does not take the queue's lock
         if (!(await queue.LoadKeysFromCache()).Contains(distributedTask.Id))

@@ -59,8 +59,8 @@ public class FileOperationDto
     public required int Progress { get; set; }
 
     /// <summary>
-    /// The reason the operation could not finish its work, in the language of the request. Empty when nothing went
-    /// wrong, which is the only way to tell a successful operation from a failed one.
+    /// The reason the operation could not finish its work. Empty when nothing went wrong, which is the only way to
+    /// tell a successful operation from a failed one.
     /// </summary>
     /// <example>Folder not found.</example>
     public required string Error { get; set; }
@@ -73,8 +73,8 @@ public class FileOperationDto
     public required string Processed { get; set; }
 
     /// <summary>
-    /// Whether the operation has stopped running. A finished operation is reported once and then dropped, so the next
-    /// read of the operation list no longer contains it.
+    /// Whether the operation has stopped running. The list of operations contains a finished one only until one call
+    /// has read it; `GET api/2.0/files/fileops` with its `id` returns it until the portal deletes the record.
     /// </summary>
     /// <example>true</example>
     public required bool Finished { get; set; }

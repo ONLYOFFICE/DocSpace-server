@@ -69,7 +69,7 @@ public class TerminateTasksTests(
 
         // Assert
         response.Should().NotBeNull();
-        (await WaitUntilGone(operationId)).Should().BeEmpty();
+        (await WaitUntilOffTheList(operationId)).Should().BeEmpty();
     }
 
     [Fact]
@@ -84,14 +84,13 @@ public class TerminateTasksTests(
 
         // Assert
         response.Should().NotBeNull();
-        (await WaitUntilGone(operationId)).Should().BeEmpty();
+        (await WaitUntilOffTheList(operationId)).Should().BeEmpty();
     }
 
     /// <remarks>
-    /// A single-file immediate delete usually finishes and is pruned from the active list before the
-    /// caller can even ask about it (see <see cref="OperationsStatusesTestBase.WaitUntilGone"/>), so
+    /// A single-file immediate delete usually finishes before the caller can even ask about it (see <see cref="OperationsStatusesTestBase.WaitUntilOffTheList"/>), so
     /// the operation id used here comes straight from the start call's own response rather than from
-    /// polling for a "finished" entry that may never be observed.
+    /// polling the list, which the answer to the start may already have taken the finished entry off.
     /// </remarks>
     [Fact]
     public async Task TerminateTasks_AlreadyCompletedOperation_ReturnsEmpty()
@@ -104,7 +103,7 @@ public class TerminateTasksTests(
             TestContext.Current.CancellationToken)).Response;
         var operationId = results[0].Id;
 
-        await WaitUntilGone(operationId);
+        await WaitUntilOffTheList(operationId);
 
         // Act
         var response = (await _filesOperationsApi.TerminateTasksAsync(operationId, TestContext.Current.CancellationToken)).Response;
@@ -127,7 +126,7 @@ public class TerminateTasksTests(
 
         // Assert
         response.Should().NotBeNull();
-        (await WaitUntilGone(operationId)).Should().BeEmpty();
+        (await WaitUntilOffTheList(operationId)).Should().BeEmpty();
     }
 
     [Fact]
@@ -144,7 +143,7 @@ public class TerminateTasksTests(
 
         // Assert
         response.Should().NotBeNull();
-        (await WaitUntilGone(operationId)).Should().BeEmpty();
+        (await WaitUntilOffTheList(operationId)).Should().BeEmpty();
     }
 
     [Fact]
@@ -159,7 +158,7 @@ public class TerminateTasksTests(
 
         // Assert
         response.Should().NotBeNull();
-        (await WaitUntilGone(operationId)).Should().BeEmpty();
+        (await WaitUntilOffTheList(operationId)).Should().BeEmpty();
     }
 
     [Fact]

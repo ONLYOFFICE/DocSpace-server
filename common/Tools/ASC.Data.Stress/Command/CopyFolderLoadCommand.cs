@@ -345,7 +345,7 @@ public class CopyFolderLoadCommand : AsyncCommand<CopyFolderLoadCommand.Settings
                 return;
             }
 
-            // a finished operation is reported once and dropped, so a copy already done in the PUT answer is final here
+            // the list carries a finished operation once, so a copy already done in the PUT answer is final here
             if (started.Finished)
             {
                 await LogAsync(iteration, string.IsNullOrEmpty(started.Error) ? "ok" : $"op_error:{started.Error.Replace(',', ';')}", watch, copyRequestMs, polls);
@@ -365,8 +365,8 @@ public class CopyFolderLoadCommand : AsyncCommand<CopyFolderLoadCommand.Settings
 
                 polls++;
 
-                // GET fileops?id=: narrowed to this operation, so a parallel poller never consumes it (a finished
-                // operation is reported once and then dropped) - the v2 script read the whole list each time
+                // GET fileops?id=: narrowed to this operation, which a read by id returns whatever a parallel poller
+                // has read from the list (the list carries a finished operation once) - the v2 script read the whole list each time
                 var (statuses, pollCode) = await CallAsync(() => operationsApi.GetOperationStatusesAsync(opId, CancellationToken.None));
                 if (statuses is not null)
                 {
@@ -396,7 +396,7 @@ public class CopyFolderLoadCommand : AsyncCommand<CopyFolderLoadCommand.Settings
 
         /// <summary>
         /// PUT fileops/copy with returnSingleOperation=true. Without it the answer lists every operation of the user,
-        /// and since a finished operation is reported once and then dropped, the PUT of one iteration consumed the
+        /// and since the list carries a finished operation once, the PUT of one iteration consumed the
         /// finished copy of another: a smoke run had 5 of 20 iterations end as gone_unverified and 1 as not_started
         /// while all 20 copies were made. The v2 script has the same race.
         /// </summary>

@@ -36,8 +36,8 @@ namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 /// <summary>
 /// <c>GET /api/2.0/files/fileops</c> while operations run: the record of a started operation is Created (or already
 /// Running, once the worker has accepted it) at progress 0, moves through Running with progress that only grows and ends Completed at 100; a finished record
-/// is handed out once (by any read, or by the answer to the next start of the same group) and then dropped;
-/// <c>deleteAfter=true</c> never hands it out. Kinds listed together and account isolation are in
+/// is listed once (by any read, or by the answer to the next start of the same group) and stays readable by its id until
+/// the clean-up drops it (<see cref="OperationRecordLifetimeTests"/>); <c>deleteAfter=true</c> never reports it. Kinds listed together and account isolation are in
 /// <see cref="OperationStatusListingTests"/>.
 /// </summary>
 [Trait("Category", "Operations")]
@@ -118,7 +118,7 @@ public class OperationStatusLifecycleTests(
             {
                 second.Id.Should().Be(first.Id);
 
-                // a finished record is handed out by this read; it must not be lost to the next iteration
+                // a finished record ends the loop with this read
                 if (second.Finished)
                 {
                     samples.Add(second);
@@ -155,7 +155,7 @@ public class OperationStatusLifecycleTests(
     }
 
     [Fact]
-    public async Task GetOperationStatuses_FinishedRecord_IsHandedOutOnceAndThenDropped()
+    public async Task GetOperationStatuses_FinishedRecordReadByItsId_LeavesTheListAndStaysReadableByItsId()
     {
         // Arrange
         var myDocs = await GetUserFolderIdAsync(Owner);
@@ -169,8 +169,54 @@ public class OperationStatusLifecycleTests(
         // Assert
         handedOut.Finished.Should().BeTrue();
         (await GetStatuses()).Should().BeEmpty();
-        (await GetStatuses(op.Id)).Should().BeEmpty();
+        (await GetStatuses(op.Id)).Should().ContainSingle().Which.Should().BeEquivalentTo(handedOut,
+            // the job reports its end a moment before the queue sets the status
+            options => options.Excluding(o => o.Status));
+        (await GetStatusesByType(FileOperationType.Copy, op.Id)).Should().ContainSingle().Which.Id.Should().Be(op.Id);
+        (await GetStatusesByType(FileOperationType.Delete, op.Id)).Should().BeEmpty();
         (await CountFiles(room.Id)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetOperationStatuses_FinishedRecordListedFirst_IsReadableByItsIdUntilItIsTerminated()
+    {
+        // Arrange
+        var myDocs = await GetUserFolderIdAsync(Owner);
+        var file = await CreateFile("Autotest Status Listed First.docx", myDocs);
+        var room = await CreateCustomRoom("Autotest Status Listed First Room");
+        var op = Started(await StartCopyOfFile(file.Id, room.Id), FileOperationType.Copy);
+        await ExpectNothingRunning();
+
+        // Act
+        var byId = await GetStatuses(op.Id);
+        var terminated = await Terminate(op.Id);
+
+        // Assert
+        byId.Should().ContainSingle().Which.Finished.Should().BeTrue();
+        terminated.Should().BeEmpty();
+        (await GetStatuses(op.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetOperationStatuses_FinishedRecordOfTheOwner_IsNotReadByAnotherAccount()
+    {
+        // Arrange
+        var myDocs = await GetUserFolderIdAsync(Owner);
+        var file = await CreateFile("Autotest Status Foreign.docx", myDocs);
+        var room = await CreateCustomRoom("Autotest Status Foreign Room");
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(Owner);
+        var op = Started(await StartCopyOfFile(file.Id, room.Id), FileOperationType.Copy);
+        await FinishedRecord(op.Id);
+
+        // Act
+        await _filesClient.Authenticate(admin);
+        var foreign = await GetStatuses(op.Id);
+
+        // Assert
+        foreign.Should().BeEmpty();
+        await _filesClient.Authenticate(Owner);
+        (await GetStatuses(op.Id)).Should().ContainSingle();
     }
 
     [Fact]
@@ -182,12 +228,13 @@ public class OperationStatusLifecycleTests(
         var room = await CreateCustomRoom("Autotest Status DeleteAfter Room");
 
         // Act
-        await StartCopyOfFile(file.Id, room.Id, deleteAfter: true);
+        var op = Started(await StartCopyOfFile(file.Id, room.Id, deleteAfter: true), FileOperationType.Copy);
 
         // Assert: the work is done when the file is there; the record must never have been kept
         (await WaitForCount(() => CountFiles(room.Id), 1)).Should().Be(1);
         await ExpectNothingRunning();
         (await GetStatuses()).Should().BeEmpty();
+        (await GetStatuses(op.Id)).Should().BeEmpty();
     }
 
     [Fact]
@@ -213,8 +260,9 @@ public class OperationStatusLifecycleTests(
         fresh.Id.Should().NotBe(one.Id);
         answer[^1].Id.Should().Be(fresh.Id);
 
-        // the earlier record was handed out by that answer and is not reported again
+        // the earlier record was carried by that answer and is not listed again
         await FinishedRecord(fresh.Id);
         (await GetStatuses()).Should().BeEmpty();
+        (await GetStatuses(one.Id)).Should().ContainSingle().Which.Finished.Should().BeTrue();
     }
 }

@@ -119,22 +119,21 @@ public abstract class OperationsStatusesTestBase(
     }
 
     /// <summary>
-    /// Polls the status list filtered by <paramref name="operationId"/> until the operation record
-    /// disappears (it finishes and is dropped from the active list) or the deadline elapses. Returns
-    /// the last observed list either way, so the caller's own assertion reports what was actually there.
+    /// Polls the operation by its id until it has finished or has no record, or the deadline elapses, and returns
+    /// what the list without an id still holds of it: nothing, as the read of its end took it off that list. An
+    /// operation that did not finish in time is still there, so the caller's own assertion reports it.
     /// </summary>
-    protected async Task<List<FileOperationDto>> WaitUntilGone(string operationId, TimeSpan? timeout = null)
+    protected async Task<List<FileOperationDto>> WaitUntilOffTheList(string operationId, TimeSpan? timeout = null)
     {
         var deadline = DateTime.UtcNow.Add(timeout ?? TimeSpan.FromSeconds(30));
-        List<FileOperationDto> statuses;
 
         while (true)
         {
-            statuses = await GetStatuses(operationId);
+            var statuses = await GetStatuses(operationId);
 
-            if (statuses.Count == 0 || DateTime.UtcNow >= deadline)
+            if (statuses.TrueForAll(o => o.Finished) || DateTime.UtcNow >= deadline)
             {
-                return statuses;
+                return (await GetStatuses()).FindAll(o => o.Id == operationId);
             }
 
             await Task.Delay(200, TestContext.Current.CancellationToken);

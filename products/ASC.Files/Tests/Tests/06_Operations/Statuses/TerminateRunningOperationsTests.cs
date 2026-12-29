@@ -154,10 +154,8 @@ public class TerminateRunningOperationsTests(
         // Act
         var result = await Terminate(op.Id);
 
-        // Assert: a cancelled download is reported differently from a cancelled copy, so only what must hold either
-        // way is asserted: no sample carries an archive address, and the record ends finished or is gone. The
-        // terminate leaves the record for the worker to end, and the read that hands the final state out removes it;
-        // the answer of the terminate is such a read too
+        // Assert: no sample carries an archive address, and the record ends finished. The answer of the terminate
+        // lists the caller's operations too, so its record is a sample as well
         var samples = result.FindAll(o => o.Id == op.Id);
         var deadline = DateTime.UtcNow.AddSeconds(30);
         FileOperationDto? record;
@@ -171,7 +169,7 @@ public class TerminateRunningOperationsTests(
                 samples.Add(record);
             }
 
-            if (record is null || record.Finished || DateTime.UtcNow >= deadline)
+            if (record is { Finished: true } || DateTime.UtcNow >= deadline)
             {
                 break;
             }
@@ -179,8 +177,9 @@ public class TerminateRunningOperationsTests(
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
 
-        (record is null || record.Finished).Should().BeTrue();
-        // a poll that finds no record at all (the final state was already handed out) is a pass
+        record.Should().NotBeNull();
+        record!.Finished.Should().BeTrue();
+        record.Error.Should().NotBeNullOrEmpty("the cancellation is reported in error");
         samples.Should().NotContain(s => !string.IsNullOrEmpty(s.Url));
         await ExpectNothingRunning();
         (await GetStatusesByType(FileOperationType.Download)).Should().BeEmpty();

@@ -39,8 +39,8 @@ namespace ASC.Files.Core.ApiModels.RequestDto;
 public class DeleteRoomRequest
 {
     /// <summary>
-    /// Carried by the contract but not acted upon: the deletion behaves the same either way, and the record of the
-    /// finished job is kept until it is read once.
+    /// Whether the portal may delete the record of the finished job as soon as the work is done: `false` keeps it
+    /// readable through `GET api/2.0/files/fileops`. The deletion itself is the same either way.
     /// </summary>
     /// <example>false</example>
     public bool DeleteAfter { get; set; }

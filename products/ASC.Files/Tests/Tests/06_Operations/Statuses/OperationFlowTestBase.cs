@@ -36,7 +36,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 /// <summary>
 /// Helpers for the suites that watch long-running operations while they run: seeding a folder with many
 /// files, starting copy / duplicate / download of it, and polling one operation's record. A finished record
-/// is handed out once, so the polling helpers stop at the first finished sample and never read past it.
+/// is listed once, so the polling helpers read by id and stop at the first finished sample.
 /// </summary>
 public abstract class OperationFlowTestBase(
     AspireAppFixture fixture)
@@ -143,8 +143,8 @@ public abstract class OperationFlowTestBase(
 
     /// <summary>
     /// Polls one operation until <paramref name="until"/> holds or it finishes; returns the last record read
-    /// (<c>null</c> when it never showed up before the deadline). It stops at a finished record because reading one
-    /// consumes it. A cancelled operation keeps its record until its job has written the final state there.
+    /// (<c>null</c> when it never showed up before the deadline). It keeps polling while the record is missing. A
+    /// cancelled operation keeps its record until its job has written the final state there.
     /// </summary>
     protected async Task<FileOperationDto?> PollOperation(string id, Func<FileOperationDto, bool> until, int timeoutSeconds = 60)
     {
@@ -165,7 +165,7 @@ public abstract class OperationFlowTestBase(
     }
 
     /// <summary>
-    /// The finished record of an operation; this read also hands it out. After a terminate, pass its answer as <paramref name="terminated"/>: that answer lists the caller's operations too, so a record finished by then was handed out in it and no later read finds it.
+    /// The finished record of an operation; this read also takes it off the list without an id. After a terminate, pass its answer as <paramref name="terminated"/>: that answer lists the caller's operations too, and a record finished by then is taken from it.
     /// </summary>
     protected async Task<FileOperationDto> FinishedRecord(string id, List<FileOperationDto>? terminated = null)
     {

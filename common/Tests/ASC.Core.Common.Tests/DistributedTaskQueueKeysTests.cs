@@ -175,6 +175,22 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
     }
 
     [Fact]
+    public void LeftAfterCancel_OperationToldToStopWhoseJobHasSetItsEnd_IsInTheAnswer()
+    {
+        // the closing read of the cancel has marked such an operation as reported, so the list does not carry it again
+        List<FileOperationResult> results =
+        [
+            new() { Id = "ending", Status = DistributedTaskStatus.Running, Finished = true },
+            new() { Id = "stopping", Status = DistributedTaskStatus.Running }
+        ];
+
+        var left = FileDownloadOperationsHolder
+            .LeftAfterCancel(results, new HashSet<string> { "ending", "stopping" });
+
+        left.Select(r => r.Id).Should().Equal("ending");
+    }
+
+    [Fact]
     public async Task PublishTask_TaskAlreadyListed_KeepsOneKey()
     {
         var queue = CreateQueue();
@@ -288,7 +304,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
         await read.Should().ThrowAsync<Exception>("a record that cannot be read reaches the caller of the queue, unlike an outage");
     }
 
-    private static DefaultDistributedTaskQueueFactory CreateFactory(FusionCache cache)
+    internal static DefaultDistributedTaskQueueFactory CreateFactory(FusionCache cache)
     {
         var services = new ServiceCollection();
         services.AddOptions();
@@ -306,7 +322,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
     /// <summary>
     /// The holder without its constructor, which registers the notification engine of the whole process.
     /// </summary>
-    private static FileDownloadOperationsHolder CreateHolder(DefaultDistributedTaskQueueFactory factory)
+    internal static FileDownloadOperationsHolder CreateHolder(DefaultDistributedTaskQueueFactory factory)
     {
         var holder = (FileDownloadOperationsHolder)RuntimeHelpers.GetUninitializedObject(typeof(FileDownloadOperationsHolder));
         Set("_tasks", factory.CreateQueue<FileDownloadOperation>());
@@ -320,7 +336,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
         }
     }
 
-    private static FusionCache CreateCacheOver(IDistributedCache distributed)
+    internal static FusionCache CreateCacheOver(IDistributedCache distributed)
     {
         return ServiceHybridCache.Create(distributed);
     }

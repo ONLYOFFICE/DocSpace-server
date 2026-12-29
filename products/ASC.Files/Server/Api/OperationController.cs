@@ -249,20 +249,23 @@ public class OperationController(
     }
 
     /// <remarks>
-    /// Returns the background file operations of the caller that still run or have an unread result. The list starts
-    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and document builder jobs.
-    /// Anyone can call it without signing in. Each caller sees only their own operations. An anonymous caller sees the
-    /// operations of their external link session. This is the call to poll. Repeat it until `finished` is true. A
-    /// finished operation appears in one answer only, here or in the answer of the call that started it. So an empty
-    /// list means nothing is left to report, not that the work failed. An unknown `id` returns an empty list. To read
-    /// one kind of operation, use `GET api/2.0/files/fileops/{operationType}`.
+    /// Returns the background file operations of the caller that still run or have finished and were not listed yet.
+    /// The list starts with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and document
+    /// builder jobs. Anyone can call it without signing in. Each caller sees only their own operations. An anonymous
+    /// caller sees the operations of their external link session. This is the call to poll. Repeat it with the `id` of
+    /// the operation until `finished` is true. With `id`, a finished operation stays readable until the portal deletes
+    /// its record. By default that is about a minute after it ends, longer for a download or a document builder job.
+    /// So you can repeat a call whose answer was lost. Without `id`, the list no longer shows a finished operation
+    /// after one call has read it. A call that starts or cancels another operation can be that call. An empty list
+    /// means nothing is left to report, not that the work failed. An unknown `id` returns an empty list. To read one
+    /// kind of operation, use `GET api/2.0/files/fileops/{operationType}`.
     /// </remarks>
     /// <summary>Get active file operations</summary>
     /// <path>api/2.0/files/fileops</path>
     /// <collection>list</collection>
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Operations")]
-    [SwaggerResponse(200, "The file operations of the caller that are still running or not yet read", typeof(IAsyncEnumerable<FileOperationDto>))]
+    [SwaggerResponse(200, "The file operations of the caller that still run or have finished and were not listed yet, or the one with the given `id`", typeof(IAsyncEnumerable<FileOperationDto>))]
     [AllowAnonymous]
     [HttpGet("")]
     public async IAsyncEnumerable<FileOperationDto> GetOperationStatuses(FileOperationResultRequestBaseDto inDto)
@@ -280,11 +283,12 @@ public class OperationController(
 
     /// <remarks>
     /// Returns the background file operations of the caller of one kind, named by `operationType`. Anyone can call it
-    /// without signing in. Each caller sees only their own operations. As in `GET api/2.0/files/fileops`, a finished
-    /// operation appears in one answer and then leaves the list. A kind without a queue of its own, such as an import
-    /// or a conversion, returns an empty list. To read moves, use `GET api/2.0/files/fileops` and pick the move
-    /// records. The path `api/2.0/files/fileops/move` belongs to another operation. If `operationType` is not a known
-    /// kind, the call returns 400.
+    /// without signing in. Each caller sees only their own operations. As in `GET api/2.0/files/fileops`, the list
+    /// no longer shows a finished operation after one call has read it. A read of the copies counts for a finished
+    /// move too. With `id`, a finished operation stays readable until the portal deletes its record. A kind without a
+    /// queue of its own, such as an import or a conversion, returns an empty list. To read moves, use `GET
+    /// api/2.0/files/fileops` and pick the move records. The path `api/2.0/files/fileops/move` belongs to another
+    /// operation. If `operationType` is not a known kind, the call returns 400.
     /// </remarks>
     /// <summary>Get file operations by type</summary>
     /// <path>api/2.0/files/fileops/{operationType}</path>
@@ -558,9 +562,11 @@ public class OperationController(
     /// call cancels every running operation of the caller. Anyone can call it without signing in. A caller can cancel
     /// only their own operations. An anonymous caller reaches only the operations of their external link session. The
     /// call stops the job but does not undo it. Items already copied, moved, or deleted stay that way. An operation
-    /// that still waits for its turn ends as cancelled and changes nothing. You can repeat the call. An unknown `id`
-    /// cancels nothing and is not an error. The answer is usually empty. After the job stops, `GET
-    /// api/2.0/files/fileops` lists it once, finished, with the status `Canceled`.
+    /// that still waits for its turn ends as cancelled and changes nothing. An unknown `id` cancels nothing and is not
+    /// an error. The answer is usually empty. After the job stops, `GET api/2.0/files/fileops` with its `id` returns
+    /// it finished, with the status `Canceled`. You can repeat the call while the job runs. If the operation already
+    /// has a final `status`, the call deletes its record. Then its `id` returns an empty list. Without `id`, the call
+    /// also deletes the records of all operations of the caller with a final `status`.
     /// </remarks>
     /// <summary>Cancel file operations</summary>
     /// <path>api/2.0/files/fileops/terminate/{id}</path>

@@ -260,8 +260,8 @@ async function startConversion(
   signal: AbortSignal,
 ): Promise<FileOperation> {
   // `returnSingleOperation`: answer with this operation only. Without it
-  // the portal lists every operation of the user and drops the finished
-  // ones from its queue as it does so, which would hand another file's
+  // the portal lists every operation of the user and takes the finished
+  // ones off that list as it does so, which would hand another file's
   // result (or an unrelated archive download) to this reader.
   const response = await filesApiSend(
     "PUT",
@@ -284,7 +284,7 @@ async function startConversion(
 /**
  * Polls `GET files/fileops?id=<operation>` for each operation a reader
  * started and settles it as it finishes. The id is passed on every read: the
- * portal drops the finished operations it reports from the user's queue, so a
+ * portal takes the finished operations it reports off the user's list, so a
  * read of the whole list would also take the results of operations the user
  * started elsewhere (a move or an archive download in the UI), and the UI's
  * own poll would then find nothing and report an error.
@@ -349,7 +349,7 @@ class OperationWatcher {
     this.schedule();
   }
 
-  /** Reads one operation by id; a finished one is dequeued by the read. */
+  /** Reads one operation by id. */
   private async fetchOperation(id: string): Promise<FileOperation | undefined> {
     return listAnswer(await filesApiGet("fileops", { id }, this.signal), "GET files/fileops")
       .flatMap((raw) => {
@@ -379,9 +379,9 @@ class OperationWatcher {
       return;
     }
     if (!found) {
-      // The portal reports an operation while it runs or until its result is
-      // read; one that is gone was finished and read by someone else (the
-      // portal UI polls the full list), so its result is lost to us.
+      // The portal reports an operation by its id while it runs and, once it
+      // has finished, until the record is removed (the clean-up of its queue,
+      // a cancel); one that is gone has its result lost to us.
       waiter.misses += 1;
       if (waiter.misses >= MAX_POLL_MISSES) {
         waiter.reject(new Error(`file operation ${id} disappeared before it finished`));

@@ -163,7 +163,7 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
         /// <summary>The queue the state at the start is read through; the queue of the enqueue when not set.</summary>
         public ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTaskProgress>? Reader { get; set; }
 
-        /// <summary>A client reads the final state and removes the record, as the status endpoints do.</summary>
+        /// <summary>A client reads the final state and removes the record, as a status endpoint does for a task whose result is not kept.</summary>
         public bool RecordIsRead { get; init; }
 
         public DistributedTaskStatus? RecordAtTheStart { get; private set; }

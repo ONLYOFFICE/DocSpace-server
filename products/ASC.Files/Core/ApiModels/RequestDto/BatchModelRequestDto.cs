@@ -146,7 +146,7 @@ public class DeleteBatchRequestDto : FileOperationRequestBaseDto
 
     /// <summary>
     /// Whether the finished operation is still reported: `false` keeps its final record readable through
-    /// `GET api/2.0/files/fileops` until it has been read once, `true` drops the record as soon as the work is done.
+    /// `GET api/2.0/files/fileops`, `true` drops the record as soon as the work is done.
     /// It does not postpone the deletion and does not delete anything of its own.
     /// </summary>
     /// <example>false</example>
@@ -169,7 +169,7 @@ public class DeleteVersionBatchRequestDto : FileOperationRequestBaseDto
 {
     /// <summary>
     /// Whether the finished operation is still reported: `false` keeps its final record readable through
-    /// `GET api/2.0/files/fileops` until it has been read once, `true` drops the record as soon as the work is done.
+    /// `GET api/2.0/files/fileops`, `true` drops the record as soon as the work is done.
     /// It does not postpone the deletion and does not delete anything of its own.
     /// </summary>
     /// <example>false</example>
@@ -268,7 +268,7 @@ public class BatchRequestDto : FileOperationRequestBaseDto
 
     /// <summary>
     /// Whether the finished operation is still reported: `false` keeps its final record readable through
-    /// `GET api/2.0/files/fileops` until it has been read once, `true` drops the record as soon as the work is done.
+    /// `GET api/2.0/files/fileops`, `true` drops the record as soon as the work is done.
     /// It deletes nothing: a move takes the sources away in any case, and a copy always leaves them.
     /// </summary>
     /// <example>false</example>

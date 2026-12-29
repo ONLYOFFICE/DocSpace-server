@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 
 /// <summary>
-/// <c>GET /api/2.0/files/fileops</c> — functional coverage. An operation record disappears once it
-/// finishes, so both cases here only ever observe an empty list; there is no test that asserts on a
+/// <c>GET /api/2.0/files/fileops</c> — functional coverage. Both cases here observe an empty list: a new
+/// portal has no operation, and an unknown id names none; there is no test that asserts on a
 /// still-running operation because none of the owner's own operations on a brand-new, empty portal
 /// take long enough to observe mid-flight (that case belongs to the terminate suite, which triggers
 /// a slow operation on purpose).

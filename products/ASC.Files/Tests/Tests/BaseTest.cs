@@ -529,9 +529,10 @@ public class BaseTest(
     }
 
     /// <remarks>
-    /// Publishing registers the operation before the triggering HTTP call returns. Reading statuses
-    /// removes finished operations. When the operation holds its result, that read also returns its
-    /// final status. The triggering HTTP response may already contain it. An empty list ends the
+    /// Publishing registers the operation before the triggering HTTP call returns. A read of the list
+    /// takes a finished operation off the list, and by its id it stays readable until the clean-up of the
+    /// queue. When the operation holds its result, the read also returns its final status. The
+    /// triggering HTTP response may already contain it. An empty list ends the
     /// wait and gives the caller no information about whether the operation succeeded.
     /// </remarks>
     protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null, TimeSpan? timeout = null)
