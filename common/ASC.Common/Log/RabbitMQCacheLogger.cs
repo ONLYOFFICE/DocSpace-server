@@ -43,6 +43,6 @@ internal static partial class RabbitMQCacheLogger
     [LoggerMessage(LogLevel.Warning, "Recreating RabbitMQ consumer channel")]
     public static partial void WarningRecreatingRabbitMQ(this ILogger logger, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "StartBasicConsume can't call on _consumerChannel == null")]
-    public static partial void ErrorStartBasicConsumeCanNotCall(this ILogger logger);
+    [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not start the cache notifications of {itemType}, next attempt in {delay}s")]
+    public static partial void WarningCouldNotInitializeRabbitMQ(this ILogger logger, string itemType, double delay, Exception exception);
 }

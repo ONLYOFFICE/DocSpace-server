@@ -280,7 +280,7 @@ public sealed class DistributedTaskQueueWaitingTests
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _publications;
 
-        protected override bool KeepsRecord => keepsRecord;
+        protected internal override bool KeepsRecord => keepsRecord;
 
         [System.Text.Json.Serialization.JsonIgnore]
         public Task Started => _started.Task;

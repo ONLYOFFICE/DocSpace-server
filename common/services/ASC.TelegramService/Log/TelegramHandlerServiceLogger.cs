@@ -44,4 +44,7 @@ internal static partial class TelegramHandlerServiceLogger
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "TelegramListenerService background task is stopping.'")]
     public static partial void DebugTelegramStopping(this ILogger<TelegramHandlerService> logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TelegramListenerService: could not subscribe to the messages, repeating every {delay}s")]
+    public static partial void WarningCouldNotSubscribe(this ILogger<TelegramHandlerService> logger, double delay, Exception exception);
 }

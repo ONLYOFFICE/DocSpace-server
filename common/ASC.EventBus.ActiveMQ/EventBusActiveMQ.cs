@@ -41,17 +41,24 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     private readonly IEventBusSubscriptionsManager _subsManager;
     private readonly IServiceProvider _serviceProvider;
 
-    private static readonly ConcurrentQueue<Guid> _rejectedEvents = new();
+    // tells the client which acknowledgement to send
+    private const string AcknowledgementTypeProperty = "NMS_AMQP_ACK_TYPE";
+
+    private static readonly ConcurrentDictionary<Guid, byte> _rejectedEvents = new();
     private readonly IActiveMQPersistentConnection _persistentConnection;
     private readonly IIntegrationEventSerializer _serializer;
     private ISession _consumerSession;
 
+    // the consumers by event name, opened again on the next connection when theirs is lost
     private readonly ConcurrentDictionary<string, IMessageConsumer> _consumers;
 
     private readonly int _retryCount;
     private string _queueName;
-    private readonly Task _initializeTask;
+    private readonly BackgroundRetry _sessionOpening;
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
+    private readonly Channel<bool> _connectionLost = Channel.CreateBounded<bool>(1);
+    private readonly CancellationTokenSource _disposeCts = new();
+    private volatile bool _disposing;
 
     public EventBusActiveMQ(IActiveMQPersistentConnection persistentConnection,
                             ILogger<EventBusActiveMQ> logger,
@@ -70,42 +77,118 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         _retryCount = retryCount;
         _subsManager.OnEventRemoved += SubsManager_OnEventRemoved;
         _consumers = new ConcurrentDictionary<string, IMessageConsumer>();
-        _initializeTask = InitializeAsync();
+        _persistentConnection.ConnectionLost += PersistentConnection_ConnectionLost;
+        _sessionOpening = new BackgroundRetry(OpenConsumerSessionAsync, _logger.WarningCouldNotOpenSession, _disposeCts.Token);
+
+        _ = KeepConsumerSessionAsync();
     }
 
-    private async Task InitializeAsync()
+    private void PersistentConnection_ConnectionLost(object sender, EventArgs e)
     {
-        if (_consumerSession is not null)
-        {
-            return;
-        }
+        _connectionLost.Writer.TryWrite(true);
+    }
 
-        _consumerSession = await CreateConsumerSessionAsync();
+    // repeats a failed start and opens the session again after a lost connection: the client does neither
+    private async Task KeepConsumerSessionAsync()
+    {
+        try
+        {
+            while (await _sessionOpening.RunAsync())
+            {
+                await _connectionLost.Reader.ReadAsync(_disposeCts.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // there is nothing to open it for
+        }
+    }
+
+    private async Task OpenConsumerSessionAsync()
+    {
+        await _consumeSemaphore.WaitAsync(_disposeCts.Token);
+
+        try
+        {
+            // a connection lost before this attempt is replaced by it
+            _connectionLost.Reader.TryRead(out _);
+
+            var session = await CreateConsumerSessionAsync();
+
+            try
+            {
+                foreach (var (eventName, lostConsumer) in _consumers)
+                {
+                    var consumer = await CreateConsumerAsync(session, eventName);
+
+                    if (!_consumers.TryUpdate(eventName, consumer, lostConsumer))
+                    {
+                        // unsubscribed in the meantime
+                        consumer.Dispose();
+                    }
+                }
+            }
+            catch
+            {
+                session.Dispose();
+
+                throw;
+            }
+
+            var previousSession = _consumerSession;
+            _consumerSession = session;
+
+            if (_disposing)
+            {
+                // Dispose has already closed the session it saw
+                session.Dispose();
+            }
+
+            // usually lost with its connection; closed for the case when the news of an earlier loss came late
+            previousSession?.Dispose();
+        }
+        finally
+        {
+            _consumeSemaphore.Release();
+        }
     }
 
     private async void SubsManager_OnEventRemoved(object sender, string eventName)
     {
-        if (!_persistentConnection.IsConnected)
+        try
         {
-            await _persistentConnection.TryConnectAsync();
-        }
+            if (_consumers.TryRemove(eventName, out var consumer))
+            {
+                using (consumer)
+                {
+                    await consumer.CloseAsync();
+                }
+            }
 
-        if (_consumers.TryRemove(eventName, out var consumer))
-        {
-            await consumer.CloseAsync();
-            consumer.Dispose();
-        }
+            if (_subsManager.IsEmpty)
+            {
+                _queueName = string.Empty;
 
-        if (_subsManager.IsEmpty)
+                if (_consumerSession is not null)
+                {
+                    await _consumerSession.CloseAsync();
+                }
+            }
+        }
+        catch (Exception ex)
         {
-            _queueName = string.Empty;
-            await _consumerSession.CloseAsync();
+            // nobody awaits this handler: an exception leaving it would end the process
+            _logger.WarningCouldNotCloseConsumer(eventName, ex);
         }
     }
 
     public async Task PublishAsync(IntegrationEvent @event)
     {
-        await _initializeTask;
+        // an open connection is enough: the attempt that opened it may have failed on a consumer
+        if (!_persistentConnection.IsConnected)
+        {
+            await _sessionOpening.LastAttempt;
+        }
 
         if (!_persistentConnection.IsConnected)
         {
@@ -140,13 +223,14 @@ public class EventBusActiveMQ : IEventBus, IDisposable
     where T : IntegrationEvent
     where TH : IIntegrationEventHandler<T>
     {
-        await _initializeTask;
+        await _sessionOpening.LastAttempt;
 
         var eventName = _subsManager.GetEventKey<T>();
 
         _logger.InformationSubscribing(eventName, typeof(TH).GetGenericTypeName());
 
-        _subsManager.AddSubscription<T, TH>();
+        // a call repeated after the consumer could not be opened finds its handler registered already
+        _subsManager.AddSubscriptionIfMissing<T, TH>();
 
         await StartBasicConsumeAsync(eventName);
     }
@@ -160,9 +244,43 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
         _logger.TraceCreatingConsumerSession();
 
-        _consumerSession = await _persistentConnection.CreateSessionAsync(AcknowledgementMode.ClientAcknowledge);
+        // ClientAcknowledge would acknowledge with one event every other the session has handed out, handled or not
+        return await _persistentConnection.CreateSessionAsync(AcknowledgementMode.IndividualAcknowledge);
+    }
 
-        return _consumerSession;
+    private async Task<IMessageConsumer> CreateConsumerAsync(ISession session, string eventName)
+    {
+        var destination = await session.GetQueueAsync(_queueName);
+
+        var messageSelector = $"eventName='{eventName}'";
+
+        var opening = session.CreateConsumerAsync(destination, messageSelector);
+
+        try
+        {
+            var consumer = await opening.WaitAsync(_persistentConnection.AnswerTimeout);
+
+            consumer.Listener += Consumer_Listener;
+
+            return consumer;
+        }
+        catch when (!opening.IsCompleted)
+        {
+            _ = CloseOnceOpenAsync(opening);
+
+            throw;
+        }
+    }
+
+    // nobody waits for it any more, and without a listener it would keep the messages it is given
+    private static async Task CloseOnceOpenAsync(Task<IMessageConsumer> opening)
+    {
+        await ((Task)opening).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        if (opening.IsCompletedSuccessfully)
+        {
+            (await opening).Dispose();
+        }
     }
 
     private async Task StartBasicConsumeAsync(string eventName)
@@ -172,19 +290,19 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         await _consumeSemaphore.WaitAsync();
         try
         {
-            if (!_persistentConnection.IsConnected)
+            // one consumer hands its event to every handler of it
+            if (!_consumers.ContainsKey(eventName))
             {
-                await _persistentConnection.TryConnectAsync();
+                var consumer = await CreateConsumerAsync(_consumerSession, eventName);
+
+                _consumers[eventName] = consumer;
+
+                // unsubscribed while it was being opened, when there was nothing to close yet
+                if (!_subsManager.HasSubscriptionsForEvent(eventName) && _consumers.TryRemove(eventName, out _))
+                {
+                    consumer.Dispose();
+                }
             }
-
-            var destination = await _consumerSession.GetQueueAsync(_queueName);
-
-            var messageSelector = $"eventName='{eventName}'";
-
-            var consumer = await _consumerSession.CreateConsumerAsync(destination, messageSelector);
-
-            _consumers.TryAdd(eventName, consumer);
-            consumer.Listener += Consumer_Listener;
         }
         finally
         {
@@ -194,32 +312,48 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
     private async void Consumer_Listener(IMessage objMessage)
     {
-        var streamMessage = objMessage as IStreamMessage;
-
-        var eventName = streamMessage.Properties["eventName"].ToString();
-
-        var buffer = new byte[4 * 1024];
-
-        byte[] serializedMessage;
-
-        using (var ms = new MemoryStream())
+        try
         {
-            int read;
+            await HandleMessageAsync(objMessage);
+        }
+        catch (Exception ex)
+        {
+            // nobody awaits this handler: an exception leaving it would end the process
+            _logger.WarningCouldNotSettleMessage(ex);
+        }
+    }
 
-            while ((read = streamMessage.ReadBytes(buffer)) > 0)
+    private async Task HandleMessageAsync(IMessage objMessage)
+    {
+        string eventName = null;
+        Type eventType;
+        IntegrationEvent @event;
+
+        try
+        {
+            eventName = objMessage.Properties["eventName"]?.ToString();
+            eventType = _subsManager.GetEventTypeByName(eventName);
+
+            if (eventType is null)
             {
-                await ms.WriteAsync(buffer.AsMemory(0, read));
+                // unsubscribed after the broker had sent it: not acknowledged, so the broker still has it
+                _logger.WarningNoSubscription(eventName);
 
-                if (read < buffer.Length)
-                {
-                    break;
-                }
+                return;
             }
 
-            serializedMessage = ms.ToArray();
+            @event = (IntegrationEvent)_serializer.Deserialize(ReadBody((IStreamMessage)objMessage), eventType);
+        }
+        catch (Exception ex)
+        {
+            // it would not be read the next time either
+            _logger.WarningCouldNotReadEvent(eventName, ex);
+
+            await objMessage.AcknowledgeAsync();
+
+            return;
         }
 
-        var @event = GetEvent(eventName, serializedMessage);
         var message = @event.ToString();
 
         try
@@ -229,42 +363,53 @@ public class EventBusActiveMQ : IEventBus, IDisposable
                 throw new InvalidOperationException($"Fake exception requested: \"{message}\"");
             }
 
-            await ProcessEventAsync(eventName, @event);
-
-            await streamMessage.AcknowledgeAsync();
+            if (await ProcessEventAsync(eventName, eventType, @event))
+            {
+                _rejectedEvents.TryRemove(@event.Id, out _);
+                await objMessage.AcknowledgeAsync();
+            }
         }
         catch (IntegrationEventRejectExeption ex)
         {
             _logger.WarningProcessingMessage(message, ex);
 
-            if (_rejectedEvents.TryPeek(out var result) && result.Equals(ex.EventId))
+            // the first time it goes back to the broker, which gives it out again at once; the second time it is dropped
+            if (!_rejectedEvents.TryRemove(ex.EventId, out _))
             {
-                _rejectedEvents.TryDequeue(out _);
-                await streamMessage.AcknowledgeAsync();
-            }
-            else
-            {
-                _rejectedEvents.Enqueue(ex.EventId);
+                _rejectedEvents.TryAdd(ex.EventId, 0);
+                objMessage.Properties[AcknowledgementTypeProperty] = (int)AckType.RELEASED;
             }
 
+            await objMessage.AcknowledgeAsync();
         }
         catch (Exception ex)
         {
             _logger.WarningProcessingMessage(message, ex);
 
-            await streamMessage.AcknowledgeAsync();
+            await objMessage.AcknowledgeAsync();
         }
     }
 
-    private IntegrationEvent GetEvent(string eventName, byte[] serializedMessage)
+    private static byte[] ReadBody(IStreamMessage message)
     {
-        var eventType = _subsManager.GetEventTypeByName(eventName);
+        var buffer = new byte[4 * 1024];
 
-        var integrationEvent = (IntegrationEvent)_serializer.Deserialize(serializedMessage, eventType);
+        using var body = new MemoryStream();
 
-        return integrationEvent;
+        int read;
+
+        while ((read = message.ReadBytes(buffer)) > 0)
+        {
+            body.Write(buffer, 0, read);
+
+            if (read < buffer.Length)
+            {
+                break;
+            }
+        }
+
+        return body.ToArray();
     }
-
 
     public void Unsubscribe<T, TH>()
         where T : IntegrationEvent
@@ -284,13 +429,14 @@ public class EventBusActiveMQ : IEventBus, IDisposable
             return;
         }
 
-        if (_rejectedEvents.TryPeek(out var result) && result.Equals(@event.Id))
+        if (_rejectedEvents.ContainsKey(@event.Id))
         {
             @event.Redelivered = true;
         }
     }
 
-    private async Task ProcessEventAsync(string eventName, IntegrationEvent @event)
+    // false when the event has been unsubscribed in the meantime
+    private async Task<bool> ProcessEventAsync(string eventName, Type eventType, IntegrationEvent @event)
     {
         _logger.TraceProcessingEvent(eventName);
 
@@ -309,21 +455,28 @@ public class EventBusActiveMQ : IEventBus, IDisposable
                     continue;
                 }
 
-                var eventType = _subsManager.GetEventTypeByName(eventName);
                 var concreteType = typeof(IIntegrationEventHandler<>).MakeGenericType(eventType);
 
                 await Task.Yield();
                 await (Task)concreteType.GetMethod("Handle").Invoke(handler, [@event]);
             }
+
+            return true;
         }
         else
         {
             _logger.WarningNoSubscription(eventName);
+
+            return false;
         }
     }
 
     public void Dispose()
     {
+        _disposing = true;
+        _persistentConnection.ConnectionLost -= PersistentConnection_ConnectionLost;
+        _disposeCts.Cancel();
+
         foreach (var consumer in _consumers.Values)
         {
             consumer.Dispose();

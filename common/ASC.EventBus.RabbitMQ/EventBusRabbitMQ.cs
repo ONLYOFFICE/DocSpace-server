@@ -59,12 +59,14 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     // the subscriptions manager has no way to list its events
     private readonly ConcurrentDictionary<string, byte> _boundEvents = new();
 
-    private readonly Task _initializeTask;
+    private readonly BackgroundRetry _initialization;
+    private readonly WarningThrottle _recreateThrottle = new();
+    private readonly WarningThrottle _publishUnreachableThrottle = new();
+    private readonly WarningThrottle _publishClosedChannelThrottle = new();
     private readonly SemaphoreSlim _consumeSemaphore = new(1, 1);
     private readonly SemaphoreSlim _recreateSemaphore = new(1, 1);
     private static readonly TimeSpan _initialRecreateDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _maxRecreateDelay = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan _disposeRecreationWait = TimeSpan.FromSeconds(10);
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly ConcurrentBag<IChannel> _publisherChannelPool = [];
     private int _pooledPublisherChannelCount;
@@ -76,6 +78,11 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
     private static readonly ResiliencePropertyKey<Guid> _eventIdPropertyKey = new("event-id");
 
     private static ConcurrentDictionary<Guid, byte[]> _rejectedEvents;
+
+    /// <summary>
+    /// How long a new subscription and a stop wait for a recreation of the consumer that is under way.
+    /// </summary>
+    public TimeSpan RecreationWait { get; init; } = TimeSpan.FromSeconds(10);
 
     public EventBusRabbitMQ(IRabbitMQPersistentConnection persistentConnection,
                             ILogger<EventBusRabbitMQ> logger,
@@ -97,7 +104,15 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         _prefetchCount = prefetchCount;
         _subsManager.OnEventRemoved += async (s, e) =>
                                                     {
-                                                        await SubsManager_OnEventRemovedAsync(s, e);
+                                                        try
+                                                        {
+                                                            await SubsManager_OnEventRemovedAsync(s, e);
+                                                        }
+                                                        catch (Exception ex)
+                                                        {
+                                                            // nobody awaits this handler: an exception leaving it would end the process
+                                                            _logger.WarningCouldNotUnbindEvent(e, ex);
+                                                        }
                                                     };
 
         _serializer = serializer;
@@ -112,13 +127,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                 ShouldHandle = new PredicateBuilder()
                     .Handle<BrokerUnreachableException>()
                     .Handle<SocketException>(),
-                OnRetry = args =>
-                {
-                    args.Context.Properties.TryGetValue(_eventIdPropertyKey, out var eventId);
-                    _logger.WarningCouldNotPublishEvent(eventId, args.Duration.TotalSeconds, args.Outcome.Exception);
-
-                    return ValueTask.CompletedTask;
-                }
+                OnRetry = args => WarnAboutPublishAsync(_publishUnreachableThrottle, args)
             })
             .AddRetry(new RetryStrategyOptions
             {
@@ -126,17 +135,24 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                 MaxRetryAttempts = 1,
                 Delay = TimeSpan.Zero,
                 ShouldHandle = new PredicateBuilder().Handle<AlreadyClosedException>(),
-                OnRetry = args =>
-                {
-                    args.Context.Properties.TryGetValue(_eventIdPropertyKey, out var eventId);
-                    _logger.WarningCouldNotPublishEvent(eventId, args.Duration.TotalSeconds, args.Outcome.Exception);
-
-                    return ValueTask.CompletedTask;
-                }
+                OnRetry = args => WarnAboutPublishAsync(_publishClosedChannelThrottle, args)
             })
             .Build();
 
-        _initializeTask = InitializeAsync();
+        _initialization = new BackgroundRetry(InitializeAsync, _logger.WarningCouldNotInitialize, _disposeCts.Token);
+
+        _ = _initialization.RunAsync();
+    }
+
+    private ValueTask WarnAboutPublishAsync(WarningThrottle throttle, OnRetryArguments<object> args)
+    {
+        if (throttle.ShouldLog())
+        {
+            args.Context.Properties.TryGetValue(_eventIdPropertyKey, out var eventId);
+            _logger.WarningCouldNotPublishEvent(eventId, args.Duration.TotalSeconds, args.Outcome.Exception);
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     private async Task InitializeAsync()
@@ -146,7 +162,40 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
             return;
         }
 
-        _consumerChannel = await CreateConsumerChannelAsync();
+        await OpenConsumerChannelAsync();
+    }
+
+    private async Task OpenConsumerChannelAsync()
+    {
+        var channel = await CreateConsumerChannelAsync();
+
+        _consumerChannel = channel;
+
+        if (_disposing)
+        {
+            // DisposeAsync has already closed the channel it saw
+            await CloseChannelAsync(channel);
+        }
+    }
+
+    // false when the bus is being disposed and there is nothing to retry for
+    private async Task<bool> WaitBeforeRetryAsync(TimeSpan delay)
+    {
+        try
+        {
+            await Task.Delay(delay, _disposeCts.Token);
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static TimeSpan GetNextDelay(TimeSpan delay)
+    {
+        return delay * 2 < _maxRecreateDelay ? delay * 2 : _maxRecreateDelay;
     }
 
     private async Task SubsManager_OnEventRemovedAsync(object sender, string eventName)
@@ -174,7 +223,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
     public async Task PublishAsync(IntegrationEvent @event)
     {
-        await _initializeTask;
+        await _initialization.LastAttempt;
 
         var eventName = @event.GetType().Name;
         var body = _serializer.Serialize(@event);
@@ -280,14 +329,17 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
 
         _logger.InformationSubscribing(eventName, typeof(TH).GetGenericTypeName());
 
-        _subsManager.AddSubscription<T, TH>();
+        // a call repeated after the consumer could not be started finds its handler registered already
+        _subsManager.AddSubscriptionIfMissing<T, TH>();
 
         await StartBasicConsumeAsync();
     }
 
     private async Task DoInternalSubscriptionAsync(string eventName)
     {
-        await _initializeTask;
+        await _initialization.LastAttempt;
+
+        await ReplaceRefusedChannelAsync();
 
         var containsKey = _subsManager.HasSubscriptionsForEvent(eventName);
 
@@ -307,6 +359,39 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                                 routingKey: eventName);
 
             _boundEvents.TryAdd(eventName, 0);
+        }
+    }
+
+    // a refused binding or consume closes the channel before there is a consumer to bring it back; a channel lost with its connection is left to automatic recovery
+    private async Task ReplaceRefusedChannelAsync()
+    {
+        if (!await _recreateSemaphore.WaitAsync(RecreationWait, _disposeCts.Token))
+        {
+            // a recreation repeats for as long as the broker refuses the channel
+            throw new TimeoutException("The consumer channel of the event bus is still being recreated");
+        }
+
+        try
+        {
+            var refusedChannel = _consumerChannel;
+
+            if (_disposing
+                || !string.IsNullOrEmpty(_consumerTag)
+                || refusedChannel is not { IsOpen: false, CloseReason: { } reason }
+                || !IsChannelLevelError(reason))
+            {
+                return;
+            }
+
+            // the refused one is closed only after it is replaced: when that fails, the next call starts from it again
+            await OpenConsumerChannelAsync();
+
+            // until then it stays registered for automatic recovery
+            await CloseChannelAsync(refusedChannel);
+        }
+        finally
+        {
+            _recreateSemaphore.Release();
         }
     }
 
@@ -365,7 +450,7 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
         // until the connection goes; stop its backoff and wait for it, but never hold the shutdown for long
         await _disposeCts.CancelAsync();
 
-        var recreationDone = await _recreateSemaphore.WaitAsync(_disposeRecreationWait);
+        var recreationDone = await _recreateSemaphore.WaitAsync(RecreationWait);
 
         try
         {
@@ -765,23 +850,22 @@ public class EventBusRabbitMQ : IEventBus, IDisposable, IAsyncDisposable
                 }
                 catch (Exception ex)
                 {
-                    _logger.WarningCouldNotRecreateChannel(delay.TotalSeconds, ex);
+                    if (_recreateThrottle.ShouldLog())
+                    {
+                        _logger.WarningCouldNotRecreateChannel(delay.TotalSeconds, ex);
+                    }
 
                     await CloseChannelAsync(channel);
 
                     _consumerTag = string.Empty;
                 }
 
-                try
-                {
-                    await Task.Delay(delay, _disposeCts.Token);
-                }
-                catch (OperationCanceledException)
+                if (!await WaitBeforeRetryAsync(delay))
                 {
                     return;
                 }
 
-                delay = delay * 2 < _maxRecreateDelay ? delay * 2 : _maxRecreateDelay;
+                delay = GetNextDelay(delay);
             }
         }
         finally

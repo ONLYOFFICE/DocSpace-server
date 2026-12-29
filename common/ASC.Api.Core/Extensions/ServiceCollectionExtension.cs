@@ -396,6 +396,8 @@ public static class ServiceCollectionExtension
 
                     var logger = sp.GetRequiredService<ILogger<DefaultActiveMQPersistentConnection>>();
 
+                    var lifetime = sp.GetRequiredService<IHostApplicationLifetime>();
+
                     var factory = new NMSConnectionFactory(activeMqConfiguration.Uri);
 
                     var retryCount = 5;
@@ -405,7 +407,7 @@ public static class ServiceCollectionExtension
                         retryCount = int.Parse(cfg["core:eventBus:connectRetryCount"]);
                     }
 
-                    return new DefaultActiveMQPersistentConnection(factory, logger, retryCount);
+                    return new DefaultActiveMQPersistentConnection(factory, logger, retryCount, lifetime.ApplicationStopping);
                 });
 
                 services.AddSingleton<IEventBus, EventBusActiveMQ>(sp =>
