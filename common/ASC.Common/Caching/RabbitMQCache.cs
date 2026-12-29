@@ -52,6 +52,8 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
     private readonly Channel<bool> _subscriberFailed = Channel.CreateBounded<bool>(1);
     private readonly CancellationTokenSource _disposeCts = new();
 
+    private static readonly TimeSpan _unusedQueueLifetime = TimeSpan.FromMinutes(10);
+
     public RabbitMQCache(IConfiguration configuration, ILogger<RabbitMQCache<T>> logger)
         : this(configuration.GetSection("rabbitmq").Get<RabbitMQSettings>().GetConnectionFactory(), logger)
     {
@@ -130,11 +132,12 @@ public class RabbitMQCache<T> : IDisposable, ICacheNotify<T> where T : new()
         var channel = await _connection.CreateChannelAsync();
 
         await channel.ExchangeDeclareAsync(exchange: _exchangeName, type: ExchangeType.Fanout);
+        // durable, as RabbitMQ 4.3 refuses a transient queue; it outlives a crash of the broker, so it expires when its service does not come back
         await channel.QueueDeclareAsync(queue: _queueName,
-                                        durable: false,
+                                        durable: true,
                                         exclusive: false,
                                         autoDelete: true,
-                                        arguments: null);
+                                        arguments: new Dictionary<string, object> { ["x-expires"] = (int)_unusedQueueLifetime.TotalMilliseconds });
 
         await channel.QueueBindAsync(_queueName, _exchangeName, string.Empty);
 

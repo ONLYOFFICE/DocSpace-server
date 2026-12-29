@@ -62,6 +62,24 @@ public sealed class RabbitMQCacheTests
         broker.Consumers.Should().Be(1);
     }
 
+    // RabbitMQ 4.3 refuses a queue that is neither durable nor exclusive; a durable one outlives a crash of the broker, so it has to expire
+    [Fact]
+    public async Task FirstStart_DeclaresADurableQueueThatIsRemovedWhenNobodyUsesIt()
+    {
+        var broker = new FakeBroker();
+        using var cache = CreateCache(() => Task.FromResult(broker.Connect()));
+
+        await cache.PublishAsync(new CachedItem { Name = "tariff" }, CacheNotifyAction.Remove);
+
+        broker.DeclaredQueue.Should().BeEquivalentTo(new
+        {
+            Durable = true,
+            Exclusive = false,
+            AutoDelete = true,
+            Arguments = new Dictionary<string, object?> { ["x-expires"] = 600_000 }
+        });
+    }
+
     [Fact]
     public async Task Start_ChannelIsRefused_ClosesTheConnectionAndOpensAnotherOne()
     {
@@ -190,6 +208,8 @@ public sealed class RabbitMQCacheTests
         public string? Name { get; set; }
     }
 
+    private sealed record QueueDeclaration(bool Durable, bool Exclusive, bool AutoDelete, IDictionary<string, object?>? Arguments);
+
     /// <summary>
     /// Hands each published message to the consumer of the last channel, before the publish returns.
     /// </summary>
@@ -215,6 +235,8 @@ public sealed class RabbitMQCacheTests
         public Task ChannelOpened { get; set; } = Task.CompletedTask;
 
         public Action? ChannelClosing { get; set; }
+
+        public QueueDeclaration? DeclaredQueue { get; private set; }
 
         public IConnection Connect()
         {
@@ -261,7 +283,12 @@ public sealed class RabbitMQCacheTests
             return StubProxy<IChannel>.Create(new()
             {
                 [nameof(IChannel.ExchangeDeclareAsync)] = _ => Task.CompletedTask,
-                [nameof(IChannel.QueueDeclareAsync)] = _ => Task.FromResult(new QueueDeclareOk("test_queue", 0, 0)),
+                [nameof(IChannel.QueueDeclareAsync)] = arguments =>
+                {
+                    DeclaredQueue = new QueueDeclaration((bool)arguments![1]!, (bool)arguments[2]!, (bool)arguments[3]!, (IDictionary<string, object?>?)arguments[4]);
+
+                    return Task.FromResult(new QueueDeclareOk("test_queue", 0, 0));
+                },
                 [nameof(IChannel.QueueBindAsync)] = _ => Task.CompletedTask,
                 ["add_CallbackExceptionAsync"] = arguments =>
                 {
