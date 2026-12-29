@@ -285,7 +285,7 @@ public abstract class BaseEntity
     public abstract object[] GetKeys();
 }
 
-public class WarmupBaseDbContextStartupTask(IServiceProvider provider, ILogger<WarmupBaseDbContextStartupTask> logger) : IStartupTaskNotAwaitable
+public class WarmupBaseDbContextStartupTask(IServiceProvider provider, ILogger<WarmupBaseDbContextStartupTask> logger) : IWarmupStartupTask
 {
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {

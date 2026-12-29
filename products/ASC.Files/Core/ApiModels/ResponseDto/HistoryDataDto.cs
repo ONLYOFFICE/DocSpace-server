@@ -42,6 +42,7 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 [JsonDerivedType(typeof(LinkHistoryDataDto))]
 [JsonDerivedType(typeof(RenameEntryHistoryDataDto))]
 [JsonDerivedType(typeof(TagHistoryDataDto))]
+[JsonDerivedType(typeof(KnowledgeWebsiteHistoryDataDto))]
 [JsonDerivedType(typeof(UserHistoryDataDto))]
 [JsonDerivedType(typeof(ChangeRoomOwnerHistoryDataDto))]
 [JsonDerivedType(typeof(UserFileUpdateHistoryDataDto))]
@@ -379,6 +380,24 @@ public record GroupHistoryDataDto : HistoryDataDto
 }
 
 public record TagHistoryDataDto(string[] Tags) : HistoryDataDto;
+
+/// <summary>
+/// The website of a knowledge base that was added or deleted.
+/// </summary>
+public record KnowledgeWebsiteHistoryDataDto : HistoryDataDto
+{
+    /// <summary>
+    /// ID of the website, the `id` that `GET api/2.0/files/rooms/{id}/websites` returns until the website is deleted.
+    /// </summary>
+    /// <example>12</example>
+    public int Id { get; init; }
+
+    /// <summary>
+    /// The address of the website as it was stored when the action happened, also once the website is deleted.
+    /// </summary>
+    /// <example>https://example.com/pricing</example>
+    public string Url { get; init; }
+}
 
 public record LifeTimeHistoryDataDto : EntryHistoryDataDto
 {

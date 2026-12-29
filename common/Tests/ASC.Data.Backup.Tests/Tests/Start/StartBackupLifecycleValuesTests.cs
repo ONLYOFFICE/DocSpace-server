@@ -126,9 +126,8 @@ public class StartBackupLifecycleValuesTests(
         var before = await _backupApi.GetBackupHistoryAsync(cancellationToken: TestContext.Current.CancellationToken);
         var earlier = before.Response.Single(record => record.Id == Guid.Parse(earlierId));
 
-        // a job that fails: the module of the storage is missing
-        var failedStart = await _backupApi.StartBackupAsync(
-            new StartBackupRequestDto { StorageType = BackupStorageType.ThirdPartyConsumer }, TestContext.Current.CancellationToken);
+        // a job that fails: its storage cannot be reached
+        var failedStart = await _backupApi.StartBackupAsync(FailingInTheJob(), TestContext.Current.CancellationToken);
         failedStart.StatusCode.Should().Be(200);
 
         var failed = await WaitForBackupJobEndAsync(failedStart.Response.TaskId);
@@ -195,15 +194,7 @@ public class StartBackupLifecycleValuesTests(
         // Act
         var nextId = await StartDataStoreBackupAsync();
 
-        // Normally this is a new job. When the canceled job had not reached the worker yet, the cancel
-        // dropped nothing real and the start lands on that very job, which then runs to the end. Either
-        // way the backup that was asked for must complete and have its record; the second way is noted.
-        var sameJob = Canonical(nextId) == Canonical(canceledId);
-
-        if (sameJob)
-        {
-            NoteRace("cancelbackup answered true, then the start returned the canceled job and it ran to the end");
-        }
+        Canonical(nextId).Should().NotBe(Canonical(canceledId), "the start must not return the canceled job");
 
         await WaitForBackupRecordAsync(nextId);
 
@@ -211,9 +202,9 @@ public class StartBackupLifecycleValuesTests(
         var ids = await ListHistoryIdsAsync();
         ids.Should().Contain(Canonical(nextId));
 
-        if (!sameJob && ids.Contains(Canonical(canceledId)))
+        if (ids.Contains(Canonical(canceledId)))
         {
-            NoteRace("the canceled job ran to the end and was archived too");
+            NoteRace("the canceled job ended before the cancel reached it and was archived too");
             ids.Should().Equal(SortedIds(canceledId, nextId));
         }
         else

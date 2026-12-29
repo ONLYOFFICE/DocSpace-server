@@ -149,8 +149,7 @@ public class GetBackupProgressValuesTests(
     public async Task GetBackupProgress_JobThatFails_ReportsItInErrorAndLeavesNoArchive()
     {
         // Arrange
-        var started = await _backupApi.StartBackupAsync(
-            new StartBackupRequestDto { StorageType = BackupStorageType.ThirdPartyConsumer }, TestContext.Current.CancellationToken);
+        var started = await _backupApi.StartBackupAsync(FailingInTheJob(), TestContext.Current.CancellationToken);
         var taskId = started.Response.TaskId;
 
         // Act

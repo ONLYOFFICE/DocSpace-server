@@ -226,11 +226,7 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
 
     /// <summary>
     /// Starts a backup and returns its id once the job has been seen Running and not yet past its first
-    /// step (progress 0), which is the only moment a cancel is known to take. A cancel sent before the
-    /// backup worker has picked the job up - while the job is not in the queue yet, or is still Created -
-    /// is answered true but the job goes on to run to the end and is archived. A cancel of a job seen
-    /// Running was effective in all 107 measured attempts that were not overtaken by the end of the backup,
-    /// one of a job seen Created in 2 of 16. The job can also be gone past that point before it is seen (a
+    /// step (progress 0), so that a cancel meets a running job. The job can be gone past that point before it is seen (a
     /// backup is about a second long); then that attempt proves nothing about cancel and a new backup is
     /// started. Each attempt that ran to the end is a real backup, so the portal needs a funded wallet.
     /// </summary>
@@ -303,7 +299,7 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     }
 
     /// <summary>
-    /// The only caller of the SDK restore call in the suite. The body goes through <see cref="RestoreGuard"/>
+    /// The SDK restore call for any body but the all-zero one. The body goes through <see cref="RestoreGuard"/>
     /// first, which throws before anything is sent unless the body provably cannot reach the restore
     /// queue: a restore that really queues replaces the data of the portal, or with <c>dump</c> of the whole
     /// server database of the run. A non-2xx answer raises <see cref="ApiException"/>.
@@ -314,13 +310,23 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     }
 
     /// <summary>
-    /// The only raw request to the restore route in the suite, for the bodies a typed DTO cannot carry
+    /// The raw request to the restore route for the bodies a typed DTO cannot carry
     /// (no body, a missing or wrong-typed <c>backupId</c>). It goes through <see cref="RestoreGuard"/> first.
     /// The caller disposes the response.
     /// </summary>
     protected Task<HttpResponseMessage> StartRawRestoreThatCannotQueueAsync(string? rawJson)
     {
         return RestoreGuard.SendAsync(rawJson, () => _backup.PostRawAsync("api/2.0/backup/startrestore", rawJson ?? "", TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// The restore with the all-zero <c>backupId</c> of bug 86372, the one body the server is known to
+    /// queue. <see cref="RestoreGuard.SendAllZeroBackupIdAsync{T}"/> fixes the DTO, so nothing else can be
+    /// sent here. A non-2xx answer raises <see cref="ApiException"/>.
+    /// </summary>
+    protected Task<BackupProgressWrapper> StartAllZeroBackupIdRestoreAsync()
+    {
+        return RestoreGuard.SendAllZeroBackupIdAsync(dto => _backupApi.StartBackupRestoreAsync(dto, TestContext.Current.CancellationToken));
     }
 
     // The queue holds no job of this task that is still going. A queue without any job counts as quiet.

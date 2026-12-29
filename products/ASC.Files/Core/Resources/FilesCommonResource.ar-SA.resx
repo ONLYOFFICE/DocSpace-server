@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>الغرفة تحمي محتواها، بينما لا تحافظ قاعدة المعرفة على هذه الحماية. أكّد للمتابعة</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>تعذّرت إضافة الموقع الإلكتروني. تأكد من صحة العنوان ومن أن الموقع متاح للجميع عبر الإنترنت</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>تعذّر تطبيق البيانات الوصفية على جميع العناصر. حاول مرة أخرى لاحقًا.</value>
   </data>

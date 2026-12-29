@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>该房间会保护其内容，而知识库不会保留这种保护。请确认以继续</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>无法添加该网站。请检查地址是否正确，以及该网站是否可以公开访问</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>元数据无法应用于所有条目。请稍后重试。</value>
   </data>

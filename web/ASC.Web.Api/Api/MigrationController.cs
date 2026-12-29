@@ -34,14 +34,13 @@
 namespace ASC.Api.Migration;
 
 /// <remarks>
-/// Importing a portal from another product: the source products this installation can read, the parse pass that
-/// inspects an uploaded backup, the import itself, its progress and its log, and the clean-up that ends it. Every
-/// operation acts on the portal of the caller and is open to DocSpace administrators only. The backup is not sent
-/// through these operations - it is uploaded to `migrationFileUpload.ashx` first - and the operations that start,
-/// cancel or clear an import only queue the request, so what each of them did is read from
-/// `GET api/2.0/migration/status`. A portal runs one job at a time, in this order: parse with
-/// `POST api/2.0/migration/init/{migratorName}`, import with `POST api/2.0/migration/migrate`, close with
-/// `POST api/2.0/migration/finish`.
+/// These operations import a portal from another product. They list the source products this installation can read,
+/// parse an uploaded backup, run the import, show its progress and its log, and run the clean-up that ends it. Every
+/// operation acts on the portal of the caller and is open to DocSpace administrators only. You do not send the backup
+/// through these operations: upload it to `migrationFileUpload.ashx` first. The operations that start, cancel or clear
+/// an import only queue the request, so read what each of them did from `GET api/2.0/migration/status`. A portal runs
+/// one job at a time, in this order: parse with `POST api/2.0/migration/init/{migratorName}`, import with `POST
+/// api/2.0/migration/migrate`, close with `POST api/2.0/migration/finish`.
 /// </remarks>
 /// <name>migration</name>
 [ApiEndpoint("migration")]
@@ -55,9 +54,9 @@ public class MigrationController(
 {
     /// <remarks>
     /// Returns the names of the source products this installation can import a portal from. Pass a name as
-    /// `migratorName` to `POST api/2.0/migration/init/{migratorName}`, which ignores case. Requires a DocSpace admin.
-    /// Other callers get 403. The call is read-only. The names are not localized, for example `GoogleWorkspace` or
-    /// `Nextcloud`. The list keeps the order in which the installation registers its migrators. It depends on the
+    /// `migratorName` to `POST api/2.0/migration/init/{migratorName}`. That call ignores case. Requires a DocSpace
+    /// admin. Other callers get 403. The call is read-only. The names are not localized, for example `GoogleWorkspace`
+    /// or `Nextcloud`. The list keeps the order in which the installation registers its migrators. It depends on the
     /// installation, not on the portal. The parse call does not reject a name outside this list. Instead, its job
     /// ends with an error in `GET api/2.0/migration/status`.
     /// </remarks>
@@ -183,7 +182,7 @@ public class MigrationController(
     /// </summary>
     /// <path>api/2.0/migration/clear</path>
     [Tags("Migration")]
-    [SwaggerResponse(200, "The clean-up has been queued; the finished import is dropped and the uploaded data deleted. The response carries no content")]
+    [SwaggerResponse(200, "The clean-up has been queued; it deletes the finished import and the uploaded data. The response carries no content")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator")]
     [HttpPost("clear")]
     public async Task ClearMigration()

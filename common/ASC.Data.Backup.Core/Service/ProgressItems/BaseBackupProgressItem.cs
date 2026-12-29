@@ -52,6 +52,7 @@ public abstract class BaseBackupProgressItem : DistributedTaskProgress
     public int TenantId { get; set; }
     public string Link { get; set; }
     public string Warning { get; set; }
+    public DateTime CreatedOn { get; set; }
 
     public BackupProgressItemType BackupProgressItemType { get; set; }
 
@@ -60,6 +61,7 @@ public abstract class BaseBackupProgressItem : DistributedTaskProgress
         TenantId = 0;
         NewTenantId = 0;
         Link = "";
+        CreatedOn = DateTime.UtcNow;
     }
 
     public BackupProgress ToBackupProgress()

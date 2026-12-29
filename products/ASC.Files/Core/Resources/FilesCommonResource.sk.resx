@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Miestnosť chráni svoj obsah, ale znalostná báza túto ochranu nezachováva. Na pokračovanie potvrďte</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Webovú stránku sa nepodarilo pridať. Skontrolujte, či je adresa správna a či je stránka verejne prístupná</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metadáta sa nepodarilo použiť na všetky položky. Skúste to neskôr znova.</value>
   </data>

@@ -54,6 +54,13 @@ public class RemoveProgressItem : DistributedTaskProgress
     public bool IsGuest { get; private set; }
 
     /// <summary>
+    /// Whether the job deletes the profile too: true for a removal of the data of an existing account, false for one
+    /// that the deletion of the account queued. A record written by a version without this property reads as false.
+    /// </summary>
+    [JsonInclude]
+    public bool DeleteProfile { get; private set; }
+
+    /// <summary>
     /// The private rooms that stayed with the removed user, because neither the user who started the removal nor the
     /// portal owner holds an encryption key. Empty when every room moved; null until the rooms are reassigned.
     /// </summary>
@@ -67,7 +74,6 @@ public class RemoveProgressItem : DistributedTaskProgress
     private int _tenantId;
     private Guid _currentUserId;
     private bool _notify;
-    private bool _deleteProfile;
     private readonly IServiceScopeFactory _serviceScopeFactory;
 
     public RemoveProgressItem()
@@ -94,7 +100,7 @@ public class RemoveProgressItem : DistributedTaskProgress
         UserId = user.Id;
         _currentUserId = currentUserId;
         _notify = notify;
-        _deleteProfile = deleteProfile;
+        DeleteProfile = deleteProfile;
         Id = QueueWorkerRemove.GetProgressItemId(tenantId, UserId);
         Status = DistributedTaskStatus.Created;
         Exception = null;
@@ -163,13 +169,15 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             await fileStorageService.ReassignRoomsFilesAsync(UserId);
 
+            await fileStorageService.ReassignRoomsWebsitesAsync(UserId);
+
             Percentage = 95;
             await PublishChanges();
 
             //_mailEraser.ClearUserMail(_userId);
             //await DeleteTalkStorage(storageFactory);
 
-            if (_deleteProfile)
+            if (DeleteProfile)
             {
                 await ReassignProgressItem.DeleteClientsAsync(client, logger, UserId);
                 await DeleteUserProfile(userManager, userPhotoManager, messageService, userName);

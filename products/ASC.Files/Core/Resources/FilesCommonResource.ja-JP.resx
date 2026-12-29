@@ -673,6 +673,9 @@ docx、xlsx、pptxとの100％の互換性が保証されています。</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>ルームはコンテンツを保護していますが、ナレッジベースではその保護が維持されません。続行するには確認してください</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>ウェブサイトを追加できませんでした。アドレスが正しいこと、およびサイトが一般公開されていることを確認してください</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>すべてのエントリにメタデータを適用できませんでした。後でもう一度お試しください。</value>
   </data>

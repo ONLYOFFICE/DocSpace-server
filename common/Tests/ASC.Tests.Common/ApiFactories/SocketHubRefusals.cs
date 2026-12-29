@@ -45,7 +45,7 @@ namespace ASC.Tests.Common.ApiFactories;
 /// </remarks>
 internal static partial class SocketHubRefusals
 {
-    private const string LogDateFormat = "yyyy-MM-dd HH:mm:ss";
+    internal const string LogDateFormat = "yyyy-MM-dd HH:mm:ss";
 
     /// <summary>
     /// Returns "hub/method" with the number of times a drop of each was logged since <paramref name="since"/>.

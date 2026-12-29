@@ -113,4 +113,29 @@ public class WhiteLabelLogosSaveTests(AspireAppFixture fixture) : WhiteLabelLogo
             .Response.Single(logo => logo.Name == "LightSmall");
         header.Path.Dark.Should().Contain("dark_lightsmall.png");
     }
+
+    /// <summary>
+    /// A <c>data:</c> URI of a format other than PNG, JPEG and SVG is taken for the name of a staged file, which does not exist.
+    /// </summary>
+    [Fact]
+    public async Task SaveWhiteLabelSettings_DataUriOfAnUnsupportedFormat_AnswersNotFoundAndStoresNothing()
+    {
+        // Arrange
+        await PayForCustomizationAsync();
+
+        var request = new WhiteLabelRequestDto(logo:
+        [
+            new ItemKeyValuePairStringLogoRequestDto("3", new LogoRequestDto(light: "data:image/gif;base64," + PngBase64, dark: ""))
+        ]);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await Rebranding.SaveWhiteLabelSettingsAsync(
+                whiteLabelRequestDto: request,
+                cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        (await GetIsDefaultBySlotAsync())["Favicon"].Should().BeTrue("nothing was stored");
+    }
 }

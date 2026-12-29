@@ -181,9 +181,11 @@ public class RoomGroupDtoHelper(FolderDtoHelper folderWrapperHelper, IDaoFactory
 
             // a room the owner of the group can no longer read leaves the group the same way: the reference
             // is kept, so that access granted again restores the membership, but nothing of the room is shown
-            await foreach (var room in fileSecurity.FilterReadAsync(rooms))
+            var readable = await fileSecurity.FilterReadAsync(rooms).ToListAsync();
+
+            await foreach (var room in folderWrapperHelper.GetListAsync(readable))
             {
-                yield return await folderWrapperHelper.GetAsync((Folder<T>)room);
+                yield return room;
             }
         }
     }

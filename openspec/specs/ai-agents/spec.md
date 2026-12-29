@@ -993,8 +993,8 @@ empty text, a null message, one without content, a role other than `user` or an 
 
 #### Scenario: Too many attachments
 
-- **WHEN** a message carries more than five file or more than five image attachments
-- **THEN** `aiThreadsAppendUserMessage` and the send answer 200 and the message is stored with all of them: 11 attachments in the test (bug 82894)
+- **WHEN** a message carries more than five file or more than five image parts in its `content`
+- **THEN** `aiThreadsAppendUserMessage` and the send answer 400 and the message is not stored (bug 82894)
 
 #### Scenario: Reading one message
 
@@ -1101,7 +1101,7 @@ thread.
 
 - **WHEN** the owner of the project sends into a project thread naming another profile
 - **THEN** the reply runs on the project's model and the thread still reports that model
-- **AND** when a read member sends the same, the request does not reach the project's model (bug 82914)
+- **AND** a member of the project who sends the same gets the reply on the project's model too (bug 82914)
 
 #### Scenario: Picker switches the thread's model
 
@@ -1820,8 +1820,8 @@ background pass and be gone after it; a linked attachment SHALL stay.
 
 #### Scenario: Draft reaches the model
 
-- **WHEN** the owner sends a message carrying a draft by id only, and then one carrying the whole record inline
-- **THEN** the round ends healthy but no streamed request to the model carries the draft's text, either time (bug 82773)
+- **WHEN** the owner sends a message whose `content` carries the draft as a file part
+- **THEN** the streamed request to the model carries the draft's text; a draft named only in the message's `attachments` property is stored but not read
 
 #### Scenario: Unpaid portal
 
@@ -2151,15 +2151,31 @@ that does not finish in time 504; a text the model cannot read 4xx naming the sk
 
 ### Requirement: Billing of AI usage on a hosted portal
 
-A chat reply SHALL be charged to the AI Tools wallet service and a web search to the AI search service; an
-operation SHALL name as its source the folder the user works in — the connected folder context, else the
-folder or room the chat is opened from, else the project the chat runs in — and none outside any entry.
+A chat reply SHALL be charged to the AI Tools wallet service and a web search to the AI search service; both
+SHALL name as their source the project the chat runs in, else the folder or room the chat is opened from, and
+none outside any entry.
 Switching the AI Tools service off SHALL stop the spend (402 on the next send).
 
 #### Scenario: Room named as source
 
 - **WHEN** the owner chats from inside a room and reads the customer operations
 - **THEN** the AI Tools operation names the room
+
+#### Scenario: Project named as source
+
+- **WHEN** a user chats in an AI project
+- **THEN** the AI Tools operation names the project, not the folder My documents its file tools work in
+
+### Requirement: Source of the charges of a Knowledge room
+
+On a hosted portal `getCustomerOperations` SHALL report with `sourceType` `KnowledgeBase`, and the id and title of
+the Knowledge room as `sourceId` and `sourceTitle`, the charges of a chat opened from the room, of the embeddings
+of its files, of its websites and of a question asked in that chat, and of reading the page of a website.
+
+#### Scenario: Content of a Knowledge room embedded
+
+- **WHEN** a file or a website of a Knowledge room is indexed and the owner reads the customer operations
+- **THEN** the embedding operation has `sourceType` `KnowledgeBase` and names the room
 
 ### Requirement: Spending limits on the AI services
 

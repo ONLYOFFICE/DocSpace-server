@@ -195,8 +195,8 @@ public class OperationDto
     /// <example>John Doe</example>
     public string ParticipantDisplayName { get; set; }
     /// <summary>
-    /// What kind of thing an AI operation was run on - an agent, a file, a folder, a room or a form. It is empty
-    /// on any movement that is not an AI charge.
+    /// What kind of thing an AI operation was run on - an agent, a file, a folder, a room, a form or a knowledge
+    /// base. It is empty on any movement that is not an AI charge.
     /// </summary>
     /// <example>Agent</example>
     public string SourceType { get; set; }

@@ -352,7 +352,8 @@ public class FileSecurity(
                     FilesSecurityActions.HistoryExport,
                     FilesSecurityActions.UseChat,
                     FilesSecurityActions.CanUseAi,
-                    FilesSecurityActions.CreateKnowledgeBase
+                    FilesSecurityActions.CreateKnowledgeBase,
+                    FilesSecurityActions.CreateWebsite
                 }
             }
     }.ToFrozenDictionary();
@@ -363,6 +364,7 @@ public class FileSecurity(
 
     private static readonly TagType[] _roomTagTypes = [TagType.Custom];
     private static readonly TagType[] _roomMarksOfTheAccount = [TagType.Pin, TagType.Favorite];
+    private static readonly TagType[] _roomMarksHeldByTheAccount = [TagType.NewRoom];
 
     // The share records the listing of rooms has read for the subjects of the calling account. The DTO helper of that
     // listing asks for the records of the account's subjects right after (GetUserRecordsAsync) and gets them from
@@ -436,6 +438,15 @@ public class FileSecurity(
     public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
     {
         return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
+    }
+
+    /// <summary>
+    /// Whether the calling account may add a website to the Knowledge room: the Create right on the room, and web search
+    /// on for the portal, since the page of a website is read through it.
+    /// </summary>
+    public async Task<bool> CanCreateWebsiteAsync<T>(Folder<T> room)
+    {
+        return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateWebsite);
     }
 
     /// <summary>
@@ -1380,6 +1391,16 @@ public class FileSecurity(
             }
 
             action = FilesSecurityActions.Read;
+        }
+
+        if (action == FilesSecurityActions.CreateWebsite)
+        {
+            if (folder is not { FolderType: FolderType.KnowledgeRoom } || !await aiAccessibility.IsWebSearchEnabledAsync())
+            {
+                return false;
+            }
+
+            action = FilesSecurityActions.Create;
         }
 
         if (file != null && action == FilesSecurityActions.FillForms && !file.IsPdf)
@@ -3499,10 +3520,10 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Sets the marks of the rooms of a page for a list read with <c>marksOfThePageLater</c>: the tags, the pins and
-    /// the favorite marks of the internal rooms the page holds, and the favorite mark of the listed folder, by the
-    /// read a whole list gets them with; and the share flags of those rooms, which such a list reads without
-    /// (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>).
+    /// Sets the marks of the rooms of a page for a list read with <c>marksOfThePageLater</c>: the tags, the pins, the
+    /// new-room marks and the favorite marks of the internal rooms the page holds, and the favorite mark of the listed
+    /// folder, by the read a whole list gets them with; and the share flags of those rooms, which such a list reads
+    /// without (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>).
     /// </summary>
     public Task SetRoomMarksOfThePageAsync(IEnumerable<FileEntry> page, Folder<int> listedFolder)
     {
@@ -3536,9 +3557,9 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Sets the tags of the rooms and the pins and favorite marks the calling account put on them, with one read of the
-    /// tag DAO for the list. The same read answers the favorite mark of the listed folder, when there is a room to
-    /// read for; without one the folder is left for the caller that shows it.
+    /// Sets the tags of the rooms, the pins and favorite marks the calling account put on them and the new-room marks
+    /// it holds, with one read of the tag DAO for the list. The same read answers the favorite mark of the listed
+    /// folder, when there is a room to read for; without one the folder is left for the caller that shows it.
     /// </summary>
     private async Task SetTagsAndPinAsync<T>(List<Folder<T>> entries, Folder<T> listedFolder = null)
     {
@@ -3551,11 +3572,12 @@ public class FileSecurity(
         var account = authContext.CurrentAccount.ID;
         var withListedFolder = listedFolder != null && listedFolder.NeedsFavoriteCheck(account);
 
-        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, false, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
+        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, _roomMarksHeldByTheAccount, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
 
         var tags = marks.Where(t => t.Type == TagType.Custom).ToLookup(t => (T)t.EntryId);
         var pinned = marks.Where(t => t.Type == TagType.Pin).Select(t => (T)t.EntryId).ToHashSet();
         var favorites = marks.Where(t => t.Type == TagType.Favorite).Select(t => (T)t.EntryId).ToHashSet();
+        var newRooms = marks.Where(t => t.Type == TagType.NewRoom).Select(t => (T)t.EntryId).ToHashSet();
 
         foreach (var room in entries)
         {
@@ -3564,6 +3586,13 @@ public class FileSecurity(
             if (pinned.Contains(room.Id))
             {
                 room.Pinned = true;
+            }
+
+            // The mark is reported only while its account holds the room: a change of a portal group ends that without
+            // touching the room or the mark, and a DocSpace admin goes on listing the room
+            if (newRooms.Contains(room.Id) && room.CreateBy != account && IsInvitation(room.ShareRecord))
+            {
+                room.NewRoom = true;
             }
 
             // The favorite mark the account put on the room comes with its pin, by the same rule: the account made
@@ -3588,6 +3617,22 @@ public class FileSecurity(
                 listedFolder.IsFavorite = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the calling account holds the room by an invitation of its own or of a group of it. The owner of the
+    /// room, a DocSpace admin who only sees it and a visitor through an external link do not.
+    /// </summary>
+    public async Task<bool> IsInvitedToRoomAsync<T>(Folder<T> room)
+    {
+        var account = authContext.CurrentAccount.ID;
+
+        return room.CreateBy != account && await GetPureSharesAsync(room, await GetUserSubjectsAsync(account)).AnyAsync(IsInvitation);
+    }
+
+    private static bool IsInvitation<T>(FileShareRecord<T> record)
+    {
+        return record is { IsLink: false, Share: not FileShare.None };
     }
 
     private async IAsyncEnumerable<FileEntry> GetSharesForMeAsync<T>(
@@ -4600,6 +4645,9 @@ public class FileSecurity(
         HistoryExport,
 
         [Description("Create knowledge base")]
-        CreateKnowledgeBase
+        CreateKnowledgeBase,
+
+        [Description("Create website")]
+        CreateWebsite
     }
 }

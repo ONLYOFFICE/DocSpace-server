@@ -111,6 +111,71 @@ public class MetadataAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
         actions.Should().Contain(cascadeText);
     }
 
+    /// <summary>
+    /// Bug 86403: an empty <c>templateIds</c> on a file links nothing, yet the file variant writes "Metadata template
+    /// assigned" to the audit trail; the folder variant returns early for the same input and writes nothing.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86403")]
+    public async Task AssignFileTemplates_EmptyList_WritesNoAssignmentToTheAuditTrail()
+    {
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        var suffix = Guid.NewGuid().ToString()[..8];
+        var file = await CreateFileInMy($"Empty assign {suffix}.docx", Owner);
+
+        await _metadataApi.AssignFileTemplatesAsync(file.Id, new AssignMetadataTemplates([]), TestContext.Current.CancellationToken);
+
+        await WriteTemplateMarkersAsync(suffix);
+        var actions = (await ReadAuditAsync()).Select(e => e.Action).ToList();
+
+        actions.Should().NotContain("Metadata template assigned: " + file.Title);
+    }
+
+    /// <summary>
+    /// Bug 86406: a custom-field request that only removes a name the file does not hold changes nothing and answers
+    /// the fields as they were, yet writes a second "Metadata values updated" to the audit trail.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86406")]
+    public async Task SetFileCustomFields_RemovingANameTheFileDoesNotHold_WritesNoAuditEvent()
+    {
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        var suffix = Guid.NewGuid().ToString()[..8];
+        var file = await CreateFileInMy($"No-op fields {suffix}.docx", Owner);
+        var updatedText = "Metadata values updated: " + file.Title;
+
+        await _metadataApi.SetFileCustomFieldsAsync(file.Id, new SetCustomFields([new CustomFieldRequest("Field " + suffix, "1")]), TestContext.Current.CancellationToken);
+
+        // the first write is audited: wait for it, so the count below is not taken before it arrives
+        await PollLastAuditEventsAsync(e => e.Any(x => x.Action == updatedText));
+
+        var fields = (await _metadataApi.SetFileCustomFieldsAsync(
+            file.Id, new SetCustomFields([new CustomFieldRequest("Missing " + suffix, null!)]), TestContext.Current.CancellationToken)).Response;
+
+        await WriteTemplateMarkersAsync(suffix);
+        var events = await ReadAuditAsync();
+
+        fields.Select(f => f.Name).Should().Equal("Field " + suffix);
+        events.Count(e => e.Action == updatedText).Should().Be(1, "the second request changed nothing");
+    }
+
+    /// <summary>The audit markers of <see cref="BaseTest.WriteAuditMarkersAsync"/>: templates created in a row.</summary>
+    private Task WriteTemplateMarkersAsync(string suffix)
+    {
+        var prefix = $"Metadata template created: Marker {suffix} ";
+        var i = 0;
+
+        return WriteAuditMarkersAsync(
+            () => _metadataApi.CreateTemplateAsync(
+                new CreateMetadataTemplateRequestDto($"Marker {suffix} {i++}", true, [new MetadataFieldRequest(ClientField, MetadataFieldType.String)]),
+                TestContext.Current.CancellationToken),
+            e => e.Action?.StartsWith(prefix, StringComparison.Ordinal) == true);
+    }
+
     private async Task<List<AuditEventDto>> PollLastAuditEventsAsync(Func<List<AuditEventDto>, bool> until)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);

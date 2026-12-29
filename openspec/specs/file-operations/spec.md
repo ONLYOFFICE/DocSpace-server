@@ -546,6 +546,12 @@ caller's operations cancels nothing and is not an error (200).
 - **WHEN** a delete to Trash, a duplicate, a copy, a move, a mark-as-read or an empty-trash of fifty files is started and terminated by its id
 - **THEN** the call answers 200 and the operation disappears from `getOperationStatuses`
 
+#### Scenario: Copy that has not begun
+
+- **WHEN** a copy of five files waits because the server is busy with other copies, and it is terminated by its id
+- **THEN** its record is finished with Canceled and a non-empty `error` while those copies still run
+- **AND** no file arrives at the destination, also after they have ended, and the source is whole
+
 #### Scenario: Copy, move and duplication stopped half way
 
 - **WHEN** a copy, a move of a folder's content, or a duplication of sixty files is terminated at 15 % and the record is read
@@ -1291,6 +1297,7 @@ inside the listed folders as a MarkAsRead operation.
 - **WHEN** a Read member marks one file, two files, or a subfolder holding a new file as read
 - **THEN** the answer holds a MarkAsRead operation and the room news no longer lists those files; marking again answers 200
 - **AND** marking the My documents root as read clears the news there and leaves the news of an unrelated room alone (bug 83509)
+- **AND** marking a room as read also ends the caller's new-room mark (see `room-types`)
 
 #### Scenario: Only the caller's marks
 

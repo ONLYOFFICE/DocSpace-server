@@ -107,8 +107,9 @@ answers that.
   R1 (2026-12-11). No measurement on a large room was taken.
 - [The record of a job is dropped by the queue when it is not published for a while] → the record lives
   `CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds` (11 minutes) after its last publish, the window of
-  `FormFillingReportTask`, passed to `RegisterQueue` (review finding of 2026-12-11). Nothing publishes the record of a
-  job that waits in the queue, so the queue's cleaner drops it once it is 11 minutes old, as in every queue. A running
+  `FormFillingReportTask`, passed to `RegisterQueue` (review finding of 2026-12-11). While a job waits for a thread,
+  the worker that holds it publishes its record every third of that window, and once more when a thread takes the job
+  (`DistributedTaskQueue.cs::RefreshWaitingTasks, PublishTakenTask`), so a long wait does not end it. A running
   job publishes after a file it read, copied or deleted, at most every `ProgressInterval` (10 s); there is no timer of
   its own. A single copy or deletion of one file longer than 11 minutes leaves the record unpublished, and the cleaner
   drops it and cancels the job. Accepted.

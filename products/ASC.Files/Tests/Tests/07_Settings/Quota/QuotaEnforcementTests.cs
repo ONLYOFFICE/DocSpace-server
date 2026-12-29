@@ -103,6 +103,7 @@ public class QuotaEnforcementTests(AspireAppFixture fixture) : QuotaTestBase(fix
 
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "85917")]
     public async Task MoveFile_IntoAnotherAccountsFullMyDocuments_IsRefusedAndLeavesItsQuota()
     {
         // Arrange: the owner shares a folder of My documents with an admin, who has a document of his own
@@ -142,6 +143,7 @@ public class QuotaEnforcementTests(AspireAppFixture fixture) : QuotaTestBase(fix
 
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86106")]
     public async Task UpdateRoomsQuota_AbovePortalQuota_Returns400()
     {
         // Arrange
