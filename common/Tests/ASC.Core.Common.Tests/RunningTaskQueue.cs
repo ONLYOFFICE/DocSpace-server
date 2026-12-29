@@ -221,7 +221,7 @@ internal sealed class TaskOfAnotherProcess : ASC.Common.Threading.DistributedTas
 /// </summary>
 internal sealed class DelegateTask(Func<CancellationToken, Task> job, bool keepsRecord = true) : ASC.Common.Threading.DistributedTask
 {
-    protected override bool KeepsRecord => keepsRecord;
+    protected internal override bool KeepsRecord => keepsRecord;
 
     protected override Task DoJob()
     {
