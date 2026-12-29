@@ -227,4 +227,23 @@ public class GroupMembersRemoveTests(AspireAppFixture fixture) : BaseTest(fixtur
         var group = await _groupApi.GetGroupAsync(created.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
         group.Response.Members.Select(m => m.Id).Should().NotContain(member.Id);
     }
+
+    /// <summary>
+    /// The accounts of one call are taken out together, the manager among them; one named twice and an unknown ID
+    /// change nothing.
+    /// </summary>
+    [Fact]
+    public async Task RemoveMembersFrom_SeveralWithTheManager_OnlyTheOthersStay()
+    {
+        var first = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var kept = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"), [first.Id, second.Id, kept.Id]);
+
+        await _groupApi.RemoveMembersFromAsync(created.Response.Id, new MembersRequest([first.Id, second.Id, first.Id, Owner.Id, Guid.NewGuid()]), TestContext.Current.CancellationToken);
+
+        var group = await _groupApi.GetGroupAsync(created.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([kept.Id]);
+        (group.Response.Manager?.Id).Should().NotBe(Owner.Id);
+    }
 }

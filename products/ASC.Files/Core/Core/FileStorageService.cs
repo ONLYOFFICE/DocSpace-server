@@ -276,6 +276,38 @@ public class FileStorageService //: IFileStorageService
         return entries;
     }
 
+    /// <summary>
+    /// Reads what <see cref="GetFolderItemsAsync{T}"/> asks about the listed folder itself for several folders at once:
+    /// the folders, the favorite mark of the calling account on each and its "new" mark on each. For a caller about
+    /// to list them one after another, the sections of a start page, whose listings would make these reads per folder.
+    /// Each answer is kept where a listing looks for it, so a listing made without this call reads as it did.
+    /// </summary>
+    /// <param name="folderIds">The folders about to be listed, chosen by the server and not taken from the request.</param>
+    public async Task PrefetchListedFoldersAsync(IReadOnlyCollection<int> folderIds)
+    {
+        if (folderIds.Count < 2 || daoFactory.GetCacheFolderDao<int>() is not ICacheFolderDao<int> folderDao)
+        {
+            return;
+        }
+
+        await folderDao.PrefetchFoldersAsync(folderIds);
+
+        var folders = new List<Folder<int>>(folderIds.Count);
+
+        foreach (var folderId in folderIds)
+        {
+            // answered by the read above; an id of no stored folder is read here as its listing would read it
+            var folder = await folderDao.GetFolderAsync(folderId);
+            if (folder != null)
+            {
+                folders.Add(folder);
+            }
+        }
+
+        await entryStatusManager.SetIsFavoriteFoldersAsync(folders);
+        await fileMarker.PrefetchRootFoldersMarkedAsNewAsync(folders);
+    }
+
     public async Task<DataWrapper<T>> GetFolderItemsAsync<T>(
         T parentId,
         int from,
@@ -742,7 +774,11 @@ public class FileStorageService //: IFileStorageService
 
         return await CreateRoomAsync(async () =>
         {
-            await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRoomsCountCheckKey(tenantId)))
+            var countLock = RoomCreationNeedsCountLock(await countRoomChecker.GetLimitAsync(), tags != null && tags.Any())
+                ? await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRoomsCountCheckKey(tenantId))
+                : null;
+
+            await using (countLock)
             {
                 await countRoomChecker.CheckAppend();
                 return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
@@ -2118,17 +2154,11 @@ public class FileStorageService //: IFileStorageService
 
             if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
             {
-                var (cloneStreamForCheck, cloneStreamForSave) = await GetCloneMemoryStreams(stream);
-                try
-                {
-                    file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                    file = await fileDao.SaveFileAsync(file, cloneStreamForSave);
-                }
-                finally
-                {
-                    await cloneStreamForCheck.DisposeAsync();
-                    await cloneStreamForSave.DisposeAsync();
-                }
+                var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                await using var bufferedStream = isBuffered ? checkedStream : null;
+
+                file.Category = await fileChecker.CheckExtendedPDFstream(checkedStream) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
+                file = await fileDao.SaveFileAsync(file, checkedStream);
             }
             else
             {
@@ -2143,7 +2173,14 @@ public class FileStorageService //: IFileStorageService
 
             try
             {
-                file.ThumbnailStatus = Thumbnail.Creating;
+                // Whether the template has thumbnails to copy is asked before the document is stored: without them
+                // the document is stored with its final status, and the write that followed the copy is not needed.
+                var sizes = thumbnailSettings.Sizes.ToList();
+                var templateHasThumbnail = sizes.Count > 0 && !string.IsNullOrWhiteSpace(docTemplate?.ThumbnailPath) &&
+                                           await storeTemplate.IsFileAsync("", TemplateThumbnailPath(sizes[0]));
+
+                file.ThumbnailStatus = NewDocumentThumbnailStatus(sizes.Count, templateHasThumbnail);
+                var copyThumbnails = file.ThumbnailStatus == Thumbnail.Creating;
 
                 // No template exists for keep-as-is extensions: the file is created empty.
                 if (!enableExternalExt && docTemplate != null)
@@ -2153,17 +2190,11 @@ public class FileStorageService //: IFileStorageService
 
                     if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
                     {
-                        var (cloneStreamForCheck, cloneStreamForSave) = await GetCloneMemoryStreams(stream);
-                        try
-                        {
-                            file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                            file = await fileDao.SaveFileAsync(file, cloneStreamForSave, folder);
-                        }
-                        finally
-                        {
-                            await cloneStreamForCheck.DisposeAsync();
-                            await cloneStreamForSave.DisposeAsync();
-                        }
+                        var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                        await using var bufferedStream = isBuffered ? checkedStream : null;
+
+                        file.Category = await fileChecker.CheckExtendedPDFstream(checkedStream) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
+                        file = await fileDao.SaveFileAsync(file, checkedStream, folder);
                     }
                     else
                     {
@@ -2177,13 +2208,14 @@ public class FileStorageService //: IFileStorageService
 
                 var counter = 0;
 
-                if (!string.IsNullOrWhiteSpace(docTemplate?.ThumbnailPath))
+                if (copyThumbnails && !string.IsNullOrWhiteSpace(docTemplate?.ThumbnailPath))
                 {
-                    foreach (var size in thumbnailSettings.Sizes)
+                    foreach (var size in sizes)
                     {
-                        var pathThumb = $"{docTemplate.ThumbnailPath}{fileExt.Trim('.')}.{size.Width}x{size.Height}.{global.ThumbnailExtension}";
+                        var pathThumb = TemplateThumbnailPath(size);
 
-                        if (!await storeTemplate.IsFileAsync("", pathThumb))
+                        // the first size was asked about before the document was stored
+                        if (counter == 0 ? !templateHasThumbnail : !await storeTemplate.IsFileAsync("", pathThumb))
                         {
                             break;
                         }
@@ -2197,7 +2229,12 @@ public class FileStorageService //: IFileStorageService
                     }
                 }
 
-                if (thumbnailSettings.Sizes.Count() == counter)
+                if (!copyThumbnails)
+                {
+                    // stored as NotRequired already; a third-party storage answers the save with an object of its own
+                    file.ThumbnailStatus = Thumbnail.NotRequired;
+                }
+                else if (sizes.Count == counter)
                 {
                     await fileDao.SetThumbnailStatusAsync(file, Thumbnail.Created);
 
@@ -2208,6 +2245,11 @@ public class FileStorageService //: IFileStorageService
                     await fileDao.SetThumbnailStatusAsync(file, Thumbnail.NotRequired);
 
                     file.ThumbnailStatus = Thumbnail.NotRequired;
+                }
+
+                string TemplateThumbnailPath(ASC.Files.ThumbnailBuilder.ThumbnailSize size)
+                {
+                    return $"{docTemplate.ThumbnailPath}{fileExt.Trim('.')}.{size.Width}x{size.Height}.{global.ThumbnailExtension}";
                 }
             }
             catch (Exception e)
@@ -2240,17 +2282,11 @@ public class FileStorageService //: IFileStorageService
 
                     if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
                     {
-                        var (cloneStreamForCheck, cloneStreamForSave) = await GetCloneMemoryStreams(stream);
-                        try
-                        {
-                            file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                            file = await fileDao.SaveFileAsync(file, cloneStreamForSave);
-                        }
-                        finally
-                        {
-                            await cloneStreamForCheck.DisposeAsync();
-                            await cloneStreamForSave.DisposeAsync();
-                        }
+                        var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                        await using var bufferedStream = isBuffered ? checkedStream : null;
+
+                        file.Category = await fileChecker.CheckExtendedPDFstream(checkedStream) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
+                        file = await fileDao.SaveFileAsync(file, checkedStream);
                     }
                     else
                     {
@@ -2322,6 +2358,31 @@ public class FileStorageService //: IFileStorageService
         }
 
         return file;
+    }
+
+    /// <summary>
+    /// Whether the creation of a room holds the lock of the portal's rooms count. The lock keeps two creations from
+    /// both passing the check of the count when one place is left, so it is needed when the quota limits the count
+    /// (<paramref name="roomsLimit"/> is not <see cref="int.MaxValue"/>). A room created with tags holds it as before
+    /// in any case: creating a tag that does not exist yet is a check and an insert, which the lock has kept apart for
+    /// two rooms created at once.
+    /// </summary>
+    internal static bool RoomCreationNeedsCountLock(int roomsLimit, bool withTags)
+    {
+        return roomsLimit != int.MaxValue || withTags;
+    }
+
+    /// <summary>
+    /// The thumbnail status a document made from the "new document" template is stored with. A template without
+    /// thumbnails leaves the document at <see cref="Thumbnail.NotRequired"/>, so it is stored with that status;
+    /// otherwise it is stored as <see cref="Thumbnail.Creating"/> and gets its final status once the thumbnails of the
+    /// template are copied.
+    /// </summary>
+    /// <param name="sizes">The number of thumbnail sizes the installation keeps.</param>
+    /// <param name="templateHasThumbnail">Whether the template has a thumbnail of the first of those sizes.</param>
+    internal static Thumbnail NewDocumentThumbnailStatus(int sizes, bool templateHasThumbnail)
+    {
+        return sizes > 0 && !templateHasThumbnail ? Thumbnail.NotRequired : Thumbnail.Creating;
     }
 
     public async Task<KeyValuePair<bool, string>> TrackEditFileAsync<T>(T fileId, Guid tabId, string docKeyForTrack, bool isFinish = false)
@@ -3093,14 +3154,6 @@ public class FileStorageService //: IFileStorageService
         }
 
         return InternalGetThirdPartyAsync(providerDao);
-    }
-
-    private async Task<(MemoryStream, MemoryStream)> GetCloneMemoryStreams(Stream stream)
-    {
-        await using var memoryStream = new MemoryStream();
-        await stream.CopyToAsync(memoryStream);
-
-        return (await tempStream.CloneMemoryStream(memoryStream, 300), await tempStream.CloneMemoryStream(memoryStream));
     }
 
     private static IAsyncEnumerable<ThirdPartyParams> InternalGetThirdPartyAsync(IProviderDao providerDao)

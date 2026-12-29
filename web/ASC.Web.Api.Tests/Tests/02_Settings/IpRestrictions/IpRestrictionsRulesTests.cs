@@ -136,10 +136,7 @@ public class IpRestrictionsRulesTests(
         second.StatusCode.Should().Be(HttpStatusCode.NotModified);
     }
 
-    // AC-11: HttpContextExtension.CalculateEtagAsync hashes its MemoryStream without rewinding it, so every list
-    // gets the ETag of zero bytes (W/D41D8CD98F00B204E9800998ECF8427E) and a client holding any ETag is told
-    // "not modified" after the list changed.
-    [Trait("Category", "Bug")]
+    // AC-11: every list used to get the ETag of zero bytes, so a client holding any ETag was told "not modified".
     [Fact]
     [Trait("Bug", "86009")]
     public async Task GetIpRestrictions_ListChangedAfterTheETag_ReturnsList()
@@ -160,6 +157,33 @@ public class IpRestrictionsRulesTests(
 
         // Assert
         second.StatusCode.Should().Be(HttpStatusCode.OK);
+        var list = await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        list.Should().Contain("192.168.1.2").And.NotContain("192.168.1.1");
+    }
+
+    [Fact]
+    [Trait("Bug", "86009")]
+    public async Task GetIpRestrictions_OnlyForAdminChangedAfterTheETag_ReturnsList()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        await _ipRestrictionsApi.SaveIpRestrictionsAsync(
+            new IpRestrictionsDto([new IpRestrictionEntryDto("192.168.1.1", false)], false), TestContext.Current.CancellationToken);
+
+        using var first = await ConditionalGet.GetAsync(_webApiClient, ListPath);
+        var etag = ConditionalGet.Header(first, "ETag");
+
+        await _ipRestrictionsApi.SaveIpRestrictionsAsync(
+            new IpRestrictionsDto([new IpRestrictionEntryDto("192.168.1.1", true)], false), TestContext.Current.CancellationToken);
+
+        // Act
+        using var second = await ConditionalGet.SendAsync(_webApiClient, ListPath, "If-None-Match", etag!);
+
+        // Assert
+        second.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var list = JsonDocument.Parse(await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        list.RootElement.GetProperty("response").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("forAdmin").GetBoolean().Should().BeTrue();
     }
 
     [Fact]

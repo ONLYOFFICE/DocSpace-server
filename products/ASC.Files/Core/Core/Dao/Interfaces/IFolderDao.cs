@@ -536,6 +536,15 @@ public interface IFolderDao<T>
 public interface ICacheFolderDao<T> : IFolderDao<T>
 {
     /// <summary>
+    /// Reads the folders among the given ones that the scope has not read yet with one query, so that
+    /// <see cref="IFolderDao{T}.GetFolderAsync(T)"/> answers each stored one of them without a query of its own. A
+    /// single folder not read yet, and an id of no stored folder, are left to their own read. For a caller that
+    /// knows several folders it is about to read one by one: the section roots of a start page.
+    /// </summary>
+    /// <param name="folderIds">The folders to read; repeated ids and ids of no stored folder are allowed.</param>
+    Task PrefetchFoldersAsync(IEnumerable<T> folderIds);
+
+    /// <summary>
     /// Reads the parent chains of the given folders that the scope has not read yet with one query, so that
     /// <see cref="IFolderDao{T}.GetParentFoldersAsync"/> answers each of them without a query of its own. For a page
     /// whose entries lie in several folders: a search through the subfolders, a view.

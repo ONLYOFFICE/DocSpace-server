@@ -37,6 +37,9 @@ internal static partial class FileMarkerLogger
     [LoggerMessage(LogLevel.Error, "ExecMarkFileAsNew")]
     public static partial void ErrorExecMarkFileAsNew(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "The task that marks files as new was cancelled: {left} of its {total} files had not had their turn and got no mark, and {inWork} was in work and may have a part of its marks")]
+    public static partial void WarningMarkFilesAsNewCancelled(this ILogger logger, int left, int total, int inWork);
+
     [LoggerMessage(LogLevel.Warning, "Could not notify the new-items badge of section {section} for user {userId}")]
     public static partial void WarningSectionNotice(this ILogger logger, FolderType section, Guid userId, Exception exception);
 

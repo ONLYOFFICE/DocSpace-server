@@ -564,6 +564,14 @@ caller's operations cancels nothing and is not an error (200).
 - **WHEN** a bulk download of sixty files is terminated at 10 %
 - **THEN** the record goes away or ends finished, no sample ever carries a `url`, and nothing keeps running
 
+#### Scenario: Delete stopped between its parts
+
+- **WHEN** a delete is cancelled while it walks its files
+- **THEN** the files it has sent to the Trash stay there, the files it has not reached stay where they were, and no further part of the files is deleted for good
+- **AND** the files not reached are those collected for the Trash since the last hand-over and, of the files handed over, those that go to the Trash one by one and whose turn had not come
+- **AND** when it is cancelled while several files are moved to the Trash together, the files found in the Trash after that are counted as deleted and get their audit record and notifications before the operation ends
+- **AND** the files collected for the Trash go there before the first file of the same list is deleted for good
+
 #### Scenario: Operations too fast to cancel
 
 - **WHEN** a delete of a hundred files or the archiving of a room is terminated right after the start
@@ -679,8 +687,9 @@ a whole (403).
 
 #### Scenario: Locked, editing and unsupported
 
-- **WHEN** a User copies a file the Owner locked, a file the Owner is editing, or the Owner copies a file whose extension is not vectorisable into the Knowledge folder of an AI room
+- **WHEN** a User who is not a member of the room copies a file the Owner locked or is editing there, or the Owner copies a file whose extension is not vectorisable into the Knowledge folder of an AI room
 - **THEN** the system rejects each request (403)
+- **AND** a Room manager's copy of a file another member locked, or of a folder that holds a locked file and one open for editing, arrives at the destination and leaves the originals in place
 
 #### Scenario: PDF form into a Form filling room
 
@@ -885,6 +894,24 @@ anonymous callers get 401.
 - **WHEN** two files and a folder are deleted together, and a file already in the Trash is deleted with `immediately:true`
 - **THEN** all three are gone from the source and the trashed file is gone from the Trash
 - **AND** a batch may mix files and folders, and an empty selection answers 200
+
+#### Scenario: Audit record of a file sent to the Trash cannot be written
+
+- **WHEN** several files go to the Trash in one operation and the audit record of one of them cannot be written
+- **THEN** the files are in the Trash and the operation ends with that failure in `error`, as for a file sent there by itself
+- **AND** for files deleted for good together the same failure is written to the log only
+
+#### Scenario: Move to the Trash whose outcome is not known
+
+- **WHEN** the move of several files to the Trash fails after it began, or leaves some of the files out
+- **THEN** each file it did not answer for is read again: one that is in the Trash is not sent there a second time, and one still in the folder it was listed in goes there by itself
+- **AND** one that is in another folder by then, or is gone, is left alone, and the operation ends with "The required file was not found" in `error`
+- **AND** when the files cannot be read again either, none of them is moved and the operation ends with the failure in `error`
+
+#### Scenario: Search index event of a moved file cannot be published
+
+- **WHEN** files have been moved to the Trash and the event bus does not take the search index event of one of them, also when it gives up waiting by itself
+- **THEN** the move stands, the failure is logged, and the operation goes on to the audit record and the notifications of the files
 
 #### Scenario: Batch refused as a whole
 
@@ -1097,8 +1124,8 @@ named file. Unknown file 404, no access 403, anonymous 401. Which roles may lock
 
 #### Scenario: Lock blocks others
 
-- **WHEN** another account tries to delete or copy a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
-- **THEN** the deletion, the copy, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
+- **WHEN** another account tries to delete a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
+- **THEN** the deletion, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
 
 ### Requirement: Where a file can be locked and who releases a lock
 

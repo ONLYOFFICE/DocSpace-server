@@ -228,7 +228,7 @@ public class CommentVersionTests(
         var deleted = (await _filesOperationsApi.DeleteBatchItemsAsync(
             new DeleteBatchRequestDto { FileIds = [new(id)], Immediately = false, ReturnSingleOperation = true },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(deleted.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(deleted)?.Id);
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await SetComment(id, 1, "while in trash"));
@@ -246,7 +246,7 @@ public class CommentVersionTests(
                 ReturnSingleOperation = true
             },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(restored.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(restored)?.Id);
 
         (await CommentsOf(id))[1].Should().Be("before trash");
     }

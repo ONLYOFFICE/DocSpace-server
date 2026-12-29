@@ -229,6 +229,10 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
                 }
             }
 
+            // the rights of the page ask who holds the lock too: they take it from here instead of reading the tag of each file
+            file.LockOwner = lockedTag?.Owner;
+            file.LockRead = true;
+
             if (lockedTag != null)
             {
                 var lockedBy = lockedTag.Owner;
@@ -302,6 +306,10 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         var pdfs = new List<File<T>>();
 
+        // A spreadsheet in a room may hold the results of a form, which its properties say: the response of each one
+        // asks for them (FileDtoHelper), so they are read here for the whole page.
+        var sheets = new List<File<T>>();
+
         foreach (var file in files)
         {
             var extension = FileUtility.GetFileExtension(file.Title);
@@ -309,6 +317,11 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
             if (fileType != FileType.Pdf)
             {
+                if (extension is ".xlsx" or ".csv" && file.RootFolderType == FolderType.VirtualRooms && !file.ProviderEntry)
+                {
+                    sheets.Add(file);
+                }
+
                 continue;
             }
 
@@ -322,18 +335,30 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
             }
         }
 
+        if (pdfs.Count == 0 && sheets.Count == 0)
+        {
+            return;
+        }
+
+        var fileDao = daoFactory.GetFileDao<T>();
+
+        var ids = pdfs.Select(f => f.Id).ToList();
+
+        // one read of the properties for both kinds of files
+        var entryPropertiesMap = await fileDao.GetPropertiesAsync([.. ids, .. sheets.Select(f => f.Id)]);
+
+        foreach (var sheet in sheets)
+        {
+            sheet.PageProperties = entryPropertiesMap.GetValueOrDefault(sheet.Id);
+            sheet.PagePropertiesRead = true;
+        }
+
         if (pdfs.Count == 0)
         {
             return;
         }
 
-        var linkDao = daoFactory.GetLinkDao<T>();
-        var fileDao = daoFactory.GetFileDao<T>();
-
-        var ids = pdfs.Select(f => f.Id).ToList();
-
-        var linkedIdsMap = await linkDao.GetLinkedIdsAsync(ids);
-        var entryPropertiesMap = await fileDao.GetPropertiesAsync(ids);
+        var linkedIdsMap = await daoFactory.GetLinkDao<T>().GetLinkedIdsAsync(ids);
 
         foreach (var pdf in pdfs)
         {
@@ -633,7 +658,10 @@ public class EntryManager(IDaoFactory daoFactory,
                 total = readable.Count;
                 entries.AddRange(Paginate(readable, from, count));
 
-                await entryStatusManager.SetFileStatusAsync(entries.OfType<File<T>>().ToList());
+                var listed = entries.OfType<File<T>>().ToList();
+
+                await Task.WhenAll(entryStatusManager.SetFileStatusAsync(listed), entryStatusManager.SetFormInfoAsync(listed));
+
                 return (entries, total, null);
             }
 
@@ -1155,13 +1183,19 @@ public class EntryManager(IDaoFactory daoFactory,
     }
 
     /// <summary>
-    /// Sets the status of the entries of a virtual folder, which holds the internal and the third-party entries at the same time.
+    /// Sets the status of the entries of a virtual folder, which holds the internal and the third-party entries at the same time,
+    /// and reads what the responses of its forms and spreadsheets ask for, as the listing of a folder does.
     /// </summary>
     private async Task SetStatusAsync(List<FileEntry> entries)
     {
+        List<File<int>> internalFiles = [.. entries.OfType<File<int>>()];
+        List<File<string>> thirdPartyFiles = [.. entries.OfType<File<string>>()];
+
         await Task.WhenAll(
-            entryStatusManager.SetStatusAsync<int>([.. entries.OfType<File<int>>()], [.. entries.OfType<Folder<int>>()]),
-            entryStatusManager.SetStatusAsync<string>([.. entries.OfType<File<string>>()], [.. entries.OfType<Folder<string>>()]));
+            entryStatusManager.SetStatusAsync<int>(internalFiles, [.. entries.OfType<Folder<int>>()]),
+            entryStatusManager.SetStatusAsync<string>(thirdPartyFiles, [.. entries.OfType<Folder<string>>()]),
+            entryStatusManager.SetFormInfoAsync(internalFiles),
+            entryStatusManager.SetFormInfoAsync(thirdPartyFiles));
     }
 
     private static IEnumerable<FileEntry> Paginate(IEnumerable<FileEntry> entries, int from, int count)
@@ -1910,7 +1944,8 @@ public class EntryManager(IDaoFactory daoFactory,
         }
 
 
-        using (var tmpStream = new MemoryStream())
+        // a temporary file, not the memory: a saved version is as large as the document, and several are saved at once
+        await using (var tmpStream = tempStream.Create())
         {
             if (stream != null)
             {
@@ -2673,7 +2708,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         return properties;
     }
-    private async Task<File<T>> SubmitFillingRoomFormAsync<T>(File<T> file, Folder<T> room, string fillingSessionId, string formsDataUrl, MemoryStream tmpStream, string comment, IFileDao<T> fileDao, IFolderDao<T> folderDao)
+    private async Task<File<T>> SubmitFillingRoomFormAsync<T>(File<T> file, Folder<T> room, string fillingSessionId, string formsDataUrl, Stream tmpStream, string comment, IFileDao<T> fileDao, IFolderDao<T> folderDao)
     {
         var userId = securityContext.CurrentAccount.ID;
         var properties = await daoFactory.GetFileDao<T>().GetProperties(file.Id);

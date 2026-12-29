@@ -36,7 +36,6 @@ namespace ASC.Data.Backup.Services;
 public class BackupSettings
 {
     public string UpgradesPath { get; set; }
-    public int Limit { get; set; }
     public ServiceConfigurationElement Service { get; set; }
     public SchedulerConfigurationElement Scheduler { get; set; }
     public CleanerConfigurationElement Cleaner { get; set; }

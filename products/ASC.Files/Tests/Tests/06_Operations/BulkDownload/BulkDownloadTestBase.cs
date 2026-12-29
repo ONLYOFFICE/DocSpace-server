@@ -50,10 +50,10 @@ public abstract class BulkDownloadTestBase(
     {
         if (results.Count == 0 || results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id) ?? [];
+            results = await WaitLongOperation(StartedOperation(results)?.Id) ?? [];
         }
 
-        var operation = results.FirstOrDefault(r => r.Operation == FileOperationType.Download) ?? results.FirstOrDefault();
+        var operation = results.LastOrDefault(r => r.Operation == FileOperationType.Download) ?? StartedOperation(results);
 
         operation.Should().NotBeNull("a bulk download operation must be reported within the poll deadline");
 

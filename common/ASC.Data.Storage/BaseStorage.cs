@@ -68,6 +68,10 @@ public abstract class BaseStorage(TempStream tempStream,
     protected readonly ILoggerFactory _loggerFactory = loggerFactory;
     protected readonly IHttpClientFactory _clientFactory = clientFactory;
 
+    // set while DeleteDirectoriesAsync deletes a group of directories: the sizes of what it deletes, written to the
+    // quota when the group is done
+    private readonly AsyncLocal<ConcurrentDictionary<(string Domain, Guid OwnerId), long>> _deletedSizes = new();
+
     public TimeSpan GetExpire(string domain)
     {
         return DomainsExpires.TryGetValue(domain, out var expire) ? expire : DomainsExpires[string.Empty];
@@ -300,6 +304,51 @@ public abstract class BaseStorage(TempStream tempStream,
         await DeleteDirectoryAsync(string.Empty, path, ownerId);
     }
 
+    // The used space is given back after each group of this many directories, once for an owner: a process that stops
+    // in the middle leaves the directories of one group deleted and still counted, not those of the whole call.
+    internal const int DirectoriesPerQuotaWrite = 100;
+
+    public async Task DeleteDirectoriesAsync(IEnumerable<KeyValuePair<string, Guid>> directories, int maxDegreeOfParallelism)
+    {
+        foreach (var group in directories.Chunk(DirectoriesPerQuotaWrite))
+        {
+            var deletedSizes = new ConcurrentDictionary<(string Domain, Guid OwnerId), long>();
+            _deletedSizes.Value = deletedSizes;
+
+            try
+            {
+                await Parallel.ForEachAsync(group, new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }, async (directory, _) =>
+                {
+                    try
+                    {
+                        await DeleteDirectoryAsync(directory.Value, directory.Key);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.ErrorWithException(e);
+                    }
+                });
+            }
+            finally
+            {
+                _deletedSizes.Value = null;
+
+                foreach (var ((domain, ownerId), size) in deletedSizes)
+                {
+                    try
+                    {
+                        await QuotaUsedDeleteAsync(domain, size, ownerId);
+                    }
+                    catch (Exception e)
+                    {
+                        // the directories are deleted: the line names what the owner is still charged for
+                        Logger.ErrorQuotaOfDeletedDirectories(domain, ownerId, size, e);
+                    }
+                }
+            }
+        }
+    }
+
     public async Task<long> GetFileSizeAsync(string path)
     {
         return await GetFileSizeAsync(string.Empty, path);
@@ -346,6 +395,12 @@ public abstract class BaseStorage(TempStream tempStream,
     }
     internal async Task QuotaUsedDeleteAsync(string domain, long size, Guid ownerId)
     {
+        if (_deletedSizes.Value is { } deletedSizes)
+        {
+            deletedSizes.AddOrUpdate((domain, ownerId), size, (_, sum) => sum + size);
+            return;
+        }
+
         if (QuotaController != null)
         {
             await QuotaController.QuotaUsedDeleteAsync(Modulename, domain, DataList.GetData(domain), size, ownerId);

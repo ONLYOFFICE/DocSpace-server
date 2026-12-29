@@ -309,6 +309,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         await OnStartingAsync();
 
+        // Before the AppHost is built: it reads the session variables of the IDE from this process.
+        IdeSessions.Apply();
+
         // Start the Aspire AppHost with the suite's launch profile.
         // APP_HOSTING_STANDALONE=true makes the platform resolve the current tenant from the
         // Origin header first (see TenantManager.SetCurrentTenantAsync), which is how every test
@@ -728,6 +731,56 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         await connection.OpenAsync(cancellationToken);
 
         return connection;
+    }
+
+    /// <summary>Whether a statement holds the text; a text of digits only is matched as a whole number.</summary>
+    internal static bool StatementHas(string statement, string text)
+    {
+        return text.All(char.IsAsciiDigit)
+            ? Regex.IsMatch(statement, $@"(?<!\d){Regex.Escape(text)}(?!\d)")
+            : statement.Contains(text);
+    }
+
+    /// <summary>
+    /// Waits until a statement that contains each of <paramref name="texts"/> (a table, an id) waits for a row lock, for
+    /// a test that plays a concurrent write with a transaction of its own. Throws when none does within 30 seconds.
+    /// A text of digits only is matched as a whole number, so that the id 57 is not found in 1570; the statements of
+    /// every portal of the database are read, so pass what tells the statement of the test apart. That the database
+    /// lists a waiting statement this way is shown by <c>RowLockTests</c> of the backup suite.
+    /// </summary>
+    public async Task WaitForLockWaitAsync(string[] texts, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(trx_query, '') FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'";
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var waiting = new List<string>();
+
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    waiting.Add(reader.GetString(0));
+                }
+            }
+
+            if (waiting.Exists(query => Array.TrueForAll(texts, text => StatementHas(query, text))))
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException($"No statement with '{string.Join("', '", texts)}' waits for a lock; waiting: {string.Join(" | ", waiting)}");
+            }
+
+            // InnoDB refreshes this table only when nobody has read it for 0.1 second
+            await Task.Delay(300, cancellationToken);
+        }
     }
 
     /// <summary>

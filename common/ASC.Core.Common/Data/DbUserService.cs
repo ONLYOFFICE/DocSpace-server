@@ -42,6 +42,9 @@ public class EFUserService(
     AuthContext authContext)
     : IUserService
 {
+    /// <summary>How many users one statement about the members of a group names.</summary>
+    private const int GroupRefsBatchSize = 500;
+
     public async Task<Group> GetGroupAsync(int tenant, Guid id)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
@@ -605,6 +608,87 @@ public class EFUserService(
         await userDbContext.SaveChangesAsync();
 
         return user;
+    }
+
+    public async Task RemoveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        foreach (var batch in userIds.Distinct().Chunk(GroupRefsBatchSize))
+        {
+            await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+            var strategy = userDbContext.Database.CreateExecutionStrategy();
+
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var dbContext = await dbContextFactory.CreateDbContextAsync();
+                await using var tr = await dbContext.Database.BeginTransactionAsync();
+
+                var now = DateTime.UtcNow;
+                await dbContext.RemoveUsersFromGroupAsync(tenant, batch, groupId, now);
+                await dbContext.TouchUsersAsync(tenant, batch, now);
+
+                await tr.CommitAsync();
+            });
+        }
+    }
+
+    public async Task SaveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        const int attempts = 3;
+
+        foreach (var batch in userIds.Distinct().Chunk(GroupRefsBatchSize))
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await SaveUserGroupRefsBatchAsync(tenant, batch, groupId);
+
+                    break;
+                }
+                catch (DbUpdateException e) when (attempt < attempts && e.IsDuplicateKey())
+                {
+                    // another request added one of them after the rows were read: the next read sees its row
+                }
+            }
+        }
+    }
+
+    private async Task SaveUserGroupRefsBatchAsync(int tenant, Guid[] userIds, Guid groupId)
+    {
+        await using var strategyContext = await dbContextFactory.CreateDbContextAsync();
+        var strategy = strategyContext.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+            await using var tr = await userDbContext.Database.BeginTransactionAsync();
+
+            var now = DateTime.UtcNow;
+            var existing = await userDbContext.ExistingUserIdsAsync(tenant, userIds).ToListAsync();
+            var saved = await userDbContext.UserIdsWithGroupRefAsync(tenant, userIds, groupId, UserGroupRefType.Contains).ToHashSetAsync();
+
+            foreach (var userId in existing)
+            {
+                var userGroup = new UserGroupRef(userId, groupId, UserGroupRefType.Contains) { TenantId = tenant, LastModified = now }.Map();
+
+                // a member removed before has a row that is only marked as removed
+                if (saved.Contains(userId))
+                {
+                    userDbContext.UserGroups.Update(userGroup);
+                }
+                else
+                {
+                    userDbContext.UserGroups.Add(userGroup);
+                }
+            }
+
+            await userDbContext.SaveChangesAsync();
+
+            // the account gets the date of the change with its membership, as it does when it is added alone
+            await userDbContext.TouchUsersAsync(tenant, existing, now);
+
+            await tr.CommitAsync();
+        });
     }
 
     public async Task<UserGroupRef> SaveUserGroupRefAsync(int tenant, UserGroupRef userGroupRef)

@@ -43,6 +43,8 @@ namespace ASC.Files.Core.Data;
 /// about one folder at the same moment wait for one query instead of each sending its own. A read that failed is
 /// not kept, so the next caller asks again. The lists, and the folders in them, are shared by every caller of the
 /// scope, and a beginning kept for an ancestor holds the same folder objects as the chain it was cut from.
+/// A write in the same scope does not reach what is kept: the memo has no call that drops a chain it has read, so a
+/// chain stays as it was read until the scope ends.
 /// </remarks>
 internal sealed class ParentChainMemo
 {

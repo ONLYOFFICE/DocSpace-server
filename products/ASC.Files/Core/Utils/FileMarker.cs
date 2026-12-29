@@ -93,13 +93,20 @@ public class FileMarker(
 
     private sealed record ListedWithoutNew(object Folder, Guid Account);
 
-    internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
+    internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager, CancellationToken cancellationToken)
     {
         await tenantManager.SetCurrentTenantAsync(obj.TenantId);
 
         if (obj.CurrentAccountId != ASC.Core.Configuration.Constants.Guest.ID)
         {
             await authContext.AuthenticateMeWithoutCookieAsync(obj.CurrentAccountId);
+        }
+
+        if (obj.FileEntryIds is { Count: > 0 })
+        {
+            await ExecMarkFilesAsNewAsync(obj, socketManager, cancellationToken);
+
+            return;
         }
 
         FileEntry<T> fileEntry;
@@ -113,13 +120,119 @@ public class FileMarker(
             fileEntry = await daoFactory.GetFolderDao<T>().GetFolderAsync(obj.FileEntryId);
         }
 
-        var folderDao = daoFactory.GetFolderDao<T>();
-
         var parentFolderId = fileEntry.FileEntryType == FileEntryType.File ? ((File<T>)fileEntry).ParentId : ((Folder<T>)fileEntry).Id;
 
-        var parentFolders = await folderDao.GetParentFoldersAsync(parentFolderId).Reverse().ToListAsync();
+        var parentFolders = await daoFactory.GetFolderDao<T>().GetParentFoldersAsync(parentFolderId).Reverse().ToListAsync();
 
-        var userIDs = obj.UserIDs;
+        await ExecMarkAsNewAsync(fileEntry, parentFolders, obj.UserIDs, obj.CurrentAccountId, socketManager);
+    }
+
+    /// <summary>
+    /// The task of <see cref="MarkFilesAsNewAsync"/>: its files are read <see cref="MarkFilesReadSize"/> at a time, and
+    /// the folders above them once for each parent folder. Who gets a mark is then decided and written for each file on
+    /// its own, as the task of one file does it. A file is marked as it was read: one deleted or moved after its part
+    /// was read and before its turn is still marked from that state.
+    /// </summary>
+    private Task ExecMarkFilesAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager, CancellationToken cancellationToken)
+    {
+        var folderDao = daoFactory.GetFolderDao<T>();
+        var fileDao = daoFactory.GetFileDao<T>();
+        var chains = new Dictionary<T, List<Folder<T>>>();
+
+        return MarkInPartsAsync(obj.FileEntryIds, MarkFilesReadSize,
+            async part => await fileDao.GetFilesAsync(part).ToDictionaryAsync(f => f.Id),
+            async file =>
+            {
+                if (!chains.TryGetValue(file.ParentId, out var chain))
+                {
+                    chain = await folderDao.GetParentFoldersAsync(file.ParentId).Reverse().ToListAsync();
+                    chains.Add(file.ParentId, chain);
+                }
+
+                // the lists are the file's own: the marking adds to both of them
+                await ExecMarkAsNewAsync(file, [.. chain], [], obj.CurrentAccountId, socketManager);
+            },
+            e => logger.ErrorExecMarkFileAsNew(e),
+            (left, inWork) => logger.WarningMarkFilesAsNewCancelled(left, obj.FileEntryIds.Count, inWork),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Walks the files of a shared task part by part. A part that cannot be read costs the marks of its own files, and
+    /// a file that cannot be marked costs its own mark: either failure is reported and the walk goes on. A file that
+    /// the read of its part does not return (deleted before the read) gets no mark. Only the cancellation of the task
+    /// ends the walk: it is looked at before each part and each file, and what a step throws once the task is
+    /// cancelled reaches the caller, after <paramref name="cancelled"/> was told how many files had not had their turn
+    /// and whether the marking of one file was interrupted (1 or 0): that file may have a part of its marks.
+    /// A cancellation a dependency raises by itself, a timeout of a request for one, is a failure like the others.
+    /// </summary>
+    internal static async Task MarkInPartsAsync<T>(IReadOnlyList<T> fileIds, int partSize, Func<T[], Task<Dictionary<T, File<T>>>> readAsync,
+        Func<File<T>, Task> markAsync, Action<Exception> failed, Action<int, int> cancelled, CancellationToken cancellationToken)
+    {
+        // the files whose turn is over: marked, failed, or not returned by the read of their part
+        var done = 0;
+
+        // 1 while a file is being marked
+        var inWork = 0;
+
+        try
+        {
+            foreach (var part in fileIds.Chunk(partSize))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                Dictionary<T, File<T>> files;
+
+                try
+                {
+                    files = await readAsync(part);
+                }
+                catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                {
+                    failed(e);
+                    done += part.Length;
+
+                    continue;
+                }
+
+                foreach (var fileId in part)
+                {
+                    if (!files.TryGetValue(fileId, out var file))
+                    {
+                        done++;
+
+                        continue;
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    inWork = 1;
+
+                    try
+                    {
+                        await markAsync(file);
+                    }
+                    catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        failed(e);
+                    }
+
+                    inWork = 0;
+                    done++;
+                }
+            }
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            cancelled(fileIds.Count - done - inWork, inWork);
+
+            throw;
+        }
+    }
+
+    private async Task ExecMarkAsNewAsync<T>(FileEntry<T> fileEntry, List<Folder<T>> parentFolders, List<Guid> userIDs, Guid currentAccountId, SocketManager socketManager)
+    {
+        var folderDao = daoFactory.GetFolderDao<T>();
 
         var userEntriesData = new Dictionary<Guid, Data>();
 
@@ -156,7 +269,7 @@ public class FileMarker(
             if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms)
             {
                 var room = parentFolders.Find(f => f.IsRoom);
-                if (room.CreateBy != obj.CurrentAccountId && DocSpaceHelper.AnnouncesEntriesToMembers(room.FolderType))
+                if (room.CreateBy != currentAccountId && DocSpaceHelper.AnnouncesEntriesToMembers(room.FolderType))
                 {
                     additionalSubjects = [room.CreateBy];
                 }
@@ -169,7 +282,7 @@ public class FileMarker(
                 if (parentFolder.FolderType != FolderType.FormFillingFolderDone && parentFolder.FolderType != FolderType.FormFillingFolderInProgress &&
                     parentFolder.FolderType != FolderType.FillingFormsRoom)
                 {
-                    userIDs = guids.Where(x => x != obj.CurrentAccountId)
+                    userIDs = guids.Where(x => x != currentAccountId)
                         .ToList();
                 }
                 else
@@ -178,7 +291,7 @@ public class FileMarker(
 
                     await foreach (var ace in fileSecurity.GetPureSharesAsync(room, guids))
                     {
-                        if (ace.Share != FileShare.FillForms && ace.Subject != obj.CurrentAccountId)
+                        if (ace.Share != FileShare.FillForms && ace.Subject != currentAccountId)
                         {
                             userIDs.Add(ace.Subject);
                         }
@@ -225,7 +338,7 @@ public class FileMarker(
             {
                 var whoCanRead = await fileSecurity.WhoCanReadAsync(parentFolder);
                 var ids = whoCanRead
-                    .Where(userId => userIDs.Contains(userId) && userId != obj.CurrentAccountId)
+                    .Where(userId => userIDs.Contains(userId) && userId != currentAccountId)
                     .Concat(additionalSubjects);
 
                 foreach (var id in ids)
@@ -459,11 +572,22 @@ public class FileMarker(
 
         var tenantId = tenantManager.GetCurrentTenantId();
 
+        if (userEntriesData.Count == 0)
+        {
+            return;
+        }
+
         await using (await distributedLockProvider.TryAcquireLockAsync($"${LockKey}_{tenantId}", TimeSpan.FromMinutes(5)))
         {
+            // the marks of all the users are read together: asked per user, a new file of a room cost two reads for every member
+            var markedUsers = await tagDao.GetNewTagsAsync(userEntriesData.Keys, [fileEntry]).Select(t => t.Owner).ToHashSetAsync();
+            var allEntries = userEntriesData.Values.SelectMany(d => d.Entries).ToList();
+            var internalMarks = await GetMarksAsync(allEntries.OfType<FileEntry<int>>());
+            var providerMarks = await GetMarksAsync(allEntries.OfType<FileEntry<string>>());
+
             foreach (var userId in userEntriesData.Keys)
             {
-                if (await tagDao.GetNewTagsAsync(userId, fileEntry).AnyAsync())
+                if (markedUsers.Contains(userId))
                 {
                     continue;
                 }
@@ -473,8 +597,8 @@ public class FileMarker(
                 var entries = data.Entries.Distinct().ToList();
                 var rootId = data.RootId;
 
-                await GetNewTagsAsync(userId, entries.OfType<FileEntry<int>>().ToList());
-                await GetNewTagsAsync(userId, entries.OfType<FileEntry<string>>().ToList());
+                AddNewTags(userId, entries.OfType<FileEntry<int>>().ToList(), internalMarks);
+                AddNewTags(userId, entries.OfType<FileEntry<string>>().ToList(), providerMarks);
 
                 if (string.IsNullOrEmpty(rootId))
                 {
@@ -496,12 +620,12 @@ public class FileMarker(
             // the state the news endpoints treat as stale and clean up.
             if (newTags.Count > 0)
             {
-                await tagDao.SaveTagsAsync(newTags, obj.CurrentAccountId);
+                await tagDao.SaveTagsAsync(newTags, currentAccountId);
             }
 
             if (updateTags.Count > 0)
             {
-                await tagDao.IncrementNewTagsAsync(updateTags, obj.CurrentAccountId);
+                await tagDao.IncrementNewTagsAsync(updateTags, currentAccountId);
             }
 
             // Under the lock too: the notice carries the count, and the marks of one portal are worked on by several
@@ -512,10 +636,23 @@ public class FileMarker(
 
         return;
 
-        async Task GetNewTagsAsync<T1>(Guid userId, List<FileEntry<T1>> entries)
+        async Task<ILookup<Guid, Tag>> GetMarksAsync<T1>(IEnumerable<FileEntry<T1>> entries)
         {
-            var tagDao1 = daoFactory.GetTagDao<T1>();
-            var exist = await tagDao1.GetNewTagsAsync(userId, entries).ToListAsync();
+            var marks = new List<Tag>();
+            var distinct = entries.Distinct().ToList();
+
+            if (distinct.Count > 0)
+            {
+                marks = await daoFactory.GetTagDao<T1>().GetNewTagsAsync(userEntriesData.Keys, distinct).ToListAsync();
+            }
+
+            return marks.ToLookup(t => t.Owner);
+        }
+
+        void AddNewTags<T1>(Guid userId, List<FileEntry<T1>> entries, ILookup<Guid, Tag> marks)
+        {
+            // the marks are those of the entries of all the users, and a user may see only some of the folders
+            var exist = marks[userId].Where(t => entries.Exists(e => e != null && t.EntryType == e.FileEntryType && t.EntryId.Equals(e.Id))).ToList();
             var update = exist.Where(t => t.EntryType == FileEntryType.Folder).ToList();
             update.ForEach(t => t.Count++);
             updateTags.AddRange(update);
@@ -527,6 +664,82 @@ public class FileMarker(
                     newTags.Add(Tag.New(userId, entry));
                 }
             });
+        }
+    }
+
+    /// <summary>
+    /// How many files one task of <see cref="MarkFilesAsNewAsync"/> marks. The task keeps the folders above each parent
+    /// folder for its run, and its scope what the security checks keep (the groups of a user, the parent folders of an
+    /// entry): a change of those made meanwhile is seen from the next task on. Who can read a file is read for each
+    /// file.
+    /// </summary>
+    private const int MarkFilesBatchSize = 100;
+
+    /// <summary>
+    /// How many files the task reads at once, right before it marks them: the fewer, the less a file can change between
+    /// its read and its mark.
+    /// </summary>
+    private const int MarkFilesReadSize = 10;
+
+    /// <summary>
+    /// Whether a file keeps the task of its own in <see cref="MarkFilesAsNewAsync"/>: its recipients come from the
+    /// file itself (a form of a room, an entry of a project), or it is not a file of the internal storage.
+    /// </summary>
+    internal static bool IsMarkedOnItsOwn<T>(File<T> file)
+    {
+        return typeof(T) != typeof(int) || file.ProviderEntry || file.RootFolderType == FolderType.BUNCH ||
+               (file.RootFolderType == FolderType.VirtualRooms && file.IsPdf);
+    }
+
+    /// <summary>
+    /// Marks the files as new for those who can read them, as <see cref="MarkAsNewAsync"/> does for each of them, with
+    /// one queued task for <see cref="MarkFilesBatchSize"/> files instead of one for each file. A file that
+    /// <see cref="IsMarkedOnItsOwn"/> names keeps the task of its own; those are queued after the shared tasks, so a
+    /// failure while the recipients of one of them are read does not take the marks of the other files away.
+    /// </summary>
+    public async ValueTask MarkFilesAsNewAsync<T>(IEnumerable<File<T>> files)
+    {
+        var fileIds = new List<T>();
+        var onTheirOwn = new List<File<T>>();
+
+        foreach (var file in files)
+        {
+            if (file == null)
+            {
+                continue;
+            }
+
+            if (IsMarkedOnItsOwn(file))
+            {
+                onTheirOwn.Add(file);
+
+                continue;
+            }
+
+            fileIds.Add(file.Id);
+        }
+
+        if (fileIds.Count > 0)
+        {
+            var fileMarkerHelper = serviceProvider.GetService<FileMarkerHelper<T>>();
+
+            foreach (var batch in fileIds.Chunk(MarkFilesBatchSize))
+            {
+                var taskData = serviceProvider.GetService<AsyncTaskData<T>>();
+
+                taskData.TenantId = tenantManager.GetCurrentTenantId();
+                taskData.CurrentAccountId = authContext.CurrentAccount.ID;
+                taskData.FileEntryType = FileEntryType.File;
+                taskData.FileEntryIds = [.. batch];
+                taskData.UserIDs = [];
+
+                await fileMarkerHelper.Add(taskData);
+            }
+        }
+
+        foreach (var file in onTheirOwn)
+        {
+            await MarkAsNewAsync(file);
         }
     }
 
@@ -615,6 +828,11 @@ public class FileMarker(
         {
             return;
         }
+
+        // The entry has a mark, so the account owns a linked "new" tag now, whatever the request read before the mark
+        // was made. The reads below decide what is removed and what the notice of the section says: they start from
+        // that answer.
+        tagDao.NoteNewTagOwner(userId);
 
         T folderId;
         var valueNew = 0;
@@ -727,18 +945,15 @@ public class FileMarker(
             await UpdateRemoveTags(parentFolder, userId, valueNew, updateTags, removeTags);
         }
 
-        if (updateTags.Count > 0)
-        {
-            await tagDao.UpdateNewTags(updateTags);
-        }
-
-        if (removeTags.Count > 0)
+        if (updateTags.Count > 0 || removeTags.Count > 0)
         {
             // Detach the links, do not delete the tag rows. A "new" tag is one row per user, shared by
             // every entry that user has marked, and RemoveTagsAsync resolves it by (owner, name, type)
             // and deletes the row together with all of its links - so clearing one section's marks
             // cleared the user's marks everywhere.
-            await tagDao.RemoveTagLinksAsync(removeTags);
+            // One call for the counters and the links: this runs when a folder or a room is opened, and each
+            // call waits for the lock every tag write of the portal takes.
+            await tagDao.UpdateNewTagsAndRemoveLinksAsync(updateTags, removeTags);
         }
 
         var socketManager = serviceProvider.GetRequiredService<SocketManager>();
@@ -873,6 +1088,55 @@ public class FileMarker(
         }
     }
 
+
+    /// <summary>
+    /// Looks up the "new" marks the calling account has on the given section roots with one read and keeps the counts
+    /// where <see cref="GetRootFoldersIdMarkedAsNewAsync{T}"/> looks for them, so that the sections of a start page do
+    /// not look the mark of each root up by itself. A root whose count is kept already is not read, and an account
+    /// that owns no linked "new" tag gets its zeros without the read of the marks. A listing that changes the count of
+    /// its root drops the kept count, as it did, and reads it again.
+    /// </summary>
+    public async Task PrefetchRootFoldersMarkedAsNewAsync<T>(IReadOnlyCollection<Folder<T>> roots)
+    {
+        var missing = new List<Folder<T>>(roots.Count);
+
+        foreach (var root in roots)
+        {
+            if (await GetCountFromCacheAsync(root.Id) == -1)
+            {
+                missing.Add(root);
+            }
+        }
+
+        // the lookup of one root costs the same as this one
+        if (missing.Count < 2)
+        {
+            return;
+        }
+
+        var account = authContext.CurrentAccount.ID;
+        var tagDao = daoFactory.GetTagDao<T>();
+        var counts = new Dictionary<T, int>(missing.Count);
+
+        // The counts outlive the request, so they do not rest on what the request read before: whether the account
+        // owns a tag is read here. An empty account id selects by no owner, and is looked up as one root is.
+        if (account == Guid.Empty || await tagDao.OwnsNewTagAsync(account, readNow: true))
+        {
+            await foreach (var tag in tagDao.GetNewTagsAsync(account, missing))
+            {
+                // the first mark of a folder counts, as in the lookup of one root
+                if (tag.EntryType == FileEntryType.Folder && tag.EntryId is T rootId)
+                {
+                    counts.TryAdd(rootId, tag.Count);
+                }
+            }
+        }
+
+        foreach (var root in missing)
+        {
+            await InsertToCache(root.Id, counts.GetValueOrDefault(root.Id));
+        }
+    }
 
     public async Task<int> GetRootFoldersIdMarkedAsNewAsync<T>(T rootId)
     {
@@ -1216,9 +1480,10 @@ public class FileMarker(
         var folderDao = daoFactory.GetFolderDao<T>();
 
         // Forms and private rooms are virtual sections: their rooms physically live under VirtualRooms,
-        // so their new-item tags must be read from the VirtualRooms root.
+        // so their new-item tags must be read from the VirtualRooms root. Only the id and the type of that root are
+        // used here, so it comes from the folders the scope has read: a start page lists the rooms root as well.
         var tagsSourceFolder = parent.FolderType is FolderType.Forms or FolderType.PrivateRooms
-            ? await folderDao.GetFolderAsync(IdConverter.Convert<T>(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)))
+            ? await daoFactory.GetCacheFolderDao<T>().GetFolderAsync(IdConverter.Convert<T>(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)))
             : parent;
 
         var account = authContext.CurrentAccount.ID;
@@ -1667,6 +1932,12 @@ public class AsyncTaskData<T> : DistributedTask
 
     public int TenantId { get; set; }
     public T FileEntryId { get; set; }
+
+    /// <summary>
+    /// The files of a task that marks several of them (<see cref="FileMarker.MarkFilesAsNewAsync"/>); empty in the task
+    /// of one entry, which names it in <see cref="FileEntryId"/>.
+    /// </summary>
+    public List<T> FileEntryIds { get; set; }
     public FileEntryType FileEntryType { get; set; }
     public List<Guid> UserIDs { get; set; }
     public Guid CurrentAccountId { get; set; }
@@ -1681,7 +1952,12 @@ public class AsyncTaskData<T> : DistributedTask
             await using var scope = _serviceScopeFactory.CreateAsyncScope();
             var fileMarker = scope.ServiceProvider.GetService<FileMarker>();
             var socketManager = scope.ServiceProvider.GetService<SocketManager>();
-            await fileMarker.ExecMarkFileAsNewAsync(this, socketManager);
+            await fileMarker.ExecMarkFileAsNewAsync(this, socketManager, CancellationToken);
+        }
+        catch (OperationCanceledException) when (CancellationToken.IsCancellationRequested)
+        {
+            // the task was cancelled: the files left get no mark, and that is no error; a task of several files has
+            // logged how many they are
         }
         catch (Exception e)
         {
