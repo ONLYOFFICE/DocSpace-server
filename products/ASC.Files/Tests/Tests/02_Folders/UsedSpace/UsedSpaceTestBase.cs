@@ -189,7 +189,7 @@ public abstract class UsedSpaceTestBase(
     /// </summary>
     protected async Task WaitForCompletionAsync(List<FileOperationDto> results)
     {
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
         var sw = Stopwatch.StartNew();
 
         while (results.Exists(r => !r.Finished) && sw.Elapsed < TimeSpan.FromMinutes(2))

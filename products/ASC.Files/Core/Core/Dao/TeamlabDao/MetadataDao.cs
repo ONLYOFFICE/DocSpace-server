@@ -1035,18 +1035,9 @@ internal class MetadataDao(
         }
     }
 
-    /// <summary>
-    /// The collision is told by the provider's error code, not by the message: MySQL localizes the message
-    /// with <c>lc_messages</c>, so a self-hosted server in another language would never match the English text.
-    /// </summary>
     internal static bool IsDuplicateKey(DbUpdateException exception)
     {
-        return exception.InnerException switch
-        {
-            MySqlConnector.MySqlException { ErrorCode: MySqlConnector.MySqlErrorCode.DuplicateKeyEntry } => true,
-            Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } => true,
-            _ => false
-        };
+        return exception.IsDuplicateKey();
     }
 
     private static MetadataTemplate ToTemplate(DbFilesMetadataTemplate dbTemplate)

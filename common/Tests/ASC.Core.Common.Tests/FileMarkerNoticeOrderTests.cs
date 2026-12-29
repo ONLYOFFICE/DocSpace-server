@@ -91,7 +91,8 @@ public class FileMarkerNoticeOrderTests
 
         await marker.ExecMarkFileAsNewAsync(
             new FileMarkerTask { TenantId = TenantId, FileEntryId = file.Id, FileEntryType = FileEntryType.File, UserIDs = [Guid.NewGuid()], CurrentAccountId = ASC.Core.Configuration.Constants.Guest.ID },
-            socketManager);
+            socketManager,
+            TestContext.Current.CancellationToken);
 
         queuedAtWrite.Should().Equal(0);
         queuedAtRelease.Should().Equal(1);

@@ -37,6 +37,10 @@ internal class FirebaseApiKey(IConfiguration configuration)
 {
     public string Type => "service_account";
 
+    /// <summary>Whether the keys a push message cannot be sent without are set: an installation of its own has none.</summary>
+    [JsonIgnore]
+    public bool IsConfigured => !string.IsNullOrEmpty(PrivateKey) && !string.IsNullOrEmpty(ClientEmail);
+
     [JsonPropertyName("project_id")]
     public string ProjectId => configuration["firebase-mobile:projectId"] ?? "";
 

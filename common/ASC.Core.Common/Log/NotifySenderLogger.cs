@@ -36,4 +36,7 @@ internal static partial class NotifySenderLogger
 {
     [LoggerMessage(LogLevel.Debug, "Unexpected error")]
     public static partial void ErrorUnexpected(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "Push notifications are off: the Firebase keys are not set")]
+    public static partial void InformationPushSenderOff(this ILogger logger);
 }

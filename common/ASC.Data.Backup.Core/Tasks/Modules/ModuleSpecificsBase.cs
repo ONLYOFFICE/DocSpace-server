@@ -82,15 +82,18 @@ public abstract class ModuleSpecificsBase(Helpers helpers) : IModuleSpecifics
         }
     }
 
-    public DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table, int limit, int offset)
+    public DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table)
     {
         var command = connection.CreateCommand();
-        command.CommandText = string.Format("select t.* from {0} as t {1} limit {2},{3};", table.Name, GetSelectCommandConditionText(tenantId, table), offset, limit);
+        command.CommandText = string.Format("select t.* from {0} as t {1};", table.Name, GetSelectCommandConditionText(tenantId, table));
 
         return command;
     }
 
-    public async Task<DbCommand> CreateInsertCommand(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row)
+    /// <summary>
+    /// The values the row gets in the target database, or null when the row is not restored.
+    /// </summary>
+    public async Task<PreparedRow> PrepareRowAsync(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row)
     {
         if (table.InsertMethod == InsertMethod.None)
         {
@@ -98,24 +101,36 @@ public abstract class ModuleSpecificsBase(Helpers helpers) : IModuleSpecifics
         }
 
         var (prepared, valuesForInsert) = await TryPrepareRow(dump, connection, columnMapper, table, row);
-        if (!prepared)
-        {
-            return null;
-        }
 
-        var columns = valuesForInsert.Keys.Intersect(table.Columns).ToArray();
-        var insert = table.InsertMethod != InsertMethod.Ignore
-                                              ? table.InsertMethod.ToString().ToLower()
-                                                  : "insert ignore";
-        var insertCommantText = $"{insert} into {table.Name}({string.Join(",", columns.Select(c => $"`{c}`"))}) values({string.Join(",", columns.Select(c => "@" + c))});";
+        return prepared ? new PreparedRow(valuesForInsert.Keys.Intersect(table.Columns).ToArray(), valuesForInsert) : null;
+    }
+
+    /// <summary>
+    /// One statement that inserts all the rows, which have to have the same columns.
+    /// </summary>
+    public DbCommand CreateInsertCommand(DbConnection connection, TableInfo table, IReadOnlyList<PreparedRow> rows)
+    {
+        var columns = rows[0].Columns;
+        var insert = table.InsertMethod != InsertMethod.Ignore ? table.InsertMethod.ToString().ToLower() : "insert ignore";
 
         var command = connection.CreateCommand();
-        command.CommandText = insertCommantText;
+        var text = new StringBuilder($"{insert} into {table.Name}({string.Join(",", columns.Select(c => $"`{c}`"))}) values");
 
-        foreach (var parameter in valuesForInsert)
+        for (var i = 0; i < rows.Count; i++)
         {
-            AddParameter(command, parameter.Key, parameter.Value);
+            text.Append(i == 0 ? "(" : ",(");
+
+            for (var j = 0; j < columns.Length; j++)
+            {
+                var name = $"@p{i}_{j}";
+                text.Append(j == 0 ? "" : ",").Append(name);
+                AddParameter(command, name, rows[i].Values[columns[j]]);
+            }
+
+            text.Append(')');
         }
+
+        command.CommandText = text.Append(';').ToString();
 
         return command;
     }

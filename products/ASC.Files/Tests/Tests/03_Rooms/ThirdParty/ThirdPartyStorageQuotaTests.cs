@@ -95,7 +95,7 @@ public class ThirdPartyStorageQuotaTests(
             ConflictResolveType = FileConflictResolveType.Overwrite,
             DeleteAfter = false
         }, TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         // Assert
         finished.Should().NotBeNull();

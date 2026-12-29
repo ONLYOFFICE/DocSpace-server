@@ -569,6 +569,117 @@ public class UserManager(
     }
 
     /// <summary>
+    /// Adds the users to a group of the portal together: added one by one, each of them made the next one read every
+    /// membership of the portal again. A system group, which decides the type of a user and the paid users count, still
+    /// takes them one by one, with the checks of <see cref="AddUserIntoGroupAsync"/>.
+    /// </summary>
+    public async Task AddUsersIntoGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
+
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var group = await GetGroupInfoAsync(groupId);
+
+        if (group.ID == Constants.LostGroupInfo.ID)
+        {
+            return;
+        }
+
+        if (group.CategoryID == Constants.SysGroupCategoryId)
+        {
+            foreach (var userId in ids)
+            {
+                await AddUserIntoGroupAsync(userId, groupId, notifyWebSocket: false);
+            }
+
+            return;
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        foreach (var userId in ids)
+        {
+            var user = await GetUsersAsync(userId);
+
+            await permissionContext.DemandPermissionsAsync(new UserGroupObject(new UserAccount(user, tenantId, userFormatter), groupId),
+                Constants.Action_EditGroups);
+        }
+
+        await userService.SaveUserGroupRefsAsync(tenantId, ids, groupId);
+
+        foreach (var userId in ids)
+        {
+            ResetGroupCache(userId);
+        }
+    }
+
+    /// <summary>
+    /// Takes the users out of a group of the portal together, the opposite of <see cref="AddUsersIntoGroupAsync"/>. The
+    /// right to edit each of them is checked before the first one is taken out. A system group still loses them one by
+    /// one, each with the checks of <see cref="RemoveUserFromGroupAsync"/> and of a change of the account.
+    /// </summary>
+    public async Task RemoveUsersFromGroupAsync(IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        var ids = userIds.Where(id => id != Constants.LostUser.Id).Distinct().ToList();
+
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var group = await GetGroupInfoAsync(groupId);
+
+        if (group.ID == Constants.LostGroupInfo.ID)
+        {
+            return;
+        }
+
+        if (group.CategoryID == Constants.SysGroupCategoryId)
+        {
+            foreach (var userId in ids)
+            {
+                var user = await GetUsersAsync(userId);
+
+                if (!UserExists(user))
+                {
+                    continue;
+                }
+
+                await RemoveUserFromGroupAsync(userId, groupId);
+                await UpdateUserInfoAsync(user, notifyWebSocket: false);
+            }
+
+            return;
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        foreach (var userId in ids)
+        {
+            var user = await GetUsersAsync(userId);
+
+            await permissionContext.DemandPermissionsAsync(new UserGroupObject(new UserAccount(user, tenantId, userFormatter), groupId),
+                Constants.Action_EditGroups);
+
+            if (!IsSystemUser(userId))
+            {
+                await permissionContext.DemandPermissionsAsync(new UserSecurityProvider(userId), Constants.Action_EditUser);
+            }
+        }
+
+        await userService.RemoveUserGroupRefsAsync(tenantId, ids, groupId);
+
+        foreach (var userId in ids)
+        {
+            ResetGroupCache(userId);
+        }
+    }
+
+    /// <summary>
     /// The ids of the members of each of the groups, the same that <see cref="GetUsersByGroupAsync"/> finds with
     /// <see cref="EmployeeStatus.Default"/>, by one read of the users and of the memberships for all the groups. A group
     /// that does not exist has no members.

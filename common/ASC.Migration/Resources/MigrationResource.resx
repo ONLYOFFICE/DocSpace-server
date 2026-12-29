@@ -177,6 +177,9 @@
   <data name="DumpParse" xml:space="preserve">
     <value>Database parsing</value>
   </data>
+  <data name="DumpRowsSkipped" xml:space="preserve">
+    <value>Skipped {0} rows of the table {1} of the database dump: their values could not be read</value>
+  </data>
   <data name="GroupMigration" xml:space="preserve">
     <value>Group migration {0} ({1}/{2})</value>
   </data>

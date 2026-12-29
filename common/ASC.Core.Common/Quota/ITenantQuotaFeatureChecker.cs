@@ -67,6 +67,17 @@ public abstract class TenantQuotaFeatureChecker<T, T1>(ITenantQuotaFeatureStat<T
         await CheckAddAsync(tenantManager.GetCurrentTenantId(), newValue);
     }
 
+    /// <summary>
+    /// The limit the quota of the current portal sets for the feature; a count without a limit is
+    /// <see cref="int.MaxValue"/>, the default of <see cref="TenantQuotaFeatureCount"/>.
+    /// </summary>
+    public async Task<T1> GetLimitAsync()
+    {
+        var quota = await tenantManager.GetTenantQuotaAsync(tenantManager.GetCurrentTenantId());
+
+        return quota.GetFeature<T>().Value;
+    }
+
     private void Check(TenantQuota quota, T1 newValue)
     {
         var val = quota.GetFeature<T>().Value;

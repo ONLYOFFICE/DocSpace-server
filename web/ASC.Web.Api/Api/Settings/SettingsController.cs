@@ -649,10 +649,10 @@ public partial class SettingsController(
     [AllowAnonymous]
     [AllowNotPayment]
     [HttpGet("cultures")]
-    public async Task<IEnumerable<string>> GetSupportedCultures()
+    public IEnumerable<string> GetSupportedCultures()
     {
         var result = coreBaseSettings.EnabledCultures.Select(r => r.Name).ToList();
-        return HttpContext.TryGetFromCache(await HttpContextExtension.CalculateEtagAsync(result)) ? null : result;
+        return HttpContext.TryGetFromCache(HttpContextExtension.CalculateEtag(result)) ? null : result;
     }
 
     /// <remarks>

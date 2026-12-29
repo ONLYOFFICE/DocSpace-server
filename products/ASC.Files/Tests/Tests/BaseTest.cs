@@ -528,6 +528,18 @@ public class BaseTest(
         }
     }
 
+    /// <summary>
+    /// The operation a start call has just queued, taken from the answer to that call.
+    /// </summary>
+    /// <remarks>
+    /// The answer lists the caller's operations in the order they were queued, so the new one is the last. An
+    /// operation that finished earlier can come before it: the operation marks itself finished before the queue
+    /// writes its final status, and a status read by id that falls between the two leaves the record in the queue
+    /// until the next read of the whole list, which is this answer. Waiting for the first operation of the answer
+    /// then ends at once while the new one still runs.
+    /// </remarks>
+    protected static FileOperationDto? StartedOperation(IEnumerable<FileOperationDto>? answer) => answer?.LastOrDefault();
+
     /// <remarks>
     /// Publishing registers the operation before the triggering HTTP call returns. Reading statuses
     /// removes finished operations. When the operation holds its result, that read also returns its

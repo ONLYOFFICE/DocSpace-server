@@ -57,7 +57,7 @@ public class FileMoveWithinRoomTests(
         var results = (await _filesOperationsApi.MoveBatchItemsAsync(BuildMove(folder.Id, file.Id), TestContext.Current.CancellationToken)).Response;
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert

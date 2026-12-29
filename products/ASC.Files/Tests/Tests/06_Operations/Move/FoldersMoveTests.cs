@@ -177,7 +177,7 @@ public class FoldersMoveTests(
 
         var results = (await _filesOperationsApi.CopyBatchItemsAsync(copyParams, TestContext.Current.CancellationToken)).Response;
 
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         if (results.Any(r => !r.Finished))
         {
@@ -224,7 +224,7 @@ public class FoldersMoveTests(
 
         var results = (await _filesOperationsApi.MoveBatchItemsAsync(moveParams, TestContext.Current.CancellationToken)).Response;
 
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         if (results.Any(r => !r.Finished))
         {
@@ -256,7 +256,7 @@ public class FoldersMoveTests(
             ReturnSingleOperation = true
         }, TestContext.Current.CancellationToken)).Response;
 
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         // Assert
         if (results.Any(r => !r.Finished))
@@ -298,7 +298,7 @@ public class FoldersMoveTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -342,7 +342,7 @@ public class FoldersMoveTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -377,7 +377,7 @@ public class FoldersMoveTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
@@ -415,7 +415,7 @@ public class FoldersMoveTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert - only the inner file lands in the destination, the folder itself is not created there

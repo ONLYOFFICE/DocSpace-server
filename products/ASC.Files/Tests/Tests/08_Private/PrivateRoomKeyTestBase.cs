@@ -276,7 +276,7 @@ public abstract class PrivateRoomKeyTestBase(AspireAppFixture fixture) : Private
     {
         await _filesClient.Authenticate(Owner);
         var started = await _filesApi.DeleteFileAsync(fileId, new DeleteFileRequest(immediately: true), cancellationToken: TestContext.Current.CancellationToken);
-        await WaitLongOperation(started.Response.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(started.Response)?.Id);
 
         (await WaitUntilFileGone(fileId)).Should().Be(404, $"file {fileId} is still there after deleting it");
     }
@@ -285,7 +285,7 @@ public abstract class PrivateRoomKeyTestBase(AspireAppFixture fixture) : Private
     {
         await _filesClient.Authenticate(Owner);
         var started = await _foldersApi.DeleteFolderAsync(folderId, new DeleteFolderRequest(immediately: true), TestContext.Current.CancellationToken);
-        await WaitLongOperation(started.Response.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(started.Response)?.Id);
 
         var status = await PollUntil(
             () => StatusOf(() => _foldersApi.GetFolderInfoWithHttpInfoAsync(folderId, TestContext.Current.CancellationToken)),

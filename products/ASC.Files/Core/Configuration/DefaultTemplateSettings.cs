@@ -144,11 +144,7 @@ public class DefaultTemplateSettingsHelper(IServiceProvider serviceProvider,
 
             if (FileUtility.GetFileTypeByExtention(setting.FileExtension) == FileType.Pdf)
             {
-                using var checkStream = new MemoryStream();
-                await stream.CopyToAsync(checkStream);
-                stream.Seek(0, SeekOrigin.Begin);
-                checkStream.Seek(0, SeekOrigin.Begin);
-                var result = await fileChecker.CheckExtendedPDFstream(checkStream);
+                var result = await fileChecker.CheckExtendedPDFstream(stream);
                 if (!result)
                 {
                     throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UploadToFormRoom);

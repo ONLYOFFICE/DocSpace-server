@@ -61,6 +61,9 @@ internal static partial class BaseIndexerLogger
     [LoggerMessage(LogLevel.Error, "Ping before reindex {indexName}")]
     public static partial void ErrorPing(this ILogger logger, string indexName, Exception exception);
 
+    [LoggerMessage(LogLevel.Debug, "Index {indexName}: the extraction of document {id} was not read, the content is parsed")]
+    public static partial void DebugReadExtraction(this ILogger logger, string indexName, string id, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "CheckExist {indexName}")]
     public static partial void ErrorCheckExist(this ILogger logger, string indexName, Exception exception);
 

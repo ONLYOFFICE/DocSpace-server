@@ -101,7 +101,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         var result = await _filesOperationsApi.DuplicateBatchItemsAsync(
             new DuplicateRequestDto(folderIds: [new DuplicateRequestDtoAllOfFolderIds(roomId)], fileIds: []) { ReturnSingleOperation = true },
             TestContext.Current.CancellationToken);
-        await WaitLongOperation(result.Response.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(result.Response)?.Id);
 
         // Assert
         var copy = (await GetAiHubFoldersAsync()).Single(f => f.Id != roomId && f.RoomType == RoomType.InstructionsRoom);

@@ -189,7 +189,7 @@ public class BulkDownloadTests(
 
         // Assert
         results.Should().ContainSingle();
-        results[0].Operation.Should().Be(FileOperationType.Download);
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Download);
 
         var operation = await WaitForBulkDownload(results);
         operation.Finished.Should().BeTrue();

@@ -87,6 +87,51 @@ public class RoomNewItemsParallelTests(
         }
     }
 
+    /// <summary>
+    /// The marks of all the members are read together: the counter of a member who has read the first file starts
+    /// again, and the counter of the one who has not goes on.
+    /// </summary>
+    [Fact]
+    public async Task News_SecondFileAfterOneMemberReadTheFirst_IsCountedForEachMemberByItself()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest News Counters");
+        var reader = await InviteMember(EmployeeType.User);
+        var other = await InviteMember(EmployeeType.User);
+
+        foreach (var member in (User[])[reader, other])
+        {
+            await _filesClient.Authenticate(Owner);
+            await InviteToRoom(room.Id, member, FileShare.Read);
+            await _filesClient.Authenticate(member);
+            await VisitRoom(room.Id);
+        }
+
+        await _filesClient.Authenticate(Owner);
+        var section = (await _foldersApi.GetFolderInfoAsync(room.Id, TestContext.Current.CancellationToken)).Response.RootFolderId;
+        var first = await CreateFile("Autotest News First.docx", room.Id);
+        List<string> otherAfterFirst = [$"{other.Id} File {first.Id} 1", $"{other.Id} Folder {room.Id} 1", $"{other.Id} Folder {section} 1"];
+        List<string> afterFirst = [$"{reader.Id} File {first.Id} 1", $"{reader.Id} Folder {room.Id} 1", $"{reader.Id} Folder {section} 1", .. otherAfterFirst];
+        (await PollMarksAsync(afterFirst)).Should().BeEquivalentTo(afterFirst);
+
+        await _filesClient.Authenticate(reader);
+        await _filesOperationsApi.MarkAsReadAsync(new BaseBatchRequestDto { FileIds = [new(first.Id)] }, TestContext.Current.CancellationToken);
+        (await PollMarksAsync(otherAfterFirst)).Should().BeEquivalentTo(otherAfterFirst);
+
+        // Act
+        await _filesClient.Authenticate(Owner);
+        var second = await CreateFile("Autotest News Second.docx", room.Id);
+
+        // Assert
+        List<string> expected =
+        [
+            $"{reader.Id} File {second.Id} 1", $"{reader.Id} Folder {room.Id} 1", $"{reader.Id} Folder {section} 1",
+            $"{other.Id} File {first.Id} 1", $"{other.Id} File {second.Id} 1", $"{other.Id} Folder {room.Id} 2", $"{other.Id} Folder {section} 2"
+        ];
+        (await PollMarksAsync(expected)).Should().BeEquivalentTo(expected);
+    }
+
     /// <summary>The stored "new" marks of the portal, polled until they are the expected ones: they are written after the answer.</summary>
     private async Task<List<string>> PollMarksAsync(List<string> expected)
     {

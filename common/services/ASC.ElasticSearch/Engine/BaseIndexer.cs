@@ -45,6 +45,10 @@ public class BaseIndexerHelper
 {
     public ConcurrentDictionary<string, bool> IsExist { get; set; }
 
+    // How many times this process has seen each index cleared. What was learnt about the documents of an index
+    // (ExtractedContentMemo) is not used for the index created in its place.
+    private readonly ConcurrentDictionary<string, int> _cleared = new();
+
     private readonly ICacheNotify<ClearIndexAction> _notify;
     private readonly ConcurrentDictionary<string, WarningThrottle> _hitsWithoutId = new();
 
@@ -55,7 +59,18 @@ public class BaseIndexerHelper
         _notify.Subscribe(a =>
         {
             IsExist.AddOrUpdate(a.Id, false, (_, _) => false);
+            MarkCleared(a.Id);
         }, CacheNotifyAction.Any);
+    }
+
+    internal int ClearedCount(string indexName)
+    {
+        return _cleared.GetValueOrDefault(indexName);
+    }
+
+    internal void MarkCleared(string indexName)
+    {
+        _cleared.AddOrUpdate(indexName, 1, (_, count) => count + 1);
     }
 
     public async Task ClearAsync<T>(T t) where T : class, ISearchItem
@@ -90,6 +105,7 @@ public abstract class BaseIndexer<T>(Client client,
     private readonly ILogger _logger = logger;
     protected readonly TenantManager _tenantManager = tenantManager;
     private static readonly Lock _locker = new();
+    private static readonly BoundedBytesResponseBuilder _boundedRead = new(ExtractedContentMemo.MaxReadExtraction);
 
     public IAsyncEnumerable<List<T>> IndexAllAsync(
         Func<DateTime, (int, int, int)> getCount,
@@ -333,27 +349,168 @@ public abstract class BaseIndexer<T>(Client client,
 
     internal async Task IndexAsync(T data, bool immediately = true, TooManyRequestsRetry retry = null)
     {
+        if (!CheckExist(data))
+        {
+            return;
+        }
+
+        await using var content = await OpenContentAsync(data);
+
+        if (content != null && data is ISearchItemDocument item)
+        {
+            // a content the pipeline has parsed for another document is not parsed again
+            var memo = serviceProvider.GetService<ExtractedContentMemo>();
+            var hash = memo == null ? null : await ExtractedContentMemo.HashAsync(content);
+            var cleared = baseIndexerHelper.ClearedCount(data.IndexName);
+            var known = hash == null ? null : await memo.FindAsync(data.TenantId, data.IndexName, cleared, hash);
+
+            if (known is { TooLongToRead: false })
+            {
+                (var extraction, known) = await KnownExtractionAsync(memo, data, cleared, hash, known);
+
+                if (extraction != null)
+                {
+                    var body = ExtractedContentMemo.WithExtraction(DocumentContentWriter.SerializeMarked(item, Serialize, out var mark), mark, extraction);
+
+                    await RunAsync(() => SendExtractedAsync(data, body, immediately));
+
+                    return;
+                }
+            }
+
+            var writer = DocumentContentWriter.Create(item, content, Serialize);
+            IndexResponse written = null;
+
+            await RunAsync(async () => written = await SendContentAsync(data, writer, immediately));
+
+            // a write that names no primary term cannot be told from a later write of the document
+            if (hash != null && written is { PrimaryTerm: > 0 })
+            {
+                var parsed = new KnownContent(data.Id.ToString(CultureInfo.InvariantCulture), written.SequenceNumber, written.PrimaryTerm, null,
+                    known is { TooLongToKeep: true }, known is { TooLongToRead: true });
+
+                // The content repeats, and the document remembered for it could not give the extraction: it was
+                // written since, as a document usually is soon after it is indexed. This document is asked at once,
+                // before its own next write. A content seen for the first time is not asked: most contents never repeat.
+                if (known is { TooLongToKeep: false })
+                {
+                    var own = await ReadExtractionAsync(data.IndexName, parsed);
+
+                    parsed = own.TooLong ? parsed with { TooLongToKeep = true, TooLongToRead = true }
+                        : own.Extraction == null ? parsed
+                        : own.Extraction.Length <= ExtractedContentMemo.MaxKeptExtraction ? parsed with { Attachment = own.Extraction }
+                        : parsed with { TooLongToKeep = true };
+                }
+
+                await memo.RememberAsync(data.TenantId, data.IndexName, cleared, hash, parsed);
+            }
+
+            return;
+        }
+
         // the preparation reads a file from the storage and encodes it: only the request is repeated
         if (!await BeforeIndexAsync(data))
         {
             return;
         }
 
-        if (retry == null)
-        {
-            await SendAsync();
-        }
-        else
-        {
-            await retry.RunAsync(SendAsync);
-        }
+        await RunAsync(() => client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately)));
 
         return;
 
-        Task SendAsync()
+        Task RunAsync(Func<Task> sendAsync)
         {
-            return client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately));
+            return retry == null ? sendAsync() : retry.RunAsync(sendAsync);
         }
+
+        byte[] Serialize(ISearchItemDocument i)
+        {
+            return client.Instance.SourceSerializer.SerializeToBytes((T)i);
+        }
+    }
+
+    /// <summary>
+    /// The extraction of a content the pipeline has parsed before, as JSON, or null when the content has to be parsed:
+    /// the document it was parsed for cannot give the extraction (it is gone, it was written since, its content could
+    /// not be parsed, the answer with the extraction is longer than <see cref="ExtractedContentMemo.MaxReadExtraction"/>,
+    /// or OpenSearch did not answer). With it, what is known about the content after the read.
+    /// </summary>
+    private async Task<(byte[] Extraction, KnownContent Known)> KnownExtractionAsync(ExtractedContentMemo memo, T data, int cleared, string hash, KnownContent known)
+    {
+        if (known.Attachment != null)
+        {
+            return (known.Attachment, known);
+        }
+
+        var read = await ReadExtractionAsync(data.IndexName, known);
+
+        if (read.TooLong)
+        {
+            // The answer was not read, so it is not known whether the document still holds this content. Taken as
+            // this content's: at worst a content with a short extraction is parsed for each document while it is remembered.
+            known = known with { TooLongToKeep = true, TooLongToRead = true };
+            await memo.RememberAsync(data.TenantId, data.IndexName, cleared, hash, known);
+        }
+        else if (read.Extraction is { Length: <= ExtractedContentMemo.MaxKeptExtraction })
+        {
+            known = known with { Attachment = read.Extraction };
+            await memo.RememberAsync(data.TenantId, data.IndexName, cleared, hash, known);
+        }
+
+        return (read.Extraction, known);
+    }
+
+    /// <summary>
+    /// What the pipeline extracted for the document <paramref name="known"/> names, read from that document. No
+    /// extraction when the document cannot give it: a failed read is logged and costs one more parse; a cancelled
+    /// one ends the call that indexes. The read of the answer stops one byte past <see cref="ExtractedContentMemo.MaxReadExtraction"/>.
+    /// </summary>
+    private async Task<ExtractionRead> ReadExtractionAsync(string indexName, KnownContent known)
+    {
+        try
+        {
+            var answer = await client.Instance.LowLevel.GetAsync<BoundedBytesResponse>(indexName, known.Id,
+                new GetRequestParameters { SourceIncludes = ExtractedContentMemo.ExtractionFields, CustomResponseBuilder = _boundedRead });
+
+            return answer.TooLong ? new ExtractionRead(null, true)
+                : new ExtractionRead(answer.Body == null ? null : ExtractedContentMemo.ReadExtraction(answer.Body, known.SequenceNumber, known.PrimaryTerm), false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.DebugReadExtraction(indexName, known.Id, e);
+
+            return default;
+        }
+    }
+
+    // The request of SendContentAsync without the pipeline: the body holds what the pipeline extracts from the content.
+    private Task<IndexResponse> SendExtractedAsync(T data, byte[] body, bool immediately)
+    {
+        var parameters = new IndexRequestParameters();
+
+        if (immediately)
+        {
+            parameters.Refresh = OpenSearch.Net.Refresh.True;
+        }
+
+        return client.Instance.LowLevel.IndexAsync<IndexResponse>(data.IndexName, data.Id.ToString(CultureInfo.InvariantCulture), PostData.Bytes(body), parameters);
+    }
+
+    // The same request as IndexAsync of the client with GetMeta, with the body written straight to the connection.
+    private Task<IndexResponse> SendContentAsync(T data, DocumentContentWriter writer, bool immediately)
+    {
+        var parameters = new IndexRequestParameters { Pipeline = AttachmentPipeline.Name };
+
+        if (immediately)
+        {
+            parameters.Refresh = OpenSearch.Net.Refresh.True;
+        }
+
+        var body = PostData.StreamHandler(writer,
+            (_, _) => throw new NotSupportedException("The content is written by an asynchronous request only."),
+            (w, target, token) => w.WriteAsync(target, token));
+
+        return client.Instance.LowLevel.IndexAsync<IndexResponse>(data.IndexName, data.Id.ToString(CultureInfo.InvariantCulture), body, parameters);
     }
 
     internal async Task IndexAsync(List<T> data, bool immediately = true)
@@ -649,6 +806,15 @@ public abstract class BaseIndexer<T>(Client client,
         return response.Count;
     }
 
+    /// <summary>
+    /// Opens the content of the file to index with the item, a seekable stream the caller disposes, or gives null when
+    /// the item is indexed without a content.
+    /// </summary>
+    protected virtual Task<Stream> OpenContentAsync(T data)
+    {
+        return Task.FromResult<Stream>(null);
+    }
+
     protected virtual Task<bool> BeforeIndexAsync(T data)
     {
         return Task.FromResult(CheckExist(data));
@@ -677,8 +843,10 @@ public abstract class BaseIndexer<T>(Client client,
 
         _logger.DebugIndexDeleted(Wrapper.IndexName);
 
-        // writes of this process stop trusting the flag before the index goes away, not when the notification comes back
+        // writes of this process stop trusting the flag before the index goes away, not when the notification comes back,
+        // and stop taking extractions from the documents of the index that goes away
         baseIndexerHelper.IsExist[Wrapper.IndexName] = false;
+        baseIndexerHelper.MarkCleared(Wrapper.IndexName);
 
         // a failed delete does not stop the reindex: it may have gone through on the server anyway (a timeout), and if it
         // did not, the first create in RecreateIndex finds the old index and the retry drops it

@@ -186,8 +186,12 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
             await socketManager.CreateFolderAsync(folder);
         }
 
-        var ntm = needToMark.Distinct();
-        foreach (var n in ntm)
+        var ntm = needToMark.Distinct().ToList();
+
+        // the files of the destination get their marks from one queued task per batch, not from a task for each file
+        await fileMarker.MarkFilesAsNewAsync(ntm.OfType<File<TTo>>());
+
+        foreach (var n in ntm.Where(n => n is not File<TTo>))
         {
             switch (n)
             {
@@ -254,9 +258,15 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                     var isThirdPartyRoom = isRoom && folder.ProviderEntry;
                     var parentFolderTask = FolderDao.GetFolderAsync(folder.ParentId);
 
-                    // streamed: the subtree can be arbitrarily large and is only needed for this check
-                    var errorMsg = await permissionsManager.CheckFilesSecurityPermissionsAsync(
-                        FileDao.GetFilesAsync(folder.Id, new OrderBy(SortedByType.AZ, true), FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true), false);
+                    // streamed: the subtree can be arbitrarily large and is only needed for this check.
+                    // The check is of a move (may the files be moved, is one of them being edited): only the
+                    // move branches below read its result, so a copy does not list the subtree for it. The check
+                    // also dropped the tracker entry of an editing session that had timed out; a copy leaves that
+                    // to the next read of the file's editing state
+                    var errorMsg = copy
+                        ? null
+                        : await permissionsManager.CheckFilesSecurityPermissionsAsync(
+                            FileDao.GetFilesAsync(folder.Id, new OrderBy(SortedByType.AZ, true), FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true), false);
 
                     try
                     {
@@ -722,6 +732,13 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
 
         var fileIdsToProcess = fileIds;
 
+        // What the copies read about the destination is kept for the files of this call. The first copy reads the
+        // folder for it: toFolder is as old as the caller's read of it, which the folders of the request were copied
+        // after. It is read again when it gets old, so a destination deleted meanwhile refuses the files after
+        // that, as a save that reads it itself does. Only a save into the internal storage uses what is kept.
+        FileSaveDestination<TTo> destination = null;
+        var keepsDestination = copy && typeof(TTo) == typeof(int);
+
         // fast path: plain move inside the internal dao without conflicts, quota owner or
         // room changes; anything more complex falls back to the per-file loop below
         if (!copy && typeof(T) == typeof(int) && toFolder.Id is int &&
@@ -738,9 +755,12 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
 
             var file = await FileDao.GetFileAsync(fileId);
 
-            Err = await permissionsManager.CheckFilesPermissionsAsync(file, toFolder, _copy, resolveType);
+            // the chain of the destination is the one this call was given: it is not read again for each file
+            Err = await permissionsManager.CheckFilesPermissionsAsync(file, toFolder, toParentFolders, _copy, resolveType);
 
-            var errorMsg = await permissionsManager.CheckFilesSecurityPermissionsAsync([file], checkPermissions);
+            // the check of a move (the right to move, a lock, an editing session): only the move branches below
+            // read its result, so a copy does not read the lock of each file for it
+            var errorMsg = copy ? null : await permissionsManager.CheckFilesSecurityPermissionsAsync([file], checkPermissions);
 
             if (Err == null)
             {
@@ -773,7 +793,16 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                         {
                             try
                             {
-                                newFile = await FileDao.CopyFileAsync(file, toFolderId); //Stream copy will occur inside dao
+                                if (keepsDestination && destination is not { IsOld: false })
+                                {
+                                    var current = await scope.ServiceProvider.GetService<IFolderDao<TTo>>().GetFolderAsync(toFolderId);
+                                    destination = current == null ? null : new FileSaveDestination<TTo>(current);
+                                }
+
+                                //Stream copy will occur inside dao
+                                newFile = destination != null
+                                    ? await FileDao.CopyFileAsync(file, destination)
+                                    : await FileDao.CopyFileAsync(file, toFolderId);
 
                                 await filesMessageService.SendCopyMessageAsync(newFile, parentFolder, toFolder, toParentFolders, false, _headers, [newFile.Title, parentFolder.Title, toFolder.Title, toFolder.Id.ToString()]);
                                 await webhookManager.PublishAsync(WebhookTrigger.FileCopied, newFile);
