@@ -1239,6 +1239,7 @@ describe("approveToolCall", () => {
       { role: "assistant", content: [{ type: "tool-call", toolName: "fill_form" }] },
       "junk",
     ]);
+    h.safeGetToolsPrompt.mockResolvedValue("TOOLS");
     const box = capture();
 
     const reply = await h.call(aiController.approveToolCall, VALID.approveToolCall);
@@ -1246,11 +1247,17 @@ describe("approveToolCall", () => {
     expect(reply.status).toBe(200);
     expect(ndjsonFrames(reply.body)).toEqual([END]);
     expect(box.seen).toEqual(["p-thread", ["last"]]);
-    expect(h.engineInput("approveToolCall")).toEqual({
+    // The prompt of the request that opened the round: its tools fragment, for the round's
+    // own attachments, and the workspace context.
+    expect(h.safeGetToolsPrompt.mock.calls.map((c) => [c[1], c[2]])).toEqual([["8", ["last"]]]);
+    const input = h.engineInput("approveToolCall");
+    expect(input).toEqual({
       ...VALID.approveToolCall,
-      actionArgs: { signal: expect.any(AbortSignal) },
+      actionArgs: {
+        signal: expect.any(AbortSignal),
+        prompt: { mode: "append", text: expect.stringMatching(/^TOOLS\n\nContext:\n/) },
+      },
     });
-    expect(h.safeGetToolsPrompt).not.toHaveBeenCalled();
     expect(h.primeSourceMeta).toHaveBeenCalledExactlyOnceWith("7");
   });
 
@@ -1325,15 +1332,26 @@ describe("approveToolCall", () => {
 });
 
 describe("denyToolCall", () => {
-  it("streams the engine's answer without building a prompt", async () => {
+  it("streams the engine's answer under the prompt the round was opened with", async () => {
+    h.storage.messages.readByThread.mockResolvedValue([
+      { role: "user", content: [attachment("old")] },
+      { role: "assistant", content: [{ type: "text", text: "ok" }] },
+      { role: "user", content: [{ type: "text", text: "go on" }] },
+    ]);
+
     const reply = await h.call(aiController.denyToolCall, VALID.denyToolCall);
 
     expect(reply.status).toBe(200);
     expect(ndjsonFrames(reply.body)).toEqual([END]);
-    expect(h.safeGetToolsPrompt).not.toHaveBeenCalled();
+    // The round's own message has no attachment, so the tools fragment falls back to the
+    // thread's earlier ones, as it did for the send.
+    expect(h.safeGetToolsPrompt.mock.calls.map((c) => [c[1], c[2]])).toEqual([["8", ["old"]]]);
     expect(h.engineInput("denyToolCall")).toEqual({
       ...VALID.denyToolCall,
-      actionArgs: { signal: expect.any(AbortSignal) },
+      actionArgs: {
+        signal: expect.any(AbortSignal),
+        prompt: { mode: "append", text: expect.stringMatching(/^Context:\n/) },
+      },
     });
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
       "ai/deny-tool-call: stream completed after 1 event(s); toolCalls=<none>; chatContext=hit",

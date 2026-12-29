@@ -47,6 +47,7 @@ import {
   getCustomServerNames,
   getChatContextSnapshot,
   getSourceMeta,
+  getRoundAttachmentIds,
   setKnowledgeRoomIds,
   setRoundAttachmentIds,
   setRoundProfileId,
@@ -455,6 +456,24 @@ function buildContextFragment(location: ChatLocation | undefined): string {
     "- When you link to a workspace file, use only a link a tool returned for it (its `url` or `webUrl`), copied verbatim. Never compose a link yourself from a file id or title; if no tool returned a link, name the file without one.",
   );
   return lines.join("\n");
+}
+
+// The prompt fragments of a request that resumes a round (a tool-call approval
+// or denial): the ones the request that opened the round was sent with. A
+// provider that signs its reasoning against the system prompt (Anthropic)
+// refuses the round's earlier reasoning under any other prompt. The tools
+// fragment follows the attachments `primeRoundFromThread` read off the thread,
+// with the same fallback to the thread's earlier ones as `withToolsPrompt`.
+async function withResumedRoundPrompt<T>(body: T): Promise<T> {
+  if (!isObject(body)) {
+    return body;
+  }
+  let attachmentId = getRoundAttachmentIds();
+  if (attachmentId.length === 0) {
+    attachmentId = await historyAttachmentRefIds(body["threadId"]);
+  }
+  const fragment = await safeGetToolsPrompt(toolsAdapter, toolsScopeOf(body), attachmentId);
+  return withContextPrompt(fragment ? appendActionPrompt(body, fragment) : body);
 }
 
 async function withContextPrompt<T>(body: T): Promise<T> {
@@ -1296,7 +1315,9 @@ export const aiController = {
     // round: the document agent tool needs the round's profile and the
     // attachments of the message it answers, resolved from the thread.
     await primeRoundFromThread(req.body);
-    const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
+    const prepared = await withResumedRoundPrompt(
+      await withSourceMetadata(withRequestSignal(res, req.body)),
+    );
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
     const queue = await openRoundQueue(res, req.body, "approveToolCall");
@@ -1348,7 +1369,9 @@ export const aiController = {
     // The reply goes on after the denial, and a document agent it calls needs what it gets after
     // an approval: the round's profile and attachments, resolved from the thread.
     await primeRoundFromThread(req.body);
-    const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
+    const prepared = await withResumedRoundPrompt(
+      await withSourceMetadata(withRequestSignal(res, req.body)),
+    );
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
     const queue = await openRoundQueue(res, req.body, "denyToolCall");
