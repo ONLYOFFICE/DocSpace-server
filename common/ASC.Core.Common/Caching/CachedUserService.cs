@@ -39,15 +39,18 @@ public class CachedUserService : IUserService
 {
     private readonly EFUserService _service;
     private readonly IFusionCache _cache;
+    private readonly ILogger<CachedUserService> _logger;
 
     private readonly TimeSpan _cacheExpiration;
     private readonly TimeSpan _photoExpiration;
 
     public CachedUserService(
         EFUserService service,
-        IFusionCacheProvider cacheProvider)
+        IFusionCacheProvider cacheProvider,
+        ILogger<CachedUserService> logger)
     {
         _service = service;
+        _logger = logger;
         _cache = cacheProvider.GetMemoryCache();
         _cacheExpiration = TimeSpan.FromMinutes(20);
         _photoExpiration = TimeSpan.FromMinutes(10);
@@ -330,28 +333,49 @@ public class CachedUserService : IUserService
         return r;
     }
 
-    public async Task SaveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    public Task SaveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
     {
-        try
-        {
-            await _service.SaveUserGroupRefsAsync(tenant, userIds, groupId);
-        }
-        finally
-        {
-            await ResetGroupRefsOfUsersAsync(tenant, userIds);
-        }
+        return WriteThenResetAsync(
+            () => _service.SaveUserGroupRefsAsync(tenant, userIds, groupId),
+            () => ResetGroupRefsOfUsersAsync(tenant, userIds),
+            e => _logger.WarningResetAfterFailedWrite(e));
     }
 
-    public async Task RemoveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    public Task RemoveUserGroupRefsAsync(int tenant, IReadOnlyCollection<Guid> userIds, Guid groupId)
+    {
+        return WriteThenResetAsync(
+            () => _service.RemoveUserGroupRefsAsync(tenant, userIds, groupId),
+            () => ResetGroupRefsOfUsersAsync(tenant, userIds),
+            e => _logger.WarningResetAfterFailedWrite(e));
+    }
+
+    /// <summary>
+    /// Runs a bulk write of memberships and resets what the cache keeps of them, also after a write that failed: the
+    /// batches written before the failed one stay. A reset that fails after a failed write is reported to
+    /// <paramref name="resetFailed"/> and the failure of the write reaches the caller; one that fails after a write
+    /// that took effect is thrown, since the cache may still hold the old memberships.
+    /// </summary>
+    internal static async Task WriteThenResetAsync(Func<Task> writeAsync, Func<Task> resetAsync, Action<Exception> resetFailed)
     {
         try
         {
-            await _service.RemoveUserGroupRefsAsync(tenant, userIds, groupId);
+            await writeAsync();
         }
-        finally
+        catch
         {
-            await ResetGroupRefsOfUsersAsync(tenant, userIds);
+            try
+            {
+                await resetAsync();
+            }
+            catch (Exception e)
+            {
+                resetFailed(e);
+            }
+
+            throw;
         }
+
+        await resetAsync();
     }
 
     // After a bulk write of memberships, also one that failed: the batches written before a failed one stay, and the

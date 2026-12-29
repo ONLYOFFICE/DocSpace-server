@@ -274,26 +274,44 @@ public class NextcloudWorkspaceMigrator : Migrator
 
     private void DbExtractGroup(string dbFile)
     {
+        foreach (var (name, members) in ReadGroups(dbFile) ?? [])
+        {
+            var group = new MigrationGroup { Info = new GroupInfo { Name = name }, UserKeys = [] };
+            group.UserKeys.UnionWith(members);
+            MigrationInfo.Groups.Add(name, group);
+        }
+    }
+
+    /// <summary>
+    /// The groups of a dump with the users of each, by the name of the group; null when the dump has no data for the
+    /// groups. A dump can break a statement off, and the reader leaves such a statement out: without the statement of
+    /// the users the groups come without users, and a user of a group that is not listed is left out.
+    /// </summary>
+    internal static Dictionary<string, List<string>> ReadGroups(string dbFile)
+    {
         var groupList = NextcloudDumpReader.ReadRows(dbFile, "oc_groups", values => values);
         if (groupList == null)
         {
-            return;
+            return null;
         }
+
+        var groups = new Dictionary<string, List<string>>();
 
         foreach (var g in groupList)
         {
-            var group = new MigrationGroup { Info = new GroupInfo(), UserKeys = [] };
-            group.Info.Name = g[0];
-            MigrationInfo.Groups.Add(group.Info.Name, group);
+            groups.Add(g[0], []);
         }
 
         var usersInGroups = NextcloudDumpReader.ReadRows(dbFile, "oc_group_user", values => values);
-        foreach (var user in usersInGroups)
+        foreach (var user in usersInGroups ?? [])
         {
-            var userGroupGid = user[0];
-            var userUid = user[^1];
-            MigrationInfo.Groups[userGroupGid].UserKeys.Add(userUid);
+            if (groups.TryGetValue(user[0], out var members))
+            {
+                members.Add(user[^1]);
+            }
         }
+
+        return groups;
     }
 
     private Dictionary<string, MigrationUser> DbExtractUser(string dbFile)
@@ -409,19 +427,19 @@ public class NextcloudWorkspaceMigrator : Migrator
         var filesById = new Dictionary<int, NCFileCache>();
 
         // One pass reads the rows of every user, so a row that cannot be read is left out and counted for the log of
-        // the import: thrown here, it would stop the import of each user that has files.
-        var skipped = 0;
+        // the import: thrown here, it would stop the import of each user that has files. Such a row comes back as a
+        // mark instead of being counted where it is read: the returned rows are those of the complete statements only,
+        // so the rows of a statement the dump breaks off are not in the count.
+        var unreadableFile = Tuple.Create<string, NCFileCache>(null, null);
+        var unreadableShare = Tuple.Create<NCFileCache, NCShare>(null, null);
 
-        // the returned rows are those of the complete statements only
         var fileRows = NextcloudDumpReader.ReadRows(dbFile, "oc_filecache", values =>
         {
             // a row with too few values cannot say whose file it is: it is counted, before the rows of other storages
             // are left out
             if (values.Length < 3)
             {
-                skipped++;
-
-                return null;
+                return unreadableFile;
             }
 
             if (!storages.Contains(values[1]))
@@ -431,17 +449,15 @@ public class NextcloudWorkspaceMigrator : Migrator
 
             if (!int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var fileId))
             {
-                skipped++;
-
-                return null;
+                return unreadableFile;
             }
 
             return Tuple.Create(values[1], new NCFileCache { FileId = fileId, Path = values[2], Share = [] });
-        });
+        }) ?? [];
 
-        Report("oc_filecache");
+        Report("oc_filecache", fileRows.RemoveAll(r => r == unreadableFile));
 
-        foreach (var (storage, file) in fileRows ?? [])
+        foreach (var (storage, file) in fileRows)
         {
             if (!filesByStorage.TryGetValue(storage, out var files))
             {
@@ -459,33 +475,29 @@ public class NextcloudWorkspaceMigrator : Migrator
                 || !int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
                 || !int.TryParse(values[12], NumberStyles.Integer, CultureInfo.InvariantCulture, out var permissions))
             {
-                skipped++;
-
-                return null;
+                return unreadableShare;
             }
 
             return filesById.TryGetValue(fileId, out var file)
                 ? Tuple.Create(file, new NCShare { Id = id, ShareWith = values[2], Premissions = permissions })
                 : null;
-        });
+        }) ?? [];
 
-        Report("oc_share");
+        Report("oc_share", shareRows.RemoveAll(r => r == unreadableShare));
 
-        foreach (var (file, share) in shareRows ?? [])
+        foreach (var (file, share) in shareRows)
         {
             file.Share.Add(share);
         }
 
         return filesByStorage;
 
-        void Report(string table)
+        void Report(string table, int skipped)
         {
             if (skipped > 0)
             {
                 rowsSkipped?.Invoke(table, skipped);
             }
-
-            skipped = 0;
         }
     }
 

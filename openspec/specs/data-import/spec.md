@@ -159,9 +159,10 @@ without a file of the right extension SHALL fail the job and list the uploaded f
 
 #### Scenario: Nextcloud dump with rows that cannot be read
 
-- **WHEN** the file table of the dump holds a row with too few values or with an id that is not a number
+- **WHEN** the file table of the dump holds a row with too few values, or a row of a user's storage with an id that is not a number
 - **THEN** that row is left out, the files of the other rows are listed, and the log of the import says how many rows of the table were skipped
-- **AND** an `INSERT` the dump breaks off before its `;` is left out whole, without a line in the log, and the statements after it are read
+- **AND** an `INSERT` the dump breaks off before its `;` is left out whole, without a line in the log and with none of its rows in that count, and the statements after it are read
+- **AND** when the `INSERT` with the users of the groups is left out, the groups are listed without users, and a membership in a group whose own `INSERT` was left out is dropped
 
 #### Scenario: Nextcloud archive without a folder around the backup
 

@@ -153,7 +153,7 @@ public class FileMarker(
                 await ExecMarkAsNewAsync(file, [.. chain], [], obj.CurrentAccountId, socketManager);
             },
             e => logger.ErrorExecMarkFileAsNew(e),
-            left => logger.WarningMarkFilesAsNewCancelled(left, obj.FileEntryIds.Count),
+            (left, inWork) => logger.WarningMarkFilesAsNewCancelled(left, obj.FileEntryIds.Count, inWork),
             cancellationToken);
     }
 
@@ -162,14 +162,18 @@ public class FileMarker(
     /// a file that cannot be marked costs its own mark: either failure is reported and the walk goes on. A file that
     /// the read of its part does not return (deleted before the read) gets no mark. Only the cancellation of the task
     /// ends the walk: it is looked at before each part and each file, and what a step throws once the task is
-    /// cancelled reaches the caller, after <paramref name="cancelled"/> was told how many files had not had their turn.
+    /// cancelled reaches the caller, after <paramref name="cancelled"/> was told how many files had not had their turn
+    /// and whether the marking of one file was interrupted (1 or 0): that file may have a part of its marks.
     /// A cancellation a dependency raises by itself, a timeout of a request for one, is a failure like the others.
     /// </summary>
     internal static async Task MarkInPartsAsync<T>(IReadOnlyList<T> fileIds, int partSize, Func<T[], Task<Dictionary<T, File<T>>>> readAsync,
-        Func<File<T>, Task> markAsync, Action<Exception> failed, Action<int> cancelled, CancellationToken cancellationToken)
+        Func<File<T>, Task> markAsync, Action<Exception> failed, Action<int, int> cancelled, CancellationToken cancellationToken)
     {
         // the files whose turn is over: marked, failed, or not returned by the read of their part
         var done = 0;
+
+        // 1 while a file is being marked
+        var inWork = 0;
 
         try
         {
@@ -202,6 +206,8 @@ public class FileMarker(
 
                     cancellationToken.ThrowIfCancellationRequested();
 
+                    inWork = 1;
+
                     try
                     {
                         await markAsync(file);
@@ -211,13 +217,14 @@ public class FileMarker(
                         failed(e);
                     }
 
+                    inWork = 0;
                     done++;
                 }
             }
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            cancelled(fileIds.Count - done);
+            cancelled(fileIds.Count - done - inWork, inWork);
 
             throw;
         }

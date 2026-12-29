@@ -407,12 +407,13 @@ public class BatchDeleteTests(
     }
 
     /// <summary>
-    /// A file somebody else moves while the batch is being written is not taken for a moved one: the batch gives way,
-    /// the files go one by one, and the counters of the folders match what is in them. The other move is played by a
-    /// transaction of the test, which holds the row until the deletion waits for it.
+    /// A file somebody else moves to another folder while the batch is being written is not taken for a moved one and
+    /// is not sent to the trash from the folder it is in now: the batch gives way, the files still in their folder go
+    /// one by one, the operation reports the moved one as not found, and the counters of the folders match what is in
+    /// them. The other move is played by a transaction of the test, which holds the row until the deletion waits for it.
     /// </summary>
     [Fact]
-    public async Task DeleteBatchItems_FileMovedByAnotherWriteMeanwhile_CountersMatchTheContents()
+    public async Task DeleteBatchItems_FileMovedByAnotherWriteMeanwhile_StaysWhereItWasMovedAndCountersMatchTheContents()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
@@ -450,14 +451,16 @@ public class BatchDeleteTests(
             await transaction.CommitAsync(TestContext.Current.CancellationToken);
         }
 
-        (await WaitForBatchDelete(results)).Error.Should().BeNullOrEmpty();
+        (await WaitForBatchDelete(results)).Error.Should().Be("The required file was not found");
 
         // Assert
         var trash = (await _foldersApi.GetTrashFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
-        trash.Files.OfType<FileDto>().Select(f => f.Id).Should().BeEquivalentTo(fileIds);
+        trash.Files.OfType<FileDto>().Select(f => f.Id).Should().BeEquivalentTo(fileIds[..^1]);
+        var moved = (await _foldersApi.GetFolderByFolderIdAsync(other.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        moved.Files.OfType<FileDto>().Select(f => f.Id).Should().Equal(fileIds[^1]);
         (await _foldersApi.GetFolderInfoAsync(source.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
-        (await _foldersApi.GetFolderInfoAsync(other.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
-        (await _foldersApi.GetFolderInfoAsync(room.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(0);
+        (await _foldersApi.GetFolderInfoAsync(other.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(1);
+        (await _foldersApi.GetFolderInfoAsync(room.Id, TestContext.Current.CancellationToken)).Response.FilesCount.Should().Be(1);
     }
 
     /// <summary>The space of the file contents as it is stored: the row of the portal and the rows of the accounts.</summary>

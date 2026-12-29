@@ -342,10 +342,22 @@ public interface IFileDao<T>
     ///   Files whose parent no longer matches the given snapshot, and files inside a form filling room, are left
     ///   untouched. So is the whole batch when somebody moves one of its files meanwhile. The caller leaves out what
     ///   needs more work than that: a form, a file of an AI room, a file of My documents somebody opened by a link.
+    ///   A failure does not say that nothing was moved: the answer of the commit can be lost, so the caller reads the
+    ///   files again before it sends one a second time.
     /// </summary>
     Task<IEnumerable<T>> MoveFilesToTrashAsync(IEnumerable<T> fileIds, T trashId, IEnumerable<T> fromParentIds, bool fromRooms)
     {
         throw new NotSupportedException();
+    }
+
+    /// <summary>
+    ///   Tells the search index that files are in the trash now. <see cref="MoveFilesToTrashAsync"/> does it for the
+    ///   files it answers for; this is for files a caller found in the trash without such an answer (a move that
+    ///   failed after it took effect). A storage that keeps no index entry of a file does nothing.
+    /// </summary>
+    Task PublishMovedToTrashAsync(IEnumerable<T> fileIds)
+    {
+        return Task.CompletedTask;
     }
 
     /// <summary>

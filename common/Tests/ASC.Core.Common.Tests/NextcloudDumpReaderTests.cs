@@ -130,6 +130,81 @@ public sealed class NextcloudDumpReaderTests : IDisposable
     }
 
     /// <summary>
+    /// A statement the dump breaks off is left out whole, the rows of it that cannot be read too: the count for the
+    /// log of the import is of the rows of the statements that were read.
+    /// </summary>
+    [Fact]
+    public void ReadFiles_UnreadableRowsOfAStatementTheDumpBreaksOff_AreNotCounted()
+    {
+        File.WriteAllText(_path,
+            "INSERT INTO `oc_filecache` VALUES (1,7,'files'),(2,7,'files/a.txt');\n" +
+            "INSERT INTO `oc_filecache` VALUES\n(8,7),\n('x',7,'files/broken'),\nUNLOCK TABLES;\n" +
+            "INSERT INTO `oc_share` VALUES\n(7,0,'short'),\nUNLOCK TABLES;\n");
+        var skipped = new Dictionary<string, int>();
+
+        var files = NextcloudWorkspaceMigrator.ReadFiles(_path, ["7"], skipped.Add);
+
+        files["7"].Select(f => f.Path).Should().Equal("files", "files/a.txt");
+        skipped.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ReadGroups_GroupsWithTheirUsers_AreRead()
+    {
+        File.WriteAllText(_path,
+            "INSERT INTO `oc_groups` VALUES ('admin','Admins'),('staff','Staff');\n" +
+            "INSERT INTO `oc_group_user` VALUES ('admin','anna'),('staff','anna'),('staff','boris');\n");
+
+        var groups = NextcloudWorkspaceMigrator.ReadGroups(_path);
+
+        groups.Keys.Should().Equal("admin", "staff");
+        groups["admin"].Should().Equal("anna");
+        groups["staff"].Should().Equal("anna", "boris");
+    }
+
+    /// <summary>
+    /// The statement with the users of the groups is broken off, or the dump has none: the groups come without
+    /// users, and the parse goes on.
+    /// </summary>
+    [Theory]
+    [InlineData("INSERT INTO `oc_group_user` VALUES\n('admin','anna'),\nUNLOCK TABLES;\n")]
+    [InlineData("")]
+    public void ReadGroups_NoReadableUsersOfTheGroups_GroupsComeWithoutUsers(string usersOfGroups)
+    {
+        File.WriteAllText(_path, "INSERT INTO `oc_groups` VALUES ('admin','Admins');\n" + usersOfGroups);
+
+        var groups = NextcloudWorkspaceMigrator.ReadGroups(_path);
+
+        groups.Should().ContainKey("admin").WhoseValue.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The dump broke off the statement that lists a group: a user of that group is left out, and the users of the
+    /// groups that were read are kept.
+    /// </summary>
+    [Fact]
+    public void ReadGroups_UserOfAGroupTheDumpDoesNotList_IsLeftOut()
+    {
+        File.WriteAllText(_path,
+            "INSERT INTO `oc_groups` VALUES ('admin','Admins');\n" +
+            "INSERT INTO `oc_groups` VALUES\n('staff','Staff'),\nUNLOCK TABLES;\n" +
+            "INSERT INTO `oc_group_user` VALUES ('staff','boris'),('admin','anna');\n");
+
+        var groups = NextcloudWorkspaceMigrator.ReadGroups(_path);
+
+        groups.Keys.Should().Equal("admin");
+        groups["admin"].Should().Equal("anna");
+    }
+
+    [Fact]
+    public void ReadGroups_NoDataForTheGroups_IsNull()
+    {
+        File.WriteAllText(_path, "INSERT INTO `oc_group_user` VALUES ('admin','anna');\n");
+
+        NextcloudWorkspaceMigrator.ReadGroups(_path).Should().BeNull();
+    }
+
+    /// <summary>
     /// MySQL keeps the backslash before "%" and "_" outside a pattern: the value holds both characters
     /// (<c>MySqlQuotedTextEscapesTests.MySql_BackslashBeforePercentAndUnderscore_StaysInTheValue</c> asks a server).
     /// </summary>

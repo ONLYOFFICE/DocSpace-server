@@ -177,34 +177,65 @@ public class TrashBatchTests
     }
 
     /// <summary>
-    /// The move of several files to the trash failed after it began, so nobody knows whether it took effect: the files
-    /// are read again. One that is in the trash now is not sent there a second time, one that is still in a folder
-    /// goes by itself, and one that is gone is left alone.
+    /// The move of several files to the trash did not answer for these files, so where they are is read again. One
+    /// that is in the trash now is not sent there a second time, and one still in the folder it was listed in goes by
+    /// itself.
     /// </summary>
     [Fact]
-    public async Task AfterFailure_FilesAreReadAgain_OnlyThoseStillInAFolderGoOneByOne()
+    public async Task Locate_FilesAreReadAgain_OnlyThoseStillInTheirFolderGoOneByOne()
     {
-        const int trash = 9;
-
-        var outcome = await TrashBatch<int>.AfterFailureAsync([1, 2, 3, 4], () => Task.FromResult(new Dictionary<int, int> { [1] = trash, [2] = 5, [3] = trash }), trash, _ => { });
+        var outcome = await TrashBatch<int>.LocateAsync(ListedIn((1, 5), (2, 5), (3, 6)), () => Task.FromResult(new Dictionary<int, int> { [1] = Trash, [2] = 5, [3] = Trash }), Trash, _ => { });
 
         outcome.InTrash.Should().BeEquivalentTo([1, 3]);
         outcome.OneByOne.Should().BeEquivalentTo([2]);
+        outcome.NotFound.Should().BeEmpty();
         outcome.Unknown.Should().BeEmpty();
     }
 
-    /// <summary>The files cannot be read again either: where they are stays unknown, and none of them is moved again.</summary>
+    /// <summary>
+    /// Somebody moved the file to another folder in the meantime. The rights were checked for the folder it was listed
+    /// in, so it does not go to the trash by them: it is not found.
+    /// </summary>
     [Fact]
-    public async Task AfterFailure_TheFilesCannotBeReadAgain_NoneIsMovedAgain()
+    public async Task Locate_FileNowInAnotherFolder_IsNotFoundAndDoesNotGoOneByOne()
+    {
+        var outcome = await TrashBatch<int>.LocateAsync(ListedIn((1, 5), (2, 5)), () => Task.FromResult(new Dictionary<int, int> { [1] = 5, [2] = 6 }), Trash, _ => { });
+
+        outcome.OneByOne.Should().BeEquivalentTo([1]);
+        outcome.NotFound.Should().BeEquivalentTo([2]);
+        outcome.InTrash.Should().BeEmpty();
+    }
+
+    /// <summary>A file the read does not return was deleted for good in the meantime: not found, and not moved.</summary>
+    [Fact]
+    public async Task Locate_FileTheReadDoesNotReturn_IsNotFoundAndDoesNotGoOneByOne()
+    {
+        var outcome = await TrashBatch<int>.LocateAsync(ListedIn((1, 5), (2, 5)), () => Task.FromResult(new Dictionary<int, int> { [1] = 5 }), Trash, _ => { });
+
+        outcome.OneByOne.Should().BeEquivalentTo([1]);
+        outcome.NotFound.Should().BeEquivalentTo([2]);
+    }
+
+    /// <summary>The files cannot be read again either: where they are stays unknown, and none of them is moved.</summary>
+    [Fact]
+    public async Task Locate_TheFilesCannotBeReadAgain_NoneIsMoved()
     {
         List<Exception> failures = [];
 
-        var outcome = await TrashBatch<int>.AfterFailureAsync([1, 2], () => throw new TimeoutException("the database does not answer"), 9, failures.Add);
+        var outcome = await TrashBatch<int>.LocateAsync(ListedIn((1, 5), (2, 5)), () => throw new TimeoutException("the database does not answer"), Trash, failures.Add);
 
         outcome.InTrash.Should().BeEmpty();
         outcome.OneByOne.Should().BeEmpty();
+        outcome.NotFound.Should().BeEmpty();
         outcome.Unknown.Should().BeEquivalentTo([1, 2]);
         failures.Should().ContainSingle().Which.Should().BeOfType<TimeoutException>();
+    }
+
+    private const int Trash = 9;
+
+    private static Dictionary<int, int> ListedIn(params (int File, int Folder)[] files)
+    {
+        return files.ToDictionary(f => f.File, f => f.Folder);
     }
 
     private static TrashBatch<int> NewBatch(int size, List<string> steps)

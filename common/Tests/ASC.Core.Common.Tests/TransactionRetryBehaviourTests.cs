@@ -35,15 +35,18 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// What the execution strategy of the database contexts does with a transaction whose commit fails
-/// (<c>EnableRetryOnFailure</c> with the values of <c>BaseDbContext</c>): it runs the whole delegate again when the
-/// failure is one the provider takes for transient, a commit that timed out among them, and nothing tells it whether
-/// that commit took effect. <c>FileDao.MoveFilesToTrashAsync</c> rests on it: its second attempt looks at where the
-/// files of the first one are (<see cref="FileDao.MovedByAttemptBefore"/>).
+/// (<c>EnableRetryOnFailure</c> with the values of <c>BaseDbContext</c>): it runs the whole delegate again only for a
+/// failure the MySQL provider takes for transient, and nothing tells it whether the commit took effect. A deadlock the
+/// server reports and a <see cref="TimeoutException"/> of .NET are such failures. A failure of the driver with the code
+/// of an expired command timeout (<see cref="MySqlErrorCode.CommandTimeoutExpired"/>), and one without a code of the
+/// server over a broken stream, are not: the delegate is not run again and the failure reaches the caller. So
+/// <c>FileDao.MoveFilesToTrashAsync</c> does not count on a second attempt after such a commit: the delete operation
+/// reads the files again when the move fails (<c>TrashBatch.LocateAsync</c>).
 /// </summary>
 public class TransactionRetryBehaviourTests
 {
     [Fact]
-    public async Task ExecuteAsync_CommitTimesOut_TheWholeTransactionIsRunAgain()
+    public async Task ExecuteAsync_CommitThrowsATimeoutExceptionOfDotNet_TheWholeTransactionIsRunAgain()
     {
         var commit = new FailingCommit(new TimeoutException("the commit gave no answer"));
         var attempts = 0;
@@ -52,6 +55,42 @@ public class TransactionRetryBehaviourTests
 
         attempts.Should().Be(2);
         commit.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CommitThrowsADeadlockOfTheServer_TheWholeTransactionIsRunAgain()
+    {
+        var commit = new FailingCommit(DriverFailure(MySqlErrorCode.LockDeadlock, "Deadlock found when trying to get lock; try restarting transaction"));
+        var attempts = 0;
+
+        await RunAsync(commit, () => attempts++);
+
+        attempts.Should().Be(2);
+        commit.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CommitThrowsTheExpiredCommandTimeoutOfTheDriver_IsNotRunAgain()
+    {
+        var commit = new FailingCommit(DriverFailure(MySqlErrorCode.CommandTimeoutExpired, "The Command Timeout expired before the operation completed."));
+        var attempts = 0;
+
+        var run = () => RunAsync(commit, () => attempts++);
+
+        (await run.Should().ThrowAsync<MySqlException>()).Which.ErrorCode.Should().Be(MySqlErrorCode.CommandTimeoutExpired);
+        attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CommitThrowsADriverFailureOverABrokenStream_IsNotRunAgain()
+    {
+        var commit = new FailingCommit(DriverFailure("Failed to read the result set.", new IOException("Unable to read data from the transport connection")));
+        var attempts = 0;
+
+        var run = () => RunAsync(commit, () => attempts++);
+
+        (await run.Should().ThrowAsync<MySqlException>()).Which.InnerException.Should().BeOfType<IOException>();
+        attempts.Should().Be(1);
     }
 
     [Fact]
@@ -64,6 +103,13 @@ public class TransactionRetryBehaviourTests
 
         await run.Should().ThrowAsync<InvalidOperationException>();
         attempts.Should().Be(1);
+    }
+
+    // the driver keeps the constructors of its exception to itself: an instance is made as the driver makes it, from a
+    // code or a message with the failure under it
+    private static MySqlException DriverFailure(params object[] arguments)
+    {
+        return (MySqlException)Activator.CreateInstance(typeof(MySqlException), BindingFlags.Instance | BindingFlags.NonPublic, null, arguments, null)!;
     }
 
     // as the product code does it: the strategy of one context runs a delegate that opens a context and a transaction of its own

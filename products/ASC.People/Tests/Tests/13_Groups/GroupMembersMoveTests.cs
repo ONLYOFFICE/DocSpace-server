@@ -118,8 +118,8 @@ public class GroupMembersMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     /// <summary>
-    /// The same with such a group as the source: its members are every account of the type on the portal, and the
-    /// call is not refused after it has begun: they are in the target when it returns.
+    /// The same with such a group as the source, whose members are the accounts of the type: the call is not refused
+    /// after it has begun, and the account of the type that this test invited is in the target when it returns.
     /// </summary>
     [Fact]
     public async Task MoveMembersTo_TheGroupOfAnAccountTypeAsSource_IsNotRefusedHalfWay()

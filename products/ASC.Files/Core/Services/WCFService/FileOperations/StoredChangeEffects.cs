@@ -44,8 +44,8 @@ internal static class StoredChangeEffects
     /// passed to <paramref name="failed"/> and the ones after it still run, since the change is stored whatever
     /// happens to them. The failure of the audit record is returned as well, for the operation to report it as the
     /// path of a single entry does. The effects take no cancellation token, so a cancellation one of them throws is
-    /// its own failure and is treated like any other. The delete operation looks at its own token between the parts of
-    /// its files (before each hand-over to the trash and before each part it deletes for good), not after this call.
+    /// its own failure and is treated like any other. The delete operation looks at its own token itself, not after
+    /// this call.
     /// </summary>
     /// <param name="audit">Writes the audit record, or null when the operation writes none.</param>
     /// <param name="bestEffort">The notifications, in the order to send them.</param>

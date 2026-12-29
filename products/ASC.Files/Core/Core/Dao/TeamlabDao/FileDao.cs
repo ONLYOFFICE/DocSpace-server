@@ -2084,17 +2084,10 @@ internal class FileDao(
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tx = await context.Database.BeginTransactionAsync();
 
+            // An attempt the execution strategy runs again chooses again: the files are read as they are now. The
+            // caller reads the files this call does not answer for again, so one an attempt before has moved is found
+            // in the trash there (TrashBatch.LocateAsync).
             var rows = await context.DbFilesByIdsAsync(tenantId, ids).ToListAsync();
-
-            // the attempt before has committed and only its answer was lost: nothing is moved again, and the answer is
-            // the files of that attempt that are still in the trash
-            var movedBefore = MovedByAttemptBefore(movedIds, rows.Select(r => (r.Id, r.ParentId)), trashId);
-            if (movedBefore.Count > 0)
-            {
-                movedIds = movedBefore;
-
-                return;
-            }
 
             var movedFiles = rows.Where(r => parents.Contains(r.ParentId)).ToList();
             movedIds = movedFiles.Select(f => f.Id).Distinct().ToList();
@@ -2159,47 +2152,24 @@ internal class FileDao(
             await tx.CommitAsync();
         });
 
-        foreach (var movedId in movedIds)
-        {
-            await PublishFileEventAsync(new FileIndexIntegrationEvent(userId, tenantId)
-            {
-                FileId = movedId,
-                Action = FileIndexAction.UpdateFolders
-            }, movedId);
-        }
+        await PublishMovedToTrashAsync(movedIds);
 
         return movedIds;
     }
 
-    /// <summary>
-    /// The files an attempt of <see cref="MoveFilesToTrashAsync"/> chose that are in the trash when the next attempt
-    /// starts; none when no attempt chose any. The transaction is run again when its commit times out, also when the
-    /// commit took effect (<c>TransactionRetryBehaviourTests</c>); the files have left their folders then, and a new
-    /// choice would find none and answer that nothing was moved. The transaction moves all the files it chose or none,
-    /// so one of them in the trash says that it took effect: the answer is the chosen files that are still there, and
-    /// one that has left the trash since (restored, deleted for good) is not in it and is not moved again. Files
-    /// somebody else sent to the trash between two attempts read the same.
-    /// </summary>
-    internal static List<int> MovedByAttemptBefore(IReadOnlyCollection<int> chosenIds, IEnumerable<(int Id, int ParentId)> rows, int trashId)
+    public async Task PublishMovedToTrashAsync(IEnumerable<int> fileIds)
     {
-        if (chosenIds is not { Count: > 0 })
-        {
-            return [];
-        }
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var userId = _authContext.CurrentAccount.ID;
 
-        // a file has a row for each of its versions, and all of them are moved together
-        var inTrash = new HashSet<int>();
-        var elsewhere = new HashSet<int>();
-
-        foreach (var (id, parentId) in rows)
+        foreach (var fileId in fileIds)
         {
-            if (chosenIds.Contains(id))
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(userId, tenantId)
             {
-                (parentId == trashId ? inTrash : elsewhere).Add(id);
-            }
+                FileId = fileId,
+                Action = FileIndexAction.UpdateFolders
+            }, fileId);
         }
-
-        return [.. chosenIds.Where(id => inTrash.Contains(id) && !elsewhere.Contains(id))];
     }
 
     public async Task<IEnumerable<string>> GetExistingTitlesAsync(int parentId, IEnumerable<string> titles)

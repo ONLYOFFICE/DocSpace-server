@@ -463,7 +463,7 @@ public abstract class BaseIndexer<T>(Client client,
     /// <summary>
     /// What the pipeline extracted for the document <paramref name="known"/> names, read from that document. No
     /// extraction when the document cannot give it: a failed read is logged and costs one more parse; a cancelled
-    /// one ends the call that indexes. The answer is read no further than <see cref="ExtractedContentMemo.MaxReadExtraction"/>.
+    /// one ends the call that indexes. The read of the answer stops one byte past <see cref="ExtractedContentMemo.MaxReadExtraction"/>.
     /// </summary>
     private async Task<ExtractionRead> ReadExtractionAsync(string indexName, KnownContent known)
     {

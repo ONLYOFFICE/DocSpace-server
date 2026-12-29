@@ -79,7 +79,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
-        List<int> left = [];
+        List<(int Untouched, int InWork)> left = [];
 
         await FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
             part => part.Contains(3) ? throw new InvalidOperationException("the database does not answer") : Task.FromResult(part.ToDictionary(id => id, NewFile)),
@@ -90,7 +90,7 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
-            left.Add,
+            (untouched, inWork) => left.Add((untouched, inWork)),
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(1, 2, 5);
@@ -103,7 +103,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
-        List<int> left = [];
+        List<(int Untouched, int InWork)> left = [];
 
         await FileMarker.MarkInPartsAsync<int>([1, 2, 3], 2,
             part => Task.FromResult(part.ToDictionary(id => id, NewFile)),
@@ -119,7 +119,7 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
-            left.Add,
+            (untouched, inWork) => left.Add((untouched, inWork)),
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(2, 3);
@@ -137,7 +137,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
-        List<int> left = [];
+        List<(int Untouched, int InWork)> left = [];
         using var cancellation = new CancellationTokenSource();
 
         var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
@@ -164,13 +164,15 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
-            left.Add,
+            (untouched, inWork) => left.Add((untouched, inWork)),
             cancellation.Token);
 
         await walk.Should().ThrowAsync<OperationCanceledException>();
         marked.Should().Equal(1, 2);
         failures.Should().BeEmpty();
-        left.Should().Equal(3);
+
+        // the read of a part gave its files no mark; a file whose marking was interrupted may have a part of its marks
+        left.Should().Equal(whileReading ? (3, 0) : (2, 1));
     }
 
     /// <summary>
@@ -182,7 +184,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
-        List<int> left = [];
+        List<(int Untouched, int InWork)> left = [];
         using var cancellation = new CancellationTokenSource();
 
         var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
@@ -199,13 +201,13 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
-            left.Add,
+            (untouched, inWork) => left.Add((untouched, inWork)),
             cancellation.Token);
 
         await walk.Should().ThrowAsync<OperationCanceledException>();
         marked.Should().Equal(1, 2, 3);
         failures.Should().BeEmpty();
-        left.Should().Equal(2);
+        left.Should().Equal((2, 0));
     }
 
     /// <summary>
@@ -219,7 +221,7 @@ public class FileMarkerSharedTaskTests
     {
         List<int> marked = [];
         List<Exception> failures = [];
-        List<int> left = [];
+        List<(int Untouched, int InWork)> left = [];
 
         await FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
             part => whileReading && part.Contains(3) ? throw new TaskCanceledException("the request timed out") : Task.FromResult(part.ToDictionary(id => id, NewFile)),
@@ -235,7 +237,7 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             failures.Add,
-            left.Add,
+            (untouched, inWork) => left.Add((untouched, inWork)),
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(whileReading ? [1, 2, 5] : [1, 2, 4, 5]);
@@ -256,10 +258,47 @@ public class FileMarkerSharedTaskTests
                 return Task.CompletedTask;
             },
             _ => { },
-            _ => { },
+            (_, _) => { },
             TestContext.Current.CancellationToken);
 
         marked.Should().Equal(1, 3);
+    }
+
+    /// <summary>
+    /// The files of a part that could not be read, and a file its read did not return, have had their turn: a
+    /// cancellation after them does not count them among the files that got no mark because of it.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarkInParts_TaskCancelledAfterFilesThatGotNoMark_CountsOnlyTheFilesNotReached(bool partNotRead)
+    {
+        List<int> marked = [];
+        List<(int Untouched, int InWork)> left = [];
+        using var cancellation = new CancellationTokenSource();
+
+        var walk = () => FileMarker.MarkInPartsAsync<int>([1, 2, 3, 4, 5], 2,
+            part => partNotRead && part.Contains(1)
+                ? throw new InvalidOperationException("the database does not answer")
+                : Task.FromResult(part.Where(id => id != 1).ToDictionary(id => id, NewFile)),
+            file =>
+            {
+                marked.Add(file.Id);
+
+                if (file.Id == 3)
+                {
+                    cancellation.Cancel();
+                }
+
+                return Task.CompletedTask;
+            },
+            _ => { },
+            (untouched, inWork) => left.Add((untouched, inWork)),
+            cancellation.Token);
+
+        await walk.Should().ThrowAsync<OperationCanceledException>();
+        marked.Should().Equal(partNotRead ? [3] : [2, 3]);
+        left.Should().Equal((2, 0));
     }
 
     private static File<int> NewFile(int id)
