@@ -234,7 +234,8 @@ public class RoomNewItemsSemanticsTests(
 
         // Assert
         await _filesClient.Authenticate(member);
-        var titles = await PollNewsTitles(room.Id, t => t.Contains("Autotest News Multi File 3.docx"));
+        // several threads work on the marks, so the mark of the last file may be there before those of the others
+        var titles = await PollNewsTitles(room.Id, t => t.Count >= 3);
         titles.Should().Contain(["Autotest News Multi File 1.docx", "Autotest News Multi File 2.docx", "Autotest News Multi File 3.docx"]);
     }
 

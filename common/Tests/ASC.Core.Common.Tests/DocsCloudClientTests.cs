@@ -41,6 +41,8 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class DocsCloudClientTests
 {
+    private const string PlainText = "text/plain; charset=utf-8";
+
     private const string PortalId = "portal-1";
     private const string NotFoundMessage = "DocsCloud resource not found";
 
@@ -175,10 +177,198 @@ public class DocsCloudClientTests
     }
 
     /// <summary>
+    /// The configuration carries values the portal admin chose, and DocsCloud is the one that knows some of their
+    /// bounds (the maximum of a converter limit). Its 400 to the update is therefore a mistake of the caller: 400
+    /// with the answer of DocsCloud as the reason, no stack trace, no retry.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_RefusedByDocsCloud_IsReportedAsBadRequest()
+    {
+        // The answer of DocsCloud to a limit above its maximum, as it is: plain text, not JSON.
+        const string reason = "converter.maxDownloadBytes must be between 1 and 524288000 bytes";
+        var (client, handler) = CreateDocsCloudClient(_ => StubResponse.Of(HttpStatusCode.BadRequest, reason, PlainText));
+        var logger = new RecordingLogger<CustomExceptionHandler>();
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig
+        {
+            Converter = new DocsCloudConverterConfig { MaxDownloadBytes = 629145600 }
+        }), logger);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Be($"Docs Connect refused the configuration: {reason}");
+        response.Error.Stack.Should().BeNull();
+        handler.CallCount.Should().Be(1);
+
+        // A value the caller chose and DocsCloud refused is the caller's mistake: an information entry, no warning.
+        logger.Information.Should().ContainSingle().Which.Should().Contain(reason);
+        logger.Warnings.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The answer of DocsCloud is shown to the caller of the API, so only its first 512 characters are.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_RefusedWithLongAnswer_ShowsItsFirst512Characters()
+    {
+        const string prefix = "Docs Connect refused the configuration: ";
+        var answer = new string('a', 512) + new string('b', 100);
+        var (client, _) = CreateDocsCloudClient(_ => StubResponse.Of(HttpStatusCode.BadRequest, answer, PlainText));
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Be(prefix + new string('a', 512));
+    }
+
+    /// <summary>
+    /// Only the plain text DocsCloud writes for a refused value is shown to the caller. A 400 with another body (the
+    /// problem details of a request it could not bind, a page of a proxy, nothing) is still a 400, but its body names
+    /// types and hosts the caller has no use for, so the reason is left out.
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "71310")]
+    [InlineData("""{"type":"https://tools.ietf.org/html/rfc7231#section-6.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"$.converter.maxDownloadBytes":["The JSON value could not be converted to System.Nullable`1[System.Int64]."]}}""")]
+    [InlineData("<html><head><title>400 Bad Request</title></head><body>internal-host</body></html>")]
+    [InlineData("\"converter.maxDownloadBytes is wrong\"")]
+    [InlineData("")]
+    public async Task UpdateTenantConfig_RefusedWithoutPlainTextReason_IsReportedWithoutTheAnswer(string answer)
+    {
+        // Sent as text/plain, so it is the look of the body alone that keeps it from the caller.
+        var (client, _) = CreateDocsCloudClient(_ => StubResponse.Of(HttpStatusCode.BadRequest, answer, PlainText));
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Be("Docs Connect refused the configuration");
+        response.Error.Stack.Should().BeNull();
+    }
+
+    /// <summary>
+    /// The reason is shown only when DocsCloud sends it as text/plain. A body of another type, or of none, can be
+    /// plain to look at (a JSON string, a page of a proxy that is no markup) and still not be meant for the caller.
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "71310")]
+    [InlineData("application/json; charset=utf-8", "\"converter.maxDownloadBytes is wrong\"")]
+    [InlineData("application/problem+json; charset=utf-8", "converter.maxDownloadBytes is wrong")]
+    [InlineData("text/html", "400 Bad Request at internal-host")]
+    [InlineData(null, "converter.maxDownloadBytes is wrong")]
+    public async Task UpdateTenantConfig_RefusedWithAnswerOfAnotherContentType_IsReportedWithoutTheAnswer(string? contentType, string answer)
+    {
+        var (client, _) = CreateDocsCloudClient(_ => StubResponse.Of(HttpStatusCode.BadRequest, answer, contentType));
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Be("Docs Connect refused the configuration");
+    }
+
+    /// <summary>
+    /// The answer the caller is not shown is still what tells an operator which field DocsCloud refused, so it is
+    /// written to the log with the request, and only there. Such an answer can be to a body DocsCloud could not read,
+    /// which no value of the caller explains, so the entry is a warning and carries the exception.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_RefusedWithoutPlainTextReason_LogsTheAnswerAsAWarning()
+    {
+        const string answer = """{"title":"One or more validation errors occurred.","status":400,"errors":{"$.converter.maxDownloadBytes":["could not be converted"]}}""";
+        var (client, _) = CreateDocsCloudClient(_ => StubResponse.Of(HttpStatusCode.BadRequest, answer, "application/problem+json; charset=utf-8"));
+        var logger = new RecordingLogger<CustomExceptionHandler>();
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()), logger);
+
+        response.Error!.Message.Should().Be("Docs Connect refused the configuration");
+        logger.Warnings.Should().ContainSingle();
+        logger.WarningExceptions.Should().ContainSingle().Which!.InnerException!.Message.Should().Contain("$.converter.maxDownloadBytes");
+        logger.Information.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The configuration as DocsCloud answers it once the converter limits are set: numbers of bytes, a limit that
+    /// is not set as null, and the IP filter under the lower-case key "ipfilter".
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task GetTenantConfig_ReadsTheConverterLimits()
+    {
+        const string answer = """
+            {"tenantName":"","server":{"isAnonymousSupport":true,"fileSizeLimit":104857600},
+             "security":{"secret":"s","header":"AuthorizationJWT"},"wopi":{"enable":false},
+             "ipfilter":{"rules":[{"address":"*","allowed":true}]},
+             "converter":{"maxDownloadBytes":209715200,
+                          "inputLimits":{"document":104857600,"spreadsheet":314572800,"presentation":null,"diagram":null}}}
+            """;
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, answer));
+
+        var config = await client.GetTenantConfigAsync(PortalId, refresh: true);
+
+        config.Converter.MaxDownloadBytes.Should().Be(209715200);
+        config.Converter.InputLimits.Document.Should().Be(104857600);
+        config.Converter.InputLimits.Spreadsheet.Should().Be(314572800);
+        config.Converter.InputLimits.Presentation.Should().BeNull();
+        config.Converter.InputLimits.Diagram.Should().BeNull();
+        config.IpFilter.Rules.Should().ContainSingle().Which.Address.Should().Be("*");
+    }
+
+    /// <summary>
+    /// A tenant whose converter limits were never set has no section at all: DocsCloud answers "converter": null.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task GetTenantConfig_ConverterNeverSet_IsNull()
+    {
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, """{"tenantName":"","converter":null}"""));
+
+        var config = await client.GetTenantConfigAsync(PortalId, refresh: true);
+
+        config.Converter.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A limit that is not set is left out of the body, it is not sent as null, and so is a section that is not
+    /// set.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_SendsOnlyTheConverterLimitsThatAreSet()
+    {
+        var (client, handler) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, "{}"));
+
+        await client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig
+        {
+            Converter = new DocsCloudConverterConfig
+            {
+                InputLimits = new DocsCloudInputLimitsConfig { Document = 104857600 }
+            }
+        });
+
+        handler.LastRequestBody.Should().Be("""{"converter":{"inputLimits":{"document":104857600}}}""");
+    }
+
+    /// <summary>
+    /// An update without the converter section sends none, and one with an empty section sends it empty.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_WithoutConverterOrWithAnEmptyOne_SendsItThatWay()
+    {
+        var (client, handler) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, "{}"));
+
+        await client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig { Wopi = new DocsCloudWopiConfig { Enable = true } });
+        handler.LastRequestBody.Should().Be("""{"wopi":{"enable":true}}""");
+
+        await client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig { Converter = new DocsCloudConverterConfig() });
+        handler.LastRequestBody.Should().Be("""{"converter":{}}""");
+    }
+
+    /// <summary>
     /// Runs the call the way the API pipeline does: the exception it throws is handed to
     /// <see cref="CustomExceptionHandler"/>, and the response it writes is read back.
     /// </summary>
-    private static async Task<ErrorApiResponse> CallAndHandleAsync<T>(Func<Task<T>> call)
+    private static async Task<ErrorApiResponse> CallAndHandleAsync<T>(Func<Task<T>> call, ILogger<CustomExceptionHandler>? logger = null)
     {
         var exception = await Record.ExceptionAsync(call);
 
@@ -187,7 +377,7 @@ public class DocsCloudClientTests
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
 
-        var handled = await new CustomExceptionHandler(NullLogger<CustomExceptionHandler>.Instance)
+        var handled = await new CustomExceptionHandler(logger ?? NullLogger<CustomExceptionHandler>.Instance)
             .TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
 
         handled.Should().BeTrue();

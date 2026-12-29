@@ -46,7 +46,8 @@ public class WorkContext(IConfiguration configuration,
     NotifyServiceSender notifyServiceSender,
     TelegramSender notifyTelegramSender,
     PushSender notifyPushSender,
-    NotifyDeduplicationService notifyDeduplicationService)
+    NotifyDeduplicationService notifyDeduplicationService,
+    ILogger<WorkContext> logger)
 {
     private static readonly Lock _syncRoot = new();
     private readonly DuplicateMessageInterceptor _duplicateMessageInterceptor = new(notifyDeduplicationService);
@@ -115,7 +116,18 @@ public class WorkContext(IConfiguration configuration,
 
             notifyContext.RegisterSender(dispatchEngine, Constants.NotifyEMailSenderSysName, new EmailSenderSink(emailSender));
             notifyContext.RegisterSender(dispatchEngine, Constants.NotifyTelegramSenderSysName, new TelegramSenderSink(telegramSender));
-            notifyContext.RegisterSender(dispatchEngine, Constants.NotifyPushSenderSysName, new PushSenderSink(pushSender));
+
+            // Without the keys every push message failed on its own, with an exception and a line in the log: a room event
+            // sends one to each member. Notices for a sender that is not registered are dropped before they are built. The
+            // "log" postman sends nothing and only writes the messages down, push ones included.
+            if (new FirebaseApiKey(configuration).IsConfigured || "log".Equals(postman, StringComparison.InvariantCultureIgnoreCase))
+            {
+                notifyContext.RegisterSender(dispatchEngine, Constants.NotifyPushSenderSysName, new PushSenderSink(pushSender));
+            }
+            else
+            {
+                logger.InformationPushSenderOff();
+            }
 
             notifyEngine.AddAction<NotifyTransferRequest>();
 

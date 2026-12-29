@@ -137,6 +137,15 @@ public class FolderContentDtoHelper(
     }
 
     /// <summary>
+    /// Reads what the listings of the given folders ask about the folders themselves with one read per kind, before
+    /// they are listed one after another (<see cref="FileStorageService.PrefetchListedFoldersAsync"/>).
+    /// </summary>
+    public Task PrefetchListedFoldersAsync(IReadOnlyCollection<int> folderIds)
+    {
+        return fileStorageService.PrefetchListedFoldersAsync(folderIds);
+    }
+
+    /// <summary>
     /// The access check of an entry asks for the chain of its parent. The entries of a folder share one parent, whose
     /// chain the request has read by now; the entries of a search through the subfolders lie in many folders, and their
     /// chains are read here with one query instead of one per folder.

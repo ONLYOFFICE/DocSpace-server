@@ -61,7 +61,7 @@ public class FileTrashCountersTests(
         var results = (await _filesApi.DeleteFileAsync(trashed.Id, new DeleteFileRequest { Immediately = false }, true, TestContext.Current.CancellationToken)).Response;
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert

@@ -39,22 +39,23 @@ public class IPRestrictionsService(IPRestrictionsRepository iPRestrictionsReposi
     private const string CacheKey = "iprestrictions";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(5);
 
-    public async Task<List<IPRestriction>> GetAsync(int tenant, string etagFromRequest = null)
+    public async Task<List<IPRestriction>> GetAsync(int tenant)
     {
         var key = CacheKey + tenant;
-        return await fusionCache.GetOrSetAsync<List<IPRestriction>>(key, async (ctx, token) =>
-            {
-                if (!string.IsNullOrEmpty(etagFromRequest) && ctx is { HasStaleValue: true, HasETag: true } && ctx.ETag == etagFromRequest)
-                {
-                    return ctx.NotModified();
-                }
 
-                var result = await iPRestrictionsRepository.GetAsync(tenant, token);
-                var etag = await CalculateEtagAsync(result, token);
-
-                return ctx.Modified(result, etag: etag);
-            },
+        // The list is read from the database whenever its entry has run out. The ETag of a request takes no part in
+        // that: the controller compares it with the list this method returns.
+        return await fusionCache.GetOrSetAsync<List<IPRestriction>>(key, async (_, token) => await iPRestrictionsRepository.GetAsync(tenant, token),
             opt => opt.SetDuration(_timeout).SetFailSafe(true));
+    }
+
+    /// <summary>
+    /// The ETag of a list: it follows the addresses and the administrators-only flag of each, so a list that differs
+    /// in either gets another one.
+    /// </summary>
+    public static string EtagOf(IEnumerable<IPRestriction> restrictions)
+    {
+        return HttpContextExtension.CalculateEtag(restrictions.Select(r => $"{r.Ip}|{r.ForAdmin}"));
     }
 
     public async Task<IEnumerable<IpRestrictionBase>> SaveAsync(IEnumerable<IpRestrictionBase> ips, int tenant)
@@ -62,22 +63,5 @@ public class IPRestrictionsService(IPRestrictionsRepository iPRestrictionsReposi
         var restrictions = await iPRestrictionsRepository.SaveAsync(ips, tenant);
         await fusionCache.RemoveAsync(CacheKey + tenant);
         return restrictions;
-    }
-
-    public async Task<string> CalculateEtagAsync(IEnumerable<IpRestrictionBase> ips, CancellationToken token = default)
-    {
-        using var md5 = MD5.Create();
-        using var memoryStream = new MemoryStream();
-
-        foreach (var restriction in ips)
-        {
-            var ip = IPAddress.Parse(restriction.Ip);
-            var ipBytes = ip.GetAddressBytes();
-            await memoryStream.WriteAsync(ipBytes, token);
-        }
-
-        var hash = await md5.ComputeHashAsync(memoryStream, token);
-        var hex = BitConverter.ToString(hash);
-        return hex.Replace("-", "");
     }
 }

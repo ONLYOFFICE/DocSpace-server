@@ -84,7 +84,7 @@ public class EditingTrashedFileTests(AspireAppFixture fixture) : EditingTestBase
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.First().Id) ?? [];
+            results = await WaitLongOperation(StartedOperation(results)!.Id) ?? [];
         }
 
         results.Should().NotContain(r => !string.IsNullOrEmpty(r.Error));

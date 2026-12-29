@@ -59,7 +59,7 @@ public class CheckThenActTests(
         var copied = (await _filesOperationsApi.CopyBatchItemsAsync(
             BuildRequest(room.Id, FileConflictResolveType.Duplicate, fileIds: [source.Id]),
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(copied.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(copied)?.Id);
 
         // Assert
         var after = await Snapshot(room.Id, myDocsFolderId);
@@ -84,7 +84,7 @@ public class CheckThenActTests(
         var moved = (await _filesOperationsApi.MoveBatchItemsAsync(
             BuildRequest(room.Id, FileConflictResolveType.Skip, fileIds: [file.Id]),
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(moved.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(moved)?.Id);
 
         // Assert
         var state = await Snapshot(sourceFolder.Id, room.Id);

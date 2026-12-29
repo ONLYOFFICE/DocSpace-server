@@ -624,8 +624,8 @@ the configuration, the user lists and the active-user count, and answer 400 with
 ### Requirement: Updating the Docs Connect configuration
 
 `updateTenantConfig` SHALL refuse with 400, before contacting Docs Connect, a `tenantName`, `security.secret`,
-`security.header` or `ipFilter.rules` address over 255 characters and a `server.fileSizeLimit` outside its range. A valid
-update is sent to Docs Connect, recorded in the audit trail and answered with the stored configuration.
+`security.header` or `ipFilter.rules` address over 255 characters, a `server.fileSizeLimit` outside its range and a
+`converter` limit below 1. A valid update is sent to Docs Connect, recorded in the audit trail and answered with the stored configuration.
 
 #### Scenario: Text too long
 
@@ -636,6 +636,47 @@ update is sent to Docs Connect, recorded in the audit trail and answered with th
 
 - **WHEN** the owner sends `server.fileSizeLimit` 9999999999
 - **THEN** the answer is 400
+
+#### Scenario: Converter limit below 1
+
+- **WHEN** the owner sends `converter.maxDownloadBytes` 0 or a `converter.inputLimits` limit 0
+- **THEN** the answer is 400 naming the field
+
+#### Scenario: Update refused by Docs Connect
+
+- **WHEN** Docs Connect answers 400 with a `text/plain` reason, as for a `converter` limit above its maximum
+- **THEN** the answer is 400 with that reason, at most its first 512 characters
+
+#### Scenario: Update refused without a plain-text reason
+
+- **WHEN** Docs Connect answers 400 with a body of another content type, an empty one, or one that starts like JSON or markup
+- **THEN** the answer is 400 without the reason, and the failure is logged as a warning with the body
+
+### Requirement: Converter limits of the Docs Connect configuration
+
+`updateTenantConfig` SHALL pass the `converter` section to Docs Connect as it was sent, and only when the request has
+it. `getTenantConfig` returns what Docs Connect holds. What Docs Connect does with a section was observed on its
+development stand and is not tested here.
+
+#### Scenario: Limits sent
+
+- **WHEN** the owner sends `converter` with `maxDownloadBytes` and the four `inputLimits` set to 1 or more
+- **THEN** Docs Connect receives those five values and no other section, and the answer and the next `getTenantConfig` return them
+
+#### Scenario: Limit left out of a sent section
+
+- **WHEN** the owner sends `converter` with `inputLimits.document` alone
+- **THEN** the request to Docs Connect carries that limit alone; Docs Connect was observed to drop its other converter limits
+
+#### Scenario: Section left out or sent empty
+
+- **WHEN** the owner sends an update without `converter`, or with an empty one
+- **THEN** the request to Docs Connect has no `converter` for the first and an empty one for the second; Docs Connect was observed to keep its limits for the first and to clear them for the second
+
+#### Scenario: Limits never set
+
+- **WHEN** Docs Connect has never been sent a `converter` section for the tenant
+- **THEN** `getTenantConfig` returns `converter` null
 
 ### Requirement: Docs Connect quota report
 

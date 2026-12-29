@@ -685,7 +685,9 @@ public class FileDtoHelper(
         }
         else if (extension is ".xlsx" or ".csv" && file.RootFolderType == FolderType.VirtualRooms)
         {
-            var xlsxProperties = await fileDao.GetProperties(file.Id);
+            // the listing of a folder, of Recent and of Favorites has read them for its page (EntryStatusManager.SetFormInfoAsync);
+            // a file that comes another way reads its own
+            var xlsxProperties = file.PagePropertiesRead ? file.PageProperties : await fileDao.GetProperties(file.Id);
             var xlsxFormFilling = xlsxProperties?.FormFilling;
 
             var canUpdateXlsx = false;

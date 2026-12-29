@@ -120,8 +120,7 @@ public class ChunkZipWriteOperator : IDataWriteOperator
         _fileStream.Position = 0;
         while ((bytesRead = await _fileStream.ReadAsync(buffer.AsMemory(0, (int)chunkUploadSize), CancellationToken)) > 0)
         {
-            using var theMemStream = new MemoryStream();
-            await theMemStream.WriteAsync(buffer.AsMemory(0, bytesRead), CancellationToken);
+            using var theMemStream = new MemoryStream(buffer, 0, bytesRead);
 
             if (CancellationToken.IsCancellationRequested)
             {

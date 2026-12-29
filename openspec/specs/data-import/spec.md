@@ -147,10 +147,22 @@ without a file of the right extension SHALL fail the job and list the uploaded f
 - **WHEN** the dump of a Nextcloud backup writes an `INSERT` over several lines — a line break after `VALUES` and one row per line, the form mariadb-dump of MariaDB 10.11 writes
 - **THEN** the parse lists the same users with the same files as for a dump that keeps the rows on the line of the `INSERT`
 
+#### Scenario: Nextcloud dump with a table split over several statements
+
+- **WHEN** the dump of a Nextcloud backup lists the rows of one table in several `INSERT` statements, as mysqldump does with a table larger than its buffer
+- **THEN** the parse lists the files of all of them
+
 #### Scenario: Nextcloud dump of a PostgreSQL database
 
 - **WHEN** the dump of a Nextcloud backup was written by pg_dump, which lists the rows of a table after a `COPY … FROM stdin;` line instead of in an `INSERT`
 - **THEN** the parse lists the same users with the same files as for a MySQL dump of the same data
+
+#### Scenario: Nextcloud dump with rows that cannot be read
+
+- **WHEN** the file table of the dump holds a row with too few values, or a row of a user's storage with an id that is not a number
+- **THEN** that row is left out, the files of the other rows are listed, and the log of the import says how many rows of the table were skipped
+- **AND** an `INSERT` the dump breaks off before its `;` is left out whole, without a line in the log and with none of its rows in that count, and the statements after it are read
+- **AND** when the `INSERT` with the users of the groups is left out, the groups are listed without users, and a membership in a group whose own `INSERT` was left out is dropped
 
 #### Scenario: Nextcloud archive without a folder around the backup
 

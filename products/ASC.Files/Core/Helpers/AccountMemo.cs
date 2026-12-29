@@ -42,6 +42,8 @@ namespace ASC.Files.Core.Helpers;
 /// The portal is part of the key, as in the other answers the scoped services keep for a portal
 /// (<see cref="PrivateRoomsGate"/>): a background scope may switch tenants. The answer is replaced as one reference:
 /// the entries of a page are mapped side by side, and a reader gets either the answer kept before or the new one.
+/// A write in the same scope does not drop the answer: it stays until another one is kept in its place or the scope
+/// ends, which is why a scope without a request keeps none (see the <c>Keep</c> that takes <c>inRequest</c>).
 /// </remarks>
 internal sealed class AccountMemo<T>
 {

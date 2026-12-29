@@ -367,7 +367,7 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
 
         var results = (await _filesApi.DeleteFileAsync(
             WebDavFolderId(removerRoomId, path), new DeleteFileRequest(false, true), cancellationToken: TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         finished.Should().NotBeNull();
         finished!.Should().OnlyContain(r => r.Finished && string.IsNullOrEmpty(r.Error));
@@ -416,7 +416,7 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
 
             if (wait)
             {
-                await WaitLongOperation(results.FirstOrDefault()?.Id);
+                await WaitLongOperation(StartedOperation(results)?.Id);
             }
         }
         catch (ApiException e) when (e.ErrorCode == 404)

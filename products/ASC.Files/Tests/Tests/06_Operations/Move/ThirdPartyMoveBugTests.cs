@@ -84,9 +84,9 @@ public class ThirdPartyMoveBugTests(
         }, TestContext.Current.CancellationToken)).Response;
 
         results.Should().NotBeEmpty();
-        results[0].Operation.Should().Be(FileOperationType.Move);
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Move);
 
-        var finished = await WaitLongOperation(results[0].Id);
+        var finished = await WaitLongOperation(StartedOperation(results)!.Id);
 
         // Assert
         finished.Should().NotBeNull();

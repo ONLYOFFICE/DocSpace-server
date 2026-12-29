@@ -49,7 +49,7 @@ public abstract class FileSecurityInfoTestBase(AspireAppFixture fixture) : Shari
             true,
             TestContext.Current.CancellationToken)).Response;
 
-        await WaitLongOperation(results.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(results)?.Id);
     }
 
     /// <summary>Finds the entry whose <c>sharedToUser</c> matches the given user id.</summary>

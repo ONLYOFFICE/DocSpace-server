@@ -81,7 +81,7 @@ public class UserOwnDocumentsOperationsTests(
 
         if (download.Count == 0 || download.Exists(o => !o.Finished))
         {
-            download = await WaitLongOperation(download.FirstOrDefault()?.Id) ?? [];
+            download = await WaitLongOperation(StartedOperation(download)?.Id) ?? [];
         }
 
         download.Should().ContainSingle(o => o.Operation == FileOperationType.Download)

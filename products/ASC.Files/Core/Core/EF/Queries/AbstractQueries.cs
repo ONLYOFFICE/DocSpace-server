@@ -95,6 +95,16 @@ public partial class FilesDbContext
         return AbstractQueries.ChangeFoldersCountAsync(this, tenantId, folderId, counter);
     }
 
+    /// <summary>
+    /// Writes what a saved file leaves on the folder it is in and on every folder above it, in one statement: the
+    /// date and the author of the change, <paramref name="filesCount"/> more files and <paramref name="size"/> more bytes.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> TouchFoldersAboveFileAsync(int tenantId, int folderId, DateTime modifiedOn, Guid modifiedBy, int filesCount, long size)
+    {
+        return AbstractQueries.TouchFoldersAboveFileAsync(this, tenantId, folderId, modifiedOn, modifiedBy, filesCount, size);
+    }
+
     [PreCompileQuery]
     public Task<int> DeleteLinksAsync(int tenantId, int entryId, FileEntryType entryType)
     {
@@ -292,6 +302,17 @@ static file class AbstractQueries
             ctx.Folders
                 .Where(r => r.TenantId == tenantId && ctx.Tree.Any(a => a.FolderId == folderId && a.ParentId == r.Id))
                 .ExecuteUpdateAsync(r => r.SetProperty(a => a.FoldersCount, a => a.FoldersCount + counter));
+
+    // Not precompiled on purpose: ExecuteUpdate fails to translate inside EF.CompileAsyncQuery, as in the counter updates above.
+    public static readonly Func<FilesDbContext, int, int, DateTime, Guid, int, long, Task<int>> TouchFoldersAboveFileAsync =
+        (FilesDbContext ctx, int tenantId, int folderId, DateTime modifiedOn, Guid modifiedBy, int filesCount, long size) =>
+            ctx.Folders
+                .Where(r => r.TenantId == tenantId && ctx.Tree.Any(t => t.FolderId == folderId && t.ParentId == r.Id))
+                .ExecuteUpdateAsync(r => r
+                    .SetProperty(a => a.ModifiedOn, modifiedOn)
+                    .SetProperty(a => a.ModifiedBy, modifiedBy)
+                    .SetProperty(a => a.FilesCount, a => a.FilesCount + filesCount)
+                    .SetProperty(a => a.Counter, a => a.Counter + size));
 
     public static readonly Func<FilesDbContext, int, int, FileEntryType, Task<int>> DeleteLinksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

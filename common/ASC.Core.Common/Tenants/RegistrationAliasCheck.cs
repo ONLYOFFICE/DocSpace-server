@@ -41,7 +41,7 @@ public static class RegistrationAliasCheck
 {
     /// <summary>
     /// The tenant, its owner and the password hash are inserted in one transaction, and work after that insert (the
-    /// settings of the new portal, a commit the execution strategy repeats after a lost answer) can still fail. Then
+    /// settings of the new portal, a commit whose answer is lost) can still fail. Then
     /// the alias is found with the owner this registration asked for, and the failure is the server's, not a taken
     /// name. A portal under the alias with another owner is a name another registration took. When the owner of the
     /// found portal is not known, nothing shows that another registration took the name, so it is not reported as

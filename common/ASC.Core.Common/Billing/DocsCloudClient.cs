@@ -357,6 +357,11 @@ public class DocsCloudConfig
     /// The IP filter configuration.
     /// </summary>
     public DocsCloudIpFilterConfig IpFilter { get; set; }
+
+    /// <summary>
+    /// The file conversion limits.
+    /// </summary>
+    public DocsCloudConverterConfig Converter { get; init; }
 }
 
 /// <summary>
@@ -442,6 +447,53 @@ public class DocsCloudIpFilterRule
     /// </summary>
     /// <example>true</example>
     public bool Allowed { get; init; }
+}
+
+/// <summary>
+/// Represents the file conversion limits of a Docs Connect tenant.
+/// </summary>
+public class DocsCloudConverterConfig
+{
+    /// <summary>
+    /// The size, in bytes, of the largest file the editor downloads to open or convert.
+    /// </summary>
+    /// <example>209715200</example>
+    public long? MaxDownloadBytes { get; init; }
+
+    /// <summary>
+    /// The limits on the unpacked size of an Office Open XML file, by kind of file.
+    /// </summary>
+    public DocsCloudInputLimitsConfig InputLimits { get; init; }
+}
+
+/// <summary>
+/// Represents the limits on the unpacked size of a file that a Docs Connect tenant opens, by kind of file.
+/// </summary>
+public class DocsCloudInputLimitsConfig
+{
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a text document (docx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
+    /// </summary>
+    /// <example>104857600</example>
+    public long? Document { get; init; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a spreadsheet (xlsx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
+    /// </summary>
+    /// <example>524288000</example>
+    public long? Spreadsheet { get; init; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a presentation (pptx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
+    /// </summary>
+    /// <example>104857600</example>
+    public long? Presentation { get; init; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a diagram (vsdx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
+    /// </summary>
+    /// <example>104857600</example>
+    public long? Diagram { get; init; }
 }
 
 /// <summary>
@@ -655,6 +707,9 @@ public static class DocsCloudHttpClientExtension
 
     private const string ResiliencePipelineName = "docsCloudResiliencePipeline";
 
+    /// <summary>How <see cref="PaymentServiceOperation"/> names <see cref="IDocsCloudApi.UpdateTenantConfigAsync"/>.</summary>
+    private const string UpdateTenantConfigOperation = "PUT /tenant/config";
+
     public static void AddDocsCloudHttpClient(this IServiceCollection services, IConfiguration configuration)
     {
         var docsCloudSettingsSection = configuration.GetSection("core:docscloud");
@@ -736,8 +791,9 @@ public static class DocsCloudHttpClientExtension
         // reaches the logs and the client of the API. What went wrong stays in the inner exception.
         return new DocsCloudException($"DocsCloud request {PaymentServiceOperation.Of(request)} failed", exception) { ServiceFailed = true };
     }
-    // Maps non-success responses to the domain exceptions the callers expect (resource not found / authorization
-    // failed), and wraps any other failure into DocsCloudException with the status code and response body.
+    // Maps non-success responses to the domain exceptions the callers expect (resource not found, authorization
+    // failed, a refused tenant configuration), and wraps any other failure into DocsCloudException with the status
+    // code and response body.
     private static async ValueTask<Exception> CreateExceptionAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
@@ -756,6 +812,18 @@ public static class DocsCloudHttpClientExtension
         }
 
         var content = await response.Content.ReadAsStringAsync();
+
+        // The configuration carries values the portal admin chose, and some of their bounds are settings of DocsCloud
+        // (the maximum of a converter limit), so its 400 to the update explains a mistake of the caller. Elsewhere a
+        // 400 answers a request of ours and stays a plain failure.
+        if (response.StatusCode == HttpStatusCode.BadRequest && PaymentServiceOperation.Of(response.RequestMessage) == UpdateTenantConfigOperation)
+        {
+            // The whole answer goes into the inner exception: the API logs its message and does not show it.
+            return DocsCloudBadRequestException.Of(
+                content,
+                response.Content.Headers.ContentType?.MediaType,
+                new DocsCloudException($"DocsCloud request failed with status code {response.StatusCode} {content}"));
+        }
 
         // A server error is a failure of DocsCloud itself; any other status answers a request of ours.
         return new DocsCloudException($"DocsCloud request failed with status code {response.StatusCode} {content}")
@@ -787,3 +855,43 @@ public class DocsCloudNotConfiguredException(string message = "DocsCloud service
 public class DocsCloudNotFoundException(string message = "DocsCloud resource not found") : DocsCloudException(message);
 
 public class DocsCloudForbiddenException(string message = "DocsCloud authorization failed") : DocsCloudException(message);
+
+/// <summary>
+/// DocsCloud refused the tenant configuration as invalid; the API reports it as 400, with the answer of DocsCloud in
+/// the message when that answer is plain text.
+/// </summary>
+public class DocsCloudBadRequestException(string message, Exception inner = null) : DocsCloudException(message, inner)
+{
+    /// <summary>The answer of DocsCloud is shown to the caller, so no more of it than this many characters.</summary>
+    internal const int MaxAnswerLength = 512;
+
+    private const string PlainText = "text/plain";
+
+    /// <summary>
+    /// Whether the message carries the reason DocsCloud gave. Without one the answer was not the text DocsCloud writes
+    /// for a refused value, so the request itself may be what it could not read.
+    /// </summary>
+    public bool HasReason { get; private init; }
+
+    internal static DocsCloudBadRequestException Of(string answer, string mediaType, Exception inner)
+    {
+        answer = answer?.Trim() ?? "";
+
+        // DocsCloud names a refused value in a text/plain body, and such a body is taken for its reason. An answer of
+        // another type, or one that starts like JSON or markup, can be the problem details of a request it could not
+        // bind or a page of a proxy, which name types and hosts, so it is not passed on.
+        if (!string.Equals(mediaType, PlainText, StringComparison.OrdinalIgnoreCase)
+            || answer.Length == 0
+            || answer[0] is '{' or '[' or '<' or '"')
+        {
+            return new DocsCloudBadRequestException("Docs Connect refused the configuration", inner);
+        }
+
+        if (answer.Length > MaxAnswerLength)
+        {
+            answer = answer[..MaxAnswerLength];
+        }
+
+        return new DocsCloudBadRequestException($"Docs Connect refused the configuration: {answer}", inner) { HasReason = true };
+    }
+}

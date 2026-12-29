@@ -52,12 +52,10 @@ public class TransferPortalTask(DbFactory dbFactory,
     public bool DeleteOldPortalAfterCompletion { get; set; } = true;
     public string ToRegion { get; private set; }
     public int ToTenantId { get; private set; }
-    public int Limit { get; private set; }
 
 
-    public void Init(int tenantId, string toRegion, int limit, string backupDirectory)
+    public void Init(int tenantId, string toRegion, string backupDirectory)
     {
-        Limit = limit;
         ToRegion = toRegion ?? throw new ArgumentNullException(nameof(toRegion));
         Init(tenantId);
 
@@ -86,7 +84,7 @@ public class TransferPortalTask(DbFactory dbFactory,
 
             //save db data to temporary file
             using var backupTask = serviceProvider.GetService<BackupPortalTask>();
-            backupTask.Init(TenantId, backupFilePath, Limit, DataOperatorFactory.GetDefaultWriteOperator(tempStream, backupFilePath), false);
+            backupTask.Init(TenantId, backupFilePath, DataOperatorFactory.GetDefaultWriteOperator(tempStream, backupFilePath), false);
             backupTask.ProcessStorage = false;
             backupTask.ProgressChanged = args => SetCurrentStepProgress(args.Progress);
             foreach (var moduleName in _ignoredModules)

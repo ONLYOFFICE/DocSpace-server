@@ -526,7 +526,7 @@ public class RoomsApiTests(
 
         if (moveResults.Any(r => !r.Finished))
         {
-            await WaitLongOperation(moveResults.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(moveResults)?.Id);
         }
 
         // Delete the room

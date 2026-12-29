@@ -44,20 +44,34 @@ public class FileChecker(
     // across format versions, so the byte is read independently of the version byte.
     private const string Dse3Magic = "DSE3";
     private const byte Dse3FlagIsForm = 0x02;
+    // The form signature and its metadata stand at the start of the file: no more than this is read to find them.
+    internal const int FormHeaderLength = 300;
     private static readonly TimeSpan _isFormCacheDuration = TimeSpan.FromDays(1);
 
     public async Task<bool> CheckExtendedPDF<T>(File<T> file)
     {
-        const int limit = 300;
         var fileDao = daoFactory.GetFileDao<T>();
-        await using var stream = await fileDao.GetFileStreamAsync(file, 0, limit);
+        await using var stream = await fileDao.GetFileStreamAsync(file, 0, FormHeaderLength);
 
         return await CheckExtendedPDFstream(stream);
     }
+
+    /// <summary>
+    /// Tells whether the content is a PDF form by its first <see cref="FormHeaderLength"/> bytes. The stream is not
+    /// disposed, and a seekable one is returned to the position it was given at, so it can be saved as it is.
+    /// </summary>
     public async Task<bool> CheckExtendedPDFstream(Stream stream)
     {
-        using var reader = new StreamReader(stream, Encoding.GetEncoding("iso-8859-1"));
-        var message = await reader.ReadToEndAsync();
+        var position = stream.CanSeek ? stream.Position : 0;
+        var header = new byte[FormHeaderLength];
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+
+        if (stream.CanSeek)
+        {
+            stream.Position = position;
+        }
+
+        var message = Encoding.Latin1.GetString(header, 0, read);
 
         // iso-8859-1 is byte-transparent: each char equals the source byte. Encrypted DSE3 blobs
         // carry no ONLYOFFICEFORM signature, so read the form flag from the header instead.

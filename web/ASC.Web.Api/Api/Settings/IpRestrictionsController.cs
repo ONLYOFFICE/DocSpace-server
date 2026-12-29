@@ -50,9 +50,9 @@ public class IpRestrictionsController(
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only and
     /// honours `If-None-Match`. The list has no defined order. On a portal without restrictions, the list is empty, and
     /// an empty list blocks nobody. The portal owner and the installation's own networks are never blocked. To skip an
-    /// unchanged list, send the `ETag` of an earlier answer in `If-None-Match`. If the addresses are unchanged, the
-    /// call returns 304 with an empty body. The `ETag` covers only the addresses, so a change of `forAdmin` alone also
-    /// returns 304. To check whether the restrictions are enforced, use `GET api/2.0/settings/iprestrictions/settings`.
+    /// unchanged list, send the `ETag` of an earlier answer in `If-None-Match`. If neither the addresses nor their
+    /// `forAdmin` flags have changed, the call returns 304 with an empty body. To check whether the restrictions are
+    /// enforced, use `GET api/2.0/settings/iprestrictions/settings`.
     /// To replace the whole list, use `PUT api/2.0/settings/iprestrictions`. That call takes addresses, not the IDs
     /// returned here. The API has no call to add or delete a single entry.
     /// </remarks>
@@ -61,7 +61,7 @@ public class IpRestrictionsController(
     /// <collection>list</collection>
     [Tags("Settings / IP restrictions")]
     [SwaggerResponse(200, "The IP addresses allowed to reach the portal, each with its ID and administrators-only flag; an empty list when the portal has no restrictions", typeof(IEnumerable<IpRestrictionDto>))]
-    [SwaggerResponse(304, "The addresses have not changed since the `ETag` sent in `If-None-Match`; the `ETag` ignores the administrators-only flags. The body is empty")]
+    [SwaggerResponse(304, "The addresses and their administrators-only flags have not changed since the `ETag` sent in `If-None-Match`. The body is empty")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpGet("")]
     public async Task<IEnumerable<IpRestrictionDto>> GetIpRestrictions()
@@ -69,10 +69,9 @@ public class IpRestrictionsController(
         await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
 
         var tenant = tenantManager.GetCurrentTenant();
-        var etagFromRequest = HttpContext.Request.Headers.IfNoneMatch;
-        var result = await iPRestrictionsService.GetAsync(tenant.Id, etagFromRequest);
+        var result = await iPRestrictionsService.GetAsync(tenant.Id);
 
-        return HttpContext.TryGetFromCache(await HttpContextExtension.CalculateEtagAsync(result.Select(r => r.Ip))) ? null : result.Select(r => r.Map());
+        return HttpContext.TryGetFromCache(IPRestrictionsService.EtagOf(result)) ? null : result.Select(r => r.Map());
     }
 
     /// <remarks>

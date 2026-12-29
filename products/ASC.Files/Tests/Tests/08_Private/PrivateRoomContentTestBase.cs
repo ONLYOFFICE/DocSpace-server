@@ -302,10 +302,10 @@ public abstract class PrivateRoomContentTestBase(AspireAppFixture fixture) : Pri
 
         if (results.Count == 0 || results.Exists(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id) ?? [];
+            results = await WaitLongOperation(StartedOperation(results)?.Id) ?? [];
         }
 
-        var operation = results.Find(r => r.Operation == FileOperationType.Download) ?? results.FirstOrDefault();
+        var operation = results.FindLast(r => r.Operation == FileOperationType.Download) ?? StartedOperation(results);
 
         if (operation == null || string.IsNullOrEmpty(operation.Url))
         {
