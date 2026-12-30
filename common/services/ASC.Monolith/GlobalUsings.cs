@@ -68,7 +68,6 @@ global using Autofac;
 
 global using Microsoft.AspNetCore.Http.Features;
 global using Microsoft.AspNetCore.Mvc.ApplicationParts;
-global using Microsoft.Extensions.Configuration.Json;
 global using Microsoft.Extensions.Hosting.WindowsServices;
 
 global using NLog;

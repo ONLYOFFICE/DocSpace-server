@@ -50,22 +50,22 @@ public static class MonolithConfiguration
             .AddNotifyConfiguration(environment)
             .AddStudioNotifyConfiguration(environment)
             .AddWebStudioConfiguration()
-            .AddTelegramConfiguration(environment)
-            .AddApiSystemConfiguration(environment)
+            .AddTelegramConfiguration(environment);
+
+        // The role comes from any of the files above, an environment variable or the command line. Decided before the files of
+        // ASC.ApiSystem are added: removing a source reloads the others, and the document formats can be read only once.
+        var known = new ConfigurationBuilder().AddConfiguration(configuration).AddEnvironmentVariables().AddCommandLine(args).Build();
+
+        if (HostRoles.Read(known).IsWhole)
+        {
+            configuration.AddApiSystemConfiguration(environment);
+        }
+
+        configuration
             .AddAiConfiguration(environment)
             .AddAiServiceConfiguration(environment)
             .AddEnvironmentVariables()
             .AddCommandLine(args);
-
-        if (!HostRoles.Read(configuration).IsWhole)
-        {
-            string[] apiSystemFiles = ["apisystem.json", $"apisystem.{environment.EnvironmentName}.json"];
-
-            foreach (var source in configuration.Sources.OfType<JsonConfigurationSource>().Where(source => apiSystemFiles.Contains(source.Path)).ToList())
-            {
-                configuration.Sources.Remove(source);
-            }
-        }
 
         return configuration;
     }

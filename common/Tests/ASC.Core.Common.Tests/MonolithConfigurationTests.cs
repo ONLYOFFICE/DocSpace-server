@@ -49,6 +49,11 @@ public sealed class MonolithConfigurationTests : IDisposable
         }
 
         Write("appsettings", """{ "core": { "notify": { "postman": "services" }, "machinekey": "installation" } }""");
+
+        // Read into a stream source, which can be loaded only once
+        Directory.CreateDirectory(Path.Combine(_folder, "document-formats"));
+        Write("document-formats/onlyoffice-docs-formats", """[{ "name": "docx" }]""");
+
         Write("apisystem", """{ "core": { "notify": { "postman": "log" }, "machinekey": "default" } }""");
     }
 
@@ -66,6 +71,7 @@ public sealed class MonolithConfigurationTests : IDisposable
 
         configuration["core:notify:postman"].Should().Be("services");
         configuration["core:machinekey"].Should().Be("installation");
+        configuration["FileFormats:0:Name"].Should().Be("docx");
     }
 
     [Fact]
