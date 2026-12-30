@@ -43,6 +43,7 @@ var sdkCommands = new[]
     "Swift6",
     "Go",
     "Ruby",
+    "Rust",
     "Markdown"
 };
 
@@ -60,6 +61,7 @@ app.Configure(config =>
     config.AddCommand<GenerateSwift6SdkCommand>("Swift6");
     config.AddCommand<GenerateGoSdkCommand>("Go");
     config.AddCommand<GenerateRubySdkCommand>("Ruby");
+    config.AddCommand<GenerateRustSdkCommand>("Rust");
     config.AddCommand<GenerateMarkdownDocsCommand>("Markdown");
 });
 

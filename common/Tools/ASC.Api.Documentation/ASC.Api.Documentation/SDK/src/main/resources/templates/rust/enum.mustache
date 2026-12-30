@@ -1,0 +1,175 @@
+{{#description}}
+/// {{{.}}}
+{{#open}}
+///
+{{/open}}
+{{/description}}
+{{#open}}
+{{#numeric}}
+/// `{{{catchAll}}}` holds a number that has no name here, such as a combination of flags or a value of a newer server.
+{{/numeric}}
+{{^numeric}}
+/// `{{{catchAll}}}` holds a value that has no name here, such as one a newer server sends.
+{{/numeric}}
+{{#numeric}}
+/// It is sent back as it came. `From` gives a named variant for every value that has one.
+{{/numeric}}
+{{^numeric}}
+/// It is sent back as it came, apart from a number: the server may write a whole number in place of the name, and it is kept
+/// and sent back as a string, 4 as `{{{catchAll}}}("4")`. `From` gives a named variant for every value that has one.
+{{/numeric}}
+{{#named}}
+/// The server may also write a value as its name. It is read as well, unless the name is not known here, and is sent back
+/// as the number.
+{{/named}}
+{{/open}}
+{{#numeric}}
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+{{/numeric}}
+{{^numeric}}
+#[derive(Clone, {{^open}}Copy, {{/open}}Debug, Eq, PartialEq, Ord, PartialOrd, Hash{{^open}}, Serialize, Deserialize{{/open}})]
+{{/numeric}}
+pub enum {{{enumType}}} {
+{{#allowableValues}}
+{{#enumVars}}
+{{^open}}
+{{^numeric}}
+    #[serde(rename = "{{{value}}}")]
+{{/numeric}}
+{{/open}}
+    {{{name}}},
+{{/enumVars}}
+{{/allowableValues}}
+{{#open}}
+    {{{catchAll}}}({{#numeric}}i64{{/numeric}}{{^numeric}}String{{/numeric}}),
+{{/open}}
+}
+
+impl {{{enumType}}} {
+    {{#numeric}}
+    /// The number the API accepts for the value.
+    {{/numeric}}
+    {{^numeric}}
+    /// The value as the API sends and accepts it.
+    {{/numeric}}
+    pub fn value(&self) -> {{#numeric}}i64{{/numeric}}{{^numeric}}&str{{/numeric}} {
+        match self {
+            {{#allowableValues}}
+            {{#enumVars}}
+            Self::{{{name}}} => {{^numeric}}"{{/numeric}}{{{value}}}{{^numeric}}"{{/numeric}},
+            {{/enumVars}}
+            {{/allowableValues}}
+            {{#open}}
+            Self::{{{catchAll}}}(value) => {{#numeric}}*{{/numeric}}value,
+            {{/open}}
+        }
+    }
+}
+
+{{#open}}
+{{#numeric}}
+impl From<i64> for {{{enumType}}} {
+    fn from(value: i64) -> Self {
+        match value {
+            {{#allowableValues}}
+            {{#enumVars}}
+            {{{value}}} => Self::{{{name}}},
+            {{/enumVars}}
+            {{/allowableValues}}
+            _ => Self::{{{catchAll}}}(value),
+        }
+    }
+}
+
+{{/numeric}}
+{{^numeric}}
+impl From<String> for {{{enumType}}} {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            {{#allowableValues}}
+            {{#enumVars}}
+            "{{{value}}}" => Self::{{{name}}},
+            {{/enumVars}}
+            {{/allowableValues}}
+            _ => Self::{{{catchAll}}}(value),
+        }
+    }
+}
+
+impl From<&str> for {{{enumType}}} {
+    fn from(value: &str) -> Self {
+        Self::from(value.to_owned())
+    }
+}
+
+{{/numeric}}
+{{/open}}
+{{#manual}}
+impl Serialize for {{{enumType}}} {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.value().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for {{{enumType}}} {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        {{^numeric}}
+        crate::string_enum::deserialize(deserializer).map(Self::from)
+        {{/numeric}}
+        {{#numeric}}
+        crate::numeric_enum::deserialize(
+            deserializer,
+            "{{{enumType}}}",
+            {{#open}}
+            |number| Some(Self::from(number)),
+            {{/open}}
+            {{^open}}
+            |number| match number {
+                {{#allowableValues}}
+                {{#enumVars}}
+                {{{value}}} => Some(Self::{{{name}}}),
+                {{/enumVars}}
+                {{/allowableValues}}
+                _ => None,
+            },
+            {{/open}}
+            {{#named}}
+            |name| match name {
+                {{#allowableValues}}
+                {{#enumVars}}
+                {{#serverName}}
+                "{{{serverName}}}" => Some(Self::{{{name}}}),
+                {{/serverName}}
+                {{/enumVars}}
+                {{/allowableValues}}
+                _ => None,
+            },
+            {{/named}}
+            {{^named}}
+            |_| None,
+            {{/named}}
+        )
+        {{/numeric}}
+    }
+}
+
+{{/manual}}
+impl From<{{{enumType}}}> for {{#numeric}}i64{{/numeric}}{{^numeric}}String{{/numeric}} {
+    fn from(value: {{{enumType}}}) -> Self {
+        value.value(){{^numeric}}.to_owned(){{/numeric}}
+    }
+}
+
+impl std::fmt::Display for {{{enumType}}} {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.value())
+    }
+}
+
+impl Default for {{{enumType}}} {
+    fn default() -> {{{enumType}}} {
+        {{#allowableValues}}
+        Self::{{ enumVars.0.name }}
+        {{/allowableValues}}
+    }
+}

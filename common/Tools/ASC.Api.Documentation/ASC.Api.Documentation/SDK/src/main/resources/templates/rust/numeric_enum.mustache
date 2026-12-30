@@ -1,0 +1,44 @@
+{{>partial_header}}
+//! Reads the enums that the document describes as numbers.
+
+use serde::de::{Deserializer, Error, Unexpected, Visitor};
+
+/// Reads a value of the enum `name` from its number or from its name on the server. The document describes all of these
+/// enums as numbers, but the server writes some of them as names.
+pub(crate) fn deserialize<'de, D: Deserializer<'de>, T>(
+    deserializer: D,
+    name: &'static str,
+    from_number: fn(i64) -> Option<T>,
+    from_name: fn(&str) -> Option<T>,
+) -> Result<T, D::Error> {
+    deserializer.deserialize_any(NumericEnum { name, from_number, from_name })
+}
+
+struct NumericEnum<T> {
+    name: &'static str,
+    from_number: fn(i64) -> Option<T>,
+    from_name: fn(&str) -> Option<T>,
+}
+
+impl<T> Visitor<'_> for NumericEnum<T> {
+    type Value = T;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "a number or a name of {}", self.name)
+    }
+
+    fn visit_i64<E: Error>(self, value: i64) -> Result<T, E> {
+        (self.from_number)(value).ok_or_else(|| E::invalid_value(Unexpected::Signed(value), &self))
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<T, E> {
+        match i64::try_from(value) {
+            Ok(value) => self.visit_i64(value),
+            Err(_) => Err(E::invalid_value(Unexpected::Unsigned(value), &self)),
+        }
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<T, E> {
+        (self.from_name)(value).ok_or_else(|| E::invalid_value(Unexpected::Str(value), &self))
+    }
+}

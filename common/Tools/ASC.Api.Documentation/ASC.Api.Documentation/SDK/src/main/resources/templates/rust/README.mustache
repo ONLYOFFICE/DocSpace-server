@@ -1,0 +1,260 @@
+# {{{packageName}}}
+
+The ONLYOFFICE DocSpace SDK for Rust is a library that provides tools for integrating and managing DocSpace features within your applications. It simplifies interaction with the DocSpace API by offering ready-to-use functions and models. All calls are asynchronous and run on [tokio](https://tokio.rs).
+
+{{#infoUrl}}
+For more information, please visit [{{{infoUrl}}}]({{{infoUrl}}})
+{{/infoUrl}}
+
+## Installation
+
+Put the folder of the SDK next to your project and name it in `Cargo.toml`, together with tokio:
+
+```toml
+[dependencies]
+{{{packageName}}} = { path = "../{{{packageName}}}-rust" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+The SDK needs Rust {{{rustVersion}}} or later. If the newest dependencies need a later one than yours, add `resolver = "3"` to `[package]`, and Cargo chooses versions that suit your compiler.
+
+HTTPS works through the TLS library of the system: SChannel on Windows, Secure Transport on macOS, OpenSSL elsewhere. To use [rustls](https://github.com/rustls/rustls) instead, change the feature:
+
+```toml
+{{{packageName}}} = { path = "../{{{packageName}}}-rust", default-features = false, features = ["rustls"] }
+```
+
+## Getting Started
+
+```rust
+use {{{externCrateName}}}::apis::configuration::Configuration;
+use {{{externCrateName}}}::apis::people_profiles_api::get_self_profile;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = Configuration::new("https://your-docspace.onlyoffice.com").with_access_token("YOUR_ACCESS_TOKEN");
+
+    let profile = get_self_profile(&config).await?;
+    if let Some(user) = profile.response {
+        println!("Signed in as {:?}", user.display_name);
+    }
+
+    Ok(())
+}
+```
+
+Each operation is a function in the module of its group. Most answers are wrapped, and the data is in `response`.
+
+To call the SDK from code that is not asynchronous, run the call on a tokio runtime:
+
+```rust
+use {{{externCrateName}}}::apis::people_profiles_api::get_self_profile;
+
+let runtime = tokio::runtime::Runtime::new()?;
+let profile = runtime.block_on(get_self_profile(&config))?;
+```
+
+### Parameters
+
+The required parameters and the body are arguments. The other parameters, where an operation has them, are the fields of one struct, which is the last argument:
+
+```rust
+use {{{externCrateName}}}::apis::files_folders_api::{create_folder, get_folder_by_folder_id, GetFolderByFolderIdParams};
+use {{{externCrateName}}}::models::CreateFolderRequest;
+
+let params = GetFolderByFolderIdParams { count: Some(25), sort_by: Some("AZ".into()), ..Default::default() };
+let page = get_folder_by_folder_id(&config, 10, params).await?;
+
+// Without any of them.
+let folder = get_folder_by_folder_id(&config, 10, Default::default()).await?;
+
+create_folder(&config, 10, CreateFolderRequest::new(Some("Reports".into()))).await?;
+```
+
+Keep `..Default::default()` even when you set every field: the struct may get new fields with a new version of the API.
+
+A field of a model that may be absent is an `Option`. In `Option<Option<T>>`, `None` leaves the field out and `Some(None)` sends `null`.
+
+### Files
+
+A file to upload is a `FileUpload`. A file from the disk is read while it is sent, so it does not have to fit in the memory.
+
+```rust
+use {{{externCrateName}}}::apis::files_folders_api::{upload_file, UploadFileParams};
+use {{{externCrateName}}}::apis::FileUpload;
+
+let report = FileUpload::from_path("report.docx").with_file_name("Report for May.docx");
+upload_file(&config, 10, UploadFileParams { file: Some(report), ..Default::default() }).await?;
+
+let notes = FileUpload::from_bytes("notes.txt", "Call the bank");
+upload_file(&config, 10, UploadFileParams { file: Some(notes), ..Default::default() }).await?;
+```
+
+### Errors
+
+```rust
+use {{{externCrateName}}}::apis::files_files_api::get_file_info;
+use {{{externCrateName}}}::apis::Error;
+
+match get_file_info(&config, 42, Default::default()).await {
+    Ok(file) => println!("{:?}", file.response),
+    Err(Error::ResponseError(error)) if error.status == 429 => {
+        println!("Too many requests, retry after {:?} seconds", error.headers.get("retry-after"));
+    }
+    Err(Error::ResponseError(error)) => println!("{}: {:?}", error.status, error.error_message()),
+    Err(Error::Decode(error)) => println!("{}: {} in {}", error.status, error.source, error.content),
+    Err(error) => println!("{error}"),
+}
+```
+
+- `Error::ResponseError` is an answer with a status other than 2xx. `content` is its body as text, and `error_message()` takes the message out of it. `entity` is the body as the type the API describes for the status. For some statuses it describes none: `entity` is then a variant such as `Status404()`, and the details are in `content`.
+- `Error::Decode` is an answer with a 2xx status that the SDK cannot read: a page of a proxy instead of JSON, or an object without a field that is required and cannot be `null`. `source` says what does not fit; `status`, `headers` and `content` are the answer itself. An operation that returns `()` does not look at the body.
+- `Error::Reqwest` is a request that was not sent or got no complete answer.
+- `Error::Serde` is a parameter that cannot be written into the request.
+- `Error::Io` is a file to upload that cannot be opened.
+
+The text of `Error::Reqwest` has the address without its query, which can hold a password. It does not name the reason, such as a refused connection or an `https` address in a build without TLS. The reason is at the end of the chain of `source()`:
+
+```rust
+use {{{externCrateName}}}::apis::people_profiles_api::get_self_profile;
+use {{{externCrateName}}}::apis::Error;
+
+if let Err(Error::Reqwest(error)) = get_self_profile(&config).await {
+    let mut reason: &dyn std::error::Error = &error;
+    while let Some(source) = reason.source() {
+        reason = source;
+    }
+    println!("{error}: {reason}");
+}
+```
+
+An enum value without a name in this version of the SDK is not an error: it is kept in the variant `Unknown(value)`, or `UnknownValue(value)` where the API has an `Unknown` of its own. A number that the server writes in an enum of strings is kept the same way: 4 is `Unknown("4")`. Two cases are strict: a field with a single possible value, and an enum of numbers that the server writes as a name the SDK does not know.
+
+### Streams
+
+The operations that answer with a stream, such as `ai_send_with_stream`, return the `reqwest::Response` with its body unread. The docs page of the operation says how the events are separated.
+
+```rust
+use {{{externCrateName}}}::apis::ai_ai_api::ai_send_with_stream;
+use {{{externCrateName}}}::models::{ai_thread_message_like::Role, AiSendStreamBody, AiThreadMessageLike, AiThreadMessageLikeContent};
+
+let question = AiThreadMessageLike::new(Role::User, AiThreadMessageLikeContent::String("What is DocSpace?".into()));
+let mut response = ai_send_with_stream(&config, AiSendStreamBody::new(question)).await?;
+
+// A chunk can end in the middle of an event.
+let mut events = Vec::new();
+while let Some(chunk) = response.chunk().await? {
+    events.extend_from_slice(&chunk);
+}
+```
+
+### Third-party storages
+
+The files and folders of a connected third-party storage have string identifiers. The operations that take one in the path have a second function for them, with `_third_party` at the end of its name:
+
+```rust
+use {{{externCrateName}}}::apis::files_folders_api::get_folder_by_folder_id_third_party;
+
+let folder = get_folder_by_folder_id_third_party(&config, "sbox-42", Default::default()).await?;
+```
+
+The table below lists the first function only. The docs page of the group has both.
+
+An operation that takes the identifiers in the body, such as `copy_batch_items`, has one function. Where the API accepts both kinds of them, the type of the field is `IntegerOrString`, and a number and a string convert to it:
+
+```rust
+use {{{externCrateName}}}::apis::files_operations_api::copy_batch_items;
+use {{{externCrateName}}}::models::BatchRequestDto;
+
+let items = BatchRequestDto {
+    file_ids: Some(Some(vec![42.into(), "sbox-42".into()])),
+    dest_folder_id: Some(10.into()),
+    ..Default::default()
+};
+copy_batch_items(&config, Some(items)).await?;
+```
+
+### Dates
+
+An `ApiDateTime` is a moment in UTC and the offset of the time zone it is shown in; it converts to and from `chrono::DateTime`. The other fields the API describes as dates are `chrono::DateTime<FixedOffset>`. A date that comes without an offset is read as UTC.
+
+### HTTP client
+
+`client` in `Configuration` is a `reqwest::Client`. It has no timeout and follows redirects; replace it to change that. An OAuth authorization request, for example, answers with a redirect whose address you need yourself. Add `reqwest = { version = "0.13", default-features = false }` to the dependencies and turn the redirects off: the answer is then a `ResponseError`, and the address is in its headers.
+
+```rust
+use {{{externCrateName}}}::apis::configuration::Configuration;
+use {{{externCrateName}}}::apis::oauth_2_0_authorization_api::authorize_oauth;
+use {{{externCrateName}}}::apis::Error;
+
+let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build()?;
+let config = Configuration {
+    client,
+    x_signature: Some("YOUR_SIGNATURE".into()),
+    ..Configuration::new("https://your-docspace.onlyoffice.com")
+};
+
+let answer = authorize_oauth(&config, "code", "CLIENT_ID", "https://example.com/callback", "openid").await;
+if let Err(Error::ResponseError(error)) = answer {
+    println!("{:?}", error.headers.get("location"));
+}
+```
+
+## Documentation For Authorization
+
+Set the fields of `Configuration`. A request carries only what its operation accepts; the docs page of the operation names the fields.
+
+| Field | Sent as |
+|-------|---------|
+| `access_token` | `Authorization: Bearer`: the token of a signed-in user, an API key or an OAuth 2.0 access token |
+| `basic_auth` | `Authorization: Basic`: the user name and the password. Not sent together with `access_token` |
+{{#rustCookies}}
+| `{{{field}}}` | The `{{{cookie}}}` cookie{{#description}}. {{#lambda.tableCell}}{{{.}}}{{/lambda.tableCell}}{{/description}} |
+{{/rustCookies}}
+
+{{> rate-limiting}}
+
+### Documentation for API Endpoints
+
+All URIs are relative to *https://your-docspace.onlyoffice.com*
+
+### API Endpoints tables:
+
+{{#customApis}}
+<details>
+  <summary>{{{folder}}}</summary>
+
+  <table>
+    <tbody>
+      <tr>
+        <th>Function</th>
+        <th>HTTP request</th>
+        <th>Description</th>
+      </tr>
+      {{#apis}}
+      <tr>
+        <td colspan="3" style="text-align: center;"><strong>{{{classFilename}}}</strong></td>
+      </tr>
+      {{#operations.operation}}
+      {{^vendorExtensions.x-is-thirdparty-variant}}
+      <tr>
+        <td><a href="{{{apiDocPath}}}{{{classname}}}.md#{{{operationId}}}"><strong>{{{operationId}}}</strong></a></td>
+        <td><strong>{{{httpMethod}}}</strong> {{{path}}}</td>
+        <td>{{{summary}}}</td>
+      </tr>
+      {{/vendorExtensions.x-is-thirdparty-variant}}
+      {{/operations.operation}}
+      {{/apis}}
+    </tbody>
+  </table>
+
+</details>
+{{/customApis}}
+
+### Documentation For Models
+
+<details><summary>Models list</summary>
+
+{{#models}}{{#model}} - [{{{classname}}}]({{{modelDocPath}}}{{{classname}}}.md)
+{{/model}}{{/models}}
+</details>

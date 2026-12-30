@@ -1,0 +1,83 @@
+{{#models}}{{#model}}# {{{classname}}}
+{{#isEnum}}
+
+## Enum Variants
+
+| Name | Value |
+|---- | -----|{{#allowableValues}}{{#enumVars}}
+| {{name}} | {{#lambda.tableCell}}{{value}}{{/lambda.tableCell}} |{{/enumVars}}{{/allowableValues}}{{#vendorExtensions.x-rust-enum}}
+| {{catchAll}}({{#numeric}}i64{{/numeric}}{{^numeric}}String{{/numeric}}) | any other |
+
+`{{catchAll}}` holds a value that has no name here, and is sent back as it came{{^numeric}}, apart from a number: where the server writes a whole number in place of the name, it is kept and sent back as a string{{/numeric}}.
+{{#named}}
+
+A value is also read from its name in the answer of the server, and is sent back as the number.
+{{/named}}
+{{/vendorExtensions.x-rust-enum}}
+
+{{/isEnum}}
+{{#discriminator}}
+
+The `{{{propertyBaseName}}}` of the object picks the variant.
+
+## Enum Variants
+
+| Name | Value of `{{{propertyBaseName}}}` | Holds |
+|---- | ----- | -----|{{#mappedModels}}
+| {{modelName}} | {{#lambda.tableCell}}{{mappingName}}{{/lambda.tableCell}} | [**{{modelName}}**]({{modelName}}.md) |{{/mappedModels}}
+| Unknown | none or any other | **serde_json::Value** |
+{{#vendorExtensions.x-rust-common-fields.0}}
+
+## Methods
+
+They read the fields that every variant has. A method gives `None` when the field has no value, and always for `Unknown`.
+
+| Name | Returns | Description |
+|---- | ----- | -----|{{#vendorExtensions.x-rust-common-fields}}
+| {{{method}}} | `Option<{{{type}}}>` | {{#lambda.tableCell}}{{{description}}}{{/lambda.tableCell}} |{{/vendorExtensions.x-rust-common-fields}}
+{{/vendorExtensions.x-rust-common-fields.0}}
+
+{{/discriminator}}
+{{^discriminator}}
+{{^isEnum}}
+{{#vendorExtensions.x-is-api-date-time}}
+
+The API sends and accepts it as one string, such as `2026-01-02T03:04:05.0000000+03:00`, not as an object.
+
+## Properties
+
+Name | Type | Description
+------------ | ------------- | -------------
+**utc_time** | **chrono::DateTime<chrono::Utc>** | The moment itself, in UTC.
+**time_zone_offset** | **chrono::FixedOffset** | The offset of the zone the date is shown in.
+
+{{/vendorExtensions.x-is-api-date-time}}
+{{^vendorExtensions.x-is-api-date-time}}
+{{#oneOf.isEmpty}}
+
+## Properties
+
+Name | Type | Description | Notes
+------------ | ------------- | ------------- | -------------
+{{#vars}}**{{{name}}}** | {{^required}}Option<{{/required}}{{#required}}{{#isNullable}}Option<{{/isNullable}}{{/required}}{{#vendorExtensions.x-rust-doc-page}}[**{{{vendorExtensions.x-doc-type}}}**]({{{.}}}.md){{/vendorExtensions.x-rust-doc-page}}{{^vendorExtensions.x-rust-doc-page}}**{{{vendorExtensions.x-doc-type}}}**{{/vendorExtensions.x-rust-doc-page}}{{^required}}>{{/required}}{{#required}}{{#isNullable}}>{{/isNullable}}{{/required}} | {{#lambda.tableCell}}{{{description}}}{{#isInnerEnum}} (enum: {{#allowableValues}}{{#values}}{{{.}}}{{^-last}}, {{/-last}}{{/values}}{{/allowableValues}}){{/isInnerEnum}}{{/lambda.tableCell}} | {{^required}}[optional]{{/required}}{{#isReadOnly}}[readonly]{{/isReadOnly}}{{#defaultValue}}{{#lambda.tableCell}}[default to {{{.}}}]{{/lambda.tableCell}}{{/defaultValue}}
+{{/vars}}
+{{/oneOf.isEmpty}}
+{{^oneOf.isEmpty}}
+{{#vendorExtensions.x-rust-notes}}
+
+{{{.}}}
+{{/vendorExtensions.x-rust-notes}}
+
+## Enum Variants
+
+| Name | Holds | Description |
+|---- | ----- | -----|{{#composedSchemas.oneOf}}
+| {{{name}}} | {{#vendorExtensions.x-rust-doc-page}}[**{{{dataType}}}**]({{{.}}}.md){{/vendorExtensions.x-rust-doc-page}}{{^vendorExtensions.x-rust-doc-page}}**{{{dataType}}}**{{/vendorExtensions.x-rust-doc-page}} | {{#lambda.tableCell}}{{{description}}}{{/lambda.tableCell}} |{{/composedSchemas.oneOf}}
+{{/oneOf.isEmpty}}
+{{/vendorExtensions.x-is-api-date-time}}
+{{/isEnum}}
+{{/discriminator}}
+
+[[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
+
+{{/model}}{{/models}}

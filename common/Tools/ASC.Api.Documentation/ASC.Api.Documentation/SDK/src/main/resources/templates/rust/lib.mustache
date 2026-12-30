@@ -1,0 +1,17 @@
+{{>partial_header}}
+#![allow(unused_imports)]
+#![allow(clippy::too_many_arguments)]
+
+extern crate serde;
+extern crate serde_json;
+extern crate url;
+{{#reqwest}}
+extern crate reqwest;
+{{/reqwest}}
+
+pub mod apis;
+mod date_time;
+pub mod models;
+mod numeric_enum;
+mod one_of;
+mod string_enum;

@@ -1,0 +1,36 @@
+{{>partial_header}}
+//! Reads the enums that the document describes as strings.
+
+use serde::de::{Deserializer, Error, Visitor};
+
+/// Reads the text of a value of such an enum. The server writes some of these enums as numbers, and a whole number that fits
+/// 64 bits is read as its text: 4 as "4". Anything else that is not a string is an error.
+pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    deserializer.deserialize_any(StringEnum)
+}
+
+struct StringEnum;
+
+impl Visitor<'_> for StringEnum {
+    type Value = String;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a string or a whole number")
+    }
+
+    fn visit_i64<E: Error>(self, value: i64) -> Result<String, E> {
+        Ok(value.to_string())
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<String, E> {
+        Ok(value.to_string())
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<String, E> {
+        Ok(value.to_owned())
+    }
+
+    fn visit_string<E: Error>(self, value: String) -> Result<String, E> {
+        Ok(value)
+    }
+}

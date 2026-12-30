@@ -1,0 +1,49 @@
+{{>partial_header}}
+//! Reads the values that the document describes as one of several types, with no field that names the type.
+
+use serde_json::Value;
+
+pub(crate) struct Variant<T> {
+    pub name: &'static str,
+    /// The fields of the object; empty when the variant is not an object or has no fixed fields.
+    pub fields: &'static [&'static str],
+    /// How many of the fields the document requires.
+    pub required: usize,
+    /// The fields that hold one fixed value, with that value.
+    pub constants: &'static [(&'static str, &'static str)],
+    pub read: fn(&Value) -> Result<T, serde_json::Error>,
+}
+
+/// Reads the value as the variant that knows the most of its fields. When that variant is the only one that knows so many,
+/// its error is the answer: another variant could read the value and lose the fields that it does not know. Variants that know
+/// as many are tried one after another, the one with more required fields first, and then the others, until one accepts the
+/// value. A field that no variant knows changes nothing.
+///
+/// A variant is left out when it has a field that is a constant of another variant and the value holds that constant.
+pub(crate) fn read<T>(union: &str, value: &Value, variants: &[Variant<T>]) -> Result<T, String> {
+    let holds = |(field, constant): &(&str, &str)| value.get(field).and_then(Value::as_str) == Some(*constant);
+
+    let mut candidates: Vec<&Variant<T>> = variants
+        .iter()
+        .filter(|variant| {
+            !variants.iter().flat_map(|other| other.constants).any(|constant| {
+                holds(constant) && variant.fields.contains(&constant.0) && !variant.constants.contains(constant)
+            })
+        })
+        .collect();
+    let known = |variant: &Variant<T>| variant.fields.iter().filter(|field| value.get(field).is_some()).count();
+    candidates.sort_by_key(|variant| std::cmp::Reverse((known(variant), variant.required)));
+    if candidates.len() > 1 && known(candidates[0]) > known(candidates[1]) {
+        candidates.truncate(1);
+    }
+
+    let mut errors = Vec::new();
+    for variant in candidates {
+        match (variant.read)(value) {
+            Ok(read) => return Ok(read),
+            Err(error) => errors.push(format!("{}: {error}", variant.name)),
+        }
+    }
+
+    Err(format!("the value fits no variant of {union} ({})", errors.join("; ")))
+}

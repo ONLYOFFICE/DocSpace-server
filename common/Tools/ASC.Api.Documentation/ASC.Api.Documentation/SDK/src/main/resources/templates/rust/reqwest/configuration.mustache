@@ -1,0 +1,210 @@
+{{>partial_header}}
+
+{{#withAWSV4Signature}}
+use std::time::SystemTime;
+use aws_sigv4::http_request::{sign, SigningSettings, SigningParams, SignableRequest};
+use http;
+use secrecy::{SecretString, ExposeSecret};
+{{/withAWSV4Signature}}
+{{#supportTokenSource}}
+use std::sync::Arc;
+use google_cloud_token::TokenSource;
+use async_trait::async_trait;
+{{/supportTokenSource}}
+
+/// The portal to call and the credentials to call it with. A request carries the credentials that are set here and that
+/// its operation accepts.
+#[derive(Clone)]
+pub struct Configuration {
+    /// The address of the portal, such as `https://example.onlyoffice.com`. A slash at the end makes no difference.
+    pub base_path: String,
+    pub user_agent: Option<String>,
+    pub client: {{#supportMiddleware}}reqwest_middleware::ClientWithMiddleware{{/supportMiddleware}}{{^supportMiddleware}}reqwest{{^supportAsync}}::blocking{{/supportAsync}}::Client{{/supportMiddleware}},
+    {{^supportTokenSource}}
+    /// The token of a signed-in user, an API key (`sk-...`) or an OAuth 2.0 access token, sent as `Authorization: Bearer`.
+    pub access_token: Option<String>,
+    /// Sent as `Authorization: Basic`, but not beside an `access_token`: a request has one `Authorization`.
+    pub basic_auth: Option<BasicAuth>,
+    {{#rustCookies}}
+    /// The `{{{cookie}}}` cookie.{{#description}} {{{.}}}{{/description}}
+    pub {{{field}}}: Option<String>,
+    {{/rustCookies}}
+    {{/supportTokenSource}}
+    {{#withAWSV4Signature}}
+    pub aws_v4_key: Option<AWSv4Key>,
+    {{/withAWSV4Signature}}
+    {{#supportAsync}}
+    {{#supportTokenSource}}
+    pub token_source: Arc<dyn TokenSource>,
+    {{/supportTokenSource}}
+    {{/supportAsync}}
+}
+{{^supportTokenSource}}
+
+/// The user name and the password.
+pub type BasicAuth = (String, Option<String>);
+
+/// A credential an operation accepts: the field of [`Configuration`] with this name.
+#[derive(PartialEq)]
+pub(crate) enum Credential {
+    AccessToken,
+    BasicAuth,
+    {{#rustCookies}}
+    {{{credential}}},
+    {{/rustCookies}}
+}
+{{/supportTokenSource}}
+
+{{#withAWSV4Signature}}
+#[derive(Debug, Clone)]
+pub struct AWSv4Key {
+    pub access_key: String,
+    pub secret_key: SecretString,
+    pub region: String,
+    pub service: String,
+}
+
+impl AWSv4Key {
+    pub fn sign(&self, uri: &str, method: &str, body: &str) -> Result<Vec::<(String, String)>, aws_sigv4::http_request::Error> {
+	let request = http::Request::builder()
+	    .uri(uri)
+	    .method(method)
+	    .body(body).unwrap();
+	let signing_settings = SigningSettings::default();
+	let signing_params = SigningParams::builder()
+	    .access_key(self.access_key.as_str())
+	    .secret_key(self.secret_key.expose_secret().as_str())
+	    .region(self.region.as_str())
+	    .service_name(self.service.as_str())
+	    .time(SystemTime::now())
+	    .settings(signing_settings)
+	    .build()
+	    .unwrap();
+	let signable_request = SignableRequest::from(&request);
+	let (mut signing_instructions, _signature) = sign(signable_request, &signing_params)?.into_parts();
+	let mut additional_headers = Vec::<(String, String)>::new();
+	if let Some(new_headers) = signing_instructions.take_headers() {
+            for (name, value) in new_headers.into_iter() {
+		additional_headers.push((name.expect("header should have name").to_string(),
+		                         value.to_str().expect("header value should be a string").to_string()));
+            }
+        }
+	Ok(additional_headers)
+    }
+}
+{{/withAWSV4Signature}}
+
+impl Configuration {
+    /// A configuration for the portal at this address, without credentials.
+    pub fn new(base_path: impl Into<String>) -> Self {
+        Self { base_path: base_path.into(), ..Self::default() }
+    }
+    {{^supportTokenSource}}
+
+    /// Sets [`access_token`](Self::access_token).
+    pub fn with_access_token(mut self, access_token: impl Into<String>) -> Self {
+        self.access_token = Some(access_token.into());
+        self
+    }
+
+    /// Sets [`basic_auth`](Self::basic_auth).
+    pub fn with_basic_auth(mut self, user_name: impl Into<String>, password: impl Into<String>) -> Self {
+        self.basic_auth = Some((user_name.into(), Some(password.into())));
+        self
+    }
+
+    /// Adds the credentials that are set and that the operation accepts.
+    pub(crate) fn authorize(&self, mut request: reqwest::RequestBuilder, accepted: &[Credential]) -> reqwest::RequestBuilder {
+        let accepts = |credential| accepted.contains(&credential);
+
+        if let Some(token) = self.access_token.as_ref().filter(|_| accepts(Credential::AccessToken)) {
+            request = request.bearer_auth(token);
+        } else if let Some((user_name, password)) = self.basic_auth.as_ref().filter(|_| accepts(Credential::BasicAuth)) {
+            request = request.basic_auth(user_name, password.as_ref());
+        }
+
+        let mut cookies: Vec<String> = Vec::new();
+        {{#rustCookies}}
+        if let Some(value) = self.{{{field}}}.as_ref().filter(|_| accepts(Credential::{{{credential}}})) {
+            cookies.push(format!("{{{cookie}}}={value}"));
+        }
+        {{/rustCookies}}
+        if cookies.is_empty() {
+            return request;
+        }
+
+        let cookies = cookies.join("; ");
+        match reqwest::header::HeaderValue::from_str(&cookies) {
+            Ok(mut value) => {
+                // Keeps the value out of the logs of the HTTP client.
+                value.set_sensitive(true);
+                request.header(reqwest::header::COOKIE, value)
+            }
+            // The request fails with the error of the header.
+            Err(_) => request.header(reqwest::header::COOKIE, cookies),
+        }
+    }
+    {{/supportTokenSource}}
+}
+
+/// The address without the user name and the password it may have, as in `https://user:password@example.com`.
+fn without_credentials(address: &str) -> String {
+    match address.rsplit_once('@') {
+        Some((credentials, host)) => {
+            let scheme = ["https://", "http://"].into_iter().find(|scheme| credentials.starts_with(scheme));
+            format!("{}***@{host}", scheme.unwrap_or_default())
+        }
+        None => address.to_owned(),
+    }
+}
+
+/// Says which credentials are set, but not what they are.
+impl std::fmt::Debug for Configuration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut output = f.debug_struct("Configuration");
+        output.field("base_path", &without_credentials(&self.base_path)).field("user_agent", &self.user_agent);
+        {{^supportTokenSource}}
+        let hidden = |is_set: bool| is_set.then_some("***");
+        output.field("access_token", &hidden(self.access_token.is_some()));
+        output.field("basic_auth", &hidden(self.basic_auth.is_some()));
+        {{#rustCookies}}
+        output.field("{{{field}}}", &hidden(self.{{{field}}}.is_some()));
+        {{/rustCookies}}
+        {{/supportTokenSource}}
+        output.finish_non_exhaustive()
+    }
+}
+
+impl Default for Configuration {
+    fn default() -> Self {
+        Configuration {
+            base_path: "{{{basePath}}}".to_owned(),
+            user_agent: {{#httpUserAgent}}Some("{{{.}}}".to_owned()){{/httpUserAgent}}{{^httpUserAgent}}Some("OpenAPI-Generator/{{{version}}}/rust".to_owned()){{/httpUserAgent}},
+            client: {{#supportMiddleware}}reqwest_middleware::ClientBuilder::new(reqwest{{^supportAsync}}::blocking{{/supportAsync}}::Client::new()).build(){{/supportMiddleware}}{{^supportMiddleware}}reqwest{{^supportAsync}}::blocking{{/supportAsync}}::Client::new(){{/supportMiddleware}},
+            {{^supportTokenSource}}
+            access_token: None,
+            basic_auth: None,
+            {{#rustCookies}}
+            {{{field}}}: None,
+            {{/rustCookies}}
+            {{/supportTokenSource}}
+            {{#withAWSV4Signature}}
+            aws_v4_key: None,
+            {{/withAWSV4Signature}}
+            {{#supportTokenSource}}
+            token_source: Arc::new(NoopTokenSource{}),
+            {{/supportTokenSource}}
+        }
+    }
+}
+{{#supportTokenSource}}
+#[derive(Debug)]
+struct NoopTokenSource{}
+
+#[async_trait]
+impl TokenSource for NoopTokenSource {
+    async fn token(&self) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        panic!("This is dummy token source. You can use TokenSourceProvider from 'google_cloud_auth' crate, or any other compatible crate.")
+    }
+}
+{{/supportTokenSource}}

@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/@openapitools/openapi-generator-cli/config.schema.json",
+  "spaces": 2,
+  "generator-cli": {
+    "version": "7.19.0"
+  },
+  "generatorName": "my-rust",
+  "inputSpec": "./json/api-docs.json",
+  "outputDir": "rust-sdk",
+  "additionalProperties": {
+    "packageName": "docspace-api-sdk",
+    "packageVersion": "4.1.0",
+    "licenseName": "Apache-2.0",
+    "repositoryUrl": "https://github.com/ONLYOFFICE/docspace-api-sdk-rust",
+    "library": "reqwest",
+    "supportAsync": true
+  }
+}

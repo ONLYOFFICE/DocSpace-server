@@ -1,0 +1,68 @@
+///
+/// The API sends and accepts it as one string, such as `2026-01-02T03:04:05.0000000+03:00`: the local time and its offset.
+/// It is written with seven digits of a second, as the server does. A string without an offset is read as UTC.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct {{{classname}}} {
+    /// The moment itself, in UTC.
+    pub utc_time: chrono::DateTime<chrono::Utc>,
+    /// The offset of the zone the date is shown in.
+    pub time_zone_offset: chrono::FixedOffset,
+}
+
+impl {{{classname}}} {
+    pub fn new(utc_time: chrono::DateTime<chrono::Utc>, time_zone_offset: chrono::FixedOffset) -> {{{classname}}} {
+        {{{classname}}} { utc_time, time_zone_offset }
+    }
+}
+
+impl From<chrono::DateTime<chrono::FixedOffset>> for {{{classname}}} {
+    fn from(value: chrono::DateTime<chrono::FixedOffset>) -> Self {
+        Self::new(value.to_utc(), *value.offset())
+    }
+}
+
+impl From<chrono::DateTime<chrono::Utc>> for {{{classname}}} {
+    fn from(value: chrono::DateTime<chrono::Utc>) -> Self {
+        Self::from(value.fixed_offset())
+    }
+}
+
+impl From<{{{classname}}}> for chrono::DateTime<chrono::FixedOffset> {
+    fn from(value: {{{classname}}}) -> Self {
+        value.utc_time.with_timezone(&value.time_zone_offset)
+    }
+}
+
+/// The default of `chrono`: 1970-01-01 in UTC.
+impl Default for {{{classname}}} {
+    fn default() -> Self {
+        Self::from(chrono::DateTime::<chrono::Utc>::default())
+    }
+}
+
+/// The date as the API sends it.
+impl std::fmt::Display for {{{classname}}} {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let local = chrono::DateTime::<chrono::FixedOffset>::from(*self);
+        let ticks = local.timestamp_subsec_nanos() / 100;
+        write!(f, "{}.{ticks:07}", local.format("%Y-%m-%dT%H:%M:%S"))?;
+
+        if self.time_zone_offset.local_minus_utc() == 0 {
+            f.write_str("Z")
+        } else {
+            write!(f, "{}", local.format("%:z"))
+        }
+    }
+}
+
+impl Serialize for {{{classname}}} {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for {{{classname}}} {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::date_time::deserialize::<D, chrono::DateTime<chrono::FixedOffset>>(deserializer).map(Self::from)
+    }
+}

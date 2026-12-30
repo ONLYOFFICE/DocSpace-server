@@ -1,0 +1,100 @@
+{{#vendorExtensions.x-rust-notes}}
+{{#description}}
+///
+{{/description}}
+/// {{{.}}}
+{{/vendorExtensions.x-rust-notes}}
+{{#vendorExtensions.x-is-integer-or-string}}
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+{{/vendorExtensions.x-is-integer-or-string}}
+{{^vendorExtensions.x-is-integer-or-string}}
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+{{/vendorExtensions.x-is-integer-or-string}}
+pub enum {{{classname}}} {
+{{#composedSchemas.oneOf}}
+    {{#description}}
+    /// {{{.}}}
+    {{/description}}
+    {{{name}}}({{#isModel}}{{^avoidBoxedModels}}Box<{{/avoidBoxedModels}}{{/isModel}}{{{dataType}}}{{#isModel}}{{^avoidBoxedModels}}>{{/avoidBoxedModels}}{{/isModel}}),
+{{/composedSchemas.oneOf}}
+}
+
+{{#vendorExtensions.x-is-integer-or-string}}
+impl From<i32> for {{{classname}}} {
+    fn from(value: i32) -> Self {
+        Self::Integer(value.into())
+    }
+}
+
+impl From<i64> for {{{classname}}} {
+    fn from(value: i64) -> Self {
+        Self::Integer(value)
+    }
+}
+
+impl From<&str> for {{{classname}}} {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
+}
+
+impl From<String> for {{{classname}}} {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+/// The number or the string itself, without quotes.
+impl std::fmt::Display for {{{classname}}} {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Integer(value) => value.fmt(f),
+            Self::String(value) => value.fmt(f),
+        }
+    }
+}
+{{/vendorExtensions.x-is-integer-or-string}}
+{{^vendorExtensions.x-is-integer-or-string}}
+impl<'de> Deserialize<'de> for {{{classname}}} {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let variants = [
+            {{#composedSchemas.oneOf}}
+            crate::one_of::Variant {
+                name: "{{{name}}}",
+                fields: &[{{#vendorExtensions.x-rust-fields}}"{{{baseName}}}"{{^-last}}, {{/-last}}{{/vendorExtensions.x-rust-fields}}],
+                required: {{{vendorExtensions.x-rust-required}}},
+                constants: &[{{#vendorExtensions.x-rust-constants}}("{{{field}}}", "{{{value}}}"){{^-last}}, {{/-last}}{{/vendorExtensions.x-rust-constants}}],
+                {{#vendorExtensions.x-rust-named-only}}
+                read: |value| match Deserialize::deserialize(value)? {
+                    {{{dataType}}}::{{{catchAll}}}(_) => Err(serde::de::Error::custom("not one of the named values")),
+                    named => Ok(Self::{{{name}}}(named)),
+                },
+                {{/vendorExtensions.x-rust-named-only}}
+                {{#vendorExtensions.x-rust-text-only}}
+                read: |value| match value.as_str() {
+                    Some(text) => Ok(Self::{{{name}}}(text.into())),
+                    None => Err(serde::de::Error::custom("not a string")),
+                },
+                {{/vendorExtensions.x-rust-text-only}}
+                {{^vendorExtensions.x-rust-named-only}}
+                {{^vendorExtensions.x-rust-text-only}}
+                read: |value| Deserialize::deserialize(value).map(Self::{{{name}}}),
+                {{/vendorExtensions.x-rust-text-only}}
+                {{/vendorExtensions.x-rust-named-only}}
+            },
+            {{/composedSchemas.oneOf}}
+        ];
+
+        crate::one_of::read("{{{classname}}}", &value, &variants).map_err(serde::de::Error::custom)
+    }
+}
+{{/vendorExtensions.x-is-integer-or-string}}
+
+impl Default for {{{classname}}} {
+    fn default() -> Self {
+        {{#composedSchemas.oneOf}}{{#-first}}Self::{{{name}}}(Default::default()){{/-first}}{{/composedSchemas.oneOf}}
+    }
+}

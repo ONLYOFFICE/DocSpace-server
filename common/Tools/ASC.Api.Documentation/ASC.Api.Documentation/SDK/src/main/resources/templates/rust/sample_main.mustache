@@ -1,0 +1,71 @@
+{{>partial_header}}
+use std::error::Error;
+
+use {{{externCrateName}}}::apis::authentication_api::authenticate_me;
+use {{{externCrateName}}}::apis::configuration::Configuration;
+use {{{externCrateName}}}::apis::files_folders_api::{create_folder, get_my_folder};
+use {{{externCrateName}}}::models::{AuthRequestDto, CreateFolderRequest};
+
+#[tokio::main]
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+/// The error and the reasons behind it in one line. A failed connection, for example, is named by a reason only.
+fn describe(error: &dyn Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(reason) = source {
+        let reason_text = reason.to_string();
+        if !text.contains(&reason_text) {
+            text = format!("{text}: {reason_text}");
+        }
+        source = reason.source();
+    }
+
+    text
+}
+
+async fn run() -> Result<(), Box<dyn Error>> {
+    let config = Configuration::new("http://localhost:8092");
+
+    let auth_request = AuthRequestDto {
+        user_name: Some(Some("example@onlyoffice.com".into())),
+        password: Some(Some("11111111".into())),
+        ..Default::default()
+    };
+
+    let auth_response = authenticate_me(&config, Some(auth_request))
+        .await
+        .map_err(|error| format!("authentication failed: {}", describe(&error)))?;
+    let token = auth_response
+        .response
+        .and_then(|auth| auth.token.flatten())
+        .ok_or("authentication failed: the answer has no token")?;
+    let config = config.with_access_token(token);
+
+    let my_folder = get_my_folder(&config, Default::default())
+        .await
+        .map_err(|error| format!("failed to get my folder: {}", describe(&error)))?;
+    let parent_folder_id = my_folder
+        .response
+        .and_then(|content| content.current)
+        .and_then(|folder| folder.id)
+        .ok_or("failed to get my folder: the answer has no ID")?;
+
+    let folder_request = CreateFolderRequest::new(Some("SDK Sample Folder".into()));
+    let created_folder = create_folder(&config, parent_folder_id, folder_request)
+        .await
+        .map_err(|error| format!("failed to create folder: {}", describe(&error)))?;
+    let created_folder_id = created_folder
+        .response
+        .and_then(|folder| folder.id)
+        .ok_or("failed to create folder: the answer has no ID")?;
+
+    println!("Created folder ID: {created_folder_id}");
+
+    Ok(())
+}

@@ -1,0 +1,334 @@
+{{>partial_header}}
+use std::error;
+use std::fmt;
+{{#withAWSV4Signature}}
+use aws_sigv4;
+{{/withAWSV4Signature}}
+
+#[derive(Debug, Clone)]
+pub struct ResponseContent<T> {
+    pub status: reqwest::StatusCode,
+    /// The headers of the answer, such as `Retry-After` of 429 and `Location` of a redirect that was not followed.
+    pub headers: reqwest::header::HeaderMap,
+    pub content: String,
+    pub entity: Option<T>,
+}
+
+impl<T> ResponseContent<T> {
+    /// The message of the error in the body: `error.message`, or `error` itself where it is a string.
+    pub fn error_message(&self) -> Option<String> {
+        let body: serde_json::Value = serde_json::from_str(&self.content).ok()?;
+        let error = body.get("error")?;
+
+        error.get("message").unwrap_or(error).as_str().map(str::to_owned)
+    }
+}
+
+/// An answer with a 2xx status whose body is not what the document describes for the operation.
+pub struct DecodeError {
+    pub status: reqwest::StatusCode,
+    pub headers: reqwest::header::HeaderMap,
+    /// The body as it came.
+    pub content: String,
+    /// What does not fit.
+    pub source: serde_json::Error,
+}
+
+/// Leaves out the headers and the body, which can hold a token of the user: the length of the body is printed instead. The
+/// beginning of `source` stays, and it can quote the value that does not fit.
+impl fmt::Debug for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut output = f.debug_struct("DecodeError");
+        output.field("status", &self.status).field("source", &self.reason()).field("length", &self.content.len());
+        output.finish_non_exhaustive()
+    }
+}
+
+impl DecodeError {
+    /// The text of `source`, cut: it quotes the value that does not fit, and that can be the whole body.
+    fn reason(&self) -> String {
+        let reason = self.source.to_string();
+
+        match reason.char_indices().nth(300) {
+            Some((end, _)) => format!("{}...", &reason[..end]),
+            None => reason,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Error<T> {
+    Reqwest(reqwest::Error),
+    {{#supportMiddleware}}
+    ReqwestMiddleware(reqwest_middleware::Error),
+    {{/supportMiddleware}}
+    Serde(serde_json::Error),
+    {{#useSerdePathToError}}
+    SerdePathToError(serde_path_to_error::Error<serde_json::Error>),
+    {{/useSerdePathToError}}
+    Io(std::io::Error),
+    ResponseError(ResponseContent<T>),
+    /// In a box, so that every `Result` of the SDK does not grow by it.
+    Decode(Box<DecodeError>),
+    {{#withAWSV4Signature}}
+    AWSV4SignatureError(aws_sigv4::http_request::Error),
+    {{/withAWSV4Signature}}
+    {{#supportAsync}}
+    {{#supportTokenSource}}
+    TokenSource(Box<dyn std::error::Error + Send + Sync>),
+    {{/supportTokenSource}}
+    {{/supportAsync}}
+}
+
+impl <T> fmt::Display for Error<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (module, e) = match self {
+            Error::Reqwest(e) => ("reqwest", e.to_string()),
+            {{#supportMiddleware}}
+            Error::ReqwestMiddleware(e) => ("reqwest-middleware", e.to_string()),
+            {{/supportMiddleware}}
+            Error::Serde(e) => ("serde", e.to_string()),
+            {{#useSerdePathToError}}
+            Error::SerdePathToError(e) => ("serde", format!("{}: {}", e.path().to_string(), e.inner().to_string())),
+            {{/useSerdePathToError}}
+            Error::Io(e) => ("IO", e.to_string()),
+            Error::ResponseError(e) => ("response", match e.error_message() {
+                Some(message) => format!("status code {}: {}", e.status, message),
+                None => format!("status code {}", e.status),
+            }),
+            Error::Decode(e) => ("response", format!("status code {}, but the body cannot be read: {}", e.status, e.reason())),
+            {{#withAWSV4Signature}}
+            Error::AWSV4SignatureError(e) => ("aws v4 signature", e.to_string()),
+            {{/withAWSV4Signature}}
+            {{#supportAsync}}
+            {{#supportTokenSource}}
+            Error::TokenSource(e) => ("token source failure", e.to_string()),
+            {{/supportTokenSource}}
+            {{/supportAsync}}
+        };
+        write!(f, "error in {}: {}", module, e)
+    }
+}
+
+impl <T: fmt::Debug> error::Error for Error<T> {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        Some(match self {
+            Error::Reqwest(e) => e,
+            {{#supportMiddleware}}
+            Error::ReqwestMiddleware(e) => e,
+            {{/supportMiddleware}}
+            Error::Serde(e) => e,
+            {{#useSerdePathToError}}
+            Error::SerdePathToError(e) => e,
+            {{/useSerdePathToError}}
+            Error::Io(e) => e,
+            Error::ResponseError(_) => return None,
+            Error::Decode(e) => &e.source,
+            {{#withAWSV4Signature}}
+            Error::AWSV4SignatureError(_) => return None,
+            {{/withAWSV4Signature}}
+            {{#supportAsync}}
+            {{#supportTokenSource}}
+            Error::TokenSource(e) => &**e,
+            {{/supportTokenSource}}
+            {{/supportAsync}}
+        })
+    }
+}
+
+impl <T> From<reqwest::Error> for Error<T> {
+    /// Leaves the path of the address in the error, but not the user name, the password, the query and the fragment: the text of
+    /// the error has the address, and some operations take a password or a token in the query.
+    fn from(mut e: reqwest::Error) -> Self {
+        // Only an address with a host has a place for a user name. In `user:password@host`, without `https://`, it is a part of
+        // the path, so the whole address goes.
+        let hidden = match e.url_mut() {
+            Some(url) => {
+                url.set_query(None);
+                url.set_fragment(None);
+                url.set_username("").and_then(|_| url.set_password(None)).is_ok()
+            }
+            None => true,
+        };
+
+        Error::Reqwest(if hidden { e } else { e.without_url() })
+    }
+}
+
+{{#supportMiddleware}}
+impl<T> From<reqwest_middleware::Error> for Error<T> {
+    fn from(e: reqwest_middleware::Error) -> Self {
+        Error::ReqwestMiddleware(e)
+    }
+}
+
+{{/supportMiddleware}}
+impl <T> From<serde_json::Error> for Error<T> {
+    fn from(e: serde_json::Error) -> Self {
+        Error::Serde(e)
+    }
+}
+
+{{#useSerdePathToError}}
+impl<T> From<serde_path_to_error::Error<serde_json::Error>> for Error<T> {
+    fn from(e: serde_path_to_error::Error<serde_json::Error>) -> Self {
+        Error::SerdePathToError(e)
+    }
+}
+
+{{/useSerdePathToError}}
+impl <T> From<std::io::Error> for Error<T> {
+    fn from(e: std::io::Error) -> Self {
+        Error::Io(e)
+    }
+}
+
+/// A file to upload: its content and the name it is sent under. The API often takes the title of the new file from the
+/// name.
+#[derive(Clone)]
+pub struct FileUpload {
+    file_name: String,
+    content: FileContent,
+}
+
+#[derive(Clone)]
+enum FileContent {
+    Path(std::path::PathBuf),
+    Bytes(Vec<u8>),
+}
+
+impl FileUpload {
+    /// A file on the disk, sent under its own name. It is opened when the request is sent, and a file that cannot be
+    /// opened is [`Error::Io`]. The content is read piece by piece, so a large file does not have to fit in the memory.
+    pub fn from_path(path: impl Into<std::path::PathBuf>) -> Self {
+        let path = path.into();
+        let file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+
+        Self { file_name, content: FileContent::Path(path) }
+    }
+
+    /// A file whose content is in the memory.
+    pub fn from_bytes(file_name: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
+        Self { file_name: file_name.into(), content: FileContent::Bytes(bytes.into()) }
+    }
+
+    /// Sends the file under another name.
+    pub fn with_file_name(mut self, file_name: impl Into<String>) -> Self {
+        self.file_name = file_name.into();
+        self
+    }
+
+    /// The content and its length.
+    async fn into_body(self) -> std::io::Result<(reqwest::Body, u64)> {
+        match self.content {
+            FileContent::Path(path) => {
+                let file = tokio::fs::File::open(path).await?;
+                let length = file.metadata().await?.len();
+                let stream = tokio_util::codec::FramedRead::new(file, tokio_util::codec::BytesCodec::new());
+
+                Ok((reqwest::Body::wrap_stream(stream), length))
+            }
+            FileContent::Bytes(bytes) => {
+                let length = bytes.len() as u64;
+
+                Ok((bytes.into(), length))
+            }
+        }
+    }
+
+    async fn into_part(self) -> std::io::Result<reqwest::multipart::Part> {
+        let file_name = self.file_name.clone();
+        let (body, length) = self.into_body().await?;
+
+        reqwest::multipart::Part::stream_with_length(body, length)
+            .file_name(file_name)
+            .mime_str("application/octet-stream")
+            .map_err(std::io::Error::other)
+    }
+}
+
+/// Leaves the content out: only its length or its path is printed.
+impl fmt::Debug for FileUpload {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut output = f.debug_struct("FileUpload");
+        output.field("file_name", &self.file_name);
+        match &self.content {
+            FileContent::Path(path) => output.field("path", path),
+            FileContent::Bytes(bytes) => output.field("length", &bytes.len()),
+        };
+        output.finish()
+    }
+}
+
+impl From<std::path::PathBuf> for FileUpload {
+    fn from(path: std::path::PathBuf) -> Self {
+        Self::from_path(path)
+    }
+}
+
+impl From<&std::path::Path> for FileUpload {
+    fn from(path: &std::path::Path) -> Self {
+        Self::from_path(path)
+    }
+}
+
+/// Percent-encodes a value for one segment of a path. The segments `.` and `..` cannot be sent this way: a URL resolves
+/// them even when their dots are encoded.
+pub fn urlencode<T: AsRef<str>>(s: T) -> String {
+    let form: String = ::url::form_urlencoded::byte_serialize(s.as_ref().as_bytes()).collect();
+
+    // A plus sign of the value itself is already %2B here.
+    form.replace('+', "%20")
+}
+
+/// Writes the value as the pairs of a query with `style=deepObject`: `prefix[key]=value`, `prefix[key][0]=value` for the
+/// entries of an array. A value that is neither an object nor an array is one pair with the prefix alone.
+pub fn parse_deep_object(prefix: &str, value: &serde_json::Value) -> Vec<(String, String)> {
+    match value {
+        serde_json::Value::Object(object) => object
+            .iter()
+            .flat_map(|(key, value)| parse_deep_object(&format!("{prefix}[{key}]"), value))
+            .collect(),
+        serde_json::Value::Array(array) => array
+            .iter()
+            .enumerate()
+            .flat_map(|(i, value)| parse_deep_object(&format!("{prefix}[{i}]"), value))
+            .collect(),
+        serde_json::Value::String(text) => vec![(prefix.to_owned(), text.clone())],
+        _ => vec![(prefix.to_owned(), value.to_string())],
+    }
+}
+
+/// The body of an error the document does not describe.
+fn json_or_text(content: &str) -> serde_json::Value {
+    serde_json::from_str(content).unwrap_or_else(|_| serde_json::Value::String(content.to_owned()))
+}
+
+/// Internal use only
+/// A content type supported by this client.
+#[allow(dead_code)]
+enum ContentType {
+    Json,
+    Text,
+    Unsupported(String)
+}
+
+impl From<&str> for ContentType {
+    fn from(content_type: &str) -> Self {
+        if content_type.starts_with("application") && content_type.contains("json") {
+            return Self::Json;
+        } else if content_type.starts_with("text/plain") {
+            return Self::Text;
+        } else {
+            return Self::Unsupported(content_type.to_string());
+        }
+    }
+}
+
+{{#apiInfo}}
+{{#apis}}
+pub mod {{{classFilename}}};
+{{/apis}}
+{{/apiInfo}}
+
+pub mod configuration;

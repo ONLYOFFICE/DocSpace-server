@@ -1,0 +1,69 @@
+///
+/// The `{{{propertyBaseName}}}` of the object picks the variant. A value without it, or with one that is not listed here,
+/// is kept as it came in `Unknown`. The variant sets `{{{propertyBaseName}}}` when it is written.
+#[derive(Clone, Debug, PartialEq)]
+pub enum {{{classname}}} {
+{{#mappedModels}}
+    /// `{{{propertyBaseName}}}` is `{{{mappingName}}}`.
+    {{{modelName}}}(Box<models::{{{modelName}}}>),
+{{/mappedModels}}
+    Unknown(serde_json::Value),
+}
+
+{{#vendorExtensions.x-rust-common-fields.0}}
+/// The fields that every variant has. A method gives `None` when the field has no value, and always for `Unknown`.
+impl {{{classname}}} {
+    {{#vendorExtensions.x-rust-common-fields}}
+    {{#description}}
+    /// {{{.}}}
+    {{/description}}
+    pub fn {{{method}}}(&self) -> Option<{{{type}}}> {
+        match self {
+            {{#readers}}
+            Self::{{{variant}}}(value) => {{{read}}},
+            {{/readers}}
+            Self::Unknown(_) => None,
+        }
+    }
+    {{^-last}}
+
+    {{/-last}}
+    {{/vendorExtensions.x-rust-common-fields}}
+}
+
+{{/vendorExtensions.x-rust-common-fields.0}}
+impl Serialize for {{{classname}}} {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (kind, object) = match self {
+            {{#mappedModels}}
+            Self::{{{modelName}}}(value) => ("{{{mappingName}}}", serde_json::to_value(value)),
+            {{/mappedModels}}
+            Self::Unknown(value) => return value.serialize(serializer),
+        };
+        let mut object = object.map_err(serde::ser::Error::custom)?;
+        object["{{{propertyBaseName}}}"] = kind.into();
+
+        object.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for {{{classname}}} {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let variant = match value.get("{{{propertyBaseName}}}").and_then(serde_json::Value::as_str) {
+            {{#mappedModels}}
+            Some("{{{mappingName}}}") => serde_json::from_value(value).map(Self::{{{modelName}}}),
+            {{/mappedModels}}
+            _ => Ok(Self::Unknown(value)),
+        };
+
+        variant.map_err(serde::de::Error::custom)
+    }
+}
+
+impl Default for {{{classname}}} {
+    fn default() -> Self {
+        {{#mappedModels}}{{#-first}}Self::{{{modelName}}}(Default::default()){{/-first}}{{/mappedModels}}
+    }
+}
+

@@ -1,0 +1,107 @@
+{{>partial_header}}
+//! How the API writes and reads a date.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, FixedOffset, NaiveDateTime, SecondsFormat};
+use serde::{Deserialize, Deserializer};
+
+/// Reads an RFC 3339 date. A date without an offset, such as `0001-01-01T00:00:00`, is taken as UTC: the server writes
+/// one when it does not say which zone the date is in, so UTC is the convention of this SDK and not a fact about the date.
+pub(crate) fn parse(text: &str) -> Result<DateTime<FixedOffset>, chrono::ParseError> {
+    DateTime::parse_from_rfc3339(text).or_else(|error| {
+        NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f")
+            .map(|date| date.and_utc().fixed_offset())
+            .map_err(|_| error)
+    })
+}
+
+/// Reads a field that holds dates: a date, or an `Option`, an array or a map of them.
+pub(crate) fn deserialize<'de, D: Deserializer<'de>, T: Dates>(deserializer: D) -> Result<T, D::Error> {
+    T::Wire::deserialize(deserializer).map(T::from_wire)
+}
+
+/// Reads a field that tells null, `Some(None)`, from an absent one, `None`. The latter is the default of the field.
+pub(crate) fn deserialize_nullable<'de, D: Deserializer<'de>, T: Dates>(
+    deserializer: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    deserialize(deserializer).map(Some)
+}
+
+/// A date read by [`parse`].
+pub(crate) struct WireDate(DateTime<FixedOffset>);
+
+impl<'de> Deserialize<'de> for WireDate {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+
+        parse(&text)
+            .map(Self)
+            .map_err(|error| serde::de::Error::custom(format!("invalid date `{text}`: {error}")))
+    }
+}
+
+/// A type built of dates, what it is read as in JSON, and what it is as a parameter of a request.
+pub(crate) trait Dates {
+    type Wire: for<'de> Deserialize<'de>;
+    type Text;
+
+    fn from_wire(wire: Self::Wire) -> Self;
+
+    /// The same type with the text of each date in its place.
+    fn text(&self) -> Self::Text;
+}
+
+impl Dates for DateTime<FixedOffset> {
+    type Wire = WireDate;
+    type Text = String;
+
+    fn from_wire(wire: WireDate) -> Self {
+        wire.0
+    }
+
+    /// The server accepts 0, 3 or 7 digits of a second in a query, and `chrono` writes 0, 3, 6 or 9 on its own, so the value
+    /// is always cut to milliseconds.
+    fn text(&self) -> String {
+        self.to_rfc3339_opts(SecondsFormat::Millis, true)
+    }
+}
+
+impl<T: Dates> Dates for Option<T> {
+    type Wire = Option<T::Wire>;
+    type Text = Option<T::Text>;
+
+    fn from_wire(wire: Self::Wire) -> Self {
+        wire.map(T::from_wire)
+    }
+
+    fn text(&self) -> Self::Text {
+        self.as_ref().map(T::text)
+    }
+}
+
+impl<T: Dates> Dates for Vec<T> {
+    type Wire = Vec<T::Wire>;
+    type Text = Vec<T::Text>;
+
+    fn from_wire(wire: Self::Wire) -> Self {
+        wire.into_iter().map(T::from_wire).collect()
+    }
+
+    fn text(&self) -> Self::Text {
+        self.iter().map(T::text).collect()
+    }
+}
+
+impl<T: Dates> Dates for HashMap<String, T> {
+    type Wire = HashMap<String, T::Wire>;
+    type Text = HashMap<String, T::Text>;
+
+    fn from_wire(wire: Self::Wire) -> Self {
+        wire.into_iter().map(|(key, value)| (key, T::from_wire(value))).collect()
+    }
+
+    fn text(&self) -> Self::Text {
+        self.iter().map(|(key, value)| (key.clone(), value.text())).collect()
+    }
+}

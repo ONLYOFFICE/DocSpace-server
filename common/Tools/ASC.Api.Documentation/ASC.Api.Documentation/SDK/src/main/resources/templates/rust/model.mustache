@@ -1,0 +1,105 @@
+{{>partial_header}}
+use crate::models;
+use serde::{Deserialize, Serialize};
+{{#models}}
+{{#model}}
+{{^isEnum}}{{#vendorExtensions.x-rust-has-byte-array}}
+use serde_with::serde_as;
+{{/vendorExtensions.x-rust-has-byte-array}}{{/isEnum}}
+{{#description}}
+/// {{{classname}}} : {{{description}}}
+{{/description}}
+{{!-- for enum schemas --}}
+{{#isEnum}}
+{{#vendorExtensions.x-rust-enum}}
+{{>enum}}
+{{/vendorExtensions.x-rust-enum}}
+{{/isEnum}}
+{{!-- for schemas that have a discriminator --}}
+{{#discriminator}}
+{{>discriminated}}
+{{/discriminator}}
+{{!-- for non-enum schemas --}}
+{{^isEnum}}
+{{^discriminator}}
+{{#vendorExtensions.x-is-api-date-time}}
+{{>api_date_time}}
+{{/vendorExtensions.x-is-api-date-time}}
+{{^vendorExtensions.x-is-api-date-time}}
+{{#vendorExtensions.x-rust-has-byte-array}}#[serde_as]
+{{/vendorExtensions.x-rust-has-byte-array}}{{#oneOf.isEmpty}}#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+pub struct {{{classname}}} {
+{{#vars}}
+    {{#description}}
+    /// {{{.}}}
+    {{/description}}
+    {{#isByteArray}}
+    {{#vendorExtensions.isMandatory}}#[serde_as(as = "serde_with::base64::Base64")]{{/vendorExtensions.isMandatory}}{{^vendorExtensions.isMandatory}}#[serde_as(as = "{{^serdeAsDoubleOption}}Option{{/serdeAsDoubleOption}}{{#serdeAsDoubleOption}}super::DoubleOption{{/serdeAsDoubleOption}}<serde_with::base64::Base64>")]{{/vendorExtensions.isMandatory}}
+    {{/isByteArray}}
+    {{#vendorExtensions.x-rust-date}}
+    #[serde(rename = "{{{baseName}}}"{{^required}}, default{{/required}}{{#required}}{{#isNullable}}, default{{/isNullable}}{{/required}}, deserialize_with = "crate::date_time::deserialize{{^required}}{{#isNullable}}_nullable{{/isNullable}}{{/required}}"{{^required}}, skip_serializing_if = "Option::is_none"{{/required}})]
+    {{/vendorExtensions.x-rust-date}}
+    {{^vendorExtensions.x-rust-date}}
+    #[serde(rename = "{{{baseName}}}"{{^required}}{{#isNullable}}, default{{^isByteArray}}, with = "::serde_with::rust::double_option"{{/isByteArray}}{{/isNullable}}{{/required}}{{^required}}, skip_serializing_if = "Option::is_none"{{/required}}{{#required}}{{#isNullable}}, default, deserialize_with = "Option::deserialize"{{/isNullable}}{{/required}})]
+    {{/vendorExtensions.x-rust-date}}
+    pub {{{name}}}: {{!
+    ### Option Start
+    }}{{#isNullable}}Option<{{/isNullable}}{{^required}}Option<{{/required}}{{!
+    ### Enums
+    }}{{#isEnum}}{{#isArray}}{{#uniqueItems}}std::collections::HashSet<{{/uniqueItems}}{{^uniqueItems}}Vec<{{/uniqueItems}}{{/isArray}}{{{enumName}}}{{#isArray}}>{{/isArray}}{{/isEnum}}{{!
+    ### Non-Enums Start
+    }}{{^isEnum}}{{!
+    ### Models
+    }}{{#isModel}}{{^avoidBoxedModels}}Box<{{/avoidBoxedModels}}{{{dataType}}}{{^avoidBoxedModels}}>{{/avoidBoxedModels}}{{/isModel}}{{!
+    ### Primative datatypes
+    }}{{^isModel}}{{#isByteArray}}Vec<u8>{{/isByteArray}}{{^isByteArray}}{{{dataType}}}{{/isByteArray}}{{/isModel}}{{!
+    ### Non-Enums End
+    }}{{/isEnum}}{{!
+    ### Option End (and trailing comma)
+    }}{{#isNullable}}>{{/isNullable}}{{^required}}>{{/required}},
+{{/vars}}
+}
+
+impl {{{classname}}} {
+    {{#description}}
+    /// {{{.}}}
+    {{/description}}
+    pub fn new({{#requiredVars}}{{{name}}}: {{!
+    ### Option Start
+    }}{{#isNullable}}Option<{{/isNullable}}{{!
+    ### Enums
+    }}{{#isEnum}}{{#isArray}}{{#uniqueItems}}std::collections::HashSet<{{/uniqueItems}}{{^uniqueItems}}Vec<{{/uniqueItems}}{{/isArray}}{{{enumName}}}{{#isArray}}>{{/isArray}}{{/isEnum}}{{!
+    ### Non-Enums
+    }}{{^isEnum}}{{#isByteArray}}Vec<u8>{{/isByteArray}}{{^isByteArray}}{{{dataType}}}{{/isByteArray}}{{/isEnum}}{{!
+    ### Option End
+    }}{{#isNullable}}>{{/isNullable}}{{!
+    ### Comma for next arguement
+    }}{{^-last}}, {{/-last}}{{/requiredVars}}) -> {{{classname}}} {
+        {{{classname}}} {
+            {{#vars}}
+            {{{name}}}{{^required}}: None{{/required}}{{#required}}{{^isEnum}}{{#isModel}}{{^avoidBoxedModels}}: {{^isNullable}}Box::new({{{name}}}){{/isNullable}}{{#isNullable}}if let Some(x) = {{{name}}} {Some(Box::new(x))} else {None}{{/isNullable}}{{/avoidBoxedModels}}{{/isModel}}{{/isEnum}}{{/required}},
+            {{/vars}}
+        }
+    }
+}
+{{/oneOf.isEmpty}}
+{{^oneOf.isEmpty}}
+{{>union}}
+{{/oneOf.isEmpty}}
+{{/vendorExtensions.x-is-api-date-time}}
+{{/discriminator}}
+{{/isEnum}}
+{{!-- for properties that are of enum type; a union has no properties of its own --}}
+{{#oneOf.isEmpty}}
+{{#vars}}
+{{#isEnum}}
+{{#vendorExtensions.x-rust-enum}}
+{{>enum}}
+
+{{/vendorExtensions.x-rust-enum}}
+{{/isEnum}}
+{{/vars}}
+{{/oneOf.isEmpty}}
+
+{{/model}}
+{{/models}}

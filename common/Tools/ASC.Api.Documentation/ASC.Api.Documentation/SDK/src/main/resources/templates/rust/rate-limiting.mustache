@@ -1,0 +1,11 @@
+## Rate Limiting
+
+A portal may limit the requests, and some operations then have lower limits of their own. Whether it does, and what the limits are, depends on the settings of the server; the numbers below are its defaults. A request over a limit gets the status 429. The answers may have these headers:
+
+| Header | Description |
+|--------|-------------|
+{{#rateLimitHeaders}}
+| `{{{name}}}` | {{#lambda.tableCell}}{{{description}}}{{/lambda.tableCell}} |
+{{/rateLimitHeaders}}
+
+The headers of an error answer are in `headers` of `ResponseError`. A successful call returns the body without its headers, unless it returns a `reqwest::Response`.
