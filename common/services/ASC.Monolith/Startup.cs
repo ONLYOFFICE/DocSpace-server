@@ -31,10 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Web.Studio.Extensions;
-
-using Microsoft.AspNetCore.Mvc.ApplicationParts;
-
 namespace ASC.Monolith;
 
 /// <summary>
@@ -76,6 +72,11 @@ public class Startup : BaseStartup
         foreach (var module in _roles.Modules)
         {
             module.AddServices(services, _configuration);
+        }
+
+        if (_roles.IsWhole)
+        {
+            services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = HostRoles.WholeHostRequestBodySize);
         }
 
         // === Controllers ===

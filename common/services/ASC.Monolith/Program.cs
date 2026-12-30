@@ -31,11 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.EventBus.InMemory;
-using ASC.Monolith;
-
-using Startup = ASC.Monolith.Startup;
-
 Console.Title = AppName;
 
 var options = new WebApplicationOptions
@@ -46,22 +41,7 @@ var options = new WebApplicationOptions
 
 var builder = WebApplication.CreateBuilder(options);
 
-// Load ALL configuration files from all services
-builder.Configuration
-    .AddDefaultConfiguration(builder.Environment)
-    .AddFilesConfiguration(builder.Environment)
-    .AddFilesServiceConfiguration(builder.Environment)
-    .AddBackupConfiguration(builder.Environment)
-    .AddBackupWorkerConfiguration(builder.Environment)
-    .AddNotifyConfiguration(builder.Environment)
-    .AddStudioNotifyConfiguration(builder.Environment)
-    .AddWebStudioConfiguration()
-    .AddTelegramConfiguration(builder.Environment)
-    .AddApiSystemConfiguration(builder.Environment)
-    .AddAiConfiguration(builder.Environment)
-    .AddAiServiceConfiguration(builder.Environment)
-    .AddEnvironmentVariables()
-    .AddCommandLine(args);
+builder.Configuration.AddMonolithConfiguration(builder.Environment, args);
 
 var logger = LogManager.Setup()
     .SetupExtensions(s =>
@@ -78,10 +58,14 @@ try
     var roles = HostRoles.Read(builder.Configuration);
     AppName = roles.Name;
 
+    if (roles.IsBlank)
+    {
+        logger.Warn("{key} names no role: the host runs every service.", HostRoles.ConfigurationKey);
+    }
+
     builder.Host.ConfigureDefault();
 
-    // The largest limit of the modules of the host: 1 GB with the backup one
-    var maxRequestBodySize = roles.Modules.Max(module => module.MaxRequestBodySize);
+    var maxRequestBodySize = roles.MaxRequestBodySize;
 
     builder.WebHost.ConfigureDefaultKestrel((_, serverOptions) =>
     {

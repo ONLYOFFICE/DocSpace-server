@@ -49,6 +49,7 @@ global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using System.Web;
 
+global using ASC.AppHost.Configuration;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
 global using ASC.Tests.Common.Ordering;

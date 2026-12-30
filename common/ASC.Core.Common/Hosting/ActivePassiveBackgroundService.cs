@@ -37,6 +37,12 @@ public abstract class ActivePassiveBackgroundService<T>(ILogger logger, IService
 {
     protected abstract Task ExecuteTaskAsync(CancellationToken stoppingToken);
     protected abstract TimeSpan ExecuteTaskPeriod { get; set; }
+
+    /// <summary>Called each time another instance is found to be the active one; not when that cannot be told.</summary>
+    protected virtual void OnPassive()
+    {
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var serviceName = GetType().Name;
@@ -58,6 +64,7 @@ public abstract class ActivePassiveBackgroundService<T>(ILogger logger, IService
                 if (!await registerInstanceService.IsActive())
                 {
                     logger.TraceActivePassiveBackgroundServiceIsNotActive(serviceName, workerOptions.InstanceId);
+                    OnPassive();
 
                     await Task.Delay(millisecondsDelay, stoppingToken);
                     continue;

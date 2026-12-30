@@ -31,16 +31,22 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.AppHost.Configuration;
-using ASC.Tests.Common.ApiFactories;
-
 namespace ASC.Web.Api.Tests.Tests._10_TestHost;
 
 /// <summary>What two copies of a role share: the requests of the tests and the background services of the cluster stack.</summary>
 [Trait("Category", "TestHost")]
 public class RoleCopiesTests(AspireAppFixture fixture)
 {
-    private static readonly TimeSpan _settleTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan _settleTimeout = TimeSpan.FromMinutes(3);
+
+    // One of the services each role registers: a pass over the others alone does not show that the role's copies started
+    private static readonly Dictionary<string, string> _serviceOfRole = new()
+    {
+        [Constants.ApiRole] = "WebApiNotifySchedulerService",
+        [Constants.WorkerRole] = "ClearEventsService",
+        [Constants.FilesWorkerRole] = "AutoCleanTrashService",
+        [Constants.BackupWorkerRole] = "BackupSchedulerService"
+    };
 
     [Fact]
     public void CopiedRoles_NamesSeparatedByCommas_AreRead()
@@ -78,7 +84,8 @@ public class RoleCopiesTests(AspireAppFixture fixture)
     [Fact]
     public async Task BackgroundServices_OfARoleInTwoCopies_AreActiveInOneOfThem()
     {
-        Assert.SkipUnless(ServiceLogs.CopiedRoles.Intersect([Constants.ApiRole, Constants.WorkerRole, Constants.FilesWorkerRole, Constants.BackupWorkerRole]).Any(),
+        var expected = _serviceOfRole.Where(r => ServiceLogs.CopiedRoles.Contains(r.Key)).Select(r => r.Value).ToList();
+        Assert.SkipUnless(expected.Count > 0,
             $"No role with background services runs in two copies: set {ServiceLogs.ClusterCopiesVariable}.");
 
         // Arrange: the registrations are the services' own, no API call returns them
@@ -92,9 +99,11 @@ public class RoleCopiesTests(AspireAppFixture fixture)
             await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
             services = await ReadAsync();
         }
-        while (DateTime.UtcNow < deadline && (services.Count == 0 || services.Any(s => s is not { Copies: 2, Active: 1 })));
+        while (DateTime.UtcNow < deadline && (!expected.All(IsRegistered) || services.Any(s => s is not { Copies: 2, Active: 1 })));
 
         // Assert: and it stays the only one
+        expected.Where(name => !IsRegistered(name)).Should().BeEmpty("each copied role registers its services");
+
         for (var i = 0; i < 10; i++)
         {
             services.Should().NotBeEmpty().And.OnlyContain(s => s.Copies == 2 && s.Active == 1);
@@ -102,6 +111,8 @@ public class RoleCopiesTests(AspireAppFixture fixture)
             await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
             services = await ReadAsync();
         }
+
+        bool IsRegistered(string name) => services.Any(s => s.Service.Contains(name, StringComparison.Ordinal));
 
         async Task<List<(string, int, int)>> ReadAsync()
         {

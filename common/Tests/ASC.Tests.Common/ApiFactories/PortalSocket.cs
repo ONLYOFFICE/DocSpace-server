@@ -125,7 +125,7 @@ public sealed class PortalSocket : IAsyncDisposable
     // through the copy that did not receive it. A connection stays with its copy, as behind a sticky balancer.
     private static int HubPort()
     {
-        if (ServiceLogs.MonolithRequested)
+        if (ServiceLogs.MonolithStack)
         {
             return AppHostConstants.MonolithPort;
         }

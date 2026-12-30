@@ -86,6 +86,18 @@ public static partial class ServiceLogs
         string.Equals(Environment.GetEnvironmentVariable(ClusterVariable), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Whether the suite starts a launch profile of its own (the letter and the billing suites), whose services run
+    /// separately whatever the variables above ask for.
+    /// </summary>
+    internal static bool OwnProfile { get; set; }
+
+    /// <summary>Whether the services of the running stack are one Monolith.</summary>
+    internal static bool MonolithStack => MonolithRequested && !OwnProfile;
+
+    /// <summary>Whether the services of the running stack are a Monolith per role.</summary>
+    internal static bool ClusterStack => ClusterRequested && !MonolithRequested && !OwnProfile;
+
+    /// <summary>
     /// The environment variable of the test process that names the roles the cluster stack runs in two copies, separated by
     /// commas, or <c>all</c>.
     /// </summary>
@@ -93,7 +105,7 @@ public static partial class ServiceLogs
 
     /// <summary>The roles that run in two copies: none outside the cluster stack.</summary>
     public static IReadOnlyCollection<string> CopiedRoles =>
-        ClusterRequested ? AppHostConstants.CopiedRoles(Environment.GetEnvironmentVariable(ClusterCopiesVariable)) : [];
+        ClusterStack ? AppHostConstants.CopiedRoles(Environment.GetEnvironmentVariable(ClusterCopiesVariable)) : [];
 
     // The logs of each role's host and of its second copy, as ProjectConfigurator.AddMonolithRole names them.
     private static readonly string[] _clusterLogs =
@@ -143,9 +155,8 @@ public static partial class ServiceLogs
         }
 
         // A run that asks for the Monolith stack (DOCSPACE_TEST_MONOLITH) finds the lines of every service in the
-        // Monolith's log, one of the cluster stack in the logs of the roles; a suite with a profile of its own still
-        // writes the service's log, so both are read.
-        string[] logNames = MonolithRequested ? [service, MonolithLog] : ClusterRequested ? [service, .. _clusterLogs] : [service];
+        // Monolith's log, one of the cluster stack in the logs of the roles.
+        string[] logNames = MonolithStack ? [service, MonolithLog] : ClusterStack ? [service, .. _clusterLogs] : [service];
 
         // Each file is written from the start of a rotation, so one written before the test began holds none of its lines.
         return logNames.SelectMany(name => Directory.EnumerateFiles(directory, name + ".*")

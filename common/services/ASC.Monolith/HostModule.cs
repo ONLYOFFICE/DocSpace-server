@@ -31,18 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Data.Backup.Extensions;
-using ASC.Data.Backup.Worker.Extensions;
-using ASC.Files.Extensions;
-using ASC.Files.Worker.Extensions;
-using ASC.Identity.Extensions;
-using ASC.Notify.Extensions;
-using ASC.People.Extensions;
-using ASC.Studio.Notify.Extensions;
-using ASC.TelegramService.Extensions;
-using ASC.Web.Api.Extensions;
-using ASC.Web.Studio.Extensions;
-
 namespace ASC.Monolith;
 
 /// <summary>One DocSpace service, or a part of one, that this host can run, and the role it belongs to.</summary>
@@ -90,8 +78,7 @@ public sealed record HostModule(string Role, Type Startup, Action<IServiceCollec
         },
         new(HostRoles.Api, typeof(ASC.Data.Backup.Startup), (services, _) => services.AddBackupServices())
         {
-            UseMiddleware = (app, _) => app.UseBackupMiddleware(),
-            MaxRequestBodySize = 1024 * 1024 * 1024
+            UseMiddleware = (app, _) => app.UseBackupMiddleware()
         },
         new(HostRoles.BackupWorker, typeof(ASC.Data.Backup.Worker.Startup), (services, configuration) => services.AddBackupWorkerServices(configuration))
         {

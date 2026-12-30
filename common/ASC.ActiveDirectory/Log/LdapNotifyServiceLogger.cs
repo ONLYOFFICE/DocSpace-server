@@ -38,6 +38,9 @@ internal static partial class LdapNotifyServiceLogger
     [LoggerMessage(LogLevel.Error, "Can't read the LDAP synchronization schedules; the known ones are kept until the next pass.")]
     public static partial void ErrorLoadSchedules(this ILogger<LdapNotifyService> logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Can't read the LDAP settings of tenant {tenantId}; the synchronization schedule known before is kept.")]
+    public static partial void ErrorReadSchedule(this ILogger<LdapNotifyService> logger, int tenantId, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Can't schedule the LDAP synchronization of tenant {tenantId} by the expression '{cron}'.")]
     public static partial void ErrorRegisterSchedule(this ILogger<LdapNotifyService> logger, int tenantId, string cron, Exception exception);
 }

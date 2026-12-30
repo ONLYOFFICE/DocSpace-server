@@ -52,6 +52,7 @@ public class LdapNotifyService(IServiceScopeFactory serviceScopeFactory,
     internal static readonly TimeSpan ReconcilePeriod = TimeSpan.FromMinutes(1);
 
     private readonly ConcurrentDictionary<int, RegisteredSync> _registered = new();
+    private HashSet<int> _reported = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -59,61 +60,84 @@ public class LdapNotifyService(IServiceScopeFactory serviceScopeFactory,
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            try
-            {
-                ApplySchedules(await LoadSchedulesAsync(stoppingToken));
-            }
-            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
-            {
-                logger.ErrorLoadSchedules(e);
-            }
+            await ReconcileAsync(stoppingToken);
 
             await Task.Delay(ReconcilePeriod, stoppingToken);
         }
     }
 
-    private async Task<List<LdapSyncSchedule>> LoadSchedulesAsync(CancellationToken cancellationToken)
+    /// <summary>One pass. A failure to read the schedules keeps the known ones until the next pass.</summary>
+    internal async Task ReconcileAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var stored = await LoadSchedulesAsync(cancellationToken);
+
+            ReportUnreadable(stored.Unreadable);
+            ApplySchedules(stored.Schedules, stored.Unreadable.Keys);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.ErrorLoadSchedules(e);
+        }
+    }
+
+    private async Task<StoredSchedules> LoadSchedulesAsync(CancellationToken cancellationToken)
     {
         await using var scope = serviceScopeFactory.CreateAsyncScope();
         var tenantManager = scope.ServiceProvider.GetRequiredService<TenantManager>();
         var settingsManager = scope.ServiceProvider.GetRequiredService<SettingsManager>();
 
-        List<int> tenantIds;
-        await using (var dbContext = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<WebstudioDbContext>>().CreateDbContextAsync(cancellationToken))
+        var unreadable = new Dictionary<int, Exception>();
+
+        var crons = (await settingsManager.LoadOfAllTenantsAsync<LdapCronSettings>((tenantId, e) => unreadable[tenantId] = e))
+            .Where(s => !string.IsNullOrEmpty(s.Value.Cron))
+            .ToDictionary(s => s.Key, s => s.Value.Cron);
+
+        if (crons.Count == 0 && unreadable.Count == 0)
         {
-            tenantIds = await dbContext.ActiveTenantsWithSettingsAsync(LdapCronSettings.ID).ToListAsync(cancellationToken);
+            return new StoredSchedules([], []);
         }
 
-        var schedules = new List<LdapSyncSchedule>();
+        cancellationToken.ThrowIfCancellationRequested();
 
-        if (tenantIds.Count == 0)
+        var settings = await settingsManager.LoadOfAllTenantsAsync<LdapSettings>((tenantId, e) =>
         {
-            return schedules;
-        }
-
-        foreach (var tenant in await tenantManager.GetTenantsAsync(tenantIds))
-        {
-            var cron = (await settingsManager.LoadAsync<LdapCronSettings>(tenant.Id)).Cron;
-            if (string.IsNullOrEmpty(cron) || !(await settingsManager.LoadAsync<LdapSettings>(tenant.Id)).EnableLdapAuthentication)
+            if (crons.ContainsKey(tenantId))
             {
-                continue;
+                unreadable[tenantId] = e;
             }
+        });
 
-            schedules.Add(new LdapSyncSchedule(tenant, cron));
+        // Only the active portals are found by their ids
+        var tenants = (await tenantManager.GetTenantsAsync([.. crons.Keys.Union(unreadable.Keys)])).ToList();
+
+        return new StoredSchedules(
+            [.. tenants.Where(t => crons.ContainsKey(t.Id) && settings.TryGetValue(t.Id, out var ldap) && ldap.EnableLdapAuthentication).Select(t => new LdapSyncSchedule(t, crons[t.Id]))],
+            tenants.Where(t => unreadable.ContainsKey(t.Id)).ToDictionary(t => t.Id, t => unreadable[t.Id]));
+    }
+
+    // Each portal is reported once, until its settings can be read again.
+    private void ReportUnreadable(Dictionary<int, Exception> unreadable)
+    {
+        foreach (var (tenantId, exception) in unreadable.Where(u => !_reported.Contains(u.Key)))
+        {
+            logger.ErrorReadSchedule(tenantId, exception);
         }
 
-        return schedules;
+        _reported = [.. unreadable.Keys];
     }
 
     /// <summary>
     /// Registers the new schedules, replaces the changed ones and drops those that are not in <paramref name="schedules"/>.
-    /// An unchanged one is left alone: registering it again would move its next run.
+    /// An unchanged one is left alone: registering it again would move its next run. So is the known one of a portal in
+    /// <paramref name="unreadable"/>.
     /// </summary>
-    internal void ApplySchedules(IReadOnlyCollection<LdapSyncSchedule> schedules)
+    internal void ApplySchedules(IReadOnlyCollection<LdapSyncSchedule> schedules, IEnumerable<int> unreadable = null)
     {
-        var stored = schedules.Select(s => s.Tenant.Id).ToHashSet();
+        var kept = schedules.Select(s => s.Tenant.Id).Concat(unreadable ?? []).ToHashSet();
 
-        foreach (var tenantId in _registered.Keys.Where(id => !stored.Contains(id)))
+        foreach (var tenantId in _registered.Keys.Where(id => !kept.Contains(id)))
         {
             UnregisterAutoSync(tenantId);
         }
@@ -174,6 +198,8 @@ public class LdapNotifyService(IServiceScopeFactory serviceScopeFactory,
     }
 
     private sealed record RegisteredSync(string Cron, Func<DateTime, Task> Method);
+
+    private sealed record StoredSchedules(List<LdapSyncSchedule> Schedules, Dictionary<int, Exception> Unreadable);
 }
 
 internal sealed record LdapSyncSchedule(Tenant Tenant, string Cron);

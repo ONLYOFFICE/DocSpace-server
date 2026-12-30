@@ -102,8 +102,10 @@ public static class FreeBackupQuotaFeatureRegister
 {
     public static void RegisterFreeBackupQuotaFeature(this IServiceCollection services)
     {
-        services.AddScoped<ITenantQuotaFeatureChecker, CountFreeBackupChecker>();
-        services.AddScoped<TenantQuotaFeatureChecker<CountFreeBackupFeature, int>, CountFreeBackupChecker>();
-        services.AddScoped<ITenantQuotaFeatureStat<CountFreeBackupFeature, int>, CountFreeBackupStatistic>();
+        services.TryAddEnumerable([
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureChecker, CountFreeBackupChecker>(),
+            ServiceDescriptor.Scoped<TenantQuotaFeatureChecker<CountFreeBackupFeature, int>, CountFreeBackupChecker>(),
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureStat<CountFreeBackupFeature, int>, CountFreeBackupStatistic>()
+        ]);
     }
 }

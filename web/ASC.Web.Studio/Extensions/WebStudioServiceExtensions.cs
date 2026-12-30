@@ -99,8 +99,7 @@ public static class WebStudioServiceExtensions
         return services;
     }
 
-    // Each part can be the only one in its host, so each asks for these. Only the first call registers them: a second
-    // registration of the quota checkers would run every check twice.
+    // Each part can be the only one in its host, so each asks for these. Only the first call registers them.
     private static IServiceCollection AddWebStudioCommonServices(this IServiceCollection services)
     {
         if (services.Any(d => d.ServiceType == typeof(CommonServicesMarker)))

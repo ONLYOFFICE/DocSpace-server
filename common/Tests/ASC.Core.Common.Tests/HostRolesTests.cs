@@ -31,14 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-extern alias ASCMonolith;
-
-using ASC.EventBus.Abstractions;
-
-using ASCMonolith::ASC.Monolith;
-
-using Startup = ASCMonolith::ASC.Monolith.Startup;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
@@ -101,13 +93,34 @@ public class HostRolesTests
     }
 
     [Theory]
+    [InlineData(HostRoles.Api, null)]
+    [InlineData(HostRoles.Worker, null)]
+    [InlineData("api,files", 100L * 1024 * 1024)]
+    [InlineData("", 1024L * 1024 * 1024)]
+    public void MaxRequestBodySize_OnlyTheWholeHostTakesTheBackupLimitOnEveryPath(string roles, long? expected)
+    {
+        HostRoles.Read(Role(roles)).MaxRequestBodySize.Should().Be(expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(Roles))]
+    [InlineData("")]
+    public async Task QuotaCheckers_AreRegisteredOnce(string role)
+    {
+        var builder = await ConfigureAsync(role);
+
+        builder.Services.Where(d => d.ServiceType == typeof(ITenantQuotaFeatureChecker)).Select(d => d.ImplementationType)
+            .Should().OnlyHaveUniqueItems();
+    }
+
+    [Theory]
     [InlineData(HostRoles.Worker, "asc_event_bus_worker_queue")]
     [InlineData(HostRoles.FilesWorker, "asc_event_bus_files_worker_queue")]
     public void Startup_Role_HasAQueueAndAClientNameOfItsOwn(string role, string queue)
     {
         var configuration = Configuration((HostRoles.ConfigurationKey, role), ("RabbitMQ:HostName", "rabbit"));
 
-        _ = new Startup(configuration, HostRoles.Read(configuration));
+        _ = new MonolithStartup(configuration, HostRoles.Read(configuration));
 
         configuration["core:eventBus:subscriptionClientName"].Should().Be(queue);
         configuration["RabbitMQ:ClientProvidedName"].Should().Be($"Monolith.{role}");
@@ -119,8 +132,8 @@ public class HostRolesTests
         var configured = Configuration((HostRoles.ConfigurationKey, "worker"), ("core:eventBus:subscriptionClientName", "queue"));
         var whole = Configuration();
 
-        _ = new Startup(configured, HostRoles.Read(configured));
-        _ = new Startup(whole, HostRoles.Read(whole));
+        _ = new MonolithStartup(configured, HostRoles.Read(configured));
+        _ = new MonolithStartup(whole, HostRoles.Read(whole));
 
         configured["core:eventBus:subscriptionClientName"].Should().Be("queue");
         whole["core:eventBus:subscriptionClientName"].Should().BeNull();
@@ -240,7 +253,7 @@ public class HostRolesTests
             new("backup:Cleaner:Period", "00:15:00")
         ]);
 
-        var startup = new Startup(builder.Configuration, HostRoles.Read(builder.Configuration));
+        var startup = new MonolithStartup(builder.Configuration, HostRoles.Read(builder.Configuration));
         await startup.ConfigureServices(builder);
 
         return builder;
@@ -263,7 +276,7 @@ public class HostRolesTests
         var eventBus = new RecordingEventBus();
         await using var provider = new ServiceCollection().AddSingleton<IEventBus>(eventBus).BuildServiceProvider();
 
-        await Startup.SubscribeEventHandlers(provider, HostRoles.Read(Role(role)));
+        await MonolithStartup.SubscribeEventHandlers(provider, HostRoles.Read(Role(role)));
 
         return eventBus.Subscriptions;
     }

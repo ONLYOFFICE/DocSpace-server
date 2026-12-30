@@ -38,18 +38,11 @@ namespace ASC.Data.Backup.Extensions;
 
 public static class BackupServiceExtensions
 {
+    // Of the upload of a backup alone: the service shares its host with others, whose requests keep the usual limits.
+    private const long MaxUploadBodySize = 1024L * 1024L * 1024L;
+
     public static IServiceCollection AddBackupServices(this IServiceCollection services)
     {
-        var maxRequestLimit = 1024L * 1024L * 1024L;
-        services.Configure<KestrelServerOptions>(options =>
-        {
-            options.Limits.MaxRequestBodySize = maxRequestLimit;
-        });
-        services.Configure<FormOptions>(x =>
-        {
-            x.MultipartBodyLengthLimit = maxRequestLimit;
-        });
-
         services.AddBaseDbContextPool<BackupsContext>();
         services.AddBaseDbContextPool<FilesDbContext>();
         services.AddAiIntegrationServices();
@@ -63,8 +56,20 @@ public static class BackupServiceExtensions
     {
         app.MapWhen(
             context => context.Request.Path.ToString().EndsWith("backupFileUpload.ashx"),
-            appBranch => appBranch.UseBackupFileUploadHandler());
+            appBranch => appBranch.Use(AllowLargeBody).UseBackupFileUploadHandler());
 
         return app;
+    }
+
+    private static Task AllowLargeBody(HttpContext context, RequestDelegate next)
+    {
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+        {
+            bodySize.MaxRequestBodySize = MaxUploadBodySize;
+        }
+
+        context.Features.Set<IFormFeature>(new FormFeature(context.Request, new FormOptions { MultipartBodyLengthLimit = MaxUploadBodySize }));
+
+        return next(context);
     }
 }

@@ -44,12 +44,27 @@ public class NotifySchedulerService(NotifyEngine notifyEngine,
 {
     private static readonly TimeSpan _defaultSleep = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How far back a replica that takes over runs what came due while it was passive. The active one stopped up to
+    /// <see cref="InstanceWorkerOptions{T}.TimeUntilUnregisterInSeconds"/> (15 by default) before that, and has run what is older.
+    /// </summary>
+    private static readonly TimeSpan _takeOverWindow = TimeSpan.FromMinutes(1);
+
+    private bool _wasPassive;
+
     protected override TimeSpan ExecuteTaskPeriod { get; set; } = _defaultSleep;
+
+    protected override void OnPassive()
+    {
+        _wasPassive = true;
+    }
 
     protected override async Task ExecuteTaskAsync(CancellationToken stoppingToken)
     {
         var min = DateTime.MaxValue;
         var now = DateTime.UtcNow;
+        var oldest = _wasPassive ? now - _takeOverWindow : DateTime.MinValue;
+        _wasPassive = false;
 
         List<SendMethodWrapper> copy;
 
@@ -74,7 +89,12 @@ public class NotifySchedulerService(NotifyEngine notifyEngine,
                 continue;
             }
 
-            if (w.ScheduleDate.Value <= now)
+            if (w.ScheduleDate.Value < oldest)
+            {
+                w.UpdateScheduleDate(oldest);
+            }
+
+            if (w.ScheduleDate <= now)
             {
                 try
                 {

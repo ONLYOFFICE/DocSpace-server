@@ -31,13 +31,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.ActiveDirectory.Base;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// <see cref="LdapNotifyService.ApplySchedules"/> makes the schedules of this process equal to the stored ones, which
-/// another replica may have changed. The scheduler reads the methods registered in the engine, so they are checked there.
+/// another replica may have changed, and <see cref="LdapNotifyService.ReconcileAsync"/> reads those. The scheduler reads the
+/// methods registered in the engine, so they are checked there.
 /// </summary>
 public sealed class LdapNotifyServiceTests : IDisposable
 {
@@ -46,13 +45,13 @@ public sealed class LdapNotifyServiceTests : IDisposable
 
     private readonly NotifyEngine _engine = new(new Context(), NullLoggerFactory.Instance);
     private readonly RecordingLogger<LdapNotifyService> _logger = new();
+    private readonly WorkContext _workContext;
     private readonly LdapNotifyService _service;
 
     public LdapNotifyServiceTests()
     {
-        var workContext = new WorkContext(null!, null!, _engine, null!, null!, null!, null!, null!, null!, null!, null!);
-
-        _service = new LdapNotifyService(null!, workContext, null!, null!, _logger);
+        _workContext = new WorkContext(null!, null!, _engine, null!, null!, null!, null!, null!, null!, null!, null!);
+        _service = new LdapNotifyService(null!, _workContext, null!, null!, _logger);
     }
 
     public void Dispose()
@@ -113,8 +112,190 @@ public sealed class LdapNotifyServiceTests : IDisposable
         _logger.Errors.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task ReconcileAsync_StoredSchedules_AreReadInOneQueryPerKindOfSettings()
+    {
+        await using var stored = new StoredSettings([1, 2, 3, 4]);
+        for (var tenantId = 1; tenantId <= 4; tenantId++)
+        {
+            await stored.SaveAsync(tenantId, LdapCronSettings.ID, Cron(Hourly));
+            await stored.SaveAsync(tenantId, LdapSettings.ID, Enabled(tenantId != 4));
+        }
+        using var service = Service(stored);
+
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+
+        _logger.Errors.Should().BeEmpty();
+        _engine.SendMethods.Should().HaveCount(3, "LDAP is off in the fourth portal");
+        stored.ContextsCreated.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ReconcileAsync_APortalThatIsNotActive_HasNoSchedule()
+    {
+        await using var stored = new StoredSettings([1]);
+        foreach (var tenantId in (int[])[1, 2])
+        {
+            await stored.SaveAsync(tenantId, LdapCronSettings.ID, Cron(Hourly));
+            await stored.SaveAsync(tenantId, LdapSettings.ID, Enabled(true));
+        }
+        using var service = Service(stored);
+
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+
+        _engine.SendMethods.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ReconcileAsync_UnreadableSettingsOfOnePortal_KeepItsScheduleAndDoNotStopTheOthers()
+    {
+        await using var stored = new StoredSettings([1, 2, 3]);
+        foreach (var tenantId in (int[])[1, 2])
+        {
+            await stored.SaveAsync(tenantId, LdapCronSettings.ID, Cron(Hourly));
+            await stored.SaveAsync(tenantId, LdapSettings.ID, Enabled(true));
+        }
+        using var service = Service(stored);
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+        var (first, second) = (_engine.SendMethods[0], _engine.SendMethods[1]);
+
+        await stored.SaveAsync(1, LdapCronSettings.ID, "{ not json");
+        await stored.SaveAsync(2, LdapSettings.ID, "{ not json");
+        await stored.SaveAsync(3, LdapCronSettings.ID, Cron(Daily));
+        await stored.SaveAsync(3, LdapSettings.ID, Enabled(true));
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+
+        _engine.SendMethods.Should().HaveCount(3).And.Contain(m => ReferenceEquals(m, first)).And.Contain(m => ReferenceEquals(m, second));
+        _logger.Errors.Should().HaveCount(2, "each portal is reported once, not on every pass");
+    }
+
+    [Fact]
+    public async Task ReconcileAsync_StoreIsDown_KeepsTheSchedulesAndTheNextPassWorks()
+    {
+        await using var stored = new StoredSettings([1, 2]);
+        await stored.SaveAsync(1, LdapCronSettings.ID, Cron(Hourly));
+        await stored.SaveAsync(1, LdapSettings.ID, Enabled(true));
+        using var service = Service(stored);
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+
+        stored.IsDown = true;
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+
+        _engine.SendMethods.Should().ContainSingle();
+        _logger.Errors.Should().ContainSingle();
+
+        stored.IsDown = false;
+        await stored.SaveAsync(2, LdapCronSettings.ID, Cron(Daily));
+        await stored.SaveAsync(2, LdapSettings.ID, Enabled(true));
+        await service.ReconcileAsync(TestContext.Current.CancellationToken);
+
+        _engine.SendMethods.Should().HaveCount(2);
+    }
+
+    private LdapNotifyService Service(StoredSettings stored)
+    {
+        return new LdapNotifyService(stored.Scopes, _workContext, null!, null!, _logger);
+    }
+
+    private static string Cron(string cron) => $$"""{ "Cron": "{{cron}}" }""";
+
+    private static string Enabled(bool enabled) => $$"""{ "EnableLdapAuthentication": {{(enabled ? "true" : "false")}} }""";
+
     private static LdapSyncSchedule Schedule(int tenantId, string cron)
     {
         return new LdapSyncSchedule(new Tenant { Id = tenantId }, cron);
+    }
+
+    /// <summary>The settings in the database, with the services that read them; the portals in the constructor are the active ones.</summary>
+    private sealed class StoredSettings : IDbContextFactory<WebstudioDbContext>, IAsyncDisposable
+    {
+        private readonly DbContextOptions<WebstudioDbContext> _options =
+            new DbContextOptionsBuilder<WebstudioDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+
+        private readonly ServiceProvider _provider;
+
+        public StoredSettings(int[] activeTenants)
+        {
+            using (var context = new SettingsContext(_options))
+            {
+                context.Tenants.AddRange(activeTenants.Select(id => new DbTenant { Id = id, Alias = $"portal{id}", Name = "", Status = TenantStatus.Active }));
+                context.SaveChanges();
+            }
+
+            var tenants = new TenantManager(ActiveTenants.Create(activeTenants), null!, null!, null!, null!, null!, null!);
+            var services = new ServiceCollection().AddLogging().AddSingleton<IDbContextFactory<WebstudioDbContext>>(this).AddSingleton(tenants);
+            services.AddFusionCache();
+            services.AddScoped(provider => new SettingsManager(provider, NullLogger<SettingsManager>.Instance, null!, tenants, this, provider.GetRequiredService<IFusionCache>()));
+            _provider = services.BuildServiceProvider();
+        }
+
+        public IServiceScopeFactory Scopes => _provider.GetRequiredService<IServiceScopeFactory>();
+
+        public bool IsDown { get; set; }
+
+        /// <summary>Each query of the settings creates one.</summary>
+        public int ContextsCreated { get; private set; }
+
+        public WebstudioDbContext CreateDbContext()
+        {
+            ContextsCreated++;
+
+            return IsDown ? throw new InvalidOperationException("the database is down") : new SettingsContext(_options);
+        }
+
+        public async Task SaveAsync(int tenantId, Guid id, string data)
+        {
+            await using var context = new SettingsContext(_options);
+            var row = await context.WebstudioSettings.FindAsync(tenantId, id, Guid.Empty);
+            if (row == null)
+            {
+                context.WebstudioSettings.Add(row = new DbWebstudioSettings { TenantId = tenantId, Id = id, UserId = Guid.Empty });
+            }
+
+            row.Data = data;
+            await context.SaveChangesAsync();
+        }
+
+        public ValueTask DisposeAsync() => _provider.DisposeAsync();
+    }
+
+    /// <summary>The two tables the schedules are read from, without the seed rows, which the in-memory store refuses.</summary>
+    private sealed class SettingsContext(DbContextOptions<WebstudioDbContext> options) : WebstudioDbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Ignore<DbWebstudioIndex>().Ignore<DbAppSettings>();
+            modelBuilder.Entity<DbTenant>(tenant =>
+            {
+                tenant.HasKey(t => t.Id);
+                foreach (var property in typeof(DbTenant).GetProperties().Where(p => p.Name is not (nameof(DbTenant.Id) or nameof(DbTenant.Status))))
+                {
+                    tenant.Ignore(property.Name);
+                }
+            });
+            modelBuilder.Entity<DbWebstudioSettings>().Ignore(s => s.Tenant).HasKey(s => new { s.TenantId, s.Id, s.UserId });
+        }
+    }
+
+    /// <summary>Knows the active portals alone, as the store does when it is asked for portals by id.</summary>
+    public class ActiveTenants : DispatchProxy
+    {
+        private int[] _ids = [];
+
+        public static ITenantService Create(int[] ids)
+        {
+            var service = Create<ITenantService, ActiveTenants>();
+            ((ActiveTenants)(object)service)._ids = ids;
+
+            return service;
+        }
+
+        protected override object Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            return targetMethod!.Name == nameof(ITenantService.GetTenantsAsync) && args is [List<int> asked]
+                ? Task.FromResult(asked.Intersect(_ids).Select(id => new Tenant { Id = id }))
+                : throw new NotSupportedException(targetMethod.Name);
+        }
     }
 }

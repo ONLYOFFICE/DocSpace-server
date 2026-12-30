@@ -122,12 +122,15 @@ public class CountAIAgentCheckerStatistic(IServiceProvider serviceProvider) : IT
 
 public static class QuotaFeatureRegister
 {
+    /// <summary>Can be called by every service of one host: a checker registered twice would run every check twice.</summary>
     public static void RegisterQuotaFeature(this IServiceCollection services)
     {
-        services.AddScoped<ITenantQuotaFeatureStat<UsersInRoomFeature, int>, UsersInRoomStatistic>();
-        services.AddScoped<ITenantQuotaFeatureChecker, CountRoomChecker>();
-        services.AddScoped<ITenantQuotaFeatureStat<CountRoomFeature, int>, CountRoomCheckerStatistic>();
-        services.AddScoped<ITenantQuotaFeatureChecker, CountAIAgentChecker>();
-        services.AddScoped<ITenantQuotaFeatureStat<CountAIAgentFeature, int>, CountAIAgentCheckerStatistic>();
+        services.TryAddEnumerable([
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureStat<UsersInRoomFeature, int>, UsersInRoomStatistic>(),
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureChecker, CountRoomChecker>(),
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureStat<CountRoomFeature, int>, CountRoomCheckerStatistic>(),
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureChecker, CountAIAgentChecker>(),
+            ServiceDescriptor.Scoped<ITenantQuotaFeatureStat<CountAIAgentFeature, int>, CountAIAgentCheckerStatistic>()
+        ]);
     }
 }

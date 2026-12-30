@@ -341,6 +341,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         ThreadPool.GetMinThreads(out var minWorkers, out var minCompletionPorts);
         ThreadPool.SetMinThreads(Math.Max(minWorkers, 256), Math.Max(minCompletionPorts, 256));
 
+        ServiceLogs.OwnProfile = LaunchProfile is not ("integration-test" or MonolithProfile or ClusterProfile);
+
         // Before anything reads a port, the stubs of OnStartingAsync included: the listeners with a port of their own -
         // services, router, socket, published container ports, stubs - take a free one (HostPorts), the proxied
         // endpoints get one from DCP, so a run of another checkout or a development stack can run at the same time.

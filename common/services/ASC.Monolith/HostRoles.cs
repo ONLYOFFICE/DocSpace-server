@@ -70,6 +70,18 @@ public sealed class HostRoles
     public IReadOnlyList<HostModule> Modules { get; }
 
     /// <summary>
+    /// The largest request body the host takes on every path, in bytes; null leaves the limit of Kestrel. A module that needs
+    /// more on one path raises it there, as the upload of a backup does.
+    /// </summary>
+    public long? MaxRequestBodySize => IsWhole ? WholeHostRequestBodySize : Modules.Max(module => module.MaxRequestBodySize);
+
+    /// <summary>1 GB, the limit ASC.Monolith had before it had roles.</summary>
+    public const long WholeHostRequestBodySize = 1024 * 1024 * 1024;
+
+    /// <summary>The key is there and names no role: the host runs every module, which may be a mistake of the installation.</summary>
+    public bool IsBlank { get; private init; }
+
+    /// <summary>
     /// The queue of the host when <c>core:eventBus:subscriptionClientName</c> is not set. Two roles on one queue would take
     /// events from each other, and an event without a handler in the host that took it is rejected.
     /// </summary>
@@ -97,6 +109,6 @@ public sealed class HostRoles
                 $"Unknown role in {ConfigurationKey}: {string.Join(", ", unknown)}. Known roles: {string.Join(", ", _known)}.");
         }
 
-        return new HostRoles([.. _known.Where(names.Contains)]);
+        return new HostRoles([.. _known.Where(names.Contains)]) { IsBlank = section.Exists() && names.Count == 0 };
     }
 }

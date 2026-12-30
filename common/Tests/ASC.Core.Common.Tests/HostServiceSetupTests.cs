@@ -31,25 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-extern alias ASCClearEvents;
-extern alias ASCWebApi;
-
-using ASC.ActiveDirectory.Base;
-using ASC.Common.Threading;
-using ASC.Core.Common.Hosting;
-using ASC.Core.Common.Quota;
-using ASC.Files.Worker.Extensions;
-using ASC.MessagingSystem.Data;
-using ASC.Web.Studio.Wallet;
-using ASC.Webhooks.Service.Services;
-
-using ASCClearEvents::ASC.ClearEvents.Extensions;
-using ASCClearEvents::ASC.ClearEvents.Services;
-
-using ASCWebApi::ASC.Web.Api.Extensions;
-
-using ImageMagick;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
@@ -111,6 +92,65 @@ public class HostServiceSetupTests
         }
     }
 
+    [Theory]
+    [InlineData("256MB", "two", 2)]
+    [InlineData("1099511627777", "1025", 2)]
+    [InlineData("314572800", "3", 0)]
+    [InlineData(null, null, 0)]
+    public async Task AddFilesWorkerServices_ImageMagickLimitItCannotUse_IsReportedWhenTheHostStarts(string? memory, string? threads, int warnings)
+    {
+        var (memoryBefore, threadsBefore, openClBefore) = (ResourceLimits.Memory, ResourceLimits.Thread, OpenCL.IsEnabled);
+
+        try
+        {
+            var configuration = Configuration(("thumbnail:ImageMagickMemoryLimit", memory), ("thumbnail:ImageMagickThreadLimit", threads));
+            using var log = new RecordingLoggerProvider();
+            var services = new ServiceCollection();
+            services.AddFilesWorkerServices(configuration);
+            services.AddSingleton(configuration).AddLogging(logging => logging.ClearProviders().AddProvider(log));
+
+            await using var provider = services.BuildServiceProvider();
+            foreach (var task in services.Where(d => d.ServiceType == typeof(IStartupTask) && d.ImplementationType?.Assembly == typeof(FilesWorkerServiceExtensions).Assembly))
+            {
+                await ((IStartupTask)ActivatorUtilities.CreateInstance(provider, task.ImplementationType!)).ExecuteAsync(TestContext.Current.CancellationToken);
+            }
+
+            log.Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains("thumbnail:ImageMagick")).Should().HaveCount(warnings);
+        }
+        finally
+        {
+            (ResourceLimits.Memory, ResourceLimits.Thread, OpenCL.IsEnabled) = (memoryBefore, threadsBefore, openClBefore);
+        }
+    }
+
+    [Theory]
+    [InlineData("/products/files/backupFileUpload.ashx", 1024L * 1024L * 1024L)]
+    [InlineData("/api/2.0/people", 30_000_000L)]
+    public async Task UseBackupMiddleware_LargeBodies_AreTakenOnlyByTheUploadOfABackup(string path, long expected)
+    {
+        var services = new ServiceCollection().AddLogging().AddOptions();
+        services.AddBackupServices();
+        await using var provider = services.BuildServiceProvider();
+        var limit = new BodyLimit { MaxRequestBodySize = provider.GetRequiredService<IOptions<KestrelServerOptions>>().Value.Limits.MaxRequestBodySize };
+        var context = new DefaultHttpContext { RequestServices = provider };
+        context.Request.Path = path;
+        context.Features.Set<IHttpMaxRequestBodySizeFeature>(limit);
+
+        var app = new ApplicationBuilder(provider);
+        app.UseBackupMiddleware();
+        // The handler of the upload cannot be created without its services, but the limit is set before that
+        try
+        {
+            await app.Build()(context);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        limit.MaxRequestBodySize.Should().Be(expected);
+        provider.GetRequiredService<IOptions<FormOptions>>().Value.MultipartBodyLengthLimit.Should().Be(new FormOptions().MultipartBodyLengthLimit);
+    }
+
     [Fact]
     public void AddWebStudioHttpServices_RunsNothingInTheBackground()
     {
@@ -159,6 +199,13 @@ public class HostServiceSetupTests
 
         services.Where(d => d.ServiceType == typeof(ITenantQuotaFeatureChecker)).Select(d => d.ImplementationType)
             .Should().OnlyHaveUniqueItems().And.NotBeEmpty();
+    }
+
+    private sealed class BodyLimit : IHttpMaxRequestBodySizeFeature
+    {
+        public bool IsReadOnly => false;
+
+        public long? MaxRequestBodySize { get; set; }
     }
 
     private static List<Type> HostedServices(ServiceCollection services)

@@ -32,6 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 global using System.Globalization;
+global using System.Text.Encodings.Web;
 global using System.Text.Json;
 global using System.Threading.Channels;
 
@@ -42,6 +43,7 @@ global using ASC.Common;
 global using ASC.Common.DependencyInjection;
 global using ASC.Common.Log;
 global using ASC.Common.Threading;
+global using ASC.Common.Utils;
 global using ASC.Core;
 global using ASC.Core.Billing;
 global using ASC.Core.ChunkedUploader;
@@ -52,6 +54,8 @@ global using ASC.Core.Common.Settings;
 global using ASC.Core.Data;
 global using ASC.Core.Tenants;
 global using ASC.Core.Users;
+global using ASC.Data.Storage.Encryption;
+global using ASC.Data.Storage.Encryption.IntegrationEvents.Events;
 global using ASC.ElasticSearch;
 global using ASC.ElasticSearch.Service;
 global using ASC.EventBus.Abstractions;
@@ -68,20 +72,24 @@ global using ASC.Files.Core.KnowledgeBases;
 global using ASC.Files.Core.Log;
 global using ASC.Files.Core.Resources;
 global using ASC.Files.Core.RoomTemplates.Events;
+global using ASC.Files.Core.RoomTemplates.Operations;
 global using ASC.Files.Core.Security;
 global using ASC.Files.Core.Services.DocumentBuilderService;
 global using ASC.Files.Core.Services.ExternalDbSync;
 global using ASC.Files.Core.Services.FormRecovery;
 global using ASC.Files.Core.Services.FormVersionCheck;
+global using ASC.Files.Core.Services.NotifyService;
 global using ASC.Files.Core.VirtualRooms;
 global using ASC.Files.ThumbnailBuilder;
 global using ASC.Files.Worker;
 global using ASC.Files.Worker.Extension;
 global using ASC.Files.Worker.IntegrationEvents.EventHandling;
 global using ASC.Files.Worker.Log;
+global using ASC.Files.Worker.Services;
 global using ASC.Files.Worker.Services.Thumbnail;
 global using ASC.Web.Core;
 global using ASC.Web.Files.Classes;
+global using ASC.Web.Files.Configuration;
 global using ASC.Web.Files.Core.Search;
 global using ASC.Web.Files.Services.DocumentService;
 global using ASC.Web.Files.Services.FFmpegService;
@@ -92,9 +100,12 @@ global using ASC.Web.Studio.Utility;
 
 global using Autofac;
 
+global using ImageMagick;
+
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.Hosting.WindowsServices;
 global using Microsoft.Extensions.Logging;
+global using Microsoft.Extensions.Logging.Abstractions;
 
 global using static ASC.Files.Core.Helpers.DocumentService;

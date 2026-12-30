@@ -268,6 +268,7 @@ public static class Constants
     public static IReadOnlyList<string> WebhookTestBlacklistServices { get; } =
     [
         ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>(),
-        ProjectConfigurator.GetProjectName<ASC_Monolith>(), RoleHost(ApiRole), RoleHost(WorkerRole)
+        ProjectConfigurator.GetProjectName<ASC_Monolith>(), RoleHost(ApiRole), RoleHost(WorkerRole),
+        RoleHost(ApiRole) + SecondCopySuffix, RoleHost(WorkerRole) + SecondCopySuffix
     ];
 }
