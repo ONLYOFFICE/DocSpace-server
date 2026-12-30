@@ -460,7 +460,6 @@ global using RedisClient = StackExchange.Redis.Extensions.Core.Implementations.R
 global using RedisConfiguration = StackExchange.Redis.Extensions.Core.Configuration.RedisConfiguration;
 global using RedisConnectionPoolManager = StackExchange.Redis.Extensions.Core.Implementations.RedisConnectionPoolManager;
 global using RedisException = StackExchange.Redis.RedisException;
-global using RedisHealthCheck = HealthChecks.Redis.RedisHealthCheck;
 global using RedisHost = StackExchange.Redis.Extensions.Core.Configuration.RedisHost;
 global using RedisKey = StackExchange.Redis.RedisKey;
 global using RelocationError = Dropbox.Api.Files.RelocationError;

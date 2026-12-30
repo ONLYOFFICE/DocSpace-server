@@ -67,10 +67,12 @@ public static class CustomHealthCheck
 
             if (redisConfiguration != null && redisEnabled)
             {
-                hcBuilder.AddRedis(x => x.GetRequiredService<RedisPersistentConnection>().GetConnection(),
-                    name: "redis",
+                // the connection is read on every run: RedisPersistentConnection replaces it when it reconnects
+                hcBuilder.Add(new HealthCheckRegistration("redis",
+                    x => new RedisHealthCheck(x.GetRequiredService<RedisPersistentConnection>().GetConnection()),
+                    failureStatus: null,
                     tags: ["redis", "services"],
-                    timeout: new TimeSpan(0, 0, 15));
+                    timeout: new TimeSpan(0, 0, 15)));
 
                 // without Redis the check itself goes on after the limit above, until its client gives up
                 hcBuilder.Services.Configure<HealthCheckServiceOptions>(options =>

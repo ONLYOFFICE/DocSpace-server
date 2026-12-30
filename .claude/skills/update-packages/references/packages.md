@@ -119,7 +119,7 @@ skill re-checks usage through LSP on every run anyway.
   OLDER MAJOR).
 - **Verification:** a smoke against a throw-away container (`docker run -d --rm -p 127.0.0.1:56379:6379 redis:7`)
   covers the dependent pins (FusionCache backplane, DistributedLock.Redis, RedisRateLimiting,
-  Caching.StackExchangeRedis, HealthChecks.Redis) and our `RedisLockProvider` and `RedisCacheNotify`; run it on every
+  Caching.StackExchangeRedis) and our `RedisLockProvider`, `RedisCacheNotify` and `RedisHealthCheck`; run it on every
   server version we meet: the stand's image comes from Aspire.Hosting.Redis, the installers' from
   `../buildtools/install` (`docker/.env` `REDIS_VERSION`, OneClickInstall, which installs Valkey on some systems), and
   a developer's Windows may run Redis 5, which has no `HELLO` and gets RESP2. The OTel instrumentation shows in
