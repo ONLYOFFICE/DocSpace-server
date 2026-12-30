@@ -912,6 +912,40 @@ describe("getTelemetrySettings", () => {
   });
 });
 
+describe("getGenerateToolsEnabled", () => {
+  beforeEach(() => {
+    vi.stubEnv("AI__GENERATE_TOOLS__ENABLED", undefined);
+  });
+
+  it("is off without a setting", () => {
+    expect(config.getGenerateToolsEnabled()).toBe(false);
+  });
+
+  it("is on when the file switches it on", () => {
+    settings({ ai: { generateTools: { enabled: true } } });
+
+    expect(config.getGenerateToolsEnabled()).toBe(true);
+  });
+
+  it("stays off for the string true in the file", () => {
+    settings({ ai: { generateTools: { enabled: "true" } } });
+
+    expect(config.getGenerateToolsEnabled()).toBe(false);
+  });
+
+  it("lets the environment win over the file", () => {
+    settings({ ai: { generateTools: { enabled: true } } });
+    vi.stubEnv("AI__GENERATE_TOOLS__ENABLED", "0");
+
+    expect(config.getGenerateToolsEnabled()).toBe(false);
+
+    settings({});
+    vi.stubEnv("AI__GENERATE_TOOLS__ENABLED", "true");
+
+    expect(config.getGenerateToolsEnabled()).toBe(true);
+  });
+});
+
 describe("getCompaction beyond the existing table", () => {
   const ENV_NAMES = [
     "AI__COMPACTION__ENABLED",

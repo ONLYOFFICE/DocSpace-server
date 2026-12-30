@@ -208,6 +208,13 @@ export interface CompactionSetting {
   defaultContextWindow?: number;
 }
 
+// The editor's generate tools (`ai.generateTools` in the shared
+// `appsettings.json`): `onlyoffice_generate_docx`, `_presentation` and
+// `_form`. Off by default.
+export interface GenerateToolsSetting {
+  enabled?: boolean;
+}
+
 export interface RootConfig {
   app: AppConfig;
   aws?: { cloudWatch?: AwsCloudWatchConfig };
@@ -221,6 +228,7 @@ export interface RootConfig {
     pluginAgent?: PluginAgentSetting;
     sandbox?: ChatSandboxSetting;
     compaction?: CompactionSetting;
+    generateTools?: GenerateToolsSetting;
   };
 }
 

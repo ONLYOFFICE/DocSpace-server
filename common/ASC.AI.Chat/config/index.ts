@@ -41,6 +41,7 @@ import type {
   ChatSandboxSetting,
   CompactionSetting,
   DocumentAgentSetting,
+  GenerateToolsSetting,
   McpServerSetting,
   PluginAgentSetting,
   RootConfig,
@@ -760,6 +761,19 @@ export function getCompaction(): CompactionConfig {
     ...(keepRecent !== undefined ? { keepRecent } : {}),
     ...(defaultContextWindow !== undefined ? { defaultContextWindow } : {}),
   };
+}
+
+// Whether the chat offers the editor's generate tools
+// (`onlyoffice_generate_docx`, `_presentation`, `_form`), from the shared
+// `appsettings.json` (`ai.generateTools.enabled`), overridable from the
+// environment (`AI__GENERATE_TOOLS__ENABLED`). Off unless switched on: the
+// tools are hidden from every chat, and their code on both sides is kept so
+// that this one setting brings them back. Read at request time.
+export function getGenerateToolsEnabled(): boolean {
+  const ai: RootConfig["ai"] = nconf.get("ai");
+  const setting: GenerateToolsSetting | undefined =
+    ai?.generateTools && typeof ai.generateTools === "object" ? ai.generateTools : undefined;
+  return envFlag("AI__GENERATE_TOOLS__ENABLED") ?? setting?.enabled === true;
 }
 
 /** The environment variable `name` as `true` / `1` or `false` / `0`, any case; anything else is not a setting and is reported. */

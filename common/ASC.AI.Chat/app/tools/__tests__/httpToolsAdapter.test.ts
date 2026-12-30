@@ -57,12 +57,13 @@ import {
   withGeneratedFileUrl,
 } from "../httpToolsAdapter.js";
 
-const state = vi.hoisted(() => ({ documentAgent: false }));
+const state = vi.hoisted(() => ({ documentAgent: false, generateTools: true }));
 
 vi.mock("../../../config/index.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../config/index.js")>()),
   getDocumentAgent: () =>
     state.documentAgent ? { url: "http://agent:9838", token: "secret" } : undefined,
+  getGenerateToolsEnabled: () => state.generateTools,
 }));
 
 const upstream = useUpstream();
@@ -117,6 +118,7 @@ function answerAttachments(body: unknown): void {
 
 beforeEach(() => {
   state.documentAgent = false;
+  state.generateTools = true;
 });
 
 describe("fileEditorUrl", () => {
@@ -291,6 +293,23 @@ describe("HttpToolsAdapter.getTools", () => {
     answerList({ prompt: "p", tools: [] });
 
     expect(await new HttpToolsAdapter().getTools()).toEqual({});
+  });
+
+  it("leaves the generate tools out when they are switched off", async () => {
+    state.generateTools = false;
+    answerList();
+
+    expect(await new HttpToolsAdapter().getTools()).toEqual({
+      [SILENT]: [
+        {
+          name: "get_folder",
+          description: "Read a folder",
+          inputSchema: FOLDER_SCHEMA,
+          enabled: true,
+          deferLoading: false,
+        },
+      ],
+    });
   });
 
   it("leaves the generate tools out when a document agent is configured", async () => {

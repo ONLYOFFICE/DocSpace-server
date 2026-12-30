@@ -200,6 +200,15 @@ one. A call cannot tell a sandbox it started from one that ran, so the model is 
 description of `sandbox_exec` says about how long files stay, in whole minutes of the idle
 lifetime rounded down.
 
+### Document generation tools
+
+The editor's generate tools (`onlyoffice_generate_docx`, `onlyoffice_generate_presentation`,
+`onlyoffice_generate_form`) are hidden from every chat by default: the AI service still lists
+them, and this service drops them from the list before the model sees it. Switched on with
+`ai.generateTools.enabled: true` in `appsettings.json` or `AI__GENERATE_TOOLS__ENABLED=true` (or
+`1`); the environment wins over the file. With a document agent configured they stay hidden
+either way.
+
 ### Automatic history compaction
 
 The chat engine can fold a thread that nears its model's context window into a summary message
