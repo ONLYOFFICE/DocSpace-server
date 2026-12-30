@@ -37,7 +37,8 @@ namespace ASC.Api.Core.Core;
 /// Pings Redis with ordinary commands only, so the check also passes on a Redis Cluster. The check of
 /// AspNetCore.HealthChecks.Redis sends CLUSTER INFO to a cluster node, and StackExchange.Redis 3 refuses it
 /// as an admin command unless AllowAdmin is set: every service then reported itself unhealthy and was never
-/// taken into service. The state of the cluster itself (cluster_state) is not read, that also needs CLUSTER INFO.
+/// taken into service. A cluster that cannot serve its slots is caught by a keyed read instead of cluster_state,
+/// which also needs CLUSTER INFO.
 /// </summary>
 public class RedisHealthCheck(IConnectionMultiplexer connection) : IHealthCheck
 {
@@ -45,7 +46,12 @@ public class RedisHealthCheck(IConnectionMultiplexer connection) : IHealthCheck
     {
         try
         {
-            await connection.GetDatabase().PingAsync();
+            var database = connection.GetDatabase();
+            await database.PingAsync();
+
+            // a node answers PING even while its cluster is down; a keyed command is refused with CLUSTERDOWN then
+            // (cluster_state:fail, with the default cluster-require-full-coverage) and needs no admin mode
+            await database.KeyExistsAsync("health:redis");
 
             // the configured hosts only, as before: a lost replica or a node found by discovery does not fail every service
             foreach (var endPoint in connection.GetEndPoints(configuredOnly: true))
