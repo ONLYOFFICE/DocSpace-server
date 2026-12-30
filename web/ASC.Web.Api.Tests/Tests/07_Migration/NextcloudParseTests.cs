@@ -367,6 +367,29 @@ public class NextcloudParseTests(
     }
 
     /// <summary>
+    /// mysqldump writes a table larger than its buffer as several INSERT statements. The parse used to read only the
+    /// first one: it ended without an error and listed a part of the files.
+    /// </summary>
+    [Fact]
+    public async Task Parse_TableSplitOverSeveralInserts_ReadsAllFiles()
+    {
+        // Arrange
+        var dump = Dump + "INSERT INTO `oc_filecache` VALUES (13,7,'files/later.txt');\n";
+        await UploadBackupAsync("backup.zip", BuildZip(dump, $"nextcloud/data/{Uid}/files/later.txt"));
+
+        // Act
+        await _migrationApi.UploadAndInitializeMigrationAsync("Nextcloud", TestContext.Current.CancellationToken);
+        var status = await WaitForParseAsync();
+
+        // Assert
+        status.IsCompleted.Should().BeTrue();
+        status.Error.Should().BeNullOrEmpty();
+        var user = status.ParseResult.Users.Should().ContainSingle().Which;
+        user.MigratingFiles.FilesCount.Should().Be(2);
+        user.MigratingFiles.BytesTotal.Should().Be(2 * Encoding.UTF8.GetByteCount(FileContent));
+    }
+
+    /// <summary>
     /// A Nextcloud on PostgreSQL is dumped by pg_dump, which writes no INSERT: the rows of a table
     /// follow <c>COPY public.table (columns) FROM stdin;</c> one per line, the values separated by
     /// tabs, NULL written as <c>\N</c>, up to a line <c>\.</c>. The parse used to read only INSERT

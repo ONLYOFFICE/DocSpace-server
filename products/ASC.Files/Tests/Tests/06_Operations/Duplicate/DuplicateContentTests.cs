@@ -108,7 +108,7 @@ public class DuplicateContentTests(
         var deleted = (await _filesOperationsApi.DeleteBatchItemsAsync(
             new DeleteBatchRequestDto { FileIds = [new(originalId)], Immediately = true, ReturnSingleOperation = true },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(deleted.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(deleted)?.Id);
 
         (await Download(copyId)).Should().Equal(content);
     }
@@ -197,7 +197,7 @@ public class DuplicateContentTests(
         var deleted = (await _filesOperationsApi.DeleteBatchItemsAsync(
             new DeleteBatchRequestDto { FolderIds = [new(root.Id)], Immediately = true, ReturnSingleOperation = true },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(deleted.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(deleted)?.Id);
 
         await AssertCopyIntact();
     }

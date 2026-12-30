@@ -376,6 +376,20 @@ function logServerError(
   }
 }
 
+/**
+ * Aborted when the caller goes away before its answer has ended, so that the work done for the
+ * request ends with it. The close that follows a finished answer does not abort it.
+ */
+export function callerSignal(res: Response): AbortSignal {
+  const controller = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      controller.abort();
+    }
+  });
+  return controller.signal;
+}
+
 // The work each wrapped handler started, by its response. Express 4 ignores what a handler
 // returns, so the work is not returned; a test that calls a handler without a server waits
 // for it through `handlerSettled`. A WeakMap keeps no response alive after its request.

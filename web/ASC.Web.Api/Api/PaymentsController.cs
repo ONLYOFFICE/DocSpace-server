@@ -40,13 +40,13 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// The portal itself and the money behind it: its identity and its used space, the invitation links it issues, the
+/// The portal itself and its billing: its identity and its used space, the invitation links it issues, the
 /// tariff and quota it runs on, and - under `payment` - buying and changing its paid plan, the prepaid wallet the
 /// pay-as-you-go services are charged against, the billing customer with its payment method, the balance, the usage
 /// and the operation history with their downloadable reports, and the settings that govern automatic top-up, wallet
 /// services and AI model restrictions. Two callers are told apart throughout the payment operations: a DocSpace
-/// administrator, who may read the billing state of the portal, and the payer - the portal user whose e-mail is the
-/// billing customer's e-mail - who alone may move money. They all keep working while the portal's own payment has
+/// administrator, who may read the billing state of the portal, and the payer - the portal user whose email is the
+/// billing customer's email - who alone may move money. They all keep working while the portal's own payment has
 /// lapsed, which is what lets a locked-out portal pay its way back in, and where the installation has no billing
 /// service configured at all, the operations that need one answer 403 rather than reporting the service as missing.
 /// </remarks>
@@ -99,9 +99,9 @@ public class PaymentController(
     /// Starts the purchase of a monthly paid plan for the portal and returns the URL of the hosted checkout page.
     /// Nothing is bought until the buyer completes that page. The plan becomes active after the payment provider
     /// confirms the payment. Requires a DocSpace admin. Other callers get 403. It also returns 403 if the
-    /// installation has no billing service. The call itself is read-only, so you can repeat it. If the portal already
-    /// has a paid plan, the call returns an empty result. If the billing service fails, the call also returns an empty
-    /// result. Repeated calls then return it for up to 10 minutes. To change a paid plan, use
+    /// installation has no billing service. The call itself is read-only, so a repeated call is safe. If the portal
+    /// already has a paid plan, the call returns an empty result. If the billing service fails, the call also returns
+    /// an empty result. Repeated calls then return the empty result for up to 10 minutes. To change a paid plan, use
     /// `PUT api/2.0/portal/payment/update`. The URL carries the email of the caller and the language of the request.
     /// It also carries a currency that the call picks from the IP address of the caller. The page redirects to
     /// `successUrl` or `backUrl` when the buyer finishes or cancels. Take a monthly plan for `quantity` from
@@ -262,8 +262,8 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/updatewallet</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the units were bought or the change was scheduled; `false` only in the `Set` form, when the portal does not have the service or the change could not be saved", typeof(bool))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product, the quantity type is not `Set` or `Add`, the product is not a wallet service, the quantity is below the minimum for it or is empty or zero where a purchase needs one, that service is already set, or in the `Add` form the portal has the other administrators plan and its period has not ended")]
-    [SwaggerResponse(402, "The tariff of the portal is restricted and the requested service is an add-on to it, or in the `Add` form the billing service declines the purchase, answers with an error or cannot be reached, also when it is asked for the current plans before an administrators plan is bought")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `quantity`; `quantity` does not hold exactly one product; the quantity type is not `Set` or `Add`; the product is not a wallet service; the quantity is below the minimum for it, or is empty or zero where a purchase needs one; that service is already set; or, in the `Add` form, the portal has the other administrators plan and its period has not ended")]
+    [SwaggerResponse(402, "The tariff of the portal is restricted and the requested service is an add-on to it; or, in the `Add` form, the billing service declines the purchase, answers with an error or cannot be reached, including when it is asked for the current plans before an administrators plan is bought")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or in the `Add` form the wallet balance cannot be read or the portal is known to have neither a wallet sub-account nor a bonus that has not ended in the accounting currency")]
     [SwaggerResponse(409, "In the `Add` form, another purchase of an administrators plan is still running for this portal; nothing was bought")]
@@ -504,8 +504,8 @@ public class PaymentController(
     /// Ends the paid subscription of the portal and moves the portal to the wallet. First, the call adds the unused
     /// balance of the period to the wallet. If the wallet and the bonus balance fall short, it tops up the wallet from
     /// the payment method. Then it buys the requested admins as a wallet service and spends the bonus first. To read
-    /// the credit beforehand, use `GET api/2.0/portal/payment/subscription/balance`. The payer is the user with the
-    /// email of the billing customer. Only the payer can call it. Other callers get 403. The call spends money and
+    /// the unused balance beforehand, use `GET api/2.0/portal/payment/subscription/balance`. The payer is the user with
+    /// the email of the billing customer. Only the payer can call it. Other callers get 403. The call spends money and
     /// cannot be undone. Do not repeat it. It returns `true` if it bought the admins. If the purchase fails, it returns
     /// `false` with 200. The portal then stays on the wallet with the moved money. To buy the admins after that, use
     /// `Add` in `PUT api/2.0/portal/payment/updatewallet`. With a delayed payment method, the wallet and the bonus must
@@ -528,7 +528,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/subscription/movetowallet</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the balance was moved to the wallet and the administrators were bought; `false` when the subscription has ended and the balance was moved, but the purchase of the administrators failed", typeof(bool))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product or names neither administrators wallet plan (`adminwallet`, `adminwalletyear`) or names the plan of the other period than the subscription has, the number asked for is not greater than zero or is below the administrators the portal already has, or the plan currently paid is a wallet product or has no product identifier")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `quantity`; `quantity` does not hold exactly one product, names neither of the administrators wallet plans (`adminwallet`, `adminwalletyear`), or names the plan of a different period than the subscription has; the number asked for is not greater than zero or is below the administrators the portal already has; or the plan currently paid is a wallet product or has no product identifier")]
     [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, or the wallet and the bonus are still short of the price after the top-up")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer, its paid plan has no subscription, or after the move the wallet balance cannot be read")]
@@ -926,7 +926,7 @@ public class PaymentController(
     /// service. It also returns an empty result if the portal has no billing customer. If no portal user has the
     /// billing email, `payer` is empty. Then nobody can call the operations that only the payer can call. By default,
     /// the call reads the customer from the cache. With `refresh=true`, it reads the customer from the billing
-    /// provider. Use it right after a payment method is attached.
+    /// provider. Use `refresh=true` right after a payment method is attached.
     /// </remarks>
     /// <summary>
     /// Get the customer information
@@ -1159,7 +1159,7 @@ public class PaymentController(
     /// DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The
     /// call is read-only. Each call reads the balance from the accounting service, so a new bonus shows up immediately.
     /// The account part has a sub-account with its amount for each currency. That amount may still include a credit
-    /// that has ended, until the accounting service writes it off. A purchase counts only the rest of the credits in
+    /// that has ended, until the accounting service writes it off. A purchase can spend only the remaining credits in
     /// `lots` that have not ended, up to that amount. If the portal has no billing customer, the
     /// call returns an empty result. It also returns an empty result if the accounting service cannot be read. So treat
     /// an empty result as nothing to show, not as zero. To read the money paid into the wallet, use `GET api/2.0/portal/payment/customer/balance`.
@@ -1438,9 +1438,9 @@ public class PaymentController(
     /// Returns the spending of the portal wallet, added up per calendar month. Use it to draw a spending chart.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. If the portal has no billing customer, the call returns an empty result. The call is read-only. The
-    /// call cuts the months in the portal time zone. Months without spending are not listed. To list the movements of
-    /// a month, use `GET api/2.0/portal/payment/customer/operations`. To get the same figures as a file, use
-    /// `POST api/2.0/portal/payment/customer/usage/monthly/report`.
+    /// call draws the month boundaries in the portal time zone. Months without spending are not listed. To list the
+    /// movements of a month, use `GET api/2.0/portal/payment/customer/operations`. To get the same figures as a file,
+    /// use `POST api/2.0/portal/payment/customer/usage/monthly/report`.
     /// </remarks>
     /// <summary>
     /// Get the customer monthly usage
@@ -1657,16 +1657,17 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the state of the `xlsx` operations report that the caller started with
-    /// `POST api/2.0/portal/payment/customer/operationsreport`. This is the call to poll. Repeat it until
-    /// `isCompleted` is true. While the build runs, `percentage` shows its progress. When the file is ready,
-    /// `resultFileId`, `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of
-    /// the caller. If the build fails, `error` is filled in. If the portal has no billing customer, the call
-    /// returns 404. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no
-    /// billing service. The call is read-only. It returns only the operations report of the caller, not the service
-    /// usage or monthly usage reports. An empty result means that the caller has no operations report. Either none
-    /// was started, or the job was stopped or removed. Starting a new report removes the completed job. So read the
-    /// file link from the first answer with `isCompleted` true.
+    /// Returns the state of the `xlsx` operations report that the caller started with `POST
+    /// api/2.0/portal/payment/customer/operationsreport`. This is the call to poll. Repeat it until `isCompleted` is
+    /// true. While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`,
+    /// `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the
+    /// build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and
+    /// no `error`. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other
+    /// callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only. It
+    /// returns only the operations report of the caller, not the service usage or monthly usage reports. An empty
+    /// result means that the caller has no operations report. Either none was started, or the job was stopped or
+    /// removed. The portal later removes a completed job, and a new report also removes it. So read the file link from
+    /// the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get the operations report status
@@ -1691,10 +1692,12 @@ public class PaymentController(
     /// wrong filters or a report that is no longer needed. If the portal has no billing customer, the call returns 404.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. The call queues a stop request for the worker that builds the file. So `GET
-    /// api/2.0/portal/payment/customer/operationsreport` can still return the job for a short time. You can repeat the
-    /// call. It also deletes a finished report job. Without a job, it does nothing. The response has no body. A 200
-    /// response means that the stop was requested, not that a report was stopped. The call does not stop the service
-    /// usage or monthly usage reports. A finished report keeps its file in My documents.
+    /// api/2.0/portal/payment/customer/operationsreport` can still return the job until the worker handles the request.
+    /// Then a job that was running can appear there again, with a cancelled `status`. A job that still waits for its
+    /// turn is removed and saves no file. You can repeat the call. It also deletes a finished report job. Without a
+    /// job, it does nothing. The response has no body. A 200 response means that the stop was requested, not that a
+    /// report was stopped. The call does not stop the service usage or monthly usage reports. A finished report keeps
+    /// its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the operations report
@@ -1781,16 +1784,17 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the state of the `xlsx` service usage report that the caller started with
-    /// `POST api/2.0/portal/payment/customer/usage/report`. This is the call to poll. Repeat it until `isCompleted`
-    /// is true. While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`,
-    /// `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of the caller. If
-    /// the build fails, `error` is filled in. If the portal has no billing customer, the call returns 404. Requires a
-    /// DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service.
-    /// The call is read-only. It returns only the service usage report of the caller, not the operations or monthly
-    /// usage reports. An empty result means that the caller has no service usage report. Either none was started, or
-    /// the job was stopped or removed. Starting a new report removes the completed job. So read the file link from
-    /// the first answer with `isCompleted` true.
+    /// Returns the state of the `xlsx` service usage report that the caller started with `POST
+    /// api/2.0/portal/payment/customer/usage/report`. This is the call to poll. Repeat it until `isCompleted` is true.
+    /// While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`, `resultFileName`,
+    /// and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the build fails,
+    /// `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and no `error`.
+    /// If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other callers get 403.
+    /// The call also returns 403 if the installation has no billing service. The call is read-only. It returns only the
+    /// service usage report of the caller, not the operations or monthly usage reports. An empty result means that the
+    /// caller has no service usage report. Either none was started, or the job was stopped or removed. The portal later
+    /// removes a completed job, and a new report also removes it. So read the file link from the first answer with
+    /// `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get the service usage report status
@@ -1815,10 +1819,12 @@ public class PaymentController(
     /// wrong filters or a report that is no longer needed. If the portal has no billing customer, the call returns 404.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. The call queues a stop request for the worker that builds the file. So `GET
-    /// api/2.0/portal/payment/customer/usage/report` can still return the job for a short time. You can repeat the
-    /// call. It also deletes a finished report job. Without a job, it does nothing. The response has no body. A 200
-    /// response means that the stop was requested, not that a report was stopped. The call does not stop the operations
-    /// or monthly usage reports. A finished report keeps its file in My documents.
+    /// api/2.0/portal/payment/customer/usage/report` can still return the job until the worker handles the request.
+    /// Then a job that was running can appear there again, with a cancelled `status`. A job that still waits for its
+    /// turn is removed and saves no file. You can repeat the call. It also deletes a finished report job. Without a
+    /// job, it does nothing. The response has no body. A 200 response means that the stop was requested, not that a
+    /// report was stopped. The call does not stop the operations or monthly usage reports. A finished report keeps its
+    /// file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the service usage report
@@ -1843,9 +1849,9 @@ public class PaymentController(
     /// billing customer, the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also
     /// returns 403 if the installation has no billing service. The call queues the job and returns it. The file is
     /// not ready when the response arrives. The body takes only the period, `startDate` and `endDate`. An empty body
-    /// covers the time from the creation of the portal until now. The call cuts the months in the portal time zone,
-    /// as `GET api/2.0/portal/payment/customer/usage/monthly` does. Repeat
-    /// `GET api/2.0/portal/payment/customer/usage/monthly/report` until `isCompleted` is true. Then take the file
+    /// covers the time from the creation of the portal until now. The call draws the month boundaries in the portal
+    /// time zone, as `GET api/2.0/portal/payment/customer/usage/monthly` does. Repeat `GET
+    /// api/2.0/portal/payment/customer/usage/monthly/report` until `isCompleted` is true. Then take the file
     /// from `resultFileUrl` or `resultFileId`. The portal saves the file in the My documents section of the caller.
     /// The file counts against the portal storage. Each user has one report of this kind at a time. While it runs, a
     /// repeated call returns the running job. After `isCompleted` becomes true, a repeated call starts a new job that
@@ -1896,16 +1902,17 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the state of the `xlsx` monthly usage report that the caller started with
-    /// `POST api/2.0/portal/payment/customer/usage/monthly/report`. This is the call to poll. Repeat it until
-    /// `isCompleted` is true. While the build runs, `percentage` shows its progress. When the file is ready,
-    /// `resultFileId`, `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of
-    /// the caller. If the build fails, `error` is filled in. If the portal has no billing customer, the call
-    /// returns 404. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no
-    /// billing service. The call is read-only. It returns only the monthly usage report of the caller, not the
-    /// operations or service usage reports. An empty result means that the caller has no monthly usage report. Either
-    /// none was started, or the job was stopped or removed. Starting a new report removes the completed job. So read
-    /// the file link from the first answer with `isCompleted` true.
+    /// Returns the state of the `xlsx` monthly usage report that the caller started with `POST
+    /// api/2.0/portal/payment/customer/usage/monthly/report`. This is the call to poll. Repeat it until `isCompleted`
+    /// is true. While the build runs, `percentage` shows its progress. When the file is ready, `resultFileId`,
+    /// `resultFileName`, and `resultFileUrl` point to it. The file is in the My documents section of the caller. If the
+    /// build fails, `error` is filled in. A stopped job can also have `isCompleted` true, with a cancelled `status` and
+    /// no `error`. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin. Other
+    /// callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only. It
+    /// returns only the monthly usage report of the caller, not the operations or service usage reports. An empty
+    /// result means that the caller has no monthly usage report. Either none was started, or the job was stopped or
+    /// removed. The portal later removes a completed job, and a new report also removes it. So read the file link from
+    /// the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get the monthly usage report status
@@ -1930,10 +1937,12 @@ public class PaymentController(
     /// wrong filters or a report that is no longer needed. If the portal has no billing customer, the call returns 404.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. The call queues a stop request for the worker that builds the file. So `GET
-    /// api/2.0/portal/payment/customer/usage/monthly/report` can still return the job for a short time. You can repeat
-    /// the call. It also deletes a finished report job. Without a job, it does nothing. The response has no body. A 200
-    /// response means that the stop was requested, not that a report was stopped. The call does not stop the operations
-    /// or service usage reports. A finished report keeps its file in My documents.
+    /// api/2.0/portal/payment/customer/usage/monthly/report` can still return the job until the worker handles the
+    /// request. Then a job that was running can appear there again, with a cancelled `status`. A job that still waits
+    /// for its turn is removed and saves no file. You can repeat the call. It also deletes a finished report job.
+    /// Without a job, it does nothing. The response has no body. A 200 response means that the stop was requested, not
+    /// that a report was stopped. The call does not stop the operations or service usage reports. A finished report
+    /// keeps its file in My documents.
     /// </remarks>
     /// <summary>
     /// Terminate the monthly usage report
@@ -2024,7 +2033,7 @@ public class PaymentController(
     /// <remarks>
     /// Returns one spending limit on the AI services of the portal by its ID. A limit applies to the portal as a
     /// whole, to every user, or to one user. Requires a DocSpace admin. Other callers get 403. The call also returns
-    /// 403 if the installation has no billing service. The call is read-only. The answer has the scope, thresholds,
+    /// 403 if the installation has no billing service. The call is read-only. The response has the scope, thresholds,
     /// period, and state of the limit, but no spending. To read the spending of the portal, use
     /// `GET api/2.0/portal/payment/servicelimit/total`. To read the spending of each user, use
     /// `GET api/2.0/portal/payment/servicelimit/participants`. The call returns 404 if the portal has no billing
@@ -2123,7 +2132,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/servicelimit/participants</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "A page of the limits in force for the users with their spending and paging information", typeof(ServiceLimitReportDto))]
-    [SwaggerResponse(400, "`offset` is negative, `limit` is outside the allowed page size, or `orderBy` or `orderType` is not one of its values")]
+    [SwaggerResponse(400, "`offset` is negative, `limit` is outside the allowed page size, or `orderBy` or `orderType` is not an allowed value")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
     [SwaggerResponse(404, "The portal has no billing customer")]
     [HttpGet("servicelimit/participants")]
@@ -2144,17 +2153,18 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Creates a spending limit on the AI services, which are AI tools and AI search together. The `scope` field sets
+    /// Creates a spending limit on the AI services (AI tools and AI search together). The `scope` field sets
     /// whom the limit applies to. The scope `Total` is for the portal as a whole, and `Global` is for every user
-    /// separately. The scope `Custom` is for the user in `userId`. Only `Custom` takes `userId`, and other cases return
-    /// 400. A personal limit applies to its user instead of the limit for every user. The AI services also check the
-    /// limit of the portal. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin.
-    /// Other callers get 403. The call also returns 403 if the installation has no billing service. The call changes
-    /// data. The call returns 400 if neither `amountValue` nor `quantityValue` is set. With both, the AI services stop
-    /// when either is reached. The accounting service can also reject a threshold with 400. An example is a quantity
-    /// for services with different units. If the user does not exist, the call returns 404. A second limit of the same
-    /// scope or for the same user returns 409. So a repeated call returns 409. To change a limit, use `PUT
-    /// api/2.0/portal/payment/servicelimit`. The update call cannot change the scope, the user, or the period later.
+    /// separately. The scope `Custom` is for the user in `userId`. The `userId` field is required for `Custom` and not
+    /// allowed for the other scopes; otherwise the call returns 400. A personal limit applies to its user instead of
+    /// the limit for every user. The AI services also check the limit of the portal. If the portal has no billing
+    /// customer, the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if
+    /// the installation has no billing service. The call changes data. The call returns 400 if neither `amountValue`
+    /// nor `quantityValue` is set. With both, the AI services stop when either is reached. The accounting service can
+    /// also reject a threshold with 400. An example is a quantity for services with different units. If the user does
+    /// not exist, the call returns 404. A second limit of the same scope or for the same user returns 409. So a
+    /// repeated call returns 409. To change a limit, use `PUT api/2.0/portal/payment/servicelimit`. The update call
+    /// cannot change the scope, the user, or the period later.
     /// </remarks>
     /// <summary>
     /// Create a service limit
@@ -2543,9 +2553,9 @@ public class PaymentController(
     /// Returns the wallet services that an admin turned on for the portal by hand. The services that the plan pays
     /// for are not listed. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the
     /// installation has no billing service. The portal does not need a billing customer. The call is read-only. If no
-    /// service was turned on, `enabledServices` is empty. To read the services that run on the portal, use
-    /// `GET api/2.0/portal/payment/activeservices`. To change one entry, use
-    /// `POST api/2.0/portal/payment/servicestate`.
+    /// service was turned on, `enabledServices` is empty. To read the services that run on the portal, use `GET
+    /// api/2.0/portal/payment/activeservices`. To change the state of one service, use `POST
+    /// api/2.0/portal/payment/servicestate`.
     /// </remarks>
     /// <summary>
     /// Get the wallet service settings
@@ -2604,8 +2614,8 @@ public class PaymentController(
     /// also returns 403 if the installation has no billing service or no AI gateway. The call is read-only. Token
     /// prices are per million tokens, and all prices are in the `currency` of the answer. Each entry has the model ID
     /// that the AI operations take. The list does not show what the portal spent. To read the spending, use
-    /// `GET api/2.0/portal/payment/customer/usage`. To read the models that the portal bars, use
-    /// `GET api/2.0/portal/payment/ai-model/restrictions`. If the billing service has no customer for the portal or
+    /// `GET api/2.0/portal/payment/customer/usage`. To read the models that the portal restricts, use `GET
+    /// api/2.0/portal/payment/ai-model/restrictions`. If the billing service has no customer for the portal or
     /// does not answer, the call returns 402. If the AI gateway does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
@@ -2665,11 +2675,10 @@ public class PaymentController(
     /// `GET api/2.0/portal/payment/ai-prices`. If the portal has no billing customer, the call returns 404. AI tools
     /// must be on, and you turn it on with `POST api/2.0/portal/payment/servicestate`. While AI tools is off, the call
     /// returns 403. Requires a DocSpace admin. Other callers get 403. It also returns 403 if the installation has no
-    /// billing service or no AI gateway. The call changes data, and you can repeat it with the same body. The set
-    /// applies from the next AI request. The AI gateway applies the new set from the next AI request, also in open
-    /// conversations. The call returns the stored set. If `models` is missing or has a null entry, the call returns
-    /// 400. If the billing service does not answer, the call returns 402. If the AI gateway does not answer or fails,
-    /// the call returns 502.
+    /// billing service or no AI gateway. The call changes data, and you can repeat it with the same body. The AI
+    /// gateway applies the new set from the next AI request, also in open conversations. The call returns the stored
+    /// set. If `models` is missing or has a null entry, the call returns 400. If the billing service does not answer,
+    /// the call returns 402. If the AI gateway does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Set restricted AI models

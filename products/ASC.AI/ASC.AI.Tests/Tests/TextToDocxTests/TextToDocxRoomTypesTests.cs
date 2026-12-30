@@ -70,6 +70,7 @@ public class TextToDocxRoomTypesTests(AspireAppFixture fixture) : TextToDocxPort
     /// saved and it is gone. The export must refuse what the room refuses.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "83070")]
     public async Task Export_IntoFormFillingRoom_IsRefusedLikeTheFilesApiRefusesIt()
     {

@@ -505,13 +505,7 @@ internal class FileDownloadOperation<T> : FileOperation<FileDownloadOperationDat
                             await fileConverter.ExecAsync(file, convertToExt, password, false, thumbnail, spreadsheetLayout) :
                             await fileDao.GetFileStreamAsync(file);
 
-                        var t = Task.Run(async () => await compressTo.PutStream(readStream));
-
-                        while (!t.IsCompleted)
-                        {
-                            await PublishChanges();
-                            await Task.Delay(100);
-                        }
+                        await WaitWithProgressAsync(Task.Run(async () => await compressTo.PutStream(readStream)), PublishChanges);
 
                         await compressTo.CloseEntry();
                     }
@@ -556,6 +550,21 @@ internal class FileDownloadOperation<T> : FileOperation<FileDownloadOperationDat
             await PublishChanges();
         }
 
+    }
+
+    /// <summary>
+    /// Waits for the work to end and publishes the progress every 100 ms while it goes on. The wait ends with the work,
+    /// not with the interval: an archive of many small files is held back by their packing only. A failure of the work
+    /// is thrown to the caller.
+    /// </summary>
+    internal static async Task WaitWithProgressAsync(Task work, Func<Task> publishAsync)
+    {
+        while (await Task.WhenAny(work, Task.Delay(100)) != work)
+        {
+            await publishAsync();
+        }
+
+        await work;
     }
 
     internal async Task<string> GetFileAsync(Stream stream, IServiceScope scope)

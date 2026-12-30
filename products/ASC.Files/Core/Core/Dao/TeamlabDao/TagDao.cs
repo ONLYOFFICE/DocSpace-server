@@ -46,7 +46,8 @@ internal abstract class BaseTagDao<T>(
     IServiceProvider serviceProvider,
     IDistributedLockProvider distributedLockProvider,
     GlobalFolder globalFolder,
-    SocketManager socketManager)
+    SocketManager socketManager,
+    NewTagOwnerMemo newTagOwnerMemo)
     : AbstractDao(dbContextManager,
         userManager,
         tenantManager,
@@ -58,6 +59,9 @@ internal abstract class BaseTagDao<T>(
         serviceProvider,
         distributedLockProvider), ITagDao<T>
 {
+    /// <summary>How many owners, or links, one query of a batch names.</summary>
+    private const int OwnersBatchSize = 1000;
+
     private const int MaxRecentTagsCount = 1000;
     public async IAsyncEnumerable<Tag> GetTagsAsync(Guid subject, IEnumerable<TagType> tagType, IEnumerable<FileEntry<T>> fileEntries)
     {
@@ -96,7 +100,7 @@ internal abstract class BaseTagDao<T>(
         return GetTagsAsync(Guid.Empty, tagType, fileEntries);
     }
 
-    public async IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<FileEntry<T>> fileEntries)
+    public async IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<FileEntry<T>> fileEntries)
     {
         var mapping = daoFactory.GetMapping<T>();
         var filesId = new HashSet<string>();
@@ -124,7 +128,7 @@ internal abstract class BaseTagDao<T>(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var fromDb = await filesDbContext.EntryMarksAsync(tenantId, account == Guid.Empty ? null : account, commonTypes, ownTypes, withNew, filesId, foldersId).ToListAsync();
+        var fromDb = await filesDbContext.EntryMarksAsync(tenantId, account == Guid.Empty ? null : account, commonTypes, ownTypes, heldTypes, filesId, foldersId).ToListAsync();
 
         foreach (var e in fromDb)
         {
@@ -200,6 +204,27 @@ internal abstract class BaseTagDao<T>(
     }
 
     public abstract IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
+
+    public Task<bool> OwnsNewTagAsync(Guid subject, bool readNow = false)
+    {
+        _readOwnsNewTag ??= ReadOwnsNewTagAsync;
+
+        return newTagOwnerMemo.GetAsync(_tenantManager.GetCurrentTenantId(), subject, _readOwnsNewTag, readNow);
+    }
+
+    public void NoteNewTagOwner(Guid subject)
+    {
+        newTagOwnerMemo.Note(_tenantManager.GetCurrentTenantId(), subject);
+    }
+
+    private Func<int, Guid, Task<bool>> _readOwnsNewTag;
+
+    private async Task<bool> ReadOwnsNewTagAsync(int tenantId, Guid subject)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.AnyNewTagAsync(tenantId, subject);
+    }
 
     public async IAsyncEnumerable<TagInfo> GetTagsInfoAsync(string searchText, TagType tagType, bool byName, int from = 0, int count = 0)
     {
@@ -297,6 +322,9 @@ internal abstract class BaseTagDao<T>(
 
     public async Task<IEnumerable<Tag>> SaveTagsAsync(IEnumerable<Tag> tags, Guid createdBy = default)
     {
+        // a saved tag may be the first "new" one its owner has linked
+        using var linking = newTagOwnerMemo.Linking();
+
         var result = new List<Tag>();
 
         if (tags == null)
@@ -325,49 +353,85 @@ internal abstract class BaseTagDao<T>(
 
                 await DeleteTagsBeforeSave(internalFilesDbContext, tenantId);
                 var createOn = _tenantUtil.DateTimeToUtc(_tenantUtil.DateTimeNow());
-                var cachedTags = new Dictionary<string, DbFilesTag>();
+                result.Clear();
+                var savedKeys = new HashSet<string>();
+                var links = new List<DbFilesTagLink>();
+
+                // the tags of all the owners in one read: a new file of a room gives a tag to every member
+                var tagIds = new Dictionary<(Guid, string, TagType), int>();
+                var names = tags.Select(t => t.Name).Distinct().ToList();
+                var types = tags.Select(t => t.Type).Distinct().ToList();
+
+                foreach (var owners in tags.Select(t => t.Owner).Distinct().Chunk(OwnersBatchSize))
+                {
+                    await foreach (var known in internalFilesDbContext.TagsOfOwnersAsync(tenantId, owners, names, types))
+                    {
+                        tagIds.TryAdd((known.Owner, known.Name, known.Type), known.Id);
+                    }
+                }
 
                 foreach (var t in tags)
                 {
-                    var key = GetCacheKey(t, tenantId);
-
-                    if (cachedTags.ContainsKey(key))
+                    if (!savedKeys.Add(GetCacheKey(t, tenantId)))
                     {
                         continue;
                     }
 
-                    var id = await internalFilesDbContext.FirstTagIdAsync(tenantId, t.Owner, t.Name, t.Type);
-
-                    var toAdd = new DbFilesTag
+                    if (!tagIds.TryGetValue((t.Owner, t.Name, t.Type), out var id))
                     {
-                        Id = id,
-                        Name = t.Name,
-                        Owner = t.Owner,
-                        Type = t.Type,
-                        TenantId = tenantId
-                    };
+                        // the database compares the names by its collation, so a tag missed above may still be there
+                        id = await internalFilesDbContext.FirstTagIdAsync(tenantId, t.Owner, t.Name, t.Type);
 
-                    if (id == 0)
-                    {
-                        toAdd = internalFilesDbContext.Tag.Add(toAdd).Entity;
-                        await internalFilesDbContext.SaveChangesAsync();
+                        if (id == 0)
+                        {
+                            var toAdd = internalFilesDbContext.Tag.Add(new DbFilesTag
+                            {
+                                Name = t.Name,
+                                Owner = t.Owner,
+                                Type = t.Type,
+                                TenantId = tenantId
+                            }).Entity;
+                            await internalFilesDbContext.SaveChangesAsync();
+                            id = toAdd.Id;
+                        }
+
+                        tagIds.Add((t.Owner, t.Name, t.Type), id);
                     }
 
-                    cachedTags.Add(key, toAdd);
-
-                    var linkToInsert = new DbFilesTagLink
+                    links.Add(new DbFilesTagLink
                     {
                         TenantId = tenantId,
-                        TagId = toAdd.Id,
+                        TagId = id,
                         EntryId = int.TryParse(t.EntryId.ToString(), out var n) ? n.ToString() : (await MappingIdAsync(internalFilesDbContext, tenantId, t.EntryId, true)).ToString(),
                         EntryType = t.EntryType,
                         CreateBy = createdBy != Guid.Empty ? createdBy : _authContext.CurrentAccount.ID,
                         CreateOn = createOn,
                         Count = t.Count
-                    };
-
-                    await internalFilesDbContext.TagLink.AddOrUpdateAsync(linkToInsert);
+                    });
                     result.Add(t);
+                }
+
+                var savedLinks = new HashSet<(int, string, FileEntryType)>();
+
+                foreach (var batch in links.Chunk(OwnersBatchSize))
+                {
+                    await foreach (var l in internalFilesDbContext.TagLinksAsync(tenantId, batch.Select(l => l.TagId).Distinct().ToList(), batch.Select(l => l.EntryId).Distinct().ToList()))
+                    {
+                        savedLinks.Add((l.TagId, l.EntryId, l.EntryType));
+                    }
+                }
+
+                // the last of the tags that lead to one link wins, as when each was written by itself
+                foreach (var link in links.GroupBy(l => (l.TagId, l.EntryId, l.EntryType)).Select(g => g.Last()))
+                {
+                    if (savedLinks.Contains((link.TagId, link.EntryId, link.EntryType)))
+                    {
+                        internalFilesDbContext.TagLink.Update(link);
+                    }
+                    else
+                    {
+                        internalFilesDbContext.TagLink.Add(link);
+                    }
                 }
 
                 await internalFilesDbContext.SaveChangesAsync();
@@ -380,6 +444,9 @@ internal abstract class BaseTagDao<T>(
 
     public async Task<IEnumerable<Tag>> SaveTagsAsync(Tag tag, Guid createdBy = default)
     {
+        // a saved tag may be the first "new" one its owner has linked
+        using var linking = newTagOwnerMemo.Linking();
+
         var result = new List<Tag>();
 
         if (tag == null)
@@ -428,6 +495,61 @@ internal abstract class BaseTagDao<T>(
         }
 
         return result;
+    }
+
+    public async Task SaveNewRoomMarksAsync(Folder<T> room, IEnumerable<Guid> accounts)
+    {
+        var marks = accounts.Distinct().Select(account => Tag.NewRoom(account, room)).ToList();
+
+        if (marks.Count == 0)
+        {
+            return;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await using (await _distributedLockProvider.TryAcquireLockAsync(GetLockKey(tenantId), TimeSpan.FromMinutes(5)))
+        {
+            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+            var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var internalFilesDbContext = await _dbContextFactory.CreateDbContextAsync();
+                await using var tx = await internalFilesDbContext.Database.BeginTransactionAsync();
+
+                await DeleteTagsBeforeSave(internalFilesDbContext, tenantId);
+
+                var entryId = (await MappingIdAsync(internalFilesDbContext, tenantId, room.Id, true)).ToString();
+                var stored = await internalFilesDbContext.TagsOfOwnersAsync(tenantId, marks.Select(m => m.Owner), [marks[0].Name], [TagType.NewRoom]).ToListAsync();
+                var owners = stored.Select(t => t.Owner).ToHashSet();
+
+                var missing = marks
+                    .Where(m => !owners.Contains(m.Owner))
+                    .Select(m => new DbFilesTag { TenantId = tenantId, Name = m.Name, Owner = m.Owner, Type = m.Type })
+                    .ToList();
+
+                internalFilesDbContext.Tag.AddRange(missing);
+                await internalFilesDbContext.SaveChangesAsync();
+
+                var tagIds = stored.DistinctBy(t => t.Owner).Concat(missing).Select(t => t.Id).ToList();
+                var linked = await internalFilesDbContext.LinkedIdsOfTagsAsync(tenantId, tagIds, entryId, FileEntryType.Folder).ToHashSetAsync();
+                var createOn = _tenantUtil.DateTimeToUtc(_tenantUtil.DateTimeNow());
+
+                internalFilesDbContext.TagLink.AddRange(tagIds.Where(id => !linked.Contains(id)).Select(id => new DbFilesTagLink
+                {
+                    TenantId = tenantId,
+                    TagId = id,
+                    EntryId = entryId,
+                    EntryType = FileEntryType.Folder,
+                    CreateBy = _authContext.CurrentAccount.ID,
+                    CreateOn = createOn
+                }));
+
+                await internalFilesDbContext.SaveChangesAsync();
+                await tx.CommitAsync();
+            });
+        }
     }
 
     private async Task DeleteTagsBeforeSave(FilesDbContext filesDbContext, int tenantId)
@@ -645,16 +767,17 @@ internal abstract class BaseTagDao<T>(
         }
     }
 
-    public async Task RemoveTagLinksAsync(IEnumerable<Tag> tags)
+    public Task RemoveTagLinksAsync(IEnumerable<Tag> tags)
     {
-        if (tags == null)
-        {
-            return;
-        }
+        return UpdateNewTagsAndRemoveLinksAsync(null, tags);
+    }
 
-        var toDetach = tags.Where(t => t.EntryId != null).ToList();
+    public async Task UpdateNewTagsAndRemoveLinksAsync(IEnumerable<Tag> toUpdate, IEnumerable<Tag> tags)
+    {
+        var updates = toUpdate?.Where(t => t != null).ToList() ?? [];
+        var toDetach = tags?.Where(t => t.EntryId != null).ToList() ?? [];
 
-        if (toDetach.Count == 0)
+        if (updates.Count == 0 && toDetach.Count == 0)
         {
             return;
         }
@@ -704,10 +827,21 @@ internal abstract class BaseTagDao<T>(
                 entryIds.Add(mappedId);
             }
 
-            if (batches.Count == 0)
+            // the links to update, resolved before the transaction as the ones to delete are
+            var counters = new List<(Tag Tag, string MappedId)>(updates.Count);
+
+            foreach (var tag in updates)
+            {
+                counters.Add((tag, (await MappingIdAsync(filesDbContext, tenantId, tag.EntryId)).ToString()));
+            }
+
+            if (batches.Count == 0 && counters.Count == 0)
             {
                 return;
             }
+
+            var updatedBy = _authContext.CurrentAccount.ID;
+            var updatedOn = _tenantUtil.DateTimeToUtc(_tenantUtil.DateTimeNow());
 
             // One statement per (tag, entry type) rather than one per entry. Marking a section as read
             // detaches many entries from a single "new" tag row, so this is the difference between one
@@ -720,6 +854,14 @@ internal abstract class BaseTagDao<T>(
             {
                 await using var ctx = await _dbContextFactory.CreateDbContextAsync();
                 await using var tx = await ctx.Database.BeginTransactionAsync();
+
+                // The counters first, as two calls made them. Both kinds of statements go through this context, so
+                // they cost one commit and the lock of the portal's tags is taken once: every tag write of the portal
+                // waits for that lock.
+                foreach (var (tag, mappedId) in counters)
+                {
+                    await ctx.UpdateTagLinkAsync(tenantId, tag.Id, tag.EntryType, mappedId, updatedBy, updatedOn, tag.Count);
+                }
 
                 foreach (var ((tagId, entryType), entryIds) in batches)
                 {
@@ -775,7 +917,30 @@ internal abstract class BaseTagDao<T>(
         return GetNewTagsAsync(subject, new List<FileEntry<T>>(1) { fileEntry });
     }
 
-    public async IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries)
+    public async IAsyncEnumerable<Tag> GetNewTagsAsync(IReadOnlyCollection<Guid> subjects, IEnumerable<FileEntry<T>> fileEntries)
+    {
+        var (filesId, foldersId) = await GetMappedIdsAsync(fileEntries);
+
+        if (filesId.Count == 0 && foldersId.Count == 0)
+        {
+            yield break;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        foreach (var owners in subjects.Chunk(OwnersBatchSize))
+        {
+            var fromDb = await filesDbContext.NewTagLinksOfOwnersAsync(tenantId, filesId, foldersId, owners).ToListAsync();
+
+            foreach (var e in fromDb)
+            {
+                yield return await ToTagAsync(filesDbContext, tenantId, e);
+            }
+        }
+    }
+
+    private async Task<(HashSet<string> FilesId, HashSet<string> FoldersId)> GetMappedIdsAsync(IEnumerable<FileEntry<T>> fileEntries)
     {
         var filesId = new HashSet<string>();
         var foldersId = new HashSet<string>();
@@ -786,6 +951,13 @@ internal abstract class BaseTagDao<T>(
 
             (r.FileEntryType == FileEntryType.File ? filesId : foldersId).Add(id);
         }
+
+        return (filesId, foldersId);
+    }
+
+    public async IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries)
+    {
+        var (filesId, foldersId) = await GetMappedIdsAsync(fileEntries);
 
         if (filesId.Count > 0 || foldersId.Count > 0)
         {
@@ -902,7 +1074,8 @@ internal class TagDao(
     IServiceProvider serviceProvider,
     IDistributedLockProvider distributedLockProvider,
     GlobalFolder globalFolder,
-    SocketManager socketManager)
+    SocketManager socketManager,
+    NewTagOwnerMemo newTagOwnerMemo)
     : BaseTagDao<int>(
         daoFactory,
         userManager,
@@ -916,7 +1089,8 @@ internal class TagDao(
           serviceProvider,
           distributedLockProvider,
           globalFolder,
-          socketManager)
+          socketManager,
+          newTagOwnerMemo)
 {
     public override IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<int> parentFolder, bool deepSearch)
     {
@@ -935,10 +1109,9 @@ internal class TagDao(
         if (subject != Guid.Empty)
         {
             // Every query below starts from the "new" tags the subject owns and from the links of those tags. A subject
-            // without a linked one gets nothing from any of them, which one lookup by the tag index tells.
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-            if (!await filesDbContext.AnyNewTagAsync(tenantId, subject))
+            // without a linked one gets nothing from any of them, which one lookup by the tag index tells. The answer
+            // is kept while the request is served and shared by its listings; NewTagOwnerMemo says when it is read again.
+            if (!await OwnsNewTagAsync(subject))
             {
                 yield break;
             }
@@ -1051,7 +1224,8 @@ internal class ThirdPartyTagDao(
         IThirdPartyTagDao thirdPartyTagDao,
         IDistributedLockProvider distributedLockProvider,
         GlobalFolder globalFolder,
-        SocketManager socketManager)
+        SocketManager socketManager,
+        NewTagOwnerMemo newTagOwnerMemo)
     : BaseTagDao<string>(
         daoFactory,
         userManager,
@@ -1065,7 +1239,8 @@ internal class ThirdPartyTagDao(
           serviceProvider,
           distributedLockProvider,
           globalFolder,
-          socketManager)
+          socketManager,
+          newTagOwnerMemo)
 {
     public override IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<string> parentFolder, bool deepSearch)
     {

@@ -84,7 +84,7 @@ public class FileCopyTests(
             ReturnSingleOperation =  true
         }, TestContext.Current.CancellationToken)).Response;
 
-        var operationId = results.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(results)?.Id;
 
         // Assert
         if (results.Any(r => !r.Finished))

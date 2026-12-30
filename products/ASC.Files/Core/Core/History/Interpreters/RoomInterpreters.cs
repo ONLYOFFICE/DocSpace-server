@@ -210,6 +210,18 @@ public class RoomExternalLinkRevokedInterpreter : ActionInterpreter
     }
 }
 
+public class KnowledgeWebsiteInterpreter : ActionInterpreter
+{
+    protected override ValueTask<HistoryDataDto> GetDataAsync(IServiceProvider serviceProvider, string target, List<string> description)
+    {
+        return ValueTask.FromResult<HistoryDataDto>(new KnowledgeWebsiteHistoryDataDto
+        {
+            Id = int.Parse(description[1], CultureInfo.InvariantCulture),
+            Url = description[2]
+        });
+    }
+}
+
 public class RoomCopiedInterpreter : ActionInterpreter
 {
     protected override ValueTask<HistoryDataDto> GetDataAsync(IServiceProvider serviceProvider, string target, List<string> description)

@@ -47,6 +47,7 @@ import {
   getCustomServerNames,
   getChatContextSnapshot,
   getSourceMeta,
+  getRoundAttachmentIds,
   setKnowledgeRoomIds,
   setRoundAttachmentIds,
   setRoundProfileId,
@@ -56,15 +57,7 @@ import {
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { primeChatContext, describeChatContextUsage } from "../storage/chatContext.js";
 import { applyAiProjectChatContext } from "../storage/aiProjectChatContext.js";
-import {
-  buildContextFoldersLines,
-  buildLocationLines,
-  contextFolderIdsOf,
-  resolveContextFolders,
-  resolveLocation,
-  type ChatLocation,
-  type ContextFolder,
-} from "../storage/contextFolders.js";
+import { buildLocationLines, resolveLocation, type ChatLocation } from "../storage/chatLocation.js";
 import { customToolsSource, primeCustomServers } from "../tools/customTools.js";
 import { storage } from "../storage/index.js";
 import { aiService, AiServiceHttpError } from "../storage/httpClient.js";
@@ -156,7 +149,7 @@ export { KNOWLEDGE_ROOMS_LIMIT };
 
 // `actionArgs.knowledgeRooms[].id` as the room ids the .NET side expects —
 // each a DocSpace room id, once, in the order sent, cut at
-// `KNOWLEDGE_ROOMS_LIMIT` like the context folders (`contextFolderIdsOf`). An
+// `KNOWLEDGE_ROOMS_LIMIT`. An
 // older widget sends a single `actionArgs.knowledgeRoom`; it is read the same way.
 function knowledgeRoomIdsOf(actionArgs: Record<string, unknown>): number[] {
   const rooms = actionArgs["knowledgeRooms"];
@@ -207,8 +200,7 @@ function appendActionPrompt<T>(body: T, fragment: string): T {
 //   global, so it scopes nothing else.
 // - `contextEntityId` is the folder or room the user is in (the Files
 //   section). Inside a project the client sends none and
-//   `applyAiProjectChatContext` sets it to the picked folder context or to
-//   My documents.
+//   `applyAiProjectChatContext` sets it to My documents.
 //
 // The engine itself resolves `contextEntityId ?? entityId` as the id it
 // hands the tools adapters and the attachments storage (the folder a
@@ -306,13 +298,6 @@ async function primeRound(body: unknown, res: Response): Promise<boolean> {
   return true;
 }
 
-// The folders and rooms the user selected as the chat's context in the
-// composer (`actionArgs.folderContexts`, up to `CONTEXT_FOLDERS_LIMIT`), by
-// id; empty when none is selected.
-function contextFolderIdsOfBody(body: unknown): string[] {
-  return isObject(body) ? contextFolderIdsOf(body["actionArgs"]) : [];
-}
-
 // The id the engine hands the tools adapters for the round — mirrors its
 // own `contextEntityId ?? entityId` resolution, so the tools fragment of the
 // prompt describes the tool set the engine actually wires up.
@@ -322,16 +307,11 @@ function toolsScopeOf(body: unknown): string | undefined {
 
 // The entry the round is attributed to for usage accounting: where the user
 // chats. Inside an AI project that is the project itself - never the folder
-// `applyAiProjectChatContext` set as the round's `contextEntityId` (the
-// picked folder, else My documents), which only scopes the file tools.
-// Elsewhere it is the folder or room the user is in; only a round with no
-// location falls back to a context folder picked in the composer.
+// `applyAiProjectChatContext` set as the round's `contextEntityId` (the caller's
+// My documents), which only scopes the file tools. Elsewhere it is the folder
+// or room the user is in.
 function sourceScopeOf(body: unknown): string | undefined {
-  return (
-    stringField(body, "entityId") ??
-    stringField(body, "contextEntityId") ??
-    contextFolderIdsOfBody(body)[0]
-  );
+  return stringField(body, "entityId") ?? stringField(body, "contextEntityId");
 }
 
 // A thread read that answers "this thread is not there": 404, or the 400 the
@@ -459,14 +439,8 @@ async function withToolsPrompt<T>(body: T): Promise<T> {
 
 // Build the context fragment that tells the model where it is operating and
 // how to scope tool calls. The location lines are emitted only when the
-// user is somewhere (`location`) that is not already one of the context
-// folders; the context folders - the folders and rooms the user selected for
-// the chat, several of them at once - follow as a list the model can reach
-// by id through the tools.
-function buildContextFragment(
-  location: ChatLocation | undefined,
-  contextFolders: readonly ContextFolder[] = [],
-): string {
+// user is somewhere (`location`).
+function buildContextFragment(location: ChatLocation | undefined): string {
   const today = new Date().toISOString().slice(0, 10);
   const lines = [
     "Context:",
@@ -475,7 +449,6 @@ function buildContextFragment(
   if (location) {
     lines.push(...buildLocationLines(location));
   }
-  lines.push(...buildContextFoldersLines(contextFolders));
   lines.push(
     "- Ids of folders, rooms and files are for tool calls only and mean nothing to the user: in your replies, refer to them by their names.",
     `- Today's date is ${today}.`,
@@ -485,24 +458,35 @@ function buildContextFragment(
   return lines.join("\n");
 }
 
+// The prompt fragments of a request that resumes a round (a tool-call approval
+// or denial): the ones the request that opened the round was sent with. A
+// provider that signs its reasoning against the system prompt (Anthropic)
+// refuses the round's earlier reasoning under any other prompt. The tools
+// fragment follows the attachments `primeRoundFromThread` read off the thread,
+// with the same fallback to the thread's earlier ones as `withToolsPrompt`.
+async function withResumedRoundPrompt<T>(body: T): Promise<T> {
+  if (!isObject(body)) {
+    return body;
+  }
+  let attachmentId = getRoundAttachmentIds();
+  if (attachmentId.length === 0) {
+    attachmentId = await historyAttachmentRefIds(body["threadId"]);
+  }
+  const fragment = await safeGetToolsPrompt(toolsAdapter, toolsScopeOf(body), attachmentId);
+  return withContextPrompt(fragment ? appendActionPrompt(body, fragment) : body);
+}
+
 async function withContextPrompt<T>(body: T): Promise<T> {
   if (!isObject(body)) {
     return body;
   }
-  // The model is told two things. Where the USER is: the folder or room
-  // they are in (`contextEntityId`). And what they selected as the chat's
-  // context: the folders and rooms of `actionArgs.folderContexts`, read here
-  // under the caller's credentials so the names and rights are the server's.
-  // The project id (`entityId`) is never a location - inside a project
-  // `applyAiProjectChatContext` supplies `contextEntityId`.
-  // The location is read as the context folders are, for its name.
-  const contextFolders = await resolveContextFolders(contextFolderIdsOfBody(body));
+  // The model is told where the USER is: the folder or room they are in
+  // (`contextEntityId`), read under the caller's credentials so its name is
+  // the server's. The project id (`entityId`) is never a location - inside a
+  // project `applyAiProjectChatContext` supplies `contextEntityId`.
   const entityId = stringField(body, "contextEntityId");
-  const location =
-    entityId && !contextFolders.some((folder) => folder.id === entityId)
-      ? await resolveLocation(entityId)
-      : undefined;
-  return appendActionPrompt(body, buildContextFragment(location, contextFolders));
+  const location = entityId ? await resolveLocation(entityId) : undefined;
+  return appendActionPrompt(body, buildContextFragment(location));
 }
 
 // Attribute the round to the DocSpace entry it runs for — the project the
@@ -1331,7 +1315,9 @@ export const aiController = {
     // round: the document agent tool needs the round's profile and the
     // attachments of the message it answers, resolved from the thread.
     await primeRoundFromThread(req.body);
-    const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
+    const prepared = await withResumedRoundPrompt(
+      await withSourceMetadata(withRequestSignal(res, req.body)),
+    );
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
     const queue = await openRoundQueue(res, req.body, "approveToolCall");
@@ -1383,7 +1369,9 @@ export const aiController = {
     // The reply goes on after the denial, and a document agent it calls needs what it gets after
     // an approval: the round's profile and attachments, resolved from the thread.
     await primeRoundFromThread(req.body);
-    const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
+    const prepared = await withResumedRoundPrompt(
+      await withSourceMetadata(withRequestSignal(res, req.body)),
+    );
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
     const queue = await openRoundQueue(res, req.body, "denyToolCall");

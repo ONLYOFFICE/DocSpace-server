@@ -137,7 +137,7 @@ public abstract class ProfileTestBase(AspireAppFixture fixture) : BaseTest(fixtu
 
         return new AiProfile(p.Id, p.Name, p.ProviderType, p.BasedOn, p.BaseUrl, p.Key, p.Headers, p.ModelId, p.Reasoning,
             p.ReasoningSupport, p.ContextWindow, p.Capabilities, p.CanUseTool, p.UseResponsesApi, p.StrictTools,
-            p.IsCloudProvider, p.UseProxy, p.CreatedAt);
+            p.IsCloudProvider, p.FromConnectedCloud, p.UseProxy, p.CreatedAt);
     }
 
     /// <summary>The catalogue as the owner reads it, serialised in a stable order so two reads compare as text.</summary>

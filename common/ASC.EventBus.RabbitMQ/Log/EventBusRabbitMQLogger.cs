@@ -46,6 +46,9 @@ internal static partial class EventBusRabbitMQLogger
     [LoggerMessage(LogLevel.Information, "Unsubscribing from event {eventName}")]
     public static partial void InformationUnsubscribing(this ILogger<EventBusRabbitMQ> logger, string eventName);
 
+    [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not unbind event {eventName} from the queue")]
+    public static partial void WarningCouldNotUnbindEvent(this ILogger<EventBusRabbitMQ> logger, string eventName, Exception exception);
+
     [LoggerMessage(LogLevel.Trace, "Starting RabbitMQ basic consume")]
     public static partial void TraceStartingBasicConsume(this ILogger<EventBusRabbitMQ> logger);
 
@@ -93,6 +96,9 @@ internal static partial class EventBusRabbitMQLogger
 
     [LoggerMessage(LogLevel.Warning, "RabbitMQ: model is shutdown: {cause}")]
     public static partial void WarningModelIsShutdown(this ILogger<EventBusRabbitMQ> logger, string cause, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not initialize the event bus, next attempt in {delay}s")]
+    public static partial void WarningCouldNotInitialize(this ILogger<EventBusRabbitMQ> logger, double delay, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "RabbitMQ: could not recreate consumer channel, next attempt in {delay}s")]
     public static partial void WarningCouldNotRecreateChannel(this ILogger<EventBusRabbitMQ> logger, double delay, Exception exception);

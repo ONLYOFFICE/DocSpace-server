@@ -40,11 +40,12 @@ internal static class RecordedFilesCommand
 {
     private static readonly CommandRecorder _recorder = new();
     private static readonly ClosedConnection _closedConnection = new();
+    private static readonly ClosedTransaction _closedTransaction = new();
 
     // one model for all contexts: a compiled query runs with the model it was compiled against only
     private static readonly Lazy<IModel> _model = new(() =>
     {
-        using var context = new FilesDbContext(ProviderOptions(_recorder).Options);
+        using var context = new FilesDbContext(ProviderOptions().Options);
 
         return context.Model;
     });
@@ -61,18 +62,41 @@ internal static class RecordedFilesCommand
         return Options(_recorder);
     }
 
-    private static DbContextOptionsBuilder<FilesDbContext> Options(IInterceptor recorder)
+    /// <summary>The options of a context whose connection is never opened; an interceptor has to answer its commands.</summary>
+    public static DbContextOptionsBuilder<FilesDbContext> ClosedOptions()
     {
-        return ProviderOptions(recorder).UseModel(_model.Value);
+        return ProviderOptions().UseModel(_model.Value);
     }
 
-    private static DbContextOptionsBuilder<FilesDbContext> ProviderOptions(IInterceptor recorder)
+    /// <summary>
+    /// The options of a context that retries a failed operation as the contexts of the services do (the values of
+    /// <c>BaseDbContext</c>). Its connection is never opened and its transactions begin and commit without a database,
+    /// unless one of the given interceptors decides otherwise.
+    /// </summary>
+    public static DbContextOptionsBuilder<FilesDbContext> RetryingOptions(params IInterceptor[] interceptors)
+    {
+        return new DbContextOptionsBuilder<FilesDbContext>()
+            .EnableServiceProviderCaching(false)
+            .UseMySql("Server=localhost;Database=none;User ID=none", ServerVersion.Parse("8.4.0-mysql"), providerOptions => providerOptions
+                .UseMicrosoftJson()
+                .EnableRetryOnFailure(maxRetryCount: 15, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null))
+            .UseModel(_model.Value)
+            .AddInterceptors(_closedConnection, _closedTransaction)
+            .AddInterceptors(interceptors);
+    }
+
+    private static DbContextOptionsBuilder<FilesDbContext> Options(IInterceptor recorder)
+    {
+        return ClosedOptions().AddInterceptors(recorder);
+    }
+
+    private static DbContextOptionsBuilder<FilesDbContext> ProviderOptions()
     {
         return new DbContextOptionsBuilder<FilesDbContext>()
             .EnableServiceProviderCaching(false)
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
             .UseMySql("Server=localhost;Database=none;User ID=none", ServerVersion.Parse("8.4.0-mysql"), providerOptions => providerOptions.UseMicrosoftJson())
-            .AddInterceptors(recorder, _closedConnection);
+            .AddInterceptors(_closedConnection, _closedTransaction);
     }
 
     /// <summary>
@@ -122,6 +146,32 @@ internal static class RecordedFilesCommand
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
             throw new RecordedCommandException(command.CommandText.ReplaceLineEndings(" "), command.Parameters.Count);
+        }
+    }
+
+    /// <summary>
+    /// A transaction of a connection that is never opened: it begins and commits without a database, so the commands
+    /// inside it reach the interceptor that answers them. The provider takes a transaction of its own type only, and that
+    /// type has no public constructor and asks an open connection for its session, so the object is made without one.
+    /// </summary>
+    private sealed class ClosedTransaction : DbTransactionInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            var transaction = (DbTransaction)RuntimeHelpers.GetUninitializedObject(typeof(MySqlTransaction));
+            typeof(MySqlTransaction).GetProperty(nameof(MySqlTransaction.Connection), BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)!.SetValue(transaction, connection);
+
+            return new ValueTask<InterceptionResult<DbTransaction>>(InterceptionResult<DbTransaction>.SuppressWithResult(transaction));
+        }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
+        }
+
+        public override ValueTask<InterceptionResult> TransactionRollingBackAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
         }
     }
 

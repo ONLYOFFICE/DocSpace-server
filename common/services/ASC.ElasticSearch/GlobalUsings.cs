@@ -31,13 +31,19 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Buffers;
+global using System.Buffers.Text;
 global using System.Collections;
 global using System.Collections.Concurrent;
+global using System.Globalization;
 global using System.Linq.Expressions;
 global using System.Reflection;
 global using System.Runtime.CompilerServices;
+global using System.Security.Cryptography;
 global using System.Text;
+global using System.Text.Encodings.Web;
 global using System.Text.Json;
+global using System.Text.Json.Nodes;
 global using System.Text.Json.Serialization;
 
 global using ASC.Common;

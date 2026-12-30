@@ -271,7 +271,10 @@ public sealed class HttpStub : IDisposable
             BodyData = new BodyData { BodyAsString = answer.Body, DetectedBodyType = BodyType.String, Encoding = Encoding.UTF8 }
         };
 
-        response.AddHeader("Content-Type", "application/json; charset=utf-8");
+        if (answer.ContentType is not null)
+        {
+            response.AddHeader("Content-Type", answer.ContentType);
+        }
 
         return response;
     }
@@ -306,12 +309,21 @@ public sealed record StubRequest(HttpMethod Method, Uri Uri, string? Body, strin
     }
 }
 
-/// <summary>What <see cref="HttpStub"/> answers: a JSON body with a status, after an optional delay, or a transport failure.</summary>
-public sealed record StubResponse(HttpStatusCode Status, string Body = "", TimeSpan Delay = default, bool Fault = false)
+/// <summary>
+/// What <see cref="HttpStub"/> answers: a body with a status, sent as JSON unless another content type (or none, with
+/// null) is given, after an optional delay, or a transport failure.
+/// </summary>
+public sealed record StubResponse(HttpStatusCode Status, string Body = "", TimeSpan Delay = default, bool Fault = false, string? ContentType = "application/json; charset=utf-8")
 {
     public static StubResponse Json(HttpStatusCode status, string json)
     {
         return new StubResponse(status, json);
+    }
+
+    /// <summary>The body sent as <paramref name="contentType"/>, or with no Content-Type header when it is null.</summary>
+    public static StubResponse Of(HttpStatusCode status, string body, string? contentType)
+    {
+        return new StubResponse(status, body, ContentType: contentType);
     }
 
     /// <summary>

@@ -40,6 +40,18 @@ internal static partial class EventBusActiveMQLogger
     [LoggerMessage(LogLevel.Information, "Unsubscribing from event {eventName}")]
     public static partial void InformationUnsubscribing(this ILogger<EventBusActiveMQ> logger, string eventName);
 
+    [LoggerMessage(LogLevel.Warning, "ActiveMQ: could not close the consumer of event {eventName}")]
+    public static partial void WarningCouldNotCloseConsumer(this ILogger<EventBusActiveMQ> logger, string eventName, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "ActiveMQ: could not open the session of the event bus and its consumers, next attempt in {delay}s")]
+    public static partial void WarningCouldNotOpenSession(this ILogger<EventBusActiveMQ> logger, double delay, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "ActiveMQ: could not read event {eventName}, it is dropped")]
+    public static partial void WarningCouldNotReadEvent(this ILogger<EventBusActiveMQ> logger, string eventName, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "ActiveMQ: could not acknowledge a message")]
+    public static partial void WarningCouldNotSettleMessage(this ILogger<EventBusActiveMQ> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Trace, "Starting ActiveMQ basic consume")]
     public static partial void TraceStartingBasicConsume(this ILogger<EventBusActiveMQ> logger);
 

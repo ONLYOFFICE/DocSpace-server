@@ -186,7 +186,7 @@ public class ThirdPartyFolderTests(
         // Act
         var results = (await _foldersApi.DeleteFolderAsync(
             child.Id, new DeleteFolderRequest(false, true), TestContext.Current.CancellationToken)).Response;
-        var finished = await WaitLongOperation(results.FirstOrDefault()?.Id);
+        var finished = await WaitLongOperation(StartedOperation(results)?.Id);
 
         // Assert
         finished.Should().NotBeNull();

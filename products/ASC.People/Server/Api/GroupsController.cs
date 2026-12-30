@@ -165,7 +165,7 @@ public class GroupController(
     [RaisesWebhook(WebhookTrigger.GroupCreated, When = "once for the new group, without `user.*` webhooks for its members")]
     [Tags("Group")]
     [SwaggerResponse(200, "The new group, with its members", typeof(GroupDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `groupName`, the group name is `null`, blank or longer than 128 characters, or one of the listed members or the manager is a guest, is disabled or does not exist")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `groupName`; the group name is `null`, blank or longer than 128 characters; or a listed member or the manager is a guest, is disabled or does not exist")]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [HttpPost]
     public async Task<GroupDto> AddGroup(GroupRequestDto inDto)
@@ -197,10 +197,7 @@ public class GroupController(
 
         if (inDto.Members != null)
         {
-            foreach (var member in inDto.Members)
-            {
-                await TransferUserToDepartmentAsync(member, group, false);
-            }
+            await TransferUsersToDepartmentAsync(inDto.Members, group);
         }
 
         messageService.Send(MessageAction.GroupCreated, MessageTarget.Create(group.ID), group.Name);
@@ -218,8 +215,8 @@ public class GroupController(
     /// Changes the name and the manager of a group, and adds or removes members, in one call. Requires a DocSpace
     /// admin. Other callers get 403. A room admin can read groups but also gets 403 here. The call changes data. You
     /// can repeat it with the same body. A field that you leave out keeps its current value. The call cannot clear the
-    /// manager through `groupManager`. If `membersToRemove` lists the manager, the group is left without one. It skips
-    /// a guest, a disabled account, or an unknown ID in `groupManager` and `membersToAdd`. It also skips an ID in
+    /// manager through `groupManager`. If `membersToRemove` lists the manager, the group is left without one. The call
+    /// skips a guest, a disabled account, or an unknown ID in `groupManager` and `membersToAdd`. It also skips an ID in
     /// `membersToRemove` that is not a member. The call adds members first and then removes them. So an account in both
     /// lists ends up removed. The response is the group after the update. Compare it with the request to see what the
     /// call skipped. If no group has this ID, the call returns 404. The call returns 400 if `groupName` is too long.
@@ -253,18 +250,12 @@ public class GroupController(
 
         if (inDto.Update.MembersToAdd != null)
         {
-            foreach (var memberToAdd in inDto.Update.MembersToAdd)
-            {
-                await TransferUserToDepartmentAsync(memberToAdd, group, false);
-            }
+            await TransferUsersToDepartmentAsync(inDto.Update.MembersToAdd, group);
         }
 
         if (inDto.Update.MembersToRemove != null)
         {
-            foreach (var memberToRemove in inDto.Update.MembersToRemove)
-            {
-                await RemoveUserFromDepartmentAsync(memberToRemove, group);
-            }
+            await RemoveUsersFromDepartmentAsync(inDto.Update.MembersToRemove, group);
         }
 
         messageService.Send(MessageAction.GroupUpdated, MessageTarget.Create(inDto.Id), group.Name);
@@ -365,11 +356,10 @@ public class GroupController(
 
         var toGroupBefore = await GetMembershipAsync(toGroup);
 
-        foreach (var userInfo in users)
-        {
-            await TransferUserToDepartmentAsync(userInfo.Id, toGroup, false);
-            await RemoveUserFromDepartmentAsync(userInfo.Id, fromGroup);
-        }
+        // added first: a failure between the two leaves the members in both groups, not in none
+        var userIds = users.Select(u => u.Id).ToList();
+        await TransferUsersToDepartmentAsync(userIds, toGroup);
+        await RemoveUsersFromDepartmentAsync(userIds, fromGroup);
 
         await webhookManager.PublishAsync(WebhookTrigger.GroupUpdated, fromGroup);
         await PublishIfChangedAsync(toGroup, toGroupBefore);
@@ -419,15 +409,9 @@ public class GroupController(
 
         var before = await GetMembershipAsync(group);
 
-        foreach (var user in await userManager.GetUsersByGroupAsync(group.ID))
-        {
-            await RemoveUserFromDepartmentAsync(user.Id, group);
-        }
+        await RemoveUsersFromDepartmentAsync((await userManager.GetUsersByGroupAsync(group.ID)).Select(u => u.Id), group);
 
-        foreach (var userId in inDto.Members.Members)
-        {
-            await TransferUserToDepartmentAsync(userId, group, false);
-        }
+        await TransferUsersToDepartmentAsync(inDto.Members.Members, group);
 
         await PublishIfChangedAsync(group, before);
 
@@ -462,10 +446,7 @@ public class GroupController(
         {
             var before = await GetMembershipAsync(group);
 
-            foreach (var userId in inDto.Members.Members)
-            {
-                await TransferUserToDepartmentAsync(userId, group, false);
-            }
+            await TransferUsersToDepartmentAsync(inDto.Members.Members, group);
 
             await PublishIfChangedAsync(group, before);
         }
@@ -542,10 +523,7 @@ public class GroupController(
         {
             var before = await GetMembershipAsync(group);
 
-            foreach (var userId in userIds)
-            {
-                await RemoveUserFromDepartmentAsync(userId, group);
-            }
+            await RemoveUsersFromDepartmentAsync(userIds, group);
 
             await PublishIfChangedAsync(group, before);
         }
@@ -567,8 +545,9 @@ public class GroupController(
     /// <summary>
     /// The members and the manager of a group, taken before a membership call so that <see cref="PublishIfChangedAsync"/>
     /// can tell whether the call changed anything: `group.updated` is sent only for a real change. Null when no
-    /// subscription listens to `group.updated`: the snapshot reads every member of the group, which only an event pays for.
-    /// Null as well when it cannot be read: the webhook is best effort and must not stop the membership call.
+    /// subscription listens to `group.updated`: the snapshot reads every member of the group, a cost only an event
+    /// justifies. Null as well when it cannot be read: the webhook is best effort and must not stop the membership
+    /// call.
     /// </summary>
     private async Task<(Guid Manager, HashSet<Guid> Members)?> GetMembershipAsync(GroupInfo group)
     {
@@ -640,6 +619,21 @@ public class GroupController(
         await userManager.AddUserIntoGroupAsync(userId, group.ID, notifyWebSocket: false);
     }
 
+    private async Task TransferUsersToDepartmentAsync(IEnumerable<Guid> userIds, GroupInfo group)
+    {
+        var validIds = new List<Guid>();
+
+        foreach (var userId in userIds.Distinct())
+        {
+            if (await ValidateUserAsync(userId))
+            {
+                validIds.Add(userId);
+            }
+        }
+
+        await userManager.AddUsersIntoGroupAsync(validIds, group.ID);
+    }
+
     private async Task<bool> ValidateUserAsync(Guid userId)
     {
         var user = await userManager.GetUsersAsync(userId);
@@ -649,16 +643,19 @@ public class GroupController(
                !await userManager.IsGuestAsync(userId);
     }
 
-    private async Task RemoveUserFromDepartmentAsync(Guid userId, GroupInfo group)
+    private async Task RemoveUsersFromDepartmentAsync(IEnumerable<Guid> userIds, GroupInfo group)
     {
-        if (userId == Guid.Empty || !await userManager.UserExistsAsync(userId))
+        var existingIds = new List<Guid>();
+
+        foreach (var userId in userIds.Distinct())
         {
-            return;
+            if (userId != Guid.Empty && await userManager.UserExistsAsync(userId))
+            {
+                existingIds.Add(userId);
+            }
         }
 
-        var user = await userManager.GetUsersAsync(userId);
-        await userManager.RemoveUserFromGroupAsync(user.Id, group.ID);
-        await userManager.UpdateUserInfoAsync(user, notifyWebSocket: false);
+        await userManager.RemoveUsersFromGroupAsync(existingIds, group.ID);
     }
 }
 

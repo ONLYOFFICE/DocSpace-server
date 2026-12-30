@@ -34,8 +34,24 @@
 namespace ASC.EventBus.ActiveMQ;
 
 public interface IActiveMQPersistentConnection
+    : IDisposable
 {
     bool IsConnected { get; }
+
+    /// <summary>
+    /// How long the broker may take to answer a request that opens something: the client itself waits without a limit.
+    /// </summary>
+    TimeSpan AnswerTimeout { get; }
+
+    /// <summary>
+    /// Raised when the connection is lost, also by one closed consumer or an unanswered session: with <c>amqp://</c> the client reopens nothing.
+    /// </summary>
+    event EventHandler ConnectionLost;
+
+    /// <summary>
+    /// Opens a connection unless there is one; callers at the same time share the attempt. False when the service stops.
+    /// </summary>
     Task<bool> TryConnectAsync();
+
     Task<ISession> CreateSessionAsync(AcknowledgementMode acknowledgementMode);
 }

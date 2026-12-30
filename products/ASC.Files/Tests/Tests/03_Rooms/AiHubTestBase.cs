@@ -53,6 +53,23 @@ public abstract class AiHubTestBase(AspireAppFixture fixture) : BaseTest(fixture
 
     protected override bool PlantsAiProfile => true;
 
+    /// <summary>
+    /// Sets vectorization up on the portal: the stand has no embedding provider, and without one the portal refuses to
+    /// create a Knowledge room. Call it before the first request of the test.
+    /// </summary>
+    protected Task SetUpVectorizationAsync()
+    {
+        return Fixture.PlantVectorizationSettingsAsync(TenantId, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The message of a refusal: several refusals of one operation share a status code.</summary>
+    protected static async Task<string?> ErrorMessageAsync(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return body.RootElement.GetProperty("error").GetProperty("message").GetString();
+    }
+
     protected async Task<JsonElement> CreateHubRoomAsync(int roomType, string title)
     {
         using var response = await CreateHubRoomResponseAsync(new { title, roomType });

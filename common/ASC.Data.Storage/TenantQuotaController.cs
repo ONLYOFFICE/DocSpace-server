@@ -49,59 +49,16 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         TenantQuotaConfig tenantQuotaConfig)
     : IQuotaController
 {
-    // CurrentSize is a mutable running total shared by every QuotaUsed*/QuotaUser* call. Some storage
-    // operations fan those calls out concurrently (e.g. FileDao batched delete),
-    // so both the lazy seeding and the +=/read must be serialized. The lock only ever guards the
-    // in-memory arithmetic below - never the DB write or storage I/O (an await under lock is a compile
-    // error), so it does not serialize the parts that make the fan-out worthwhile.
-    private readonly Lock _sizeLock = new();
-    private long _currentSize;
-
-    private long CurrentSize
-    {
-        get
-        {
-            lock (_sizeLock)
-            {
-                EnsureCurrentSizeSeeded();
-                return _currentSize;
-            }
-        }
-    }
-
-    // must be called under _sizeLock
-    private void EnsureCurrentSizeSeeded()
-    {
-        if (!_lazyCurrentSize.IsValueCreated)
-        {
-            _currentSize = _lazyCurrentSize.Value;
-        }
-    }
-
-    private void AddCurrentSize(long delta)
-    {
-        lock (_sizeLock)
-        {
-            EnsureCurrentSizeSeeded();
-            _currentSize += delta;
-        }
-    }
-
-    // Single-threaded warm-up: materializes the DB running total before a concurrent fan-out so the
-    // lock above only ever wraps arithmetic, never the blocking Lazy DB query.
-    public void PreloadCurrentSize()
-    {
-        _ = CurrentSize;
-    }
+    // The running total is shared by every QuotaUsed*/QuotaUser* call, which may come from several threads.
+    private QuotaRunningTotal _currentSize;
 
     private int _tenant;
-    private Lazy<long> _lazyCurrentSize;
     public string ExcludePattern { get; set; }
 
     public void Init(int tenant, string excludePattern = null)
     {
         _tenant = tenant;
-        _lazyCurrentSize = new Lazy<long>(() => tenantManager.FindTenantQuotaRowsAsync(tenant).Result
+        _currentSize = new QuotaRunningTotal(async () => (await tenantManager.FindTenantQuotaRowsAsync(tenant))
             .Where(r => UsedInQuota(r.Tag))
             .Sum(r => r.Counter));
         ExcludePattern = excludePattern;
@@ -112,7 +69,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         if (UsedInQuota(dataTag))
         {
             var result = await QuotaUsedCheckAsync(size, quotaCheckFileSize, ownerId, allowQuotaGrace);
-            AddCurrentSize(size);
+            await _currentSize.AddAsync(size);
             if (result == QuotaCheckResult.QuotaExceeded)
             {
                 await quotaSocketManager.TenantQuotaExceededAsync();
@@ -127,7 +84,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         if (UsedInQuota(dataTag))
         {
             var result = await QuotaUsedCheckAsync(size, quotaCheckFileSize, ownerId, allowQuotaGrace);
-            AddCurrentSize(size);
+            await _currentSize.AddAsync(size);
             if (result == QuotaCheckResult.QuotaExceeded)
             {
                 await quotaSocketManager.TenantQuotaExceededAsync();
@@ -142,7 +99,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         size = -Math.Abs(size);
         if (UsedInQuota(dataTag))
         {
-            AddCurrentSize(size);
+            await _currentSize.AddAsync(size);
         }
 
         await AddToTenantQuotaRowsAsync(module, domain, size, dataTag, ownerId);
@@ -153,7 +110,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         size = -Math.Abs(size);
         if (UsedInQuota(dataTag))
         {
-            AddCurrentSize(size);
+            await _currentSize.AddAsync(size);
         }
         await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, ownerId != Guid.Empty ? ownerId : authContext.CurrentAccount.ID);
 
@@ -178,7 +135,9 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
 
             if (quota.MaxTotalSize != 0)
             {
-                result = await CheckMaxTotalSizeAsync(quota, CurrentSize + size, allowQuotaGrace);
+                var sizeNow = await _currentSize.GetAsync();
+
+                result = await CheckMaxTotalSizeAsync(quota, sizeNow, sizeNow + size, allowQuotaGrace);
             }
         }
         var tenantQuotaSetting = await settingsManager.LoadAsync<TenantQuotaSettings>();
@@ -187,14 +146,16 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
             return result;
         }
 
-        if ((CurrentSize + size > 2 * tenantQuotaSetting.Quota )
-                || CurrentSize > tenantQuotaSetting.Quota)
+        var currentSize = await _currentSize.GetAsync();
+
+        if ((currentSize + size > 2 * tenantQuotaSetting.Quota )
+                || currentSize > tenantQuotaSetting.Quota)
         {
             throw new TenantQuotaException(
                 maxTotalSizeChecker.GetExceptionMessage(tenantQuotaSetting.Quota));
         }
 
-        if (CurrentSize + size > tenantQuotaSetting.Quota)
+        if (currentSize + size > tenantQuotaSetting.Quota)
         {
             return QuotaCheckResult.QuotaExceeded;
         }
@@ -207,9 +168,9 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
     // Strict for non-file-save writes (avatars, thumbnails, backups, ...); editor saves (allowQuotaGrace)
     // may overshoot within tenantQuotaConfig.AvailableFileSize, but only once - hard-fail once already over
     // the limit or beyond the grace.
-    private async Task<QuotaCheckResult> CheckMaxTotalSizeAsync(TenantQuota quota, long newTotal, bool allowQuotaGrace)
+    private async Task<QuotaCheckResult> CheckMaxTotalSizeAsync(TenantQuota quota, long currentSize, long newTotal, bool allowQuotaGrace)
     {
-        if (!allowQuotaGrace || CurrentSize > quota.MaxTotalSize || newTotal > quota.MaxTotalSize + tenantQuotaConfig.AvailableFileSize)
+        if (!allowQuotaGrace || currentSize > quota.MaxTotalSize || newTotal > quota.MaxTotalSize + tenantQuotaConfig.AvailableFileSize)
         {
             await maxTotalSizeChecker.CheckAddAsync(_tenant, newTotal); // throws when newTotal exceeds MaxTotalSize
             return QuotaCheckResult.Ok;

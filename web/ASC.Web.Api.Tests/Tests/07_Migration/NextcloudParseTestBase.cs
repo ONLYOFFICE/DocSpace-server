@@ -53,7 +53,7 @@ public abstract class NextcloudParseTestBase(
         "INSERT INTO `oc_filecache` VALUES (10,7,'files'),(11,7,'files/hello.txt'),(12,7,'files/link.txt');\n";
 
     /// <summary>
-    /// The migrator reads only the first INSERT of each table, so extra rows go into that statement.
+    /// Adds rows to the first INSERT of a table.
     /// </summary>
     protected static string AddRows(string dump, string table, string rows)
     {

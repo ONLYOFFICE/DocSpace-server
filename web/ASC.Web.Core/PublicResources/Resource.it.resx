@@ -1509,6 +1509,9 @@
   <data name="AccountingCustomerOperationSourceType_Room" xml:space="preserve">
     <value>Stanza</value>
   </data>
+  <data name="AccountingCustomerOperationSourceType_KnowledgeBase" xml:space="preserve">
+    <value>Base di conoscenza</value>
+  </data>
   <data name="AccountingCustomerOperationSourceType_Form" xml:space="preserve">
     <value>Modulo</value>
   </data>

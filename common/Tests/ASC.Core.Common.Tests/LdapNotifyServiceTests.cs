@@ -50,7 +50,7 @@ public sealed class LdapNotifyServiceTests : IDisposable
 
     public LdapNotifyServiceTests()
     {
-        var workContext = new WorkContext(null!, null!, _engine, null!, null!, null!, null!, null!, null!, null!);
+        var workContext = new WorkContext(null!, null!, _engine, null!, null!, null!, null!, null!, null!, null!, null!);
 
         _service = new LdapNotifyService(null!, workContext, null!, null!, _logger);
     }

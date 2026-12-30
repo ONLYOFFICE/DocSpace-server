@@ -125,7 +125,7 @@ public class CheckPreflightBugTests(
                 ReturnSingleOperation = true
             },
             TestContext.Current.CancellationToken)).Response;
-        await WaitLongOperation(copy.FirstOrDefault()?.Id);
+        await WaitLongOperation(StartedOperation(copy)?.Id);
 
         var afterCopy = await Snapshot(dest.Id);
         afterCopy.Should().BeEquivalentTo(untouched);

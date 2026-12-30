@@ -227,8 +227,8 @@ public class DocsCloudController(
 
     /// <remarks>
     /// Returns the Docs Connect tenant of the current portal. It describes the Docs Connect server assigned to the
-    /// portal. It also gives the subscription end date and the payment. A tenant exists only after a Docs Connect
-    /// trial from `POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings
+    /// portal. It also gives the subscription end date and the payment. A tenant exists only after a Docs Connect trial
+    /// from `POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only. The
     /// portal caches the tenant for an hour, and the absence of a tenant for a minute. So after a subscription change,
     /// pass `refresh=true` to read the current state from Docs Connect. The `address` field is the full address of
@@ -242,7 +242,7 @@ public class DocsCloudController(
     /// Get the Docs Connect tenant
     /// </summary>
     /// <path>api/2.0/settings/docscloud/tenant</path>
-    /// <param name="refresh">Pass `true` to skip the cached copy and request the tenant from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to an hour old, or up to a minute old while the portal has no tenant.</param>
+    /// <param name="refresh">Pass `true` to skip the cached copy and request the tenant from Docs Connect again, replacing the cached one. With the default `false` the answer may be up to an hour old, or up to a minute old while the portal has no tenant.</param>
     [Tags("Settings / DocsCloud")]
     [SwaggerResponse(200, "The Docs Connect tenant of the portal, or an empty result if no Docs Connect tenant is assigned to it", typeof(DocsCloudTenantDto))]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
@@ -306,8 +306,8 @@ public class DocsCloudController(
 
     /// <remarks>
     /// Returns the configuration of the Docs Connect tenant of the current portal. It includes the tenant name, the
-    /// security secret and header, the server file size limit, and anonymous access. It also includes the WOPI switch
-    /// and the IP filter rules. The portal needs a Docs Connect tenant from `POST api/2.0/settings/docscloud/trial`
+    /// security secret and header, the server file size limit, and anonymous access. It also includes the WOPI switch,
+    /// the IP filter rules, and the file conversion limits. The portal needs a Docs Connect tenant from `POST api/2.0/settings/docscloud/trial`
     /// or a Docs Connect purchase. Without one, the call returns 400, and `GET api/2.0/settings/docscloud/tenant`
     /// returns an empty result. Requires the EditPortalSettings permission, which the portal owner and DocSpace
     /// admins have. Other callers get 403. The call is read-only. The portal caches the answer for an hour. To read
@@ -324,7 +324,7 @@ public class DocsCloudController(
     /// <path>api/2.0/settings/docscloud/tenant/config</path>
     /// <param name="refresh">Pass `true` to skip the cached copy and request the configuration from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to an hour old.</param>
     [Tags("Settings / DocsCloud")]
-    [SwaggerResponse(200, "The configuration of the Docs Connect tenant of the portal, with its security, server, WOPI and IP filter settings", typeof(DocsCloudConfigDto))]
+    [SwaggerResponse(200, "The configuration of the Docs Connect tenant of the portal, with its security, server, WOPI, IP filter and converter settings", typeof(DocsCloudConfigDto))]
     [SwaggerResponse(400, "The portal has no activated Docs Connect tenant, so there is no configuration to return")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpGet("tenant/config")]
@@ -340,13 +340,16 @@ public class DocsCloudController(
     /// Docs Connect stored it. The portal needs a Docs Connect tenant from `POST api/2.0/settings/docscloud/trial` or
     /// a Docs Connect purchase. Without one, the call returns 400, and `GET api/2.0/settings/docscloud/tenant`
     /// returns an empty result. First read the current values with `GET api/2.0/settings/docscloud/tenant/config`.
-    /// Then send back whole sections: `security`, `server`, `wopi`, and `ipFilter`. Sections you leave out do not
-    /// reach Docs Connect. In a section you send, an unset field becomes `0`, `false`, or empty. Requires the
+    /// Then send back each section whole. The sections are `security`, `server`, `wopi`, `ipFilter`, and `converter`.
+    /// Sections you leave out do not reach Docs Connect. In a section you send, an unset field becomes `0`, `false`, or empty. In
+    /// `converter`, an unset limit goes back to the editor's own one. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call
     /// changes data, and you can repeat it with the same body. The next read returns the new values without
     /// `refresh=true`. The call changes only these settings, never the subscription, the user quota, or the license.
-    /// It returns 400 if the body cannot be read, a text is too long, or `server.fileSizeLimit` is out of range. In
-    /// that case, nothing reaches Docs Connect.
+    /// It returns 400 if the body cannot be read or a text is too long. It also returns 400 if `server.fileSizeLimit`
+    /// is out of range or a `converter` limit is below 1. In those cases, nothing reaches Docs Connect. A value Docs
+    /// Connect refuses, such as a `converter` limit above its maximum, returns 400. The message carries the reason
+    /// when Docs Connect gives one as plain text, and a long reason is cut short.
     /// </remarks>
     /// <summary>
     /// Update the Docs Connect tenant configuration
@@ -354,7 +357,7 @@ public class DocsCloudController(
     /// <path>api/2.0/settings/docscloud/tenant/config</path>
     [Tags("Settings / DocsCloud")]
     [SwaggerResponse(200, "The configuration of the Docs Connect tenant as Docs Connect stored it after the update", typeof(DocsCloudConfigDto))]
-    [SwaggerResponse(400, "The request body cannot be read, a text field is longer than 255 characters, the file size limit is outside 0-209715200 bytes, or the portal has no activated Docs Connect tenant")]
+    [SwaggerResponse(400, "The request body cannot be read, a text field is longer than 255 characters, the file size limit is outside 0-209715200 bytes, a converter limit is below 1, Docs Connect refuses a value such as a converter limit above its maximum, or the portal has no activated Docs Connect tenant")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPut("tenant/config")]
     public async Task<DocsCloudConfigDto> UpdateTenantConfig(DocsCloudConfigRequestDto inDto)
@@ -405,7 +408,7 @@ public class DocsCloudController(
     /// `isCompleted` is true. Then take the file from `resultFileId` or `resultFileUrl`. To cancel a running job, use
     /// `DELETE api/2.0/settings/docscloud/tenant/quota/report`. Each caller has one report job at a time. While it
     /// runs, a repeated call returns that job and starts no second one. After the job ends, a repeated call builds a
-    /// new report and saves another file. A new job comes back with `percentage` 0, not the report. The report shows
+    /// new report and saves another file. A new job comes back with `percentage` 0 and no file yet. The report shows
     /// the quota at the moment of the build, and its file name has the build date. To read the same data as JSON, use
     /// `GET api/2.0/settings/docscloud/tenant/quota`.
     /// </remarks>
@@ -450,15 +453,17 @@ public class DocsCloudController(
     }
 
     /// <remarks>
-    /// Returns the state of the Docs Connect user quota report that the caller started with
-    /// `POST api/2.0/settings/docscloud/tenant/quota/report`. It shows only the caller's own job, never a report of
-    /// another admin. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.
-    /// Other callers get 403. The call is read-only. This is the call to poll. Repeat it until `isCompleted` is true.
-    /// The job also completes on failure, so then check `error`. It is empty if the report was built, and holds the
-    /// failure message otherwise. The report file also stays in the "My documents" folder of the caller. An empty
-    /// result means that the caller has no job. Either none was started, it was cancelled, or the portal deleted its
-    /// state. The portal keeps the state of a finished job for a day, and a new report deletes it. This is a normal
-    /// state, not an error. To cancel a report, use `DELETE api/2.0/settings/docscloud/tenant/quota/report`.
+    /// Returns the state of the Docs Connect user quota report that the caller started with `POST
+    /// api/2.0/settings/docscloud/tenant/quota/report`. It shows only the caller's own job, never a report of another
+    /// admin. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other
+    /// callers get 403. The call is read-only. This is the call to poll. Repeat it until `isCompleted` is true. The
+    /// field is also true for a failed or cancelled job. So read `status` for the result. After a failure, `error`
+    /// holds the message. For a built report, `resultFileId` and `resultFileUrl` point to the file. The report file
+    /// also stays in the "My documents" folder of the caller. An empty result means that the caller has no job. Either
+    /// none was started, it was cancelled, or the portal deleted its state. The portal later deletes the state of a
+    /// finished job, and a new report also deletes it. This is normal, not an error. So read the file link from the
+    /// first answer with `isCompleted` true. After a cancellation, a job that was running can appear again, with a
+    /// cancelled `status`. To cancel a report, use `DELETE api/2.0/settings/docscloud/tenant/quota/report`.
     /// </remarks>
     /// <summary>
     /// Get the Docs Connect quota report status
@@ -480,17 +485,19 @@ public class DocsCloudController(
     }
 
     /// <remarks>
-    /// Cancels the Docs Connect user quota report of the caller and deletes its job. After this call, the caller can
+    /// Cancels the Docs Connect user quota report of the caller and deletes its record. After this call, the caller can
     /// start a new report with `POST api/2.0/settings/docscloud/tenant/quota/report`. The call affects only the
-    /// caller's own job, never a report of another admin. It succeeds even when the caller has no report job.
-    /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers
-    /// get 403. The call queues the cancellation, and you can repeat it. A 200 response means that the request is
-    /// queued, not that the job has stopped. Repeat `GET api/2.0/settings/docscloud/tenant/quota/report` until it returns an
-    /// empty result. The response has no body. A report file that is already saved in the "My documents" folder of
-    /// the caller stays there. To delete it, use `DELETE api/2.0/files/file/{fileId}`.
+    /// caller's own job, never a report of another admin. It succeeds even when the caller has no report job. Requires
+    /// the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The
+    /// call queues the cancellation, and you can repeat it. A 200 response means that the request is queued, not that
+    /// the job has stopped. To check, use `GET api/2.0/settings/docscloud/tenant/quota/report`. After the cancellation,
+    /// it returns an empty result at first. A job that was running can then appear there again, with `isCompleted` true
+    /// and a cancelled `status`. A job that still waits for its turn is removed and saves no file. The response has no
+    /// body. A report file that is already saved in the "My documents" folder of the caller stays there. To delete it,
+    /// use `DELETE api/2.0/files/file/{fileId}`.
     /// </remarks>
     /// <summary>
-    /// Terminate the Docs Connect quota report
+    /// Cancel the Docs Connect quota report
     /// </summary>
     /// <path>api/2.0/settings/docscloud/tenant/quota/report</path>
     [Tags("Settings / DocsCloud")]
@@ -523,7 +530,7 @@ public class DocsCloudController(
     /// Get the Docs Connect tenant usage
     /// </summary>
     /// <path>api/2.0/settings/docscloud/tenant/usage</path>
-    /// <param name="refresh">Pass `true` to skip the cached copy and request the usage statistics from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to a minute old.</param>
+    /// <param name="refresh">Pass `true` to skip the cached copy and request the usage statistics from Docs Connect again, replacing the cached one. With the default `false`, the answer may be up to a minute old.</param>
     [Tags("Settings / DocsCloud")]
     [SwaggerResponse(200, "The number of active Docs Connect users of the portal and the date the count starts from", typeof(DocsCloudUsageDto))]
     [SwaggerResponse(400, "The portal has no activated Docs Connect tenant, so there is no usage information to return")]

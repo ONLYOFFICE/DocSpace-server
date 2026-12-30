@@ -378,32 +378,13 @@ public partial class FileUploader(
 
             if (isFirstChunk)
             {
-                var memoryStream = new MemoryStream();
-                await stream.CopyToAsync(memoryStream);
+                var (checkedStream, isBuffered) = await tempStream.TryGetBufferedAsync(stream);
+                await using var bufferedStream = isBuffered ? checkedStream : null;
 
-                bool isForm;
-                var cloneStreamForCheck = await tempStream.CloneMemoryStream(memoryStream, 300);
-                try
-                {
-                    isForm = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck);
-                }
-                finally
-                {
-                    await cloneStreamForCheck.DisposeAsync();
-                }
-
+                var isForm = await fileChecker.CheckExtendedPDFstream(checkedStream);
                 uploadSession.File.Category = isForm ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
 
-                var cloneStreamForSave = await tempStream.CloneMemoryStream(memoryStream);
-                try
-                {
-                    await dao.UploadChunkAsync(uploadSession, cloneStreamForSave, chunkLength, chunkNumber);
-                }
-                finally
-                {
-                    await memoryStream.DisposeAsync();
-                    await cloneStreamForSave.DisposeAsync();
-                }
+                await dao.UploadChunkAsync(uploadSession, checkedStream, chunkLength, chunkNumber);
 
                 if (!uploadSession.UseChunks && uploadSession.File?.IsPdf == true)
                 {

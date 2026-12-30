@@ -35,6 +35,7 @@ global using System.Collections.Concurrent;
 global using System.Diagnostics;
 global using System.Net.Sockets;
 
+global using ASC.Common.Utils;
 global using ASC.EventBus.Abstractions;
 global using ASC.EventBus.Events;
 global using ASC.EventBus.Exceptions;

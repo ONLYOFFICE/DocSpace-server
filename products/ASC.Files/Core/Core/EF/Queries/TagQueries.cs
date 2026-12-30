@@ -132,9 +132,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<TagLinkData> EntryMarksAsync(int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<string> filesId, IEnumerable<string> foldersId)
+    public IAsyncEnumerable<TagLinkData> EntryMarksAsync(int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<string> filesId, IEnumerable<string> foldersId)
     {
-        return TagQueries.EntryMarksAsync(this, tenantId, account, commonTypes, ownTypes, withNew, filesId, foldersId);
+        return TagQueries.EntryMarksAsync(this, tenantId, account, commonTypes, ownTypes, heldTypes, filesId, foldersId);
     }
 
     [PreCompileQuery]
@@ -177,6 +177,24 @@ public partial class FilesDbContext
     public Task<int> FirstTagIdAsync(int tenantId, Guid owner, string name, TagType type)
     {
         return TagQueries.FirstTagIdAsync(this, tenantId, owner, name, type);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesTag> TagsOfOwnersAsync(int tenantId, IEnumerable<Guid> owners, IEnumerable<string> names, IEnumerable<TagType> types)
+    {
+        return TagQueries.TagsOfOwnersAsync(this, tenantId, owners, names, types);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesTagLink> TagLinksAsync(int tenantId, IEnumerable<int> tagIds, IEnumerable<string> entryIds)
+    {
+        return TagQueries.TagLinksAsync(this, tenantId, tagIds, entryIds);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> LinkedIdsOfTagsAsync(int tenantId, IEnumerable<int> tagIds, string entryId, FileEntryType entryType)
+    {
+        return TagQueries.LinkedIdsOfTagsAsync(this, tenantId, tagIds, entryId, entryType);
     }
 
     [PreCompileQuery]
@@ -244,6 +262,40 @@ public partial class FilesDbContext
         }
     }
 
+    /// <summary>
+    /// <see cref="DeleteTagsOfEntryAsync"/> for many entries of one kind: one read for all of them, and no write when
+    /// none of them has such a tag.
+    /// </summary>
+    // Not precompiled on purpose: several statements, each of them a compiled query.
+    public async Task DeleteTagsOfEntriesAsync(int tenantId, IReadOnlyCollection<string> entryIds, FileEntryType entryType, TagType type)
+    {
+        if (entryIds.Count == 0)
+        {
+            return;
+        }
+
+        var tagsIds = await LinkedTagIdsOfEntriesAsync(tenantId, entryIds, entryType, type).Distinct().ToListAsync();
+
+        // MySQL gets the ids in the text of the statement
+        foreach (var portion in tagsIds.Chunk(1000))
+        {
+            await DeleteTagLinksOfEntriesAsync(tenantId, portion, entryIds, entryType);
+            await DeleteUnlinkedTagsAsync(tenantId, portion);
+        }
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> LinkedTagIdsOfEntriesAsync(int tenantId, IEnumerable<string> entryIds, FileEntryType entryType, TagType type)
+    {
+        return TagQueries.LinkedTagIdsOfEntriesAsync(this, tenantId, entryIds, entryType, type);
+    }
+
+    [PreCompileQuery]
+    public Task<int> DeleteTagLinksOfEntriesAsync(int tenantId, IEnumerable<int> tagsIds, IEnumerable<string> entryIds, FileEntryType type)
+    {
+        return TagQueries.DeleteTagLinksOfEntriesAsync(this, tenantId, tagsIds, entryIds, type);
+    }
+
     [PreCompileQuery]
     public Task<int> DeleteTagLinksByTagIdAsync(int tenantId, int id)
     {
@@ -260,6 +312,12 @@ public partial class FilesDbContext
     public IAsyncEnumerable<TagLinkData> TagLinkDataAsync(int tenantId, IEnumerable<string> filesId, IEnumerable<string> foldersId, Guid subject)
     {
         return TagQueries.TagLinkDataAsync(this, tenantId, filesId, foldersId, subject);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<TagLinkData> NewTagLinksOfOwnersAsync(int tenantId, IEnumerable<string> filesId, IEnumerable<string> foldersId, IEnumerable<Guid> owners)
+    {
+        return TagQueries.NewTagLinksOfOwnersAsync(this, tenantId, filesId, foldersId, owners);
     }
 
     [PreCompileQuery]
@@ -492,18 +550,19 @@ static file class TagQueries
 
     // The marks a list of entries shows, in one statement instead of one per kind of mark. The three kinds differ in
     // whose mark counts: a tag of commonTypes whoever linked it (TagsAsync without a subject), a tag of ownTypes by the
-    // account that made the link (TagsAsync with a subject), a "new" mark by the owner of the tag (TagLinkDataAsync).
+    // account that made the link (TagsAsync with a subject), a tag of heldTypes - a "new" mark, a new room - by the
+    // owner of the tag (TagLinkDataAsync), since another account makes those links for it.
     // account: null for every account, as the subject of those two queries.
-    public static readonly Func<FilesDbContext, int, Guid?, IEnumerable<TagType>, IEnumerable<TagType>, bool, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> EntryMarksAsync =
+    public static readonly Func<FilesDbContext, int, Guid?, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> EntryMarksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<string> filesId, IEnumerable<string> foldersId) =>
+            (FilesDbContext ctx, int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<string> filesId, IEnumerable<string> foldersId) =>
                 ctx.Tag.Where(r => r.TenantId == tenantId)
                     .Join(ctx.TagLink, r => r.Id, l => l.TagId,
                         (tag, link) => new TagLinkData { Tag = tag, Link = link })
                     .Where(r => r.Link.TenantId == r.Tag.TenantId)
                     .Where(r => commonTypes.Contains(r.Tag.Type)
                                 || ownTypes.Contains(r.Tag.Type) && (account == null || r.Link.CreateBy == account)
-                                || withNew && r.Tag.Type == TagType.New && (account == null || r.Tag.Owner == account))
+                                || heldTypes.Contains(r.Tag.Type) && (account == null || r.Tag.Owner == account))
                     .Where(r => r.Link.EntryType == FileEntryType.File && filesId.Contains(r.Link.EntryId)
                                 || r.Link.EntryType == FileEntryType.Folder && foldersId.Contains(r.Link.EntryId)));
 
@@ -583,6 +642,20 @@ static file class TagQueries
             (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds) =>
                 ctx.TagLink.Any(r => r.TenantId == tenantId && tagsIds.Contains(r.TagId)));
 
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, IEnumerable<string>, IEnumerable<TagType>, IAsyncEnumerable<DbFilesTag>> TagsOfOwnersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> owners, IEnumerable<string> names, IEnumerable<TagType> types) =>
+                ctx.Tag
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => owners.Contains(r.Owner) && types.Contains(r.Type) && names.Contains(r.Name)));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<string>, IAsyncEnumerable<DbFilesTagLink>> TagLinksAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> tagIds, IEnumerable<string> entryIds) =>
+                ctx.TagLink
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => tagIds.Contains(r.TagId) && entryIds.Contains(r.EntryId)));
+
     public static readonly Func<FilesDbContext, int, Guid, string, TagType, Task<int>> FirstTagIdAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid owner, string name, TagType type) =>
@@ -593,6 +666,13 @@ static file class TagQueries
                     .Where(r => r.Type == type)
                     .Select(r => r.Id)
                     .FirstOrDefault());
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, string, FileEntryType, IAsyncEnumerable<int>> LinkedIdsOfTagsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> tagIds, string entryId, FileEntryType entryType) =>
+                ctx.TagLink
+                    .Where(r => r.TenantId == tenantId && tagIds.Contains(r.TagId) && r.EntryId == entryId && r.EntryType == entryType)
+                    .Select(r => r.TagId));
 
     public static readonly Func<FilesDbContext, Task<int>> DeleteTagAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
@@ -661,6 +741,23 @@ static file class TagQueries
                     .Where(t => string.IsNullOrEmpty(name) || t.Name == name)
                     .Select(t => t.Id));
 
+    public static readonly Func<FilesDbContext, int, IEnumerable<string>, FileEntryType, TagType, IAsyncEnumerable<int>> LinkedTagIdsOfEntriesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<string> entryIds, FileEntryType entryType, TagType type) =>
+                ctx.TagLink
+                    .Where(l => l.TenantId == tenantId && entryIds.Contains(l.EntryId) && l.EntryType == entryType)
+                    .Join(ctx.Tag, l => l.TagId, t => t.Id, (l, t) => t)
+                    .Where(t => t.TenantId == tenantId && t.Type == type)
+                    .Select(t => t.Id));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<string>, FileEntryType, Task<int>> DeleteTagLinksOfEntriesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds, IEnumerable<string> entryIds, FileEntryType type) =>
+                ctx.TagLink
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => tagsIds.Contains(r.TagId) && entryIds.Contains(r.EntryId) && r.EntryType == type)
+                    .ExecuteDelete());
+
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteUnlinkedTagsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds) =>
@@ -699,6 +796,18 @@ static file class TagQueries
                     .Where(r => r.Link.EntryType == FileEntryType.File && filesId.Contains(r.Link.EntryId)
                                 || r.Link.EntryType == FileEntryType.Folder && foldersId.Contains(r.Link.EntryId))
                     .Where(r => subject == Guid.Empty || r.Tag.Owner == subject));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<string>, IEnumerable<string>, IEnumerable<Guid>, IAsyncEnumerable<TagLinkData>> NewTagLinksOfOwnersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<string> filesId, IEnumerable<string> foldersId, IEnumerable<Guid> owners) =>
+                ctx.Tag
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => r.Type == TagType.New && owners.Contains(r.Owner))
+                    .Join(ctx.TagLink, r => r.Id, l => l.TagId,
+                        (tag, link) => new TagLinkData { Tag = tag, Link = link })
+                    .Where(r => r.Link.TenantId == r.Tag.TenantId)
+                    .Where(r => r.Link.EntryType == FileEntryType.File && filesId.Contains(r.Link.EntryId)
+                                || r.Link.EntryType == FileEntryType.Folder && foldersId.Contains(r.Link.EntryId)));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, FileEntryType, string, Guid, DateTime, Task<int>>
         IncrementNewTagsAsync = (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds, FileEntryType tagEntryType, string mappedId, Guid createdBy, DateTime createOn) =>

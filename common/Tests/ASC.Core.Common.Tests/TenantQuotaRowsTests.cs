@@ -63,6 +63,17 @@ public sealed class TenantQuotaRowsTests
         quota.SetAlone.Should().ContainSingle().Which.Should().Be((rows[1], true));
     }
 
+    [Fact]
+    public void InLockOrder_ThePortalRowIsUpdatedLastAndTheOthersKeepTheirOrder()
+    {
+        var first = new TenantQuotaRow { TenantId = 7, Path = "/files/", Counter = 10, UserId = Guid.NewGuid() };
+        var second = new TenantQuotaRow { TenantId = 7, Path = "/files/", Counter = 10, UserId = Guid.NewGuid() };
+        var portal = new TenantQuotaRow { TenantId = 7, Path = "/files/", Counter = 10, UserId = Guid.Empty };
+
+        DbQuotaService.InLockOrder([portal, first, second]).Should().Equal(first, second, portal);
+        DbQuotaService.InLockOrder([first, portal, second]).Should().Equal(first, second, portal);
+    }
+
     private static List<TenantQuotaRow> CreateRows()
     {
         return

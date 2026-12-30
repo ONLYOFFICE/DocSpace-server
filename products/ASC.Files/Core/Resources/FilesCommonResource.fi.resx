@@ -673,6 +673,9 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Huone suojaa sisältönsä, mutta tietopankki ei säilytä tätä suojausta. Vahvista jatkaaksesi</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Sivustoa ei voitu lisätä. Tarkista, että osoite on oikein ja että sivusto on julkisesti saatavilla</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metatietoja ei voitu käyttää kaikissa kohteissa. Yritä myöhemmin uudelleen.</value>
   </data>

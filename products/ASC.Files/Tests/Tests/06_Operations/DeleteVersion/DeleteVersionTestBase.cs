@@ -73,7 +73,7 @@ public abstract class DeleteVersionTestBase(
             new DeleteVersionBatchRequestDto(fileId: fileId, versions: versions),
             TestContext.Current.CancellationToken)).Response ?? [];
 
-        var operation = operations.Count > 0 ? new VersionDeleteOperation(operations[0].Id) : null;
+        var operation = operations.Count > 0 ? new VersionDeleteOperation(StartedOperation(operations)!.Id) : null;
 
         await WaitLongOperation(operation?.Id);
 
@@ -102,7 +102,7 @@ public abstract class DeleteVersionTestBase(
         var operations = json.RootElement.GetProperty("response");
 
         var operation = operations.ValueKind == JsonValueKind.Array && operations.GetArrayLength() > 0
-            ? new VersionDeleteOperation(operations[0].TryGetProperty("id", out var id) ? id.GetString() : null)
+            ? new VersionDeleteOperation(operations[operations.GetArrayLength() - 1].TryGetProperty("id", out var id) ? id.GetString() : null)
             : null;
 
         await WaitLongOperation(operation?.Id);

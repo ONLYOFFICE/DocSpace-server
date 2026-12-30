@@ -38,8 +38,8 @@
 
 import { parseInteger } from "../narrow.js";
 
-// The most knowledge bases one request takes, as many as it takes context folders
-// (`CONTEXT_FOLDERS_LIMIT`): every id goes to the AI service with each tool list.
+// The most knowledge bases one request takes: every id goes to the AI service
+// with each tool list.
 export const KNOWLEDGE_ROOMS_LIMIT = 20;
 
 /**

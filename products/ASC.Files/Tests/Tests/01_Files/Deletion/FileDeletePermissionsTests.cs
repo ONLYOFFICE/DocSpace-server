@@ -66,14 +66,14 @@ public class FileDeletePermissionsTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
         results.Should().NotBeNullOrEmpty();
-        results![0].Operation.Should().Be(FileOperationType.Delete);
-        results[0].Finished.Should().BeTrue();
-        results[0].Error.Should().BeNullOrEmpty();
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Delete);
+        StartedOperation(results)!.Finished.Should().BeTrue();
+        StartedOperation(results)!.Error.Should().BeNullOrEmpty();
     }
 
     [Fact]
@@ -97,14 +97,14 @@ public class FileDeletePermissionsTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
         results.Should().NotBeNullOrEmpty();
-        results![0].Operation.Should().Be(FileOperationType.Delete);
-        results[0].Finished.Should().BeTrue();
-        results[0].Error.Should().BeNullOrEmpty();
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Delete);
+        StartedOperation(results)!.Finished.Should().BeTrue();
+        StartedOperation(results)!.Error.Should().BeNullOrEmpty();
     }
 
     [Fact]
@@ -128,14 +128,14 @@ public class FileDeletePermissionsTests(
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results.FirstOrDefault()?.Id);
+            results = await WaitLongOperation(StartedOperation(results)?.Id);
         }
 
         // Assert
         results.Should().NotBeNullOrEmpty();
-        results![0].Operation.Should().Be(FileOperationType.Delete);
-        results[0].Finished.Should().BeTrue();
-        results[0].Error.Should().BeNullOrEmpty();
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Delete);
+        StartedOperation(results)!.Finished.Should().BeTrue();
+        StartedOperation(results)!.Error.Should().BeNullOrEmpty();
     }
 
     // The TS suite grants FileShare.ReadWrite here, but CustomRoom only accepts ReadWrite for

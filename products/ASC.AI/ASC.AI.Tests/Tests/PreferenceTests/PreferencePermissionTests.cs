@@ -190,8 +190,10 @@ public class PreferencePermissionTests(AspireAppFixture fixture) : PreferenceTes
     }
 
     /// <summary>
-    /// A Guest has no AI access and is refused by the other preferences routes. The refusal is decided on the Guest
-    /// and so comes before the body is looked at: an invalid value is a 403 too, not a 400.
+    /// A Guest has no AI access and is refused by the other preferences routes. The tool permission mode routes let a
+    /// Guest read and change the mode (bug 84303); fixed by gating them like the other preferences. An invalid value
+    /// is still a 400: the body is validated on the request model, before the access check that another service
+    /// makes (decided in bug 84303).
     /// </summary>
     [Fact]
     [Trait("Bug", "84303")]
@@ -214,6 +216,6 @@ public class PreferencePermissionTests(AspireAppFixture fixture) : PreferenceTes
         control.Status.Should().Be(HttpStatusCode.Forbidden, control.Body);
         read.Status.Should().Be(HttpStatusCode.Forbidden, read.Body);
         write.Status.Should().Be(HttpStatusCode.Forbidden, write.Body);
-        invalid.Status.Should().Be(HttpStatusCode.Forbidden, "authorization comes before validation: " + invalid.Body);
+        invalid.Status.Should().Be(HttpStatusCode.BadRequest, "validation of the body comes before the access check: " + invalid.Body);
     }
 }

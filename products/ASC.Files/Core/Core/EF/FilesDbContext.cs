@@ -76,6 +76,7 @@ public partial class FilesDbContext(DbContextOptions<FilesDbContext> dbContextOp
     public DbSet<DbFilesMetadataValue> MetadataValues { get; set; }
     public DbSet<DbFilesAiProjectRoom> AiProjectRooms { get; set; }
     public DbSet<DbFilesSkill> Skills { get; set; }
+    public DbSet<DbFilesKnowledgeWebsite> KnowledgeWebsites { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -120,6 +121,7 @@ public partial class FilesDbContext(DbContextOptions<FilesDbContext> dbContextOp
             .AddDbFilesMetadataValue()
             .AddDbFilesAiProjectRoom()
             .AddDbFilesSkill()
+            .AddDbFilesKnowledgeWebsite()
             .AddDbFunctions();
     }
 }

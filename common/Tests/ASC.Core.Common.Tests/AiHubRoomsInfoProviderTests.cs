@@ -156,7 +156,7 @@ public class AiHubRoomsInfoProviderTests
         var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
             [Status(7, VectorizationStatus.Completed), Status(7, VectorizationStatus.InProgress), Status(7, VectorizationStatus.Failed)]);
 
-        statuses[7].Should().Be(VectorizationStatus.Failed);
+        statuses[7].VectorizationStatus.Should().Be(VectorizationStatus.Failed);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class AiHubRoomsInfoProviderTests
         var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
             [Status(7, VectorizationStatus.Failed), Status(7, VectorizationStatus.InProgress), Status(7, VectorizationStatus.Completed)]);
 
-        statuses[7].Should().Be(VectorizationStatus.Failed);
+        statuses[7].VectorizationStatus.Should().Be(VectorizationStatus.Failed);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class AiHubRoomsInfoProviderTests
         var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
             [Status(7, VectorizationStatus.Completed), Status(7, VectorizationStatus.InProgress), Status(7, VectorizationStatus.Completed)]);
 
-        statuses[7].Should().Be(VectorizationStatus.InProgress);
+        statuses[7].VectorizationStatus.Should().Be(VectorizationStatus.InProgress);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class AiHubRoomsInfoProviderTests
     {
         var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses([Status(7, VectorizationStatus.Completed)]);
 
-        statuses[7].Should().Be(VectorizationStatus.Completed);
+        statuses[7].VectorizationStatus.Should().Be(VectorizationStatus.Completed);
     }
 
     [Fact]
@@ -191,11 +191,29 @@ public class AiHubRoomsInfoProviderTests
         var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
             [Status(7, VectorizationStatus.Failed), Status(8, VectorizationStatus.Completed), Status(9, VectorizationStatus.InProgress)]);
 
-        statuses.Should().BeEquivalentTo(new Dictionary<int, VectorizationStatus>
+        statuses.Should().BeEquivalentTo(new Dictionary<int, KnowledgeRoomInfo>
         {
-            [7] = VectorizationStatus.Failed,
-            [8] = VectorizationStatus.Completed,
-            [9] = VectorizationStatus.InProgress
+            [7] = new(VectorizationStatus.Failed, 0),
+            [8] = new(VectorizationStatus.Completed, 0),
+            [9] = new(VectorizationStatus.InProgress, 0)
+        });
+    }
+
+    [Fact]
+    public void AggregateVectorizationStatuses_WebsitesInSeveralStatesAndFiles_CountsTheWebsitesPerRoom()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
+        [
+            Status(7, VectorizationStatus.Failed),
+            Status(7, VectorizationStatus.Completed, 2),
+            Status(7, VectorizationStatus.InProgress, 3),
+            Status(8, VectorizationStatus.Completed, 1)
+        ]);
+
+        statuses.Should().BeEquivalentTo(new Dictionary<int, KnowledgeRoomInfo>
+        {
+            [7] = new(VectorizationStatus.Failed, 5),
+            [8] = new(VectorizationStatus.Completed, 1)
         });
     }
 
@@ -220,9 +238,9 @@ public class AiHubRoomsInfoProviderTests
         AiHubRoomsInfoProvider.CarriesVectorizationStatus(folder).Should().Be(expected);
     }
 
-    private static AiRoomVectorizationStatus Status(int roomId, VectorizationStatus status)
+    private static AiRoomVectorizationStatus Status(int roomId, VectorizationStatus status, int websitesCount = 0)
     {
-        return new AiRoomVectorizationStatus { RoomId = roomId, Status = status };
+        return new AiRoomVectorizationStatus { RoomId = roomId, Status = status, WebsitesCount = websitesCount };
     }
 
     private static AiProjectLinkedRoom Linked(int roomId, string title, FolderType type = FolderType.InstructionsRoom)

@@ -104,7 +104,7 @@ public class CopyParallelFreeTitleTests(
 
         foreach (var operation in started)
         {
-            await WaitLongOperation(operation.Response.FirstOrDefault()?.Id, TimeSpan.FromSeconds(60));
+            await WaitLongOperation(StartedOperation(operation.Response)?.Id, TimeSpan.FromSeconds(60));
         }
     }
 }

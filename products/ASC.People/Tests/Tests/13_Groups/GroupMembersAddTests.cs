@@ -92,6 +92,85 @@ public class GroupMembersAddTests(AspireAppFixture fixture) : BaseTest(fixture)
         memberIds.Should().Contain(m3.Id);
     }
 
+    /// <summary>
+    /// The members of one call are stored together: a member removed earlier, one who is in the group, one who never
+    /// was and one named twice all end up in it once.
+    /// </summary>
+    [Fact]
+    public async Task AddMembersTo_RemovedPresentAndNewMembersTogether_AllAreInTheGroupOnce()
+    {
+        var removed = await InviteContact(EmployeeType.User);
+        var present = await InviteContact(EmployeeType.User);
+        var added = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"), [removed.Id, present.Id]);
+        await _groupApi.RemoveMembersFromAsync(created.Response.Id, new MembersRequest([removed.Id]), TestContext.Current.CancellationToken);
+
+        await _groupApi.AddMembersToAsync(created.Response.Id, new MembersRequest([removed.Id, present.Id, added.Id, added.Id]), TestContext.Current.CancellationToken);
+
+        var group = await _groupApi.GetGroupAsync(created.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([Owner.Id, removed.Id, present.Id, added.Id]);
+    }
+
+    /// <summary>
+    /// A member somebody else adds while the members are being stored does not fail the others. The other request is
+    /// played by a transaction of the test, which holds the row until the call waits for it.
+    /// </summary>
+    [Fact]
+    public async Task AddMembersTo_MemberAddedByAnotherRequestMeanwhile_AllAreInTheGroup()
+    {
+        var first = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"));
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        {
+            await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            await using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = "INSERT INTO core_usergroup (tenant, userid, groupid, ref_type, removed, last_modified) SELECT tenant, @user, id, 0, 0, UTC_TIMESTAMP() FROM core_group WHERE id = @group";
+            insert.Parameters.AddWithValue("@user", first.Id.ToString());
+            insert.Parameters.AddWithValue("@group", created.Response.Id.ToString());
+            (await insert.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+
+            var adding = _groupApi.AddMembersToAsync(created.Response.Id, new MembersRequest([first.Id, second.Id]), TestContext.Current.CancellationToken);
+            await Fixture.WaitForLockWaitAsync(["core_usergroup", created.Response.Id.ToString()], TestContext.Current.CancellationToken);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+            await adding;
+        }
+
+        var group = await _groupApi.GetGroupAsync(created.Response.Id, includeMembers: true, cancellationToken: TestContext.Current.CancellationToken);
+        group.Response.Members.Select(m => m.Id).Should().BeEquivalentTo([Owner.Id, first.Id, second.Id]);
+    }
+
+    /// <summary>
+    /// An account that joins a group gets the date of the change, as it does when it is added alone: a client that
+    /// asks for the accounts changed since its last read finds it.
+    /// </summary>
+    [Fact]
+    public async Task AddMembersTo_AccountsAdded_GetTheDateOfTheChange()
+    {
+        var first = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var created = await CreateGroupAsync(Guid.NewGuid().ToString("N"));
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+
+        await using (var age = connection.CreateCommand())
+        {
+            age.CommandText = "UPDATE core_user SET last_modified = '2020-01-01 00:00:00' WHERE id IN (@first, @second)";
+            age.Parameters.AddWithValue("@first", first.Id.ToString());
+            age.Parameters.AddWithValue("@second", second.Id.ToString());
+            (await age.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+        }
+
+        await _groupApi.AddMembersToAsync(created.Response.Id, new MembersRequest([first.Id, second.Id]), TestContext.Current.CancellationToken);
+
+        await using var read = connection.CreateCommand();
+        read.CommandText = "SELECT COUNT(*) FROM core_user WHERE id IN (@first, @second) AND last_modified > '2020-01-02 00:00:00'";
+        read.Parameters.AddWithValue("@first", first.Id.ToString());
+        read.Parameters.AddWithValue("@second", second.Id.ToString());
+        Convert.ToInt64(await read.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+    }
+
     [Fact]
     public async Task AddMembersTo_KeepsExistingMembers()
     {

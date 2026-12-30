@@ -48,7 +48,7 @@ import {
 } from "../../requestContext.js";
 import { AiServiceHttpError } from "../../storage/httpClient.js";
 import { DocspaceApiHttpError } from "../../storage/docspaceFilesApi.js";
-import { buildContextFoldersLines, buildLocationLines } from "../../storage/contextFolders.js";
+import { buildLocationLines } from "../../storage/chatLocation.js";
 import * as h from "./aiController.harness.js";
 import { ndjsonFrames, schemaViolations, sseFrames } from "../../__tests__/helpers/frames.js";
 
@@ -58,7 +58,7 @@ vi.mock("../../storage/modelCallAccess.js", () => ({
   assertModelCallAccess: vi.fn(() => Promise.resolve()),
 }));
 // The boundary of the controller: the engine class, the storage, the chat-context aggregate,
-// the AI-project binding, the Files reads of the context folders and of the source, the custom
+// the AI-project binding, the Files reads of the location and of the source, the custom
 // MCP servers, the tools prompt of the AI service and the thread gate. The request context,
 // the HTTP client, the narrowing helpers, the stored-profile check and the telemetry are real.
 vi.mock("@onlyoffice/ai-chat/core", async (original) => ({
@@ -78,11 +78,10 @@ vi.mock("../../storage/chatContext.js", async () => {
 vi.mock("../../storage/aiProjectChatContext.js", async () => ({
   applyAiProjectChatContext: (await import("./aiController.harness.js")).applyAiProjectChatContext,
 }));
-vi.mock("../../storage/contextFolders.js", async (original) => {
+vi.mock("../../storage/chatLocation.js", async (original) => {
   const h = await import("./aiController.harness.js");
   return {
-    ...(await original<typeof import("../../storage/contextFolders.js")>()),
-    resolveContextFolders: h.resolveContextFolders,
+    ...(await original<typeof import("../../storage/chatLocation.js")>()),
     resolveLocation: h.resolveLocation,
   };
 });
@@ -517,19 +516,9 @@ describe("send", () => {
 
 describe("the source a round is attributed to", () => {
   it.each([
-    [
-      "the first context folder",
-      { actionArgs: { folderContexts: [{ id: 31 }, { id: 32 }] } },
-      "31",
-    ],
     ["the project, over the location", { contextEntityId: "8", entityId: "7" }, "7"],
     ["the project", { entityId: "7" }, "7"],
     ["the location, without a project", { contextEntityId: "8" }, "8"],
-    [
-      "the location, over a context folder",
-      { contextEntityId: "8", actionArgs: { folderContexts: [{ id: 31 }] } },
-      "8",
-    ],
     ["an empty location falls to the project", { contextEntityId: "", entityId: "7" }, "7"],
     ["nothing", {}, undefined],
   ])("is %s", async (_what, ids, scope) => {
@@ -856,7 +845,6 @@ describe("the prompt of a streaming round", () => {
     await stream({});
 
     expect(promptOf(h.engineInput("sendWithStream"))).toEqual({ mode: "append", text: CONTEXT });
-    expect(h.resolveContextFolders).toHaveBeenCalledExactlyOnceWith([]);
     expect(h.resolveLocation).not.toHaveBeenCalled();
   });
 
@@ -905,24 +893,12 @@ describe("the prompt of a streaming round", () => {
     });
   });
 
-  it("lists the context folders and leaves out a location that is one of them", async () => {
-    const folders = [
-      { id: "8", title: "Docs", kind: "folder" as const, canCreate: true },
-      { id: "9", kind: "room" as const },
-    ];
-    h.resolveContextFolders.mockResolvedValue(folders);
+  it("says nothing of the folders an older client sends as the chat's context", async () => {
+    await stream({ actionArgs: { folderContexts: [{ id: 8 }], folderContext: { id: 9 } } });
 
-    await stream({
-      contextEntityId: "8",
-      actionArgs: { folderContexts: [{ id: 8 }, { id: "9" }, { id: "8" }] },
-    });
-
-    expect(h.resolveContextFolders).toHaveBeenCalledExactlyOnceWith(["8", "9"]);
     expect(h.resolveLocation).not.toHaveBeenCalled();
-    expect(promptOf(h.engineInput("sendWithStream"))).toEqual({
-      mode: "append",
-      text: [...HEAD, ...buildContextFoldersLines(folders), ...TAIL].join("\n"),
-    });
+    expect(promptOf(h.engineInput("sendWithStream"))).toEqual({ mode: "append", text: CONTEXT });
+    expect(h.primeSourceMeta).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
   it("asks the tools fragment for the location, else the project", async () => {
@@ -1263,6 +1239,7 @@ describe("approveToolCall", () => {
       { role: "assistant", content: [{ type: "tool-call", toolName: "fill_form" }] },
       "junk",
     ]);
+    h.safeGetToolsPrompt.mockResolvedValue("TOOLS");
     const box = capture();
 
     const reply = await h.call(aiController.approveToolCall, VALID.approveToolCall);
@@ -1270,11 +1247,17 @@ describe("approveToolCall", () => {
     expect(reply.status).toBe(200);
     expect(ndjsonFrames(reply.body)).toEqual([END]);
     expect(box.seen).toEqual(["p-thread", ["last"]]);
-    expect(h.engineInput("approveToolCall")).toEqual({
+    // The prompt of the request that opened the round: its tools fragment, for the round's
+    // own attachments, and the workspace context.
+    expect(h.safeGetToolsPrompt.mock.calls.map((c) => [c[1], c[2]])).toEqual([["8", ["last"]]]);
+    const input = h.engineInput("approveToolCall");
+    expect(input).toEqual({
       ...VALID.approveToolCall,
-      actionArgs: { signal: expect.any(AbortSignal) },
+      actionArgs: {
+        signal: expect.any(AbortSignal),
+        prompt: { mode: "append", text: expect.stringMatching(/^TOOLS\n\nContext:\n/) },
+      },
     });
-    expect(h.safeGetToolsPrompt).not.toHaveBeenCalled();
     expect(h.primeSourceMeta).toHaveBeenCalledExactlyOnceWith("7");
   });
 
@@ -1349,15 +1332,26 @@ describe("approveToolCall", () => {
 });
 
 describe("denyToolCall", () => {
-  it("streams the engine's answer without building a prompt", async () => {
+  it("streams the engine's answer under the prompt the round was opened with", async () => {
+    h.storage.messages.readByThread.mockResolvedValue([
+      { role: "user", content: [attachment("old")] },
+      { role: "assistant", content: [{ type: "text", text: "ok" }] },
+      { role: "user", content: [{ type: "text", text: "go on" }] },
+    ]);
+
     const reply = await h.call(aiController.denyToolCall, VALID.denyToolCall);
 
     expect(reply.status).toBe(200);
     expect(ndjsonFrames(reply.body)).toEqual([END]);
-    expect(h.safeGetToolsPrompt).not.toHaveBeenCalled();
+    // The round's own message has no attachment, so the tools fragment falls back to the
+    // thread's earlier ones, as it did for the send.
+    expect(h.safeGetToolsPrompt.mock.calls.map((c) => [c[1], c[2]])).toEqual([["8", ["old"]]]);
     expect(h.engineInput("denyToolCall")).toEqual({
       ...VALID.denyToolCall,
-      actionArgs: { signal: expect.any(AbortSignal) },
+      actionArgs: {
+        signal: expect.any(AbortSignal),
+        prompt: { mode: "append", text: expect.stringMatching(/^Context:\n/) },
+      },
     });
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
       "ai/deny-tool-call: stream completed after 1 event(s); toolCalls=<none>; chatContext=hit",

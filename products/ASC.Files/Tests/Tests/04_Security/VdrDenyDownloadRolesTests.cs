@@ -114,7 +114,7 @@ public class VdrDenyDownloadRolesTests(
         if (copied)
         {
             var results = (await _filesOperationsApi.CopyBatchItemsAsync(request, TestContext.Current.CancellationToken)).Response;
-            await WaitLongOperation(results.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(results)?.Id);
         }
         else
         {

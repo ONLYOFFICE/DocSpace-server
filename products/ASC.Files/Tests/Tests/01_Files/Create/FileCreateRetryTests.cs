@@ -84,7 +84,7 @@ public class FileCreateRetryTests(
             """
             SELECT COUNT(*) FROM information_schema.processlist
             WHERE id <> @blocker AND command = 'Query' AND info LIKE 'UPDATE `files_folder`%modified_on%'
-                AND info REGEXP CONCAT('IN \\([^)]*\\b', @folder, '\\b[^)]*\\)')
+                AND info REGEXP CONCAT('`folder_id` = ', @folder, '\\b')
             """,
             ("@blocker", blockerId), ("@folder", folder.Id))) > 0, "the creation waits for the row of the folder", ct);
 

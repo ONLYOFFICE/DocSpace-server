@@ -57,7 +57,7 @@ public class RoomDeleteFileOpsTests(
 
         if (results.Exists(r => !r.Finished))
         {
-            results = await WaitLongOperation(results[0].Id);
+            results = await WaitLongOperation(StartedOperation(results)!.Id);
         }
 
         // Assert
@@ -82,7 +82,7 @@ public class RoomDeleteFileOpsTests(
 
         if (results.Exists(r => !r.Finished))
         {
-            results = await WaitLongOperation(results[0].Id);
+            results = await WaitLongOperation(StartedOperation(results)!.Id);
         }
 
         // Assert
@@ -118,7 +118,7 @@ public class RoomDeleteFileOpsTests(
 
         if (results.Exists(r => !r.Finished))
         {
-            results = await WaitLongOperation(results[0].Id);
+            results = await WaitLongOperation(StartedOperation(results)!.Id);
         }
 
         // Assert

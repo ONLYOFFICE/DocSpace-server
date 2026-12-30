@@ -115,9 +115,9 @@ public abstract class OperationFlowTestBase(
     }
 
     /// <summary>Waits until the count reaches <paramref name="expected"/> or the deadline passes; returns the last count read.</summary>
-    protected async Task<int> WaitForCount(Func<Task<int>> read, int expected)
+    protected async Task<int> WaitForCount(Func<Task<int>> read, int expected, int timeoutSeconds = 30)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
 
         while (true)
         {
@@ -144,8 +144,7 @@ public abstract class OperationFlowTestBase(
     /// <summary>
     /// Polls one operation until <paramref name="until"/> holds or it finishes; returns the last record read
     /// (<c>null</c> when it never showed up before the deadline). It stops at a finished record because reading one
-    /// consumes it, and keeps polling while the record is missing: a cancelled task is dequeued at once and its
-    /// final state is published again only when the worker notices the cancellation.
+    /// consumes it. A cancelled operation keeps its record until its job has written the final state there.
     /// </summary>
     protected async Task<FileOperationDto?> PollOperation(string id, Func<FileOperationDto, bool> until, int timeoutSeconds = 60)
     {
@@ -165,10 +164,12 @@ public abstract class OperationFlowTestBase(
         }
     }
 
-    /// <summary>The finished record of an operation; this read also hands it out.</summary>
-    protected async Task<FileOperationDto> FinishedRecord(string id)
+    /// <summary>
+    /// The finished record of an operation; this read also hands it out. After a terminate, pass its answer as <paramref name="terminated"/>: that answer lists the caller's operations too, so a record finished by then was handed out in it and no later read finds it.
+    /// </summary>
+    protected async Task<FileOperationDto> FinishedRecord(string id, List<FileOperationDto>? terminated = null)
     {
-        var record = await PollOperation(id, o => o.Finished);
+        var record = terminated?.Find(o => o.Id == id && o.Finished) ?? await PollOperation(id, o => o.Finished);
 
         record.Should().NotBeNull("the operation is still known");
         record!.Finished.Should().BeTrue();

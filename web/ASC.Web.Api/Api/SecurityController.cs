@@ -42,13 +42,13 @@ using Microsoft.AspNetCore.Cors;
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// Portal security: the audit trail and the login history the portal records, the reports built out of them and the
-/// lifetimes that bound the reports and the recent events, the Content Security Policy the portal serves to browsers,
-/// and the JWT that identifies the caller to the identity service. Every audit operation needs the portal-settings right of a DocSpace
-/// administrator, and in a cloud installation the matching section has to be enabled for the portal as well: the two
-/// operations ending in `last` need nothing more, while filtering, reports and lifetime changes also need the audit
-/// option of the portal's pricing plan, and the filtering operations quietly fall back to the twenty most recent
-/// events when that option is missing. Reports are built in the background, one per caller and kind, and land in the
+/// Portal security: the audit trail and login history the portal records, the reports built from them, the lifetimes
+/// that limit the reports and the recent events, the Content Security Policy the portal serves to browsers, and the JWT
+/// that identifies the caller to the identity service. Every audit operation needs the portal-settings right of a
+/// DocSpace administrator. In a cloud installation the matching section also has to be enabled for the portal. The two
+/// operations that return the most recent events need nothing more. In a cloud installation, filtering, reports and
+/// lifetime changes also need the audit option of the pricing plan. Without that option, the filtering operations fall
+/// back to the twenty most recent events. Reports are built in the background, one per caller and kind, and land in the
 /// caller's My documents section. The connections a user currently has open live under
 /// `api/2.0/security/activeconnections`, and every other portal setting under `api/2.0/settings`.
 /// </remarks>
@@ -184,8 +184,8 @@ public class SecurityController(
     /// off. The call is read-only. To get the filter values, use `GET api/2.0/security/audit/types` and
     /// `GET api/2.0/security/audit/mappers`. If `action` is set, the call matches only that action and ignores
     /// `moduleType` and `actionType`. With `action`, the call matches `target` exactly. With `entryType`, it keeps
-    /// the events whose `target` contains the value. It ignores `entryType` without `target`, and `target` without
-    /// `action` or `entryType`. The call applies the filters first and the page
+    /// the events whose `target` contains the value. It ignores `entryType` when `target` is missing, and ignores
+    /// `target` when neither `action` nor `entryType` is set. The call applies the filters first and the page
     /// window after them. So a full page means more matching events may exist, and there is no total count. The audit
     /// trail lifetime does not limit this call. Without `from`, it returns events back to the oldest one the portal
     /// stores. The call returns 400 for a parameter of the wrong type, a `count` out of range, or an invalid date.
@@ -335,16 +335,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Returns the state of the caller's login history report job. This is the call to poll after
-    /// `POST api/2.0/security/audit/login/report`. Repeat it until `isCompleted` is true. Requires the
-    /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. In a
-    /// cloud installation, the call returns 402 if the pricing plan has no audit option. It also returns 402 if the
-    /// login history and audit trail section is turned off. The call is read-only and shows only the caller's own
-    /// job, never the report of another admin. The audit trail report has its own status call,
-    /// `GET api/2.0/security/audit/events/report`. An empty answer means the caller has no login history report job.
-    /// After a failed build, `error` holds the failure message. After a successful build, `resultFileId`,
-    /// `resultFileName`, and `resultFileUrl` describe the file. The portal saves the file in the caller's My
-    /// documents section. After the next report of this kind starts, the call no longer shows the finished job.
+    /// Returns the state of the caller's login history report job. This is the call to poll after `POST
+    /// api/2.0/security/audit/login/report`. Repeat it until `isCompleted` is true. Requires the EditPortalSettings
+    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the
+    /// call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit
+    /// trail section is turned off. The call is read-only and shows only the caller's own job, never the report of
+    /// another admin. The audit trail report has its own status call, `GET api/2.0/security/audit/events/report`. An
+    /// empty answer means the caller has no login history report job. After a failed build, `error` holds the failure
+    /// message. A cancelled job can also have `isCompleted` true, with a cancelled `status` and no `error`. After a
+    /// successful build, `resultFileId`, `resultFileName`, and `resultFileUrl` describe the file. The portal saves the
+    /// file in the caller's My documents section. The portal later deletes the record of a finished job, and the next
+    /// report of this kind replaces it. So read the file link from the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get login history report status
@@ -365,16 +366,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Cancels the caller's login history report job and removes it from the queue. Requires the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation,
-    /// the call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and
-    /// audit trail section is turned off. The call queues the cancellation for the service that builds reports. So a
-    /// 200 response means that the service got the request, not that the job has stopped. To check, repeat
-    /// `GET api/2.0/security/audit/login/report` until it returns an empty answer. The call affects only the caller's
-    /// own login history report. To cancel the audit trail report, use `DELETE api/2.0/security/audit/events/report`.
-    /// You can repeat the call, and a call with no running job is not an error. A job cancelled before it saved the
-    /// file leaves nothing in My documents. To build the report again, use
-    /// `POST api/2.0/security/audit/login/report`.
+    /// Cancels the caller's login history report job and deletes its record. Requires the EditPortalSettings
+    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the
+    /// call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit
+    /// trail section is turned off. The call queues the cancellation for the service that builds reports. So a 200
+    /// response means that the service got the request, not that the job has stopped. To check, use `GET
+    /// api/2.0/security/audit/login/report`. After the cancellation, it returns an empty answer at first. A job that
+    /// was running can then appear there again, with `isCompleted` true and a cancelled `status`. The call affects only
+    /// the caller's own login history report. To cancel the audit trail report, use `DELETE
+    /// api/2.0/security/audit/events/report`. You can repeat the call, and a call with no running job is not an error.
+    /// A running job that stops before it saves the file leaves nothing in My documents. A job that still waits for its
+    /// turn is removed and saves no file. To build the report again, use `POST api/2.0/security/audit/login/report`.
     /// </remarks>
     /// <summary>
     /// Terminate login history report
@@ -437,16 +439,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Returns the state of the caller's audit trail report job. This is the call to poll after
-    /// `POST api/2.0/security/audit/events/report`. Repeat it until `isCompleted` is true. Requires the
-    /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. In a
-    /// cloud installation, the call returns 402 if the pricing plan has no audit option. It also returns 402 if the
-    /// login history and audit trail section is turned off. The call is read-only and shows only the caller's own
-    /// job, never the report of another admin. The login history report has its own status call,
-    /// `GET api/2.0/security/audit/login/report`. An empty answer means the caller has no audit trail report job.
-    /// After a failed build, `error` holds the failure message. After a successful build, `resultFileId`,
-    /// `resultFileName`, and `resultFileUrl` describe the file. The portal saves the file in the caller's My
-    /// documents section. After the next report of this kind starts, the call no longer shows the finished job.
+    /// Returns the state of the caller's audit trail report job. This is the call to poll after `POST
+    /// api/2.0/security/audit/events/report`. Repeat it until `isCompleted` is true. Requires the EditPortalSettings
+    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the
+    /// call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit
+    /// trail section is turned off. The call is read-only and shows only the caller's own job, never the report of
+    /// another admin. The login history report has its own status call, `GET api/2.0/security/audit/login/report`. An
+    /// empty answer means the caller has no audit trail report job. After a failed build, `error` holds the failure
+    /// message. A cancelled job can also have `isCompleted` true, with a cancelled `status` and no `error`. After a
+    /// successful build, `resultFileId`, `resultFileName`, and `resultFileUrl` describe the file. The portal saves the
+    /// file in the caller's My documents section. The portal later deletes the record of a finished job, and the next
+    /// report of this kind replaces it. So read the file link from the first answer with `isCompleted` true.
     /// </remarks>
     /// <summary>
     /// Get audit trail report status
@@ -467,16 +470,17 @@ public class SecurityController(
     }
 
     /// <remarks>
-    /// Cancels the caller's audit trail report job and removes it from the queue. Requires the EditPortalSettings
-    /// permission, which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation,
-    /// the call returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and
-    /// audit trail section is turned off. The call queues the cancellation for the service that builds reports. So a
-    /// 200 response means that the service got the request, not that the job has stopped. To check, repeat
-    /// `GET api/2.0/security/audit/events/report` until it returns an empty answer. The call affects only the
-    /// caller's own audit trail report. To cancel the login history report, use
-    /// `DELETE api/2.0/security/audit/login/report`. You can repeat the call, and a call with no running job is not
-    /// an error. A job cancelled before it saved the file leaves nothing in My documents. To build the report again,
-    /// use `POST api/2.0/security/audit/events/report`.
+    /// Cancels the caller's audit trail report job and deletes its record. Requires the EditPortalSettings permission,
+    /// which the portal owner and DocSpace admins have. Other callers get 403. In a cloud installation, the call
+    /// returns 402 if the pricing plan has no audit option. It also returns 402 if the login history and audit trail
+    /// section is turned off. The call queues the cancellation for the service that builds reports. So a 200 response
+    /// means that the service got the request, not that the job has stopped. To check, use `GET
+    /// api/2.0/security/audit/events/report`. After the cancellation, it returns an empty answer at first. A job that
+    /// was running can then appear there again, with `isCompleted` true and a cancelled `status`. The call affects only
+    /// the caller's own audit trail report. To cancel the login history report, use `DELETE
+    /// api/2.0/security/audit/login/report`. You can repeat the call, and a call with no running job is not an error. A
+    /// running job that stops before it saves the file leaves nothing in My documents. A job that still waits for its
+    /// turn is removed and saves no file. To build the report again, use `POST api/2.0/security/audit/events/report`.
     /// </remarks>
     /// <summary>
     /// Terminate audit trail report
@@ -699,14 +703,14 @@ public class SecurityController(
     /// policy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly
     /// as you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the
     /// `asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.
-    /// A personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would
+    /// A personal plugin that clashes with a portal or installation-wide plugin adds no domains. A header that would
     /// grow too large keeps the portal's domains only. A member with the cookie and personal domains never gets
-    /// 304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over
-    /// the size limit returns 403. The `domains` field and `privateLinkHeader` stay the portal's. The list call
-    /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to
-    /// `POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.
-    /// To change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings
-    /// permission.
+    /// 304. Newly loaded pages may get a member's earlier header for up to a day. The call returns 403 if the portal's
+    /// own policy header is over the size limit. The call checks this when it caches the header again. The `domains`
+    /// field and `privateLinkHeader` stay the portal's. The list call `GET api/2.0/settings/webplugins` without
+    /// `personal` sets or clears the cookie. The cookie is also set or cleared by `POST api/2.0/settings/webplugins`
+    /// with `personal`, and by `PUT` or `DELETE api/2.0/settings/webplugins/{name}` with `personal`. To change the
+    /// allowed domains, use `POST api/2.0/security/csp`. That call requires the EditPortalSettings permission.
     /// </remarks>
     /// <summary>
     /// Get CSP settings
@@ -803,12 +807,12 @@ public class SecurityController(
     /// <remarks>
     /// Issues a JWT that identifies the caller to the identity service. That service stores the OAuth2 apps of the
     /// installation. Any signed-in user can call it, including a guest. The token always describes the caller, never
-    /// another user. The installation signs it with its own key, and it expires after five minutes. The token
+    /// another user. The installation signs it with its own key. It expires after five minutes. The token
     /// carries the user ID, name, and email, and the portal ID and address. It also says if the caller is a DocSpace
     /// admin or a guest. Last, it says if the developer tools setting opens OAuth2 apps to all users. Send the token
-    /// to the identity service in the `x-signature` header. This API does not accept it instead of the token of
-    /// `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string. Request a new
-    /// token before each exchange instead of storing it.
+    /// to the identity service in the `x-signature` header. The DocSpace API does not accept this token instead of the
+    /// one from `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string.
+    /// Request a new token before each exchange instead of storing it.
     /// </remarks>
     /// <summary>
     /// Generate JWT token

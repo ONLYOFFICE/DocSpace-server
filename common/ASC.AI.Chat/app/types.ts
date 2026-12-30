@@ -74,7 +74,7 @@ export interface RequestContext {
   // rest of the request, and a call of one reads it anew.
   pluginScope?: PluginInstallScope | "unknown";
   // The round is bound to an AI project (`applyAiProjectChatContext`). Its folder
-  // (`contextEntityId`) is then a context folder picked in the project or My documents, not a
+  // (`contextEntityId`) is then My documents, not a
   // place the user has open, so a tool that works "where the user is" stays out of the round.
   aiProjectRound?: boolean;
   // In-flight `GET /files/file/{id}` reads, keyed by file id — the file-side
@@ -208,6 +208,13 @@ export interface CompactionSetting {
   defaultContextWindow?: number;
 }
 
+// The editor's generate tools (`ai.generateTools` in the shared
+// `appsettings.json`): `onlyoffice_generate_docx`, `_presentation` and
+// `_form`. Off by default.
+export interface GenerateToolsSetting {
+  enabled?: boolean;
+}
+
 export interface RootConfig {
   app: AppConfig;
   aws?: { cloudWatch?: AwsCloudWatchConfig };
@@ -221,6 +228,7 @@ export interface RootConfig {
     pluginAgent?: PluginAgentSetting;
     sandbox?: ChatSandboxSetting;
     compaction?: CompactionSetting;
+    generateTools?: GenerateToolsSetting;
   };
 }
 

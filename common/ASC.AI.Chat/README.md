@@ -200,6 +200,15 @@ one. A call cannot tell a sandbox it started from one that ran, so the model is 
 description of `sandbox_exec` says about how long files stay, in whole minutes of the idle
 lifetime rounded down.
 
+### Document generation tools
+
+The editor's generate tools (`onlyoffice_generate_docx`, `onlyoffice_generate_presentation`,
+`onlyoffice_generate_form`) are hidden from every chat by default: the AI service still lists
+them, and this service drops them from the list before the model sees it. Switched on with
+`ai.generateTools.enabled: true` in `appsettings.json` or `AI__GENERATE_TOOLS__ENABLED=true` (or
+`1`); the environment wins over the file. With a document agent configured they stay hidden
+either way.
+
 ### Automatic history compaction
 
 The chat engine can fold a thread that nears its model's context window into a summary message
@@ -298,6 +307,32 @@ linked Knowledge rooms as knowledge bases. It reads the project from the Files A
 `GET files/rooms/{id}/skills`. The
 skills of the Instructions rooms picked outside a project are read from
 `GET files/rooms/skills?roomIds=…` (`storage/roomSkills.ts`).
+
+### Web page crawl for the server
+
+`POST /internal/web-search/crawl` fetches the text of one web page with the portal's web-search
+provider, the request the model's `web_crawling` tool sends, for a call of the server (a website
+of a knowledge base). It is outside the API prefix and the OpenAPI document: the portal's nginx
+passes only `/api/2.0/...` to this service, so it is reached from inside the installation only.
+`search` and `crawl`, which the library declares under `web-search/`, are not served under the
+prefix (`app/apiCatalog.ts`).
+
+The body is `{ "url": "<address>", "source": { "id", "type", "title" } }`; `source` is optional
+and names the entry the request is billed to, sent only to the ONLYOFFICE gateway. The caller's
+credentials are those of a member: the session cookie or `Authorization`, answered 401 when both
+are missing, then the same checks as the other web-search routes (403 for a Guest or with AI
+off) and the scope check of a provider call. Its `Origin` and `X-Forwarded-*` go with every call
+to the AI service, which finds the portal by them. With an ONLYOFFICE configuration the page is
+fetched through the AI gateway with the caller's headers.
+
+| Status | Body                                              | When                                                                                |
+| ------ | ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 200    | `{ "data": [...] }`                               | the provider's `results` as it answered them                                        |
+| 400    | `{ "error" }`                                     | `url` is not a non-empty string, or `source` is not an object with a non-empty `id` |
+| 409    | `{ "error": "Web search is not configured." }`    | the portal has no web-search configuration                                          |
+| 502    | `{ "error": <status>, "message" }`                | the provider answered that status                                                   |
+| 502    | `{ "error": "Unsupported web search provider." }` | the engine has no request for the stored provider                                   |
+| 502    | `{ "error": "Upstream request failed" }`          | the request failed, or the answer held no list of results                           |
 
 ### License
 

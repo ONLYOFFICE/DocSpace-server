@@ -97,6 +97,58 @@ public class TagQueriesTests
         }
     }
 
+    /// <summary>
+    /// The read of the bulk removal names the portal on the links and on the tags, and takes the entries as one list.
+    /// </summary>
+    [Fact]
+    public async Task DeleteTagsOfEntriesAsync_ReadsTheTagsOfAllTheEntriesAtOnce()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.DeleteTagsOfEntriesAsync(1, ["5", "6", "7"], FileEntryType.File, TagType.RecentByLink));
+
+        recorded.Sql.Should().StartWith("SELECT");
+        Regex.IsMatch(recorded.Sql, @"FROM `files_tag_link` AS `(\w+)`.*INNER JOIN `files_tag` AS `(\w+)`.*`\1`\.`tenant_id` = @.*`\1`\.`entry_id` IN \(.*`\1`\.`entry_type` = @.*`\2`\.`tenant_id` = @.*`\2`\.`flag` = @", RegexOptions.Singleline)
+            .Should().BeTrue(recorded.Sql);
+    }
+
+    [Fact]
+    public async Task DeleteTagsOfEntriesAsync_NoEntries_AsksTheDatabaseNothing()
+    {
+        var commands = await RecordedFilesCommand.RunAsync(_ => new DataTable(), context => context.DeleteTagsOfEntriesAsync(1, [], FileEntryType.File, TagType.RecentByLink));
+
+        commands.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// As for one entry: the ids of the tags go to the database in portions, each portion first loses its links to
+    /// the entries of the call, then the tags without any link are deleted. No tag found, no write.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(1001, 2)]
+    public async Task DeleteTagsOfEntriesAsync_ManyTags_AreDeletedInPortions(int tags, int portions)
+    {
+        var ids = new DataTable();
+        ids.Columns.Add("id", typeof(int));
+        for (var i = 1; i <= tags; i++)
+        {
+            ids.Rows.Add(i);
+        }
+
+        var commands = await RecordedFilesCommand.RunAsync(_ => ids, context => context.DeleteTagsOfEntriesAsync(1, ["5", "6"], FileEntryType.File, TagType.RecentByLink));
+
+        commands.Select(c => c.Sql.Split(' ')[0]).Should().Equal(Enumerable.Repeat("DELETE", 2 * portions).Prepend("SELECT"));
+
+        for (var i = 1; i < commands.Count; i += 2)
+        {
+            commands[i].Sql.Should().Contain("`files_tag_link`").And.Contain("`tenant_id` = @").And.Contain("`entry_id` IN (").And.Contain("`entry_type` = @");
+            commands[i + 1].Sql.Should().Contain("`files_tag`").And.Contain("NOT EXISTS");
+            IdsInText(commands[i].Sql).Should().Be(Math.Min(1000, tags - (i / 2 * 1000)));
+            IdsInText(commands[i + 1].Sql).Should().Be(IdsInText(commands[i].Sql));
+        }
+    }
+
     /// <summary>The number of ids the condition on the tag names: a list, or a single value for one id.</summary>
     private static int IdsInText(string sql)
     {

@@ -144,6 +144,7 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 {
     private static readonly TagType[] _fileMarksOfAnyAccount = [TagType.Locked, TagType.CustomFilter];
     private static readonly TagType[] _fileMarksOfTheAccount = [TagType.Favorite];
+    private static readonly TagType[] _fileMarksHeldByTheAccount = [TagType.New];
 
     public async Task SetFileStatusAsync<T>(File<T> file)
     {
@@ -167,7 +168,7 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         // One read for the page instead of one per kind of mark: the lock and the custom filter whoever set them, the
         // favorite mark the account set, and the "new" mark that belongs to the account
-        var marks = (await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, files).ToListAsync()).ToLookup(r => r.EntryId);
+        var marks = (await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, _fileMarksHeldByTheAccount, files).ToListAsync()).ToLookup(r => r.EntryId);
 
         await ApplyFileMarksAsync(files, marks, account);
     }
@@ -195,7 +196,7 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         // The favorite mark of a folder counts by the same rule as the one of a file: the account made the link. The
         // other kinds of marks this read returns for a folder (a "new" mark) are not shown by this method.
-        var marks = await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, [.. files, .. toCheck]).ToListAsync();
+        var marks = await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, _fileMarksHeldByTheAccount, [.. files, .. toCheck]).ToListAsync();
 
         await ApplyFileMarksAsync(files, marks.Where(r => r.EntryType == FileEntryType.File).ToLookup(r => r.EntryId), account);
         ApplyFavoriteMarks(toCheck, marks.Where(r => r.EntryType == FileEntryType.Folder && r.Type == TagType.Favorite).ToList(), account);
@@ -227,6 +228,10 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
                         break;
                 }
             }
+
+            // the rights of the page ask who holds the lock too: they take it from here instead of reading the tag of each file
+            file.LockOwner = lockedTag?.Owner;
+            file.LockRead = true;
 
             if (lockedTag != null)
             {
@@ -301,6 +306,10 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         var pdfs = new List<File<T>>();
 
+        // A spreadsheet in a room may hold the results of a form, which its properties say: the response of each one
+        // asks for them (FileDtoHelper), so they are read here for the whole page.
+        var sheets = new List<File<T>>();
+
         foreach (var file in files)
         {
             var extension = FileUtility.GetFileExtension(file.Title);
@@ -308,6 +317,11 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
             if (fileType != FileType.Pdf)
             {
+                if (extension is ".xlsx" or ".csv" && file.RootFolderType == FolderType.VirtualRooms && !file.ProviderEntry)
+                {
+                    sheets.Add(file);
+                }
+
                 continue;
             }
 
@@ -321,18 +335,30 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
             }
         }
 
+        if (pdfs.Count == 0 && sheets.Count == 0)
+        {
+            return;
+        }
+
+        var fileDao = daoFactory.GetFileDao<T>();
+
+        var ids = pdfs.Select(f => f.Id).ToList();
+
+        // one read of the properties for both kinds of files
+        var entryPropertiesMap = await fileDao.GetPropertiesAsync([.. ids, .. sheets.Select(f => f.Id)]);
+
+        foreach (var sheet in sheets)
+        {
+            sheet.PageProperties = entryPropertiesMap.GetValueOrDefault(sheet.Id);
+            sheet.PagePropertiesRead = true;
+        }
+
         if (pdfs.Count == 0)
         {
             return;
         }
 
-        var linkDao = daoFactory.GetLinkDao<T>();
-        var fileDao = daoFactory.GetFileDao<T>();
-
-        var ids = pdfs.Select(f => f.Id).ToList();
-
-        var linkedIdsMap = await linkDao.GetLinkedIdsAsync(ids);
-        var entryPropertiesMap = await fileDao.GetPropertiesAsync(ids);
+        var linkedIdsMap = await daoFactory.GetLinkDao<T>().GetLinkedIdsAsync(ids);
 
         foreach (var pdf in pdfs)
         {
@@ -384,7 +410,8 @@ public class EntryManager(IDaoFactory daoFactory,
     NotifyClient notifyClient,
     ExternalShare externalShare,
     DisplayUserSettingsHelper displayUserSettingsHelper,
-    WebhookManager webhookManager)
+    WebhookManager webhookManager,
+    AiProjectRoomDao aiProjectRoomDao)
 {
     // How long the mark of a version being restored holds back another restore of the same file when it is not taken
     // off: the restore takes it off itself when it ends.
@@ -476,7 +503,7 @@ public class EntryManager(IDaoFactory daoFactory,
         return room is { SettingsIndexing: true };
     }
 
-    public async Task<(IEnumerable<FileEntry> Entries, int Total)> GetEntriesAsync<T>(
+    public async Task<(IEnumerable<FileEntry> Entries, int Total, List<KnowledgeWebsite> Websites)> GetEntriesAsync<T>(
         Folder<T> parent,
         Folder<T> room,
         int from,
@@ -525,7 +552,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         if (parent.FolderType == FolderType.AiProjectRoom)
         {
-            return ([], 0);
+            return ([], 0, null);
         }
 
         if (orderBy.SortedBy == SortedByType.CustomOrder && !await HasStoredOrderAsync(parent, room))
@@ -631,8 +658,11 @@ public class EntryManager(IDaoFactory daoFactory,
                 total = readable.Count;
                 entries.AddRange(Paginate(readable, from, count));
 
-                await entryStatusManager.SetFileStatusAsync(entries.OfType<File<T>>().ToList());
-                return (entries, total);
+                var listed = entries.OfType<File<T>>().ToList();
+
+                await Task.WhenAll(entryStatusManager.SetFileStatusAsync(listed), entryStatusManager.SetFormInfoAsync(listed));
+
+                return (entries, total, null);
             }
 
             var dbFiles = await fileSecurity.CanReadAsync(fileDao.GetFilesByTagAsync(userId, [TagType.Recent], filterType, subjectGroup, subjectId, searchText, extension, searchInContent,
@@ -646,7 +676,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
             await SetStatusAsync(entries);
 
-            return (entries, total);
+            return (entries, total, null);
         }
         else if (parent.FolderType == FolderType.Favorites)
         {
@@ -689,7 +719,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
             await SetStatusAsync(entries);
 
-            return (entries, total);
+            return (entries, total, null);
         }
         else if (parent.FolderType == FolderType.Templates)
         {
@@ -732,7 +762,7 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             entries = await fileSecurity.GetAiHubRootProjectsAsync();
 
-            return (entries, entries.Count);
+            return (entries, entries.Count, null);
         }
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
@@ -749,6 +779,8 @@ public class EntryManager(IDaoFactory daoFactory,
 
             Task<int> allFoldersCountTask;
             Task<int> allFilesCountTask;
+            List<KnowledgeWebsite> websites = null;
+            var websitesTotal = 0;
 
             if (room is { FolderType: FolderType.VirtualDataRoom, SettingsIndexing: true })
             {
@@ -798,6 +830,14 @@ public class EntryManager(IDaoFactory daoFactory,
                 // The folderType filter is resolved against Origin tags, which only exist on items moved to Trash.
                 // Applying it to any other parent would silently empty the results, so it is ignored outside Trash.
                 var trashFolderType = parent.FolderType == FolderType.TRASH ? folderType : null;
+
+                if (parent is Folder<int> { FolderType: FolderType.KnowledgeRoom } knowledgeRoom)
+                {
+                    (websites, websitesTotal) = await GetKnowledgeWebsitesPageAsync(knowledgeRoom.Id, from, count, filterType, searchText, extension, subjectGroup,
+                        subjectId, excludeSubject, metadataFilter, orderBy);
+                    from = websites.Count > 0 ? 0 : Math.Max(from - websitesTotal, 0);
+                    count -= websites.Count;
+                }
 
                 var foldersTask = folderDao.GetFoldersAsync(parent.Id, orderBy, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders,
                     excludeSubject, from, count, roomId, containingMyFiles, parent.FolderType, folderType: trashFolderType, metadataFilter: metadataFilter);
@@ -901,9 +941,9 @@ public class EntryManager(IDaoFactory daoFactory,
 
             await Task.WhenAll(statusTask, tagsNewTask, originsTask, formInfoTask);
 
-            total = await allFoldersCountTask + await allFilesCountTask;
+            total = websitesTotal + await allFoldersCountTask + await allFilesCountTask;
 
-            return (entries, total);
+            return (entries, total, websites);
         }
         else if (metadataFilter is { IsEmpty: false })
         {
@@ -1045,7 +1085,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         await Task.WhenAll(t1, t3, t5, t6);
 
-        return (data, total);
+        return (data, total, null);
 
         // The page shows the favorite mark of the listed folder too. It is looked up with the marks of its subfolders
         // or of its files, which are read anyway, and not by a read of its own; a folder with neither to look up is
@@ -1070,6 +1110,40 @@ public class EntryManager(IDaoFactory daoFactory,
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the websites of the Knowledge room that a page of its listing starting at <paramref name="from"/> shows in front
+    /// of its files, and how many websites match the filters. A type filter, an extension and a metadata filter select files
+    /// only and leave the websites out; the search text matches their address and title, whether or not it searches the content of
+    /// the files; the subject selects them by their creator as it selects files, a group by the creators among its members. The websites are counted only when the page does not show where they end: a page that holds fewer than it
+    /// asked for, or none although it starts at the first, gives their number itself. A <paramref name="count"/> of 0 reads
+    /// none and counts them.
+    /// </summary>
+    private async Task<(List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesPageAsync(int roomId, int from, int count, FilterType filterType,
+        string searchText, string[] extension, bool subjectGroup, Guid subjectId, bool excludeSubject, MetadataFilter metadataFilter, OrderBy orderBy)
+    {
+        if (filterType is not (FilterType.None or FilterType.ByUser) || !extension.IsNullOrEmpty() || metadataFilter is { IsEmpty: false })
+        {
+            return ([], 0);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+        Guid[] creators = subjectId == Guid.Empty
+            ? null
+            : subjectGroup
+                ? [.. (await userManager.GetUsersByGroupAsync(subjectId)).Select(u => u.Id)]
+                : [subjectId];
+        var excludeCreators = excludeSubject && !subjectGroup;
+
+        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, roomId, searchText, creators, excludeCreators, orderBy, from, count);
+
+        var pageShowsTheEnd = count != 0 && (websites.Count > 0 ? count < 0 || websites.Count < count : from == 0);
+        var total = pageShowsTheEnd
+            ? from + websites.Count
+            : await aiProjectRoomDao.GetKnowledgeWebsitesTotalAsync(tenantId, roomId, searchText, creators, excludeCreators);
+
+        return (websites, total);
     }
 
     /// <summary>
@@ -1109,13 +1183,19 @@ public class EntryManager(IDaoFactory daoFactory,
     }
 
     /// <summary>
-    /// Sets the status of the entries of a virtual folder, which holds the internal and the third-party entries at the same time.
+    /// Sets the status of the entries of a virtual folder, which holds the internal and the third-party entries at the same time,
+    /// and reads what the responses of its forms and spreadsheets ask for, as the listing of a folder does.
     /// </summary>
     private async Task SetStatusAsync(List<FileEntry> entries)
     {
+        List<File<int>> internalFiles = [.. entries.OfType<File<int>>()];
+        List<File<string>> thirdPartyFiles = [.. entries.OfType<File<string>>()];
+
         await Task.WhenAll(
-            entryStatusManager.SetStatusAsync<int>([.. entries.OfType<File<int>>()], [.. entries.OfType<Folder<int>>()]),
-            entryStatusManager.SetStatusAsync<string>([.. entries.OfType<File<string>>()], [.. entries.OfType<Folder<string>>()]));
+            entryStatusManager.SetStatusAsync<int>(internalFiles, [.. entries.OfType<Folder<int>>()]),
+            entryStatusManager.SetStatusAsync<string>(thirdPartyFiles, [.. entries.OfType<Folder<string>>()]),
+            entryStatusManager.SetFormInfoAsync(internalFiles),
+            entryStatusManager.SetFormInfoAsync(thirdPartyFiles));
     }
 
     private static IEnumerable<FileEntry> Paginate(IEnumerable<FileEntry> entries, int from, int count)
@@ -1864,7 +1944,8 @@ public class EntryManager(IDaoFactory daoFactory,
         }
 
 
-        using (var tmpStream = new MemoryStream())
+        // a temporary file, not the memory: a saved version is as large as the document, and several are saved at once
+        await using (var tmpStream = tempStream.Create())
         {
             if (stream != null)
             {
@@ -2627,7 +2708,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         return properties;
     }
-    private async Task<File<T>> SubmitFillingRoomFormAsync<T>(File<T> file, Folder<T> room, string fillingSessionId, string formsDataUrl, MemoryStream tmpStream, string comment, IFileDao<T> fileDao, IFolderDao<T> folderDao)
+    private async Task<File<T>> SubmitFillingRoomFormAsync<T>(File<T> file, Folder<T> room, string fillingSessionId, string formsDataUrl, Stream tmpStream, string comment, IFileDao<T> fileDao, IFolderDao<T> folderDao)
     {
         var userId = securityContext.CurrentAccount.ID;
         var properties = await daoFactory.GetFileDao<T>().GetProperties(file.Id);

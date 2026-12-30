@@ -80,6 +80,8 @@
     <ProjectReference Include="..\..\services\ASC.Monolith\ASC.Monolith.csproj" Aliases="ASCMonolith" />
     <!-- ASC.Notify comes with the Monolith: the alias keeps its DbWorker apart from that of ASC.Webhooks.Core. -->
     <ProjectReference Include="..\..\services\ASC.Notify\ASC.Notify.csproj" Aliases="ASCNotify" />
+    <!-- ASC.ActiveDirectory carries the LDAP jobs: LdapOperationOfAnotherServerTests polls their queue. -->
+    <ProjectReference Include="..\..\ASC.ActiveDirectory\ASC.ActiveDirectory.csproj" />
   </ItemGroup>
 
   <ItemGroup>

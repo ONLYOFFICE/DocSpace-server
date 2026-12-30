@@ -36,9 +36,8 @@ namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 /// <summary>
 /// <c>GET /api/2.0/files/fileops</c> and <c>GET /api/2.0/files/fileops/{operationType}</c> with several
 /// operations alive: kinds listed together in the documented order, filtering by id and by kind, and the
-/// rule that operations are private to the account that started them. Not pinned (the contract differs or
-/// is silent): <c>byType(Move)</c> cannot be read by name here, see
-/// <see cref="GetOperationStatusesByTypeTests"/>.
+/// rule that operations are private to the account that started them. Reading a move by the name of its type is
+/// pinned by the red test of bug 86394 (<see cref="GetOperationStatusesByType_ActiveMove_ListsIt"/>).
 /// </summary>
 [Trait("Category", "Operations")]
 [Trait("Feature", "Files")]
@@ -253,6 +252,29 @@ public class OperationStatusListingTests(
         }
 
         right.Should().ContainSingle().Which.Id.Should().Be(del.Id);
+    }
+
+    /// <summary>
+    /// Bug 86394: <c>GET fileops/move</c> is answered by the check endpoint, which refuses it for the missing
+    /// <c>destFolderId</c> (400), so a started move cannot be read by the name of its type as the other kinds can.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86394")]
+    public async Task GetOperationStatusesByType_ActiveMove_ListsIt()
+    {
+        // Arrange
+        var myDocs = await GetUserFolderIdAsync(Owner);
+        var (folderId, _) = await Seed(myDocs, "Autotest ByType Move Listed", LongFiles);
+        var room = await CreateCustomRoom("Autotest ByType Move Listed Room");
+        var move = Started(await StartMoveOfFolderContent(folderId, room.Id), FileOperationType.Move);
+
+        // Act
+        var asMove = await GetStatusesByType(FileOperationType.Move);
+
+        // Assert
+        asMove.Should().ContainSingle(o => o.Id == move.Id).Which.Operation.Should().Be(FileOperationType.Move);
+        await ExpectNothingRunning();
     }
 
     [Fact]

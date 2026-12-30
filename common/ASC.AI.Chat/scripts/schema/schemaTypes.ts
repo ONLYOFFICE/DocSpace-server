@@ -84,7 +84,6 @@ import type {
   ContextFolder,
   ContextRoomRef,
   KnowledgeRoomRef,
-  FolderContextRef,
   RoomSkill,
 } from "@onlyoffice/ai-chat/core";
 import type { ThreadMessageLike } from "@assistant-ui/react";
@@ -173,20 +172,6 @@ export type AiActionArgs = {
    * @deprecated
    */
   knowledgeRoom?: KnowledgeRoomRef;
-  /**
-   * The folders and rooms connected to the chat as the round's data sources.
-   * Each is read again under the caller's credentials, so only its `id` is
-   * trusted; one that is gone or that the caller cannot read is left out.
-   * The first 20 distinct ids are used and any further entry is ignored.
-   */
-  folderContexts?: FolderContextRef[];
-  /**
-   * A single data source, as an older client sends it. Read as a list of one
-   * when `folderContexts` is absent; send `folderContexts` instead.
-   *
-   * @deprecated
-   */
-  folderContext?: FolderContextRef;
   /**
    * The entry the round is attributed to. A hint, resolved against the
    * caller's own access.

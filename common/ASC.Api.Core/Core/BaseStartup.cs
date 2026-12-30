@@ -576,19 +576,7 @@ public abstract class BaseStartup
         {
             endpoints.MapCustomAsync();
 
-            endpoints.MapHealthChecks("/health", new HealthCheckOptions
-            {
-                Predicate = _ => true,
-                ResponseWriter = DefaultHealthChecksResponseWriter
-            }).ShortCircuit();
-
-            endpoints.MapHealthChecks("/ready", new HealthCheckOptions
-            {
-                Predicate = r => r.Name.Contains("services"),
-                ResponseWriter = DefaultHealthChecksResponseWriter
-            });
-
-            endpoints.MapHealthChecks("/liveness", new HealthCheckOptions { Predicate = r => r.Name.Contains("self") });
+            endpoints.MapServiceHealthChecks();
         });
 
         app.Map("/switch", appBuilder =>
@@ -599,26 +587,6 @@ public abstract class BaseStartup
                 await context.Response.WriteAsync($"{Environment.MachineName} running {CustomHealthCheck.Running}");
             });
         });
-    }
-
-    private async Task DefaultHealthChecksResponseWriter(HttpContext httpContext, HealthReport healthReport)
-    {
-        var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ASC.Api.HealthChecks");
-
-        if (healthReport.Status != HealthStatus.Healthy)
-        {
-            logger.ErrorHealthCheckFailed(healthReport.Status.ToString(), healthReport.TotalDuration.TotalMilliseconds);
-
-            foreach (var entry in healthReport.Entries.Where(e => e.Value.Status != HealthStatus.Healthy))
-            {
-                logger.ErrorHealthCheckEntry(entry.Key,
-                    entry.Value.Status.ToString(),
-                    entry.Value.Duration.TotalMilliseconds,
-                    entry.Value.Description);
-            }
-        }
-
-        await UIResponseWriter.WriteHealthCheckUIResponse(httpContext, healthReport);
     }
 
     public void ConfigureContainer(ContainerBuilder builder)

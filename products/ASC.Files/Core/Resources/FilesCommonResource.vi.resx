@@ -673,6 +673,9 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Phòng bảo vệ nội dung của mình, còn cơ sở tri thức không giữ lại sự bảo vệ đó. Hãy xác nhận để tiếp tục</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Không thể thêm website. Hãy kiểm tra xem địa chỉ có chính xác không và website có thể truy cập công khai không</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Không thể áp dụng siêu dữ liệu cho tất cả các mục. Vui lòng thử lại sau.</value>
   </data>

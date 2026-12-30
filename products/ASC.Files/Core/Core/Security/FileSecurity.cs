@@ -62,7 +62,8 @@ public class FileSecurity(
     AiAccessibility aiAccessibility,
     IServiceProvider serviceProvider,
     AiConfiguration aiConfiguration,
-    PrivateRoomsGate privateRoomsGate)
+    PrivateRoomsGate privateRoomsGate,
+    SubjectRecordsMemo listedRecords)
     : IFileSecurity
 {
     public readonly FileShare DefaultMyShare = FileShare.Restrict;
@@ -352,7 +353,8 @@ public class FileSecurity(
                     FilesSecurityActions.HistoryExport,
                     FilesSecurityActions.UseChat,
                     FilesSecurityActions.CanUseAi,
-                    FilesSecurityActions.CreateKnowledgeBase
+                    FilesSecurityActions.CreateKnowledgeBase,
+                    FilesSecurityActions.CreateWebsite
                 }
             }
     }.ToFrozenDictionary();
@@ -363,14 +365,7 @@ public class FileSecurity(
 
     private static readonly TagType[] _roomTagTypes = [TagType.Custom];
     private static readonly TagType[] _roomMarksOfTheAccount = [TagType.Pin, TagType.Favorite];
-
-    // The share records the listing of rooms has read for the subjects of the calling account. The DTO helper of that
-    // listing asks for the records of the account's subjects right after (GetUserRecordsAsync) and gets them from
-    // here, as the access checks of the request get the records of an entry from the cache above. They are kept with
-    // the portal and only while a request is served: a scope without one (a background task) reads them again.
-    private ListedRoomsRecords _listedRoomsRecords;
-
-    private sealed record ListedRoomsRecords(int TenantId, HashSet<Guid> Subjects, List<FileShareRecord<string>> Records);
+    private static readonly TagType[] _roomMarksHeldByTheAccount = [TagType.NewRoom];
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
     {
@@ -436,6 +431,15 @@ public class FileSecurity(
     public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
     {
         return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
+    }
+
+    /// <summary>
+    /// Whether the calling account may add a website to the Knowledge room: the Create right on the room, and web search
+    /// on for the portal, since the page of a website is read through it.
+    /// </summary>
+    public async Task<bool> CanCreateWebsiteAsync<T>(Folder<T> room)
+    {
+        return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateWebsite);
     }
 
     /// <summary>
@@ -1066,19 +1070,21 @@ public class FileSecurity(
 
         async Task<bool> CheckAccessAsync(Guid userId, FilesSecurityActions filesSecurityAction)
         {
-            var userSubjects = await GetUserSubjectsAsync(userId);
+            var userSubjects = await GetUserOrderedSubjectsAsync(userId);
             var userShares = new List<FileShareRecord<T>>();
             entry.Security = null;
 
             foreach (var subject in userSubjects)
             {
-                if (copyShares.TryGetValue(subject, out var value))
+                if (copyShares.TryGetValue(subject.Subject, out var value))
                 {
                     userShares.AddRange(value);
                 }
             }
 
-            return await CanAsync(entry, userId, filesSecurityAction, userShares, false);
+            // the records are only those of these subjects, so the links the user opened before cannot match one of them:
+            // without the subjects the check would ask the database for these links, for every user of the room
+            return await CanAsync(entry, userId, filesSecurityAction, new EntryShares<T>(userShares, userSubjects), false);
         }
     }
 
@@ -1242,7 +1248,7 @@ public class FileSecurity(
         };
     }
 
-    private async Task<bool> CanAsync<T>(FileEntry<T> entry, Guid userId, FilesSecurityActions action, IEnumerable<FileShareRecord<T>> shares = null, bool setEntryAccess = true)
+    private async Task<bool> CanAsync<T>(FileEntry<T> entry, Guid userId, FilesSecurityActions action, EntryShares<T> shares = null, bool setEntryAccess = true)
     {
         if (entry == null)
         {
@@ -1271,7 +1277,7 @@ public class FileSecurity(
         var parentFolders = await GetFileParentFolders(entry.ParentId);
         var cachedFileDao = daoFactory.GetCacheFileDao<T>();
 
-        var haveAccess = await FilterEntryAsync(entry, action, userId, new EntryShares<T>(shares), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
+        var haveAccess = await FilterEntryAsync(entry, action, userId, shares ?? new EntryShares<T>(shares: null), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
 
         if (!setEntryAccess)
         {
@@ -1380,6 +1386,16 @@ public class FileSecurity(
             }
 
             action = FilesSecurityActions.Read;
+        }
+
+        if (action == FilesSecurityActions.CreateWebsite)
+        {
+            if (folder is not { FolderType: FolderType.KnowledgeRoom } || !await aiAccessibility.IsWebSearchEnabledAsync())
+            {
+                return false;
+            }
+
+            action = FilesSecurityActions.Create;
         }
 
         if (file != null && action == FilesSecurityActions.FillForms && !file.IsPdf)
@@ -2056,7 +2072,7 @@ public class FileSecurity(
                         var userHasFullAccess = await HasFullAccessAsync(e, userId, isGuest, isRoom, isUser);
 
                         var shareRecord = await GetShareRecordAsync(room, userId, isDocSpaceAdmin, shares);
-                        var formShareRecord = await GetCurrentShareAsync(file, userId, isDocSpaceAdmin, await shares.GetAsync());
+                        var formShareRecord = await GetCurrentShareAsync(file, userId, isDocSpaceAdmin, shares);
 
                         var hasFullAccessToForm = userHasFullAccess || shareRecord is { Share: FileShare.ContentCreator or FileShare.RoomManager };
 
@@ -2309,7 +2325,7 @@ public class FileSecurity(
                 var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
                 if (e.RootFolderType != FolderType.RoomTemplates || userType == EmployeeType.RoomAdmin || userType == EmployeeType.DocSpaceAdmin)
                 {
-                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, await shares.GetAsync());
+                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, shares);
 
                     if (e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                         ace is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
@@ -2644,6 +2660,12 @@ public class FileSecurity(
 
                         if (e.Access is FileShare.ContentCreator)
                         {
+                            // a page of files has read its locks in one statement already (EntryStatusManager)
+                            if (file.LockRead)
+                            {
+                                return file.LockOwner == null || file.LockOwner == authContext.CurrentAccount.ID;
+                            }
+
                             var tagDao = daoFactory.GetTagDao<T>();
                             var tagLocked = await tagDao.GetTagsAsync(file.Id, FileEntryType.File, TagType.Locked).FirstOrDefaultAsync();
 
@@ -2936,10 +2958,20 @@ public class FileSecurity(
         }
     }
 
-    public async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares = null)
+    public Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares = null)
+    {
+        return GetCurrentShareAsync(entry, userId, isDocSpaceAdmin, shares, null);
+    }
+
+    private async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, EntryShares<T> shares)
+    {
+        return await GetCurrentShareAsync(entry, userId, isDocSpaceAdmin, await shares.GetAsync(), shares.Subjects);
+    }
+
+    private async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares, List<OrderedSubject> knownSubjects)
     {
         FileShareRecord<T> ace;
-        var orderedSubjects = await GetOrderedSubjectsForEntryAsync(entry, userId, isDocSpaceAdmin);
+        var orderedSubjects = await GetOrderedSubjectsForEntryAsync(entry, userId, isDocSpaceAdmin, knownSubjects);
         if (orderedSubjects == null)
         {
             return null;
@@ -3002,6 +3034,27 @@ public class FileSecurity(
         await securityDao.SetShareAsync(r);
     }
 
+    /// <summary>
+    /// The share records of <paramref name="subjects"/>, the subjects of the calling account with or without the links
+    /// available to it. A listing of rooms and the listing of what is shared with the account read them, the DTO
+    /// helper of a rooms listing asks for them right after (<see cref="GetUserRecordsAsync"/>), and a start page makes
+    /// several such listings for one account: while a request is served, they come from the read one of its
+    /// listings has made when that read covers the subjects (<see cref="SubjectRecordsMemo"/>).
+    /// </summary>
+    private Task<List<FileShareRecord<string>>> GetListedRecordsAsync(HashSet<Guid> subjects)
+    {
+        _readListedRecords ??= ReadListedRecordsAsync;
+
+        return listedRecords.GetAsync(tenantManager.GetCurrentTenantId(), subjects, _readListedRecords);
+    }
+
+    private Func<HashSet<Guid>, Task<List<FileShareRecord<string>>>> _readListedRecords;
+
+    private async Task<List<FileShareRecord<string>>> ReadListedRecordsAsync(HashSet<Guid> subjects)
+    {
+        return await daoFactory.GetSecurityDao<string>().GetSharesAsync(subjects).ToListAsync();
+    }
+
     public async Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync<T>(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         return await daoFactory.GetSecurityDao<T>().GetSharesAsync(entry, subjects, includeAiProjectAccess);
@@ -3030,12 +3083,16 @@ public class FileSecurity(
     public async IAsyncEnumerable<FileEntry> GetSharesForMeAsync(FilterType filterType, bool subjectGroup, Guid subjectID, Guid sharedBy, string searchText = "", string[] extension = null, bool searchInContent = false, bool withSubfolders = false,
         MetadataFilter metadataFilter = null)
     {
-        var securityDao = daoFactory.GetSecurityDao<string>();
         var orderedSubjects = await GetUserOrderedSubjectsAsync(authContext.CurrentAccount.ID, true);
         List<FileShareRecord<int>> recordsInternal = [];
         List<FileShareRecord<string>> recordsThirdParty = [];
 
-        await foreach (var r in securityDao.GetSharesAsync(orderedSubjects.Select(s => s.Subject), sharedBy))
+        // without a sharer to select by, these are the records the listings of rooms read for the same subjects
+        var records = sharedBy == Guid.Empty
+            ? await GetListedRecordsAsync(orderedSubjects.Select(s => s.Subject).ToHashSet())
+            : await daoFactory.GetSecurityDao<string>().GetSharesAsync(orderedSubjects.Select(s => s.Subject), sharedBy).ToListAsync();
+
+        foreach (var r in records)
         {
             if (int.TryParse(r.EntryId, out _))
             {
@@ -3105,11 +3162,7 @@ public class FileSecurity(
         }
 
         var currentUserSubjects = currentUserOrderedSubjects.Select(x => x.Subject).ToHashSet();
-        var currentUsersAllRecords = await securityDao.GetSharesAsync(currentUserSubjects).ToListAsync();
-
-        _listedRoomsRecords = httpContextAccessor?.HttpContext != null
-            ? new ListedRoomsRecords(tenantManager.GetCurrentTenantId(), currentUserSubjects, currentUsersAllRecords)
-            : null;
+        var currentUsersAllRecords = await GetListedRecordsAsync(currentUserSubjects);
 
         var currentUsersRecords = currentUsersAllRecords.Where(x => x.EntryType == FileEntryType.Folder).ToList();
 
@@ -3499,10 +3552,10 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Sets the marks of the rooms of a page for a list read with <c>marksOfThePageLater</c>: the tags, the pins and
-    /// the favorite marks of the internal rooms the page holds, and the favorite mark of the listed folder, by the
-    /// read a whole list gets them with; and the share flags of those rooms, which such a list reads without
-    /// (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>).
+    /// Sets the marks of the rooms of a page for a list read with <c>marksOfThePageLater</c>: the tags, the pins, the
+    /// new-room marks and the favorite marks of the internal rooms the page holds, and the favorite mark of the listed
+    /// folder, by the read a whole list gets them with; and the share flags of those rooms, which such a list reads
+    /// without (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>).
     /// </summary>
     public Task SetRoomMarksOfThePageAsync(IEnumerable<FileEntry> page, Folder<int> listedFolder)
     {
@@ -3536,9 +3589,9 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Sets the tags of the rooms and the pins and favorite marks the calling account put on them, with one read of the
-    /// tag DAO for the list. The same read answers the favorite mark of the listed folder, when there is a room to
-    /// read for; without one the folder is left for the caller that shows it.
+    /// Sets the tags of the rooms, the pins and favorite marks the calling account put on them and the new-room marks
+    /// it holds, with one read of the tag DAO for the list. The same read answers the favorite mark of the listed
+    /// folder, when there is a room to read for; without one the folder is left for the caller that shows it.
     /// </summary>
     private async Task SetTagsAndPinAsync<T>(List<Folder<T>> entries, Folder<T> listedFolder = null)
     {
@@ -3551,11 +3604,12 @@ public class FileSecurity(
         var account = authContext.CurrentAccount.ID;
         var withListedFolder = listedFolder != null && listedFolder.NeedsFavoriteCheck(account);
 
-        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, false, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
+        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, _roomMarksHeldByTheAccount, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
 
         var tags = marks.Where(t => t.Type == TagType.Custom).ToLookup(t => (T)t.EntryId);
         var pinned = marks.Where(t => t.Type == TagType.Pin).Select(t => (T)t.EntryId).ToHashSet();
         var favorites = marks.Where(t => t.Type == TagType.Favorite).Select(t => (T)t.EntryId).ToHashSet();
+        var newRooms = marks.Where(t => t.Type == TagType.NewRoom).Select(t => (T)t.EntryId).ToHashSet();
 
         foreach (var room in entries)
         {
@@ -3564,6 +3618,13 @@ public class FileSecurity(
             if (pinned.Contains(room.Id))
             {
                 room.Pinned = true;
+            }
+
+            // The mark is reported only while its account holds the room: a change of a portal group ends that without
+            // touching the room or the mark, and a DocSpace admin goes on listing the room
+            if (newRooms.Contains(room.Id) && room.CreateBy != account && IsInvitation(room.ShareRecord))
+            {
+                room.NewRoom = true;
             }
 
             // The favorite mark the account put on the room comes with its pin, by the same rule: the account made
@@ -3588,6 +3649,22 @@ public class FileSecurity(
                 listedFolder.IsFavorite = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the calling account holds the room by an invitation of its own or of a group of it. The owner of the
+    /// room, a DocSpace admin who only sees it and a visitor through an external link do not.
+    /// </summary>
+    public async Task<bool> IsInvitedToRoomAsync<T>(Folder<T> room)
+    {
+        var account = authContext.CurrentAccount.ID;
+
+        return room.CreateBy != account && await GetPureSharesAsync(room, await GetUserSubjectsAsync(account)).AnyAsync(IsInvitation);
+    }
+
+    private static bool IsInvitation<T>(FileShareRecord<T> record)
+    {
+        return record is { IsLink: false, Share: not FileShare.None };
     }
 
     private async IAsyncEnumerable<FileEntry> GetSharesForMeAsync<T>(
@@ -3718,9 +3795,8 @@ public class FileSecurity(
         {
             var entryType = failedEntry.FileEntryType;
 
+            // the record is only named for the delete, never changed: the callers of the request share it
             var failedRecord = records.First(x => x.EntryId.Equals(failedEntry.Id) && x.EntryType == entryType);
-
-            failedRecord.Share = FileShare.None;
 
             failedRecords.Add(failedRecord);
         }
@@ -3920,11 +3996,16 @@ public class FileSecurity(
         return await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks);
     }
 
-    private Task<List<OrderedSubject>> GetOrderedSubjectsForEntryAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin)
+    private Task<List<OrderedSubject>> GetOrderedSubjectsForEntryAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, List<OrderedSubject> knownSubjects = null)
     {
         if (entry is Folder<T> { FolderType: FolderType.VirtualRooms or FolderType.Archive })
         {
             return Task.FromResult<List<OrderedSubject>>(null);
+        }
+
+        if (knownSubjects != null)
+        {
+            return Task.FromResult(knownSubjects);
         }
 
         var includeAvailableLinks = entry switch
@@ -3955,20 +4036,12 @@ public class FileSecurity(
 
         // The listing of rooms reads the records of these subjects and, for an account that is not an administrator,
         // of the links available to it as well: the records of these subjects are among the ones it has read.
-        var listed = _listedRoomsRecords;
-        if (listed != null &&
-            httpContextAccessor?.HttpContext != null &&
-            listed.TenantId == tenantManager.GetCurrentTenantId() &&
-            currentUserSubjects.TrueForAll(listed.Subjects.Contains))
+        var listed = listedRecords.Find(tenantManager.GetCurrentTenantId(), currentUserSubjects);
+        if (listed != null)
         {
-            var subjects = currentUserSubjects.ToHashSet();
-
-            foreach (var record in listed.Records)
+            foreach (var record in await listed)
             {
-                if (subjects.Contains(record.Subject))
-                {
-                    yield return record;
-                }
+                yield return record;
             }
 
             yield break;
@@ -4425,7 +4498,7 @@ public class FileSecurity(
 
         if (!cachedRecords.TryGetValue(cacheKey, out var record))
         {
-            record = await GetCurrentShareAsync(room, userId, isDocSpaceAdmin, await shares.GetAsync());
+            record = await GetCurrentShareAsync(room, userId, isDocSpaceAdmin, shares);
             cachedRecords.TryAdd(cacheKey, record);
         }
 
@@ -4437,9 +4510,15 @@ public class FileSecurity(
         private readonly Func<Task<IEnumerable<FileShareRecord<T>>>> _load;
         private Task<IEnumerable<FileShareRecord<T>>> _shares;
 
-        public EntryShares(IEnumerable<FileShareRecord<T>> shares)
+        /// <summary>
+        /// The subjects the records were picked by, when the caller has already worked them out; null otherwise.
+        /// </summary>
+        public List<OrderedSubject> Subjects { get; }
+
+        public EntryShares(IEnumerable<FileShareRecord<T>> shares, List<OrderedSubject> subjects = null)
         {
             _shares = Task.FromResult(shares);
+            Subjects = subjects;
         }
 
         public EntryShares(Func<Task<IEnumerable<FileShareRecord<T>>>> load)
@@ -4600,6 +4679,9 @@ public class FileSecurity(
         HistoryExport,
 
         [Description("Create knowledge base")]
-        CreateKnowledgeBase
+        CreateKnowledgeBase,
+
+        [Description("Create website")]
+        CreateWebsite
     }
 }

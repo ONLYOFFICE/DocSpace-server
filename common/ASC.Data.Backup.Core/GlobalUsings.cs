@@ -83,6 +83,7 @@ global using ASC.Data.Storage.DiscStorage;
 global using ASC.Data.Storage.S3;
 global using ASC.EventBus.Events;
 global using ASC.Files.Core;
+global using ASC.Files.Core.EF;
 global using ASC.Files.Core.Resources;
 global using ASC.MessagingSystem.Core;
 global using ASC.Notify.Cron;
@@ -107,11 +108,12 @@ global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Logging;
 
-global using MySql.Data.MySqlClient;
-
 global using Polly;
 global using Polly.Retry;
 
 global using ProtoBuf;
 
 global using ZiggyCreatures.Caching.Fusion;
+
+global using JsonTextWriter = Newtonsoft.Json.JsonTextWriter;
+global using NewtonsoftSerializer = Newtonsoft.Json.JsonSerializer;

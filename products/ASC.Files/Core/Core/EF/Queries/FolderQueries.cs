@@ -378,6 +378,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<int> FoldersTrashedOneByOneAsync(int tenantId, IEnumerable<int> folderIds)
+    {
+        return FolderQueries.FoldersTrashedOneByOneAsync(this, tenantId, folderIds);
+    }
+
+    [PreCompileQuery]
     public Task<long> FillingFormsRoomsCounterSumAsync(int tenantId, int parentId)
     {
         return FolderQueries.FillingFormsRoomsCounterSumAsync(this, tenantId, parentId);
@@ -1148,6 +1154,23 @@ static file class FolderQueries
                     .Any(f => f.TenantId == tenantId
                         && f.FolderType == FolderType.FillingFormsRoom
                         && ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == f.ParentId && p.FolderType == FolderType.VirtualRooms)));
+
+    // Of the given folders, those whose files go to the trash one at a time: the knowledge folder of an agent, and a
+    // folder of a form filling room of the Rooms section (the room itself included).
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<int>> FoldersTrashedOneByOneAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> folderIds) =>
+                ctx.Folders
+                    .AsNoTracking()
+                    .Where(r => r.TenantId == tenantId && folderIds.Contains(r.Id))
+                    .Where(r => r.FolderType == FolderType.Knowledge
+                        || ctx.Tree
+                            .Where(t => t.FolderId == r.Id)
+                            .Join(ctx.Folders, t => t.ParentId, f => f.Id, (t, f) => f)
+                            .Any(f => f.TenantId == tenantId
+                                && f.FolderType == FolderType.FillingFormsRoom
+                                && ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == f.ParentId && p.FolderType == FolderType.VirtualRooms)))
+                    .Select(r => r.Id));
 
     public static readonly Func<FilesDbContext, int, int, Task<long>> FillingFormsRoomsCounterSumAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

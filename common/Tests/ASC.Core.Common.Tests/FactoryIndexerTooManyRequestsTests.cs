@@ -45,23 +45,23 @@ public class FactoryIndexerTooManyRequestsTests
     private const string Written = """{"_index":"probe","_id":"5","_version":1,"result":"updated","_shards":{"total":1,"successful":1,"failed":0}}""";
 
     // The writes of FactoryIndexer except the one of a list, by the name the theories pass.
-    private static readonly Dictionary<string, Func<ProbeIndexer, Task>> _writes = new()
+    private static readonly Dictionary<string, Func<FactoryIndexerProbe.ItemIndexer, Task>> _writes = new()
     {
-        ["index"] = indexer => indexer.IndexAsync(new ProbeItem()),
-        ["index with a result"] = indexer => indexer.Index(new ProbeItem()),
-        ["update of fields"] = indexer => indexer.UpdateAsync(new ProbeItem(), true, item => item.Title),
-        ["update of a list"] = indexer => indexer.UpdateAsync(new ProbeItem(), ASC.ElasticSearch.UpdateAction.Replace, item => item.Folders),
-        ["update by a query"] = indexer => indexer.UpdateAsync(new ProbeItem(), selector => selector, true, item => item.Title),
+        ["index"] = indexer => indexer.IndexAsync(new FactoryIndexerProbe.Item()),
+        ["index with a result"] = indexer => indexer.Index(new FactoryIndexerProbe.Item()),
+        ["update of fields"] = indexer => indexer.UpdateAsync(new FactoryIndexerProbe.Item(), true, item => item.Title),
+        ["update of a list"] = indexer => indexer.UpdateAsync(new FactoryIndexerProbe.Item(), ASC.ElasticSearch.UpdateAction.Replace, item => item.Folders),
+        ["update by a query"] = indexer => indexer.UpdateAsync(new FactoryIndexerProbe.Item(), selector => selector, true, item => item.Title),
         ["delete by a query"] = indexer => indexer.DeleteAsync(selector => selector),
         ["delete of a portal"] = indexer => indexer.DeleteAsync(tenantId: 1)
     };
 
     // The writes by id take the retry; the ones by a query have no parameter for it.
-    private static readonly Dictionary<string, Func<ProbeIndexer, ASC.ElasticSearch.TooManyRequestsRetry, Task>> _writesWithRetry = new()
+    private static readonly Dictionary<string, Func<FactoryIndexerProbe.ItemIndexer, ASC.ElasticSearch.TooManyRequestsRetry, Task>> _writesWithRetry = new()
     {
-        ["index"] = (indexer, retry) => indexer.IndexAsync(new ProbeItem(), true, retry),
-        ["update of fields"] = (indexer, retry) => indexer.UpdateAsync(new ProbeItem(), true, retry, item => item.Title),
-        ["update of a list"] = (indexer, retry) => indexer.UpdateAsync(new ProbeItem(), ASC.ElasticSearch.UpdateAction.Replace, item => item.Folders, true, retry)
+        ["index"] = (indexer, retry) => indexer.IndexAsync(new FactoryIndexerProbe.Item(), true, retry),
+        ["update of fields"] = (indexer, retry) => indexer.UpdateAsync(new FactoryIndexerProbe.Item(), true, retry, item => item.Title),
+        ["update of a list"] = (indexer, retry) => indexer.UpdateAsync(new FactoryIndexerProbe.Item(), ASC.ElasticSearch.UpdateAction.Replace, item => item.Folders, true, retry)
     };
 
     public static TheoryData<string> Writes => [.. _writes.Keys];
@@ -98,7 +98,7 @@ public class FactoryIndexerTooManyRequestsTests
         // the preparation of a file reads it from the storage and encodes it
         using var stand = new Stand(429, 429, 200);
 
-        await stand.Indexer.IndexAsync(new ProbeItem(), true, Retry([]));
+        await stand.Indexer.IndexAsync(new FactoryIndexerProbe.Item(), true, Retry([]));
 
         stand.Writes.Should().HaveCount(3);
         stand.Prepared.Should().Be(1);
@@ -122,116 +122,32 @@ public class FactoryIndexerTooManyRequestsTests
 
     private sealed class Stand : IDisposable
     {
-        private readonly HttpStub _openSearch;
-        private readonly ServiceProvider _services;
-        private readonly ProbeBaseIndexer _baseIndexer;
+        private readonly FactoryIndexerProbe _probe;
         private readonly ConcurrentQueue<string> _writes = new();
 
         /// <param name="statuses">The answers to the writes in turn, the last one for the writes after it.</param>
         public Stand(params int[] statuses)
         {
-            _openSearch = HttpStub.AtRoot(request =>
+            _probe = new FactoryIndexerProbe(request =>
             {
-                if (request.Method == HttpMethod.Head || !request.Path.StartsWith("/probe/", StringComparison.Ordinal))
-                {
-                    return StubResponse.Json(HttpStatusCode.OK, """{"acknowledged":true}""");
-                }
-
                 _writes.Enqueue(request.Path);
                 var status = statuses[Math.Min(_writes.Count, statuses.Length) - 1];
 
                 return StubResponse.Json((HttpStatusCode)status, status == 200 ? Written : TooManyRequests);
             });
-
-            var services = new ServiceCollection();
-            services.AddTransient<ProbeItem>();
-            services.AddFusionCache("memory");
-            _services = services.BuildServiceProvider();
-
-            var url = new Uri(_openSearch.Url);
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:0:name"] = "default",
-                    ["elastic:Scheme"] = url.Scheme,
-                    ["elastic:Host"] = url.Host,
-                    ["elastic:Port"] = url.Port.ToString(CultureInfo.InvariantCulture)
-                })
-                .Build();
-            var settings = new ElasticSettings(new ConfigurationExtension(configuration));
-            var client = new ElasticClient(NullLogger<ElasticClient>.Instance, settings);
-
-            var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
-            tenantManager.SetCurrentTenant(new Tenant { Id = 1 });
-
-            _baseIndexer = new ProbeBaseIndexer(client, tenantManager, new ASC.ElasticSearch.BaseIndexerHelper(new MemoryCacheNotify<ASC.ElasticSearch.ClearIndexAction>()), settings, _services);
-
-            Indexer = new ProbeIndexer(
-                tenantManager,
-                new ASC.ElasticSearch.FactoryIndexer(
-                    client,
-                    NullLoggerFactory.Instance,
-                    _services.GetRequiredService<IFusionCacheProvider>()),
-                _baseIndexer,
-                _services);
         }
 
-        public ProbeIndexer Indexer { get; }
+        public FactoryIndexerProbe.ItemIndexer Indexer => _probe.Indexer;
 
         /// <summary>The paths of the writes that arrived.</summary>
         public IReadOnlyCollection<string> Writes => _writes;
 
         /// <summary>How many times an entry was prepared for the index.</summary>
-        public int Prepared => _baseIndexer.Prepared;
+        public int Prepared => _probe.Prepared;
 
         public void Dispose()
         {
-            _openSearch.Dispose();
-            _services.Dispose();
+            _probe.Dispose();
         }
     }
-
-    public sealed class ProbeItem : ASC.ElasticSearch.ISearchItem
-    {
-        public int Id { get; set; } = 5;
-
-        public int TenantId { get; set; } = 1;
-
-        public string Title { get; set; } = "title";
-
-        public List<int> Folders { get; set; } = [7];
-
-        [OpenSearch.Client.Ignore]
-        public string IndexName => "probe";
-
-        public System.Linq.Expressions.Expression<Func<ASC.ElasticSearch.ISearchItem, object[]>> GetSearchContentFields(ASC.ElasticSearch.Core.SearchSettingsHelper searchSettings)
-        {
-            return item => new object[] { ((ProbeItem)item).Title };
-        }
-    }
-
-    private sealed class ProbeBaseIndexer(
-        ElasticClient client,
-        TenantManager tenantManager,
-        ASC.ElasticSearch.BaseIndexerHelper helper,
-        ElasticSettings settings,
-        IServiceProvider services)
-        : ASC.ElasticSearch.BaseIndexer<ProbeItem>(client, NullLogger<ProbeBaseIndexer>.Instance, null!, tenantManager, helper, settings, services)
-    {
-        public int Prepared { get; private set; }
-
-        protected override Task<bool> BeforeIndexAsync(ProbeItem data)
-        {
-            Prepared++;
-
-            return base.BeforeIndexAsync(data);
-        }
-    }
-
-    private sealed class ProbeIndexer(
-        TenantManager tenantManager,
-        ASC.ElasticSearch.FactoryIndexer factoryIndexer,
-        ProbeBaseIndexer baseIndexer,
-        IServiceProvider services)
-        : ASC.ElasticSearch.FactoryIndexer<ProbeItem>(NullLoggerFactory.Instance, tenantManager, null!, factoryIndexer, baseIndexer, services);
 }

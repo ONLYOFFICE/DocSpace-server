@@ -128,6 +128,7 @@ public class MoveBatchBugTests(
     /// to do with it - and the file that blocks it is not in the selection at all.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "84725")]
     public async Task MoveBatch_FolderHoldingFileOpenInEditor_DoesNotCancelTheMoveOfTheWholeSelection()
     {
@@ -150,7 +151,7 @@ public class MoveBatchBugTests(
             var moved = (await _filesOperationsApi.MoveBatchItemsAsync(
                 BuildRequest(dest.Id, folderIds: [withOpenFile.Id, untouched.Id]),
                 TestContext.Current.CancellationToken)).Response;
-            await WaitLongOperation(moved.FirstOrDefault()?.Id);
+            await WaitLongOperation(StartedOperation(moved)?.Id);
         }
         catch (ApiException)
         {

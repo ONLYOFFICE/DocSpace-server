@@ -764,7 +764,8 @@ public abstract class Migrator(
 
                 try
                 {
-                    await FileStorageService.SetAceObjectAsync(aceCollection, false);
+                    // An import carries over access the accounts already had, so it leaves their rooms without the new-room mark
+                    await FileStorageService.SetAceObjectAsync(aceCollection, false, markAsNew: false);
                 }
                 catch (InvalidOperationException)
                 {
@@ -785,7 +786,7 @@ public abstract class Migrator(
                         ace.Access = availableShareRights
                             .LastOrDefault(s => s is not (Files.Core.Security.FileShare.None or Files.Core.Security.FileShare.Restrict));
 
-                        await FileStorageService.SetAceObjectAsync(aceCollection, false);
+                        await FileStorageService.SetAceObjectAsync(aceCollection, false, markAsNew: false);
                     }
                     else
                     {

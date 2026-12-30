@@ -68,7 +68,7 @@ public abstract class DuplicateTestBase(
     protected async Task DuplicateAndWait(DuplicateRequestDto request)
     {
         var result = await _filesOperationsApi.DuplicateBatchItemsAsync(request, TestContext.Current.CancellationToken);
-        var operationId = result.Response.FirstOrDefault()?.Id;
+        var operationId = StartedOperation(result.Response)?.Id;
         await WaitLongOperation(operationId);
     }
 

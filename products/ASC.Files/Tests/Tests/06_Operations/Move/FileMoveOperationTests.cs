@@ -109,11 +109,11 @@ public class FileMoveOperationTests(
 
         // Assert
         results.Should().ContainSingle();
-        results[0].Operation.Should().Be(FileOperationType.Move);
+        StartedOperation(results)!.Operation.Should().Be(FileOperationType.Move);
 
         if (results.Any(r => !r.Finished))
         {
-            results = await WaitLongOperation(results[0].Id);
+            results = await WaitLongOperation(StartedOperation(results)!.Id);
         }
 
         results.Should().NotContain(x => !string.IsNullOrEmpty(x.Error));
