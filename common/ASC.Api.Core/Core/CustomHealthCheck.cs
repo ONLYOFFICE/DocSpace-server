@@ -67,9 +67,9 @@ public static class CustomHealthCheck
 
             if (redisConfiguration != null && redisEnabled)
             {
-                // the connection is taken from RedisPersistentConnection on every run, not captured at registration
+                // the connection is taken from RedisPersistentConnection inside every run, not captured at registration
                 hcBuilder.Add(new HealthCheckRegistration("redis",
-                    x => new RedisHealthCheck(x.GetRequiredService<RedisPersistentConnection>().GetConnection()),
+                    x => new RedisHealthCheck(() => x.GetRequiredService<RedisPersistentConnection>().GetConnection()),
                     failureStatus: null,
                     tags: ["redis", "services"],
                     timeout: new TimeSpan(0, 0, 15)));

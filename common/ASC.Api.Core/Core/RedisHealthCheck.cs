@@ -40,12 +40,29 @@ namespace ASC.Api.Core.Core;
 /// taken into service. A cluster that cannot serve its slots is caught by a keyed read instead of cluster_state,
 /// which also needs CLUSTER INFO.
 /// </summary>
-public class RedisHealthCheck(IConnectionMultiplexer connection) : IHealthCheck
+public class RedisHealthCheck : IHealthCheck
 {
+    private readonly Func<IConnectionMultiplexer> _connectionFactory;
+
+    public RedisHealthCheck(IConnectionMultiplexer connection)
+    {
+        _connectionFactory = () => connection;
+    }
+
+    /// <summary>
+    /// The connection is asked for inside the check, so a connection that cannot be had (Redis was down at start and
+    /// none was registered) gives the failure status, not an exception, as with AspNetCore.HealthChecks.Redis before.
+    /// </summary>
+    public RedisHealthCheck(Func<IConnectionMultiplexer> connectionFactory)
+    {
+        _connectionFactory = connectionFactory;
+    }
+
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         try
         {
+            var connection = _connectionFactory();
             var database = connection.GetDatabase();
             await database.PingAsync();
 
