@@ -197,6 +197,8 @@ Official API SDKs are available as submodules for multiple languages:
 - Python, Java, Kotlin, Swift, PHP, TypeScript, C#
 - Postman collections for API exploration
 
+The Rust SDK has no repository and no submodule yet. The `Rust` command of `common/Tools/ASC.Api.Documentation` generates it into `sdk/docspace-api-sdk-rust`.
+
 ## Getting Started
 
 > **Note:** This is a **development/testing environment**, not suitable for production use.

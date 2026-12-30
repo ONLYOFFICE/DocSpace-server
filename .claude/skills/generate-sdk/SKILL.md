@@ -15,7 +15,7 @@ The skill does exactly three things, and nothing else:
 Step 1 without step 2 leaves no documents to generate from, so the two are never split: the build of
 the service projects is what writes the documents back. Stage B alone is fine when the API surface has
 not changed. Measured on a warm machine (16 GB, .NET 10 / Maven 3.9 / generator 7.24): stage A
-**~4 min**; stage B **~35–48 s for one language, ~70–95 s for two, ~2 min 30 s for all eleven**. The
+**~4 min**; stage B **~35–48 s for one language, ~70–95 s for two, ~2 min 30 s for eleven**. The
 per-language cost collapses in a batch because the `mvn clean package` and the joiner run are paid
 once per invocation, not once per language. Run both stages in the background rather than blocking
 on them.
@@ -67,7 +67,7 @@ on them.
 1. **Languages** — take them from the user's request. If it does not name any, ask
    (`AskUserQuestion`, multiSelect) out of the commands registered in `Program.cs`: `CSharp`,
    `Python`, `PostmanCollection`, `TypeScript`, `Java`, `Kotlin`, `Php`, `Swift6`, `Go`, `Ruby`,
-   `Markdown` — plus an "all" option. Names are case-sensitive. `Markdown` is not an SDK: it renders
+   `Rust`, `Markdown` — plus an "all" option. Names are case-sensitive. `Markdown` is not an SDK: it renders
    the API reference into `sdk/docspace-api-spec`. It is a normal stage-B command like the others —
    the build no longer runs it, so it has to be asked for explicitly whenever the reference needs
    refreshing. Pass through any extra parameters the user gives.
@@ -257,11 +257,11 @@ Exit code 0 means clean. On mismatches rerun with `--apply`: it does `git mv` to
 leaving the renames staged in the submodule. A `CONFLICT` line (exit 2) means the two signals disagree
 about one file — do not guess, report it.
 
-A directory that is not a repository root (`Go`/`Ruby` before they get a submodule) is skipped: an
+A directory that is not a repository root (`Rust` before it gets a submodule) is skipped: an
 untracked directory has no stale tracked name to fix.
 
 The check does not cover modules whose file names are derived and lower-cased (`Python`, `Go`,
-`Ruby`, `TypeScript` sources) — a case-only rename cannot leave them stale, only their `docs/*.md`,
+`Ruby`, `Rust`, `TypeScript` sources) — a case-only rename cannot leave them stale, only their `docs/*.md`,
 which the link check does cover.
 
 ## Prerequisites
@@ -294,9 +294,10 @@ git -C <resolved sdk output dir> status --short
 The check is not ceremony. `git -C` on a directory that is **not** a repo root walks up and answers
 for the enclosing repository instead, so `status --short` returns this repo's changes with
 `../..`-prefixed paths — a plausible-looking report about the wrong thing. Not every language has a
-submodule: `Go` and `Ruby` are generated into `sdk/` directories that no submodule occupies, so
-generating them (or `all`) leaves plain untracked directories in this repo, and only the
-`rev-parse` check distinguishes that case from a submodule with no changes.
+submodule: `Rust` is generated into an `sdk/` directory that no submodule occupies, so
+generating it (or `all`) leaves a plain untracked directory in this repo, and only the
+`rev-parse` check distinguishes that case from a submodule with no changes. Do not commit that
+directory here.
 
 A directory that is a submodule has to be reviewed and committed inside it, after which the submodule
 pointer is bumped here.
