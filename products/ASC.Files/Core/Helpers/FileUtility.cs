@@ -371,7 +371,8 @@ public class FileUtility(
 
     public async Task<IDictionary<Accessibility, bool>> GetAccessibility<T>(File<T> file)
     {
-        var fileName = file.Title;
+        var ext = GetFileExtension(file.Title);
+        var webEdit = HasExtension(ExtsWebEdited, ext);
 
         var result = new Dictionary<Accessibility, bool>();
 
@@ -379,16 +380,16 @@ public class FileUtility(
         {
             var val = r switch
             {
-                Accessibility.ImageView => CanImageView(fileName),
-                Accessibility.MediaView => CanMediaView(fileName),
-                Accessibility.WebView => GetWebViewAccessibility(fileName),
-                Accessibility.WebEdit => CanWebEdit(fileName),
-                Accessibility.WebReview => CanWebReview(fileName),
-                Accessibility.WebCustomFilterEditing => CanWebCustomFilterEditing(fileName),
-                Accessibility.WebRestrictedEditing => CanWebRestrictedEditing(fileName),
-                Accessibility.WebComment => CanWebComment(fileName),
+                Accessibility.ImageView => HasExtension(ExtsImagePreviewed, ext),
+                Accessibility.MediaView => HasExtension(ExtsMediaPreviewed, ext),
+                Accessibility.WebView => IsWebViewed(ext),
+                Accessibility.WebEdit => webEdit,
+                Accessibility.WebReview => webEdit && HasExtension(ExtsWebReviewed, ext),
+                Accessibility.WebCustomFilterEditing => webEdit && HasExtension(ExtsWebCustomFilterEditing, ext),
+                Accessibility.WebRestrictedEditing => HasExtension(ExtsWebRestrictedEditing, ext),
+                Accessibility.WebComment => webEdit && HasExtension(ExtsWebCommented, ext),
                 Accessibility.CanConvert => await CanConvert(file),
-                Accessibility.MustConvert => MustConvert(fileName),
+                Accessibility.MustConvert => HasExtension(ExtsMustConvert, ext),
                 _ => false
             };
 
@@ -400,56 +401,65 @@ public class FileUtility(
 
     public bool CanImageView(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsImagePreviewed.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsImagePreviewed, GetFileExtension(fileName));
     }
 
     public bool CanMediaView(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsMediaPreviewed.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsMediaPreviewed, GetFileExtension(fileName));
     }
 
     public bool GetWebViewAccessibility(string fileName)
     {
-        var ext = GetFileExtension(fileName).ToLower();
-        return !ext.Equals(".pdf") && ExtsWebPreviewed.Contains(ext);
+        return IsWebViewed(GetFileExtension(fileName));
+    }
+
+    private bool IsWebViewed(string ext)
+    {
+        return ext != ".pdf" && ExtsWebPreviewed.Contains(ext);
+    }
+
+    private static bool HasExtension(List<string> extensions, string ext)
+    {
+        foreach (var extension in extensions)
+        {
+            if (extension.Equals(ext, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public bool CanWebView(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsWebPreviewed.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsWebPreviewed, GetFileExtension(fileName));
     }
 
     public bool CanWebEdit(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsWebEdited.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsWebEdited, GetFileExtension(fileName));
     }
 
     public bool CanWebReview(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsWebReviewed.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase)) && CanWebEdit(fileName);
+        return HasExtension(ExtsWebReviewed, GetFileExtension(fileName)) && CanWebEdit(fileName);
     }
 
     public bool CanWebCustomFilterEditing(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsWebCustomFilterEditing.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase)) && CanWebEdit(fileName);
+        return HasExtension(ExtsWebCustomFilterEditing, GetFileExtension(fileName)) && CanWebEdit(fileName);
     }
 
     public bool CanWebRestrictedEditing(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsWebRestrictedEditing.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsWebRestrictedEditing, GetFileExtension(fileName));
     }
 
     public bool CanWebComment(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsWebCommented.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase)) && CanWebEdit(fileName);
+        return HasExtension(ExtsWebCommented, GetFileExtension(fileName)) && CanWebEdit(fileName);
     }
 
     public async Task<bool> CanConvert<T>(File<T> file)
@@ -473,14 +483,12 @@ public class FileUtility(
 
     public bool MustConvert(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsMustConvert.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsMustConvert, GetFileExtension(fileName));
     }
 
     public bool CanIndex(string fileName)
     {
-        var ext = GetFileExtension(fileName);
-        return ExtsIndexing.Exists(r => r.Equals(ext, StringComparison.OrdinalIgnoreCase));
+        return HasExtension(ExtsIndexing, GetFileExtension(fileName));
     }
 
     #endregion
@@ -531,7 +539,7 @@ public class FileUtility(
     {
         get
         {
-            if (string.IsNullOrEmpty(filesLinkUtility.DocServiceApiUrl))
+            if (!filesLinkUtility.HasDocServiceApi)
             {
                 return [];
             }
@@ -544,7 +552,7 @@ public class FileUtility(
     {
         get
         {
-            if (string.IsNullOrEmpty(filesLinkUtility.DocServiceApiUrl))
+            if (!filesLinkUtility.HasDocServiceApi)
             {
                 return [];
             }
@@ -559,7 +567,7 @@ public class FileUtility(
     {
         get
         {
-            if (string.IsNullOrEmpty(filesLinkUtility.DocServiceApiUrl))
+            if (!filesLinkUtility.HasDocServiceApi)
             {
                 return [];
             }
@@ -572,7 +580,7 @@ public class FileUtility(
     {
         get
         {
-            if (string.IsNullOrEmpty(filesLinkUtility.DocServiceApiUrl))
+            if (!filesLinkUtility.HasDocServiceApi)
             {
                 return [];
             }
@@ -585,7 +593,7 @@ public class FileUtility(
     {
         get
         {
-            if (string.IsNullOrEmpty(filesLinkUtility.DocServiceApiUrl))
+            if (!filesLinkUtility.HasDocServiceApi)
             {
                 return [];
             }
@@ -598,7 +606,7 @@ public class FileUtility(
     {
         get
         {
-            if (string.IsNullOrEmpty(filesLinkUtility.DocServiceApiUrl))
+            if (!filesLinkUtility.HasDocServiceApi)
             {
                 return [];
             }

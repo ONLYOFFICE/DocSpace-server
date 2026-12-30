@@ -35,10 +35,15 @@ namespace ASC.Files.Core.EF;
 
 public partial class FilesDbContext
 {
+    /// <summary>
+    /// The "new" marks a subject has on the watched folders, on what lies in them and, for the first of them, on its files;
+    /// with <paramref name="deepSearch"/> at any depth of every watched folder. The search starts from the marks: a section
+    /// can hold every room of the portal, an account has marks on a few of them.
+    /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<TagLinkData> NewTagsForFilesAsync(int tenantId, Guid subject, IEnumerable<string> where)
+    public IAsyncEnumerable<TagLinkData> NewTagsUnderFoldersAsync(int tenantId, Guid subject, string parentId, IEnumerable<int> folderIds, IEnumerable<string> entryIds, bool deepSearch)
     {
-        return TagQueries.NewTagsForFilesAsync(this, tenantId, subject, where);
+        return TagQueries.NewTagsUnderFoldersAsync(this, tenantId, subject, parentId, folderIds, entryIds, deepSearch);
     }
 
     /// <summary>
@@ -72,12 +77,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<TagLinkData> NewTagsForFoldersAsync(int tenantId, Guid subject, IEnumerable<string> monitorFolderIdsStrings)
-    {
-        return TagQueries.NewTagsForFoldersAsync(this, tenantId, subject, monitorFolderIdsStrings);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<TagLinkData> TmpShareFileTagsAsync(int tenantId, Guid subject, FolderType folderType)
     {
         return TagQueries.TmpShareFileTagsAsync(this, tenantId, subject, folderType);
@@ -101,6 +100,16 @@ public partial class FilesDbContext
         return TagQueries.ProjectsAsync(this, tenantId, subject);
     }
 
+    /// <summary>
+    /// The "new" marks a subject has on the folders and on what lies directly in them, each with the folder its entry
+    /// lies in. Starts from the marks, as <see cref="NewTagsUnderFoldersAsync"/> does.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<PlacedTagLinkData> NewTagsWithParentsAsync(int tenantId, Guid subject, IEnumerable<int> folderIds, IEnumerable<string> folderIdsAsText)
+    {
+        return TagQueries.NewTagsWithParentsAsync(this, tenantId, subject, folderIds, folderIdsAsText);
+    }
+
     [PreCompileQuery]
     public IAsyncEnumerable<TagLinkData> NewTagsForSBoxAsync(int tenantId, Guid subject, IEnumerable<string> thirdpartyFolderIds)
     {
@@ -111,12 +120,6 @@ public partial class FilesDbContext
     public IAsyncEnumerable<TagLinkData> NewTagsThirdpartyRoomsAsync(int tenantId, Guid subject)
     {
         return TagQueries.NewTagsThirdpartyRoomsAsync(this, tenantId, subject);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<int> FolderAsync(IEnumerable<int> monitorFolderIdsInt, bool deepSearch)
-    {
-        return TagQueries.FolderAsync(this, monitorFolderIdsInt, deepSearch);
     }
 
     [PreCompileQuery]
@@ -329,9 +332,11 @@ public partial class FilesDbContext
 
 static file class TagQueries
 {
-    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> NewTagsForFilesAsync =
+    // The parent of a file is compared as text, which keeps the lookup on the id of the file: by the number, MySQL reads
+    // every file of the folder again for each mark.
+    public static readonly Func<FilesDbContext, int, Guid, string, IEnumerable<int>, IEnumerable<string>, bool, IAsyncEnumerable<TagLinkData>> NewTagsUnderFoldersAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid subject, IEnumerable<string> where) =>
+            (FilesDbContext ctx, int tenantId, Guid subject, string parentId, IEnumerable<int> folderIds, IEnumerable<string> entryIds, bool deepSearch) =>
                 ctx.Tag
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => subject == Guid.Empty || r.Owner == subject)
@@ -339,14 +344,55 @@ static file class TagQueries
                     .Join(ctx.TagLink, r => r.Id, l => l.TagId,
                         (tag, link) => new TagLinkData { Tag = tag, Link = link })
                     .Where(r => r.Link.TenantId == r.Tag.TenantId)
-                    .Join(ctx.Files,
-                        r => Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1,
-                        r => r.Id, (tagLink, file) => new { tagLink, file })
-                    .Where(r => r.file.TenantId == r.tagLink.Link.TenantId)
-                    .Where(r => where.Contains(r.file.ParentId.ToString()))
-                    .Where(r => r.tagLink.Link.EntryType == FileEntryType.File)
-                    .Select(r => r.tagLink)
-                    .Distinct());
+                    .Where(r =>
+                        r.Link.EntryType == FileEntryType.Folder &&
+                            (entryIds.Contains(r.Link.EntryId) ||
+                             ctx.Tree.Any(t =>
+                                 t.FolderId == (Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1) &&
+                                 folderIds.Contains(t.ParentId) &&
+                                 (deepSearch || t.Level == 1))) ||
+                        r.Link.EntryType == FileEntryType.File &&
+                            ctx.Files.Any(f =>
+                                f.TenantId == tenantId &&
+                                f.Id == (Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1) &&
+                                (f.ParentId.ToString() == parentId ||
+                                 deepSearch && ctx.Tree.Any(t => t.FolderId == f.ParentId && folderIds.Contains(t.ParentId))))));
+
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<int>, IEnumerable<string>, IAsyncEnumerable<PlacedTagLinkData>> NewTagsWithParentsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid subject, IEnumerable<int> folderIds, IEnumerable<string> folderIdsAsText) =>
+                ctx.Tag
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => subject == Guid.Empty || r.Owner == subject)
+                    .Where(r => r.Type == TagType.New)
+                    .Join(ctx.TagLink, r => r.Id, l => l.TagId,
+                        (tag, link) => new TagLinkData { Tag = tag, Link = link })
+                    .Where(r => r.Link.TenantId == r.Tag.TenantId)
+                    .Where(r =>
+                        r.Link.EntryType == FileEntryType.Folder &&
+                            (folderIdsAsText.Contains(r.Link.EntryId) ||
+                             ctx.Tree.Any(t =>
+                                 t.FolderId == (Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1) &&
+                                 folderIds.Contains(t.ParentId) &&
+                                 t.Level == 1)) ||
+                        r.Link.EntryType == FileEntryType.File &&
+                            ctx.Files.Any(f =>
+                                f.TenantId == tenantId &&
+                                f.Id == (Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1) &&
+                                folderIdsAsText.Contains(f.ParentId.ToString())))
+                    .Select(r => new PlacedTagLinkData
+                    {
+                        Mark = r,
+                        ParentId = r.Link.EntryType == FileEntryType.Folder
+                            ? ctx.Tree
+                                .Where(t => t.FolderId == (Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1) && t.Level == 1)
+                                .Select(t => (int?)t.ParentId)
+                                .FirstOrDefault()
+                            : ctx.Files
+                                .Where(f => f.TenantId == tenantId && f.Id == (Regex.IsMatch(r.Link.EntryId, "^[0-9]+$") ? Convert.ToInt32(r.Link.EntryId) : -1))
+                                .Select(f => (int?)f.ParentId)
+                                .FirstOrDefault()
+                    }));
 
     public static readonly Func<FilesDbContext, int, Guid, Task<bool>> AnyNewTagAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
@@ -356,20 +402,6 @@ static file class TagQueries
                     .Where(r => r.Owner == subject)
                     .Where(r => r.Type == TagType.New)
                     .Any(r => ctx.TagLink.Any(l => l.TenantId == r.TenantId && l.TagId == r.Id)));
-
-    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> NewTagsForFoldersAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid subject, IEnumerable<string> monitorFolderIdsStrings) =>
-                ctx.Tag
-
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => subject == Guid.Empty || r.Owner == subject)
-                    .Where(r => r.Type == TagType.New)
-                    .Join(ctx.TagLink, r => r.Id, l => l.TagId,
-                        (tag, link) => new TagLinkData { Tag = tag, Link = link })
-                    .Where(r => r.Link.TenantId == r.Tag.TenantId)
-                    .Where(r => monitorFolderIdsStrings.Contains(r.Link.EntryId))
-                    .Where(r => r.Link.EntryType == FileEntryType.Folder));
 
     public static readonly Func<FilesDbContext, int, Guid, FolderType, IAsyncEnumerable<TagLinkData>> TmpShareFileTagsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
@@ -517,15 +549,6 @@ static file class TagQueries
                                 r.account.FolderType == FolderType.VirtualRooms)
                     .Select(r => r.tagLinkData.tagLink).Distinct());
 
-    public static readonly Func<FilesDbContext, IEnumerable<int>, bool, IAsyncEnumerable<int>> FolderAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, IEnumerable<int> monitorFolderIdsInt, bool deepSearch) =>
-                ctx.Tree
-
-                    .Where(r => monitorFolderIdsInt.Contains(r.ParentId))
-                    .Where(r => deepSearch || r.Level == 1)
-                    .Select(r => r.FolderId));
-
     public static readonly Func<FilesDbContext, int, FolderType, Guid, IAsyncEnumerable<int>> ThirdpartyAccountAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, FolderType folderType, Guid subject) =>
@@ -553,18 +576,26 @@ static file class TagQueries
     // account that made the link (TagsAsync with a subject), a tag of heldTypes - a "new" mark, a new room - by the
     // owner of the tag (TagLinkDataAsync), since another account makes those links for it.
     // account: null for every account, as the subject of those two queries.
+    // The links of the entries are found by the index of the entries alone, which holds the key of a link, and the row
+    // of a link is read only for a tag that counts: an entry has a "new" mark for each member, and one is asked for.
     public static readonly Func<FilesDbContext, int, Guid?, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> EntryMarksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<string> filesId, IEnumerable<string> foldersId) =>
-                ctx.Tag.Where(r => r.TenantId == tenantId)
-                    .Join(ctx.TagLink, r => r.Id, l => l.TagId,
-                        (tag, link) => new TagLinkData { Tag = tag, Link = link })
-                    .Where(r => r.Link.TenantId == r.Tag.TenantId)
+                ctx.TagLink.Where(k => k.TenantId == tenantId)
+                    .Where(k => k.EntryType == FileEntryType.File && filesId.Contains(k.EntryId)
+                                || k.EntryType == FileEntryType.Folder && foldersId.Contains(k.EntryId))
+                    .Join(ctx.Tag, k => k.TagId, r => r.Id, (key, tag) => new { key, tag })
+                    .Where(r => r.tag.TenantId == tenantId)
+                    .Where(r => commonTypes.Contains(r.tag.Type)
+                                || ownTypes.Contains(r.tag.Type)
+                                || heldTypes.Contains(r.tag.Type) && (account == null || r.tag.Owner == account))
+                    .Join(ctx.TagLink,
+                        r => new { r.key.TenantId, r.key.TagId, r.key.EntryId, r.key.EntryType },
+                        l => new { l.TenantId, l.TagId, l.EntryId, l.EntryType },
+                        (r, link) => new TagLinkData { Tag = r.tag, Link = link })
                     .Where(r => commonTypes.Contains(r.Tag.Type)
                                 || ownTypes.Contains(r.Tag.Type) && (account == null || r.Link.CreateBy == account)
-                                || heldTypes.Contains(r.Tag.Type) && (account == null || r.Tag.Owner == account))
-                    .Where(r => r.Link.EntryType == FileEntryType.File && filesId.Contains(r.Link.EntryId)
-                                || r.Link.EntryType == FileEntryType.Folder && foldersId.Contains(r.Link.EntryId)));
+                                || heldTypes.Contains(r.Tag.Type) && (account == null || r.Tag.Owner == account)));
 
     public static readonly Func<FilesDbContext, int, TagType?, FileEntryType, string, Guid?, string, IAsyncEnumerable<TagLinkData>> GetTagsByEntryTypeAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

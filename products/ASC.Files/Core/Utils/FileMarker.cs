@@ -93,6 +93,15 @@ public class FileMarker(
 
     private sealed record ListedWithoutNew(object Folder, Guid Account);
 
+    // What is new in the sections of a start page for one account, read once for all of them. Kept only after
+    // ShareSectionsNewTags was called.
+    private SharedNewTags _sectionsNewTags;
+
+    private sealed record SharedNewTags(Guid Account, HashSet<int> FolderIds, Lazy<Task<Dictionary<int, List<Tag>>>> Tags, Lazy<Task<RoomKinds>> RoomKinds);
+
+    // the ids of the rooms that belong to the Forms and the private rooms sections, as the marks hold them
+    private sealed record RoomKinds(HashSet<string> Forms, HashSet<string> Private);
+
     internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager, CancellationToken cancellationToken)
     {
         await tenantManager.SetCurrentTenantAsync(obj.TenantId);
@@ -1138,6 +1147,92 @@ public class FileMarker(
         }
     }
 
+    /// <summary>
+    /// Lets the listings this request makes from here on share one read of what is new in the sections. The first
+    /// listing that asks makes the read. A mark made after it shows at the next start page. The Rooms, Forms and private
+    /// rooms sections all start from the rooms root and tell its rooms apart by their kind, which is read once too.
+    /// "Shared with me" is not among them: what is new there is found by the owner of the entries, by reads of its own.
+    /// </summary>
+    /// <param name="sections">The section roots about to be listed.</param>
+    public void ShareSectionsNewTags(IReadOnlyCollection<Folder<int>> sections)
+    {
+        // these sections show entries that lie elsewhere, so nothing is new directly in their roots
+        var folders = sections
+            .Where(r => r.FolderType is not (FolderType.SHARE or FolderType.Favorites or FolderType.Recent or FolderType.Forms or FolderType.PrivateRooms))
+            .ToList();
+
+        if (folders.Count == 0)
+        {
+            return;
+        }
+
+        var account = authContext.CurrentAccount.ID;
+        var tags = new Lazy<Task<Dictionary<int, List<Tag>>>>(() => daoFactory.GetTagDao<int>().GetNewTagsOfFoldersAsync(account, folders));
+        var roomsRoot = folders.Find(r => r.FolderType == FolderType.VirtualRooms);
+
+        _sectionsNewTags = new SharedNewTags(account, folders.Select(r => r.Id).ToHashSet(), tags,
+            new Lazy<Task<RoomKinds>>(async () => await ReadRoomKindsAsync(roomsRoot == null ? [] : (await tags.Value)[roomsRoot.Id])));
+    }
+
+    private SharedNewTags FindSharedNewTags<T>(Folder<T> folder, Guid account)
+    {
+        var shared = _sectionsNewTags;
+
+        return shared != null && folder is Folder<int> { Id: var id } && shared.FolderIds.Contains(id) && account == shared.Account ? shared : null;
+    }
+
+    /// <summary>Which of the marked rooms belong to the Forms and to the private rooms sections.</summary>
+    private async Task<RoomKinds> ReadRoomKindsAsync(List<Tag> tags)
+    {
+        var kinds = new RoomKinds([], []);
+        var folderIds = tags
+            .Where(t => t.EntryType == FileEntryType.Folder && int.TryParse(t.EntryId?.ToString(), out _))
+            .Select(t => int.Parse(t.EntryId.ToString()))
+            .Distinct()
+            .ToList();
+
+        if (folderIds.Count == 0)
+        {
+            return kinds;
+        }
+
+        await foreach (var room in daoFactory.GetFolderDao<int>().GetFoldersAsync(folderIds))
+        {
+            if (room.FolderType == FolderType.FillingFormsRoom)
+            {
+                kinds.Forms.Add(room.Id.ToString());
+            }
+            else if (room.SettingsPrivate)
+            {
+                kinds.Private.Add(room.Id.ToString());
+            }
+        }
+
+        return kinds;
+    }
+
+    /// <summary>
+    /// What is new directly in the folder and the mark of the folder itself. The tags are the caller's own copies: a
+    /// listing corrects the count of the folder's mark in place.
+    /// </summary>
+    private async Task<List<Tag>> GetListingNewTagsAsync<T>(Folder<T> folder, Guid account)
+    {
+        var shared = FindSharedNewTags(folder, account);
+
+        if (shared != null && folder is Folder<int> { Id: var id })
+        {
+            return (await shared.Tags.Value)[id].ConvertAll(tag => new Tag(tag.Name, tag.Type, tag.Owner, tag.Count)
+            {
+                EntryId = tag.EntryId,
+                EntryType = tag.EntryType,
+                Id = tag.Id,
+                CreateOn = tag.CreateOn
+            });
+        }
+
+        return await daoFactory.GetTagDao<T>().GetNewTagsAsync(account, folder, false).ToListAsync();
+    }
+
     public async Task<int> GetRootFoldersIdMarkedAsNewAsync<T>(T rootId)
     {
         var fromCache = await GetCountFromCacheAsync(rootId);
@@ -1487,7 +1582,7 @@ public class FileMarker(
             : parent;
 
         var account = authContext.CurrentAccount.ID;
-        var totalTags = await tagDao.GetNewTagsAsync(account, tagsSourceFolder, false).ToListAsync();
+        var totalTags = await GetListingNewTagsAsync(tagsSourceFolder, account);
 
         if (totalTags.Count <= 0)
         {
@@ -1533,28 +1628,8 @@ public class FileMarker(
         // Private rooms are split off the same way.
         if (parent.FolderType is FolderType.VirtualRooms or FolderType.Forms or FolderType.PrivateRooms)
         {
-            var folderTagIds = totalTags
-                .Where(t => t.EntryType == FileEntryType.Folder && int.TryParse(t.EntryId?.ToString(), out _))
-                .Select(t => int.Parse(t.EntryId.ToString()))
-                .Distinct()
-                .ToList();
-
-            var formRoomIds = new HashSet<string>();
-            var privateRoomIds = new HashSet<string>();
-            if (folderTagIds.Count > 0)
-            {
-                await foreach (var formRoom in daoFactory.GetFolderDao<int>().GetFoldersAsync(folderTagIds))
-                {
-                    if (formRoom.FolderType == FolderType.FillingFormsRoom)
-                    {
-                        formRoomIds.Add(formRoom.Id.ToString());
-                    }
-                    else if (formRoom.SettingsPrivate)
-                    {
-                        privateRoomIds.Add(formRoom.Id.ToString());
-                    }
-                }
-            }
+            var shared = FindSharedNewTags(tagsSourceFolder, account);
+            var (formRoomIds, privateRoomIds) = shared != null ? await shared.RoomKinds.Value : await ReadRoomKindsAsync(totalTags);
 
             totalTags = parent.FolderType switch
             {

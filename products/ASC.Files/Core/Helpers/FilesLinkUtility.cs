@@ -156,6 +156,9 @@ public class FilesLinkUtility
     }
 
 
+    /// <summary>Whether <see cref="DocServiceApiUrl"/> is not empty, without building the address.</summary>
+    public bool HasDocServiceApi => !string.IsNullOrEmpty(GetUrlSetting(FilesUrlKeys.Api)) || !string.IsNullOrEmpty(GetUrlSetting(FilesUrlKeys.Public));
+
     public string DocServiceApiUrl
     {
         get

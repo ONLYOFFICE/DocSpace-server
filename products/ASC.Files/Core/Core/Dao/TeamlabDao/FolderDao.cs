@@ -59,7 +59,8 @@ internal class FolderDao(
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
     IEventBus eventBus,
-    ILogger<FolderDao> logger)
+    ILogger<FolderDao> logger,
+    GetRequestReads getRequestReads)
     : AbstractDao(dbContextManager,
               userManager,
               tenantManager,
@@ -2601,7 +2602,8 @@ internal class FolderDao(
 
         foreach (var parentId in parentIds)
         {
-            var parentParts = await filesDbContext.FolderParentPartsAsync(tenantId, parentId);
+            // the rooms root is the parent of the rooms of several sections of a start page
+            var parentParts = await getRequestReads.GetAsync((nameof(FolderParentParts), tenantId, parentId), () => filesDbContext.FolderParentPartsAsync(tenantId, parentId));
             if (!FolderParentParts.StandsForRows(parentParts))
             {
                 return false;
@@ -3261,6 +3263,7 @@ internal class CacheFolderDao(
     StorageFactory storageFactory,
     IEventBus eventBus,
     ILogger<FolderDao> logger,
+    GetRequestReads getRequestReads,
     IHttpContextAccessor httpContextAccessor)
     : FolderDao(
         factoryIndexer,
@@ -3287,7 +3290,8 @@ internal class CacheFolderDao(
         distributedLockProvider,
         storageFactory,
         eventBus,
-        logger), ICacheFolderDao<int>
+        logger,
+        getRequestReads), ICacheFolderDao<int>
 {
     private readonly FolderByIdMemo _folders = new();
     public override async Task<Folder<int>> GetFolderAsync(int folderId)

@@ -42,9 +42,16 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         IProviderDao providerDao,
         IDbContextFactory<FilesDbContext> dbContextFactory,
         AuthContext authContext,
-        SelectorFactory selectorFactory)
+        SelectorFactory selectorFactory,
+        GetRequestReads getRequestReads)
     : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory), IFolderDao<string>
 {
+    // the sections of a start page each ask it, and the answer is one for the portal
+    private Task<bool> AnyThirdPartyRoomAccountAsync(FilesDbContext filesDbContext, int tenantId)
+    {
+        return getRequestReads.GetAsync((nameof(AnyThirdPartyRoomAccountAsync), tenantId), () => filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId));
+    }
+
     public async Task<Folder<string>> GetFolderAsync(string folderId)
     {
         var selector = _selectorFactory.GetSelector(folderId);
@@ -159,7 +166,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
         // the listing query below is built anew by every call; a portal with no storage connected as a room is
         // answered by the compiled check alone
-        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        if (!await AnyThirdPartyRoomAccountAsync(filesDbContext, tenantId))
         {
             yield break;
         }
@@ -188,7 +195,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
         // the listing query below is built anew by every call; a portal with no storage connected as a room is
         // answered by the compiled check alone
-        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        if (!await AnyThirdPartyRoomAccountAsync(filesDbContext, tenantId))
         {
             yield break;
         }

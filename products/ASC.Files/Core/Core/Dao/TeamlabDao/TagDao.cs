@@ -205,6 +205,18 @@ internal abstract class BaseTagDao<T>(
 
     public abstract IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
 
+    public virtual async Task<Dictionary<T, List<Tag>>> GetNewTagsOfFoldersAsync(Guid subject, IReadOnlyCollection<Folder<T>> folders)
+    {
+        var result = new Dictionary<T, List<Tag>>(folders.Count);
+
+        foreach (var folder in folders)
+        {
+            result[folder.Id] = await GetNewTagsAsync(subject, folder, false).ToListAsync();
+        }
+
+        return result;
+    }
+
     public Task<bool> OwnsNewTagAsync(Guid subject, bool readNow = false)
     {
         _readOwnsNewTag ??= ReadOwnsNewTagAsync;
@@ -1157,46 +1169,16 @@ internal class TagDao(
         }
 
         var monitorFolderIdsInt = monitorFolderIds.OfType<int>().ToList();
+        var monitorFolderIdsStrings = monitorFolderIds.ConvertAll(r => r.ToString());
         List<TagLinkData> result;
 
         await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
         {
-            var subFoldersSqlQuery = filesDbContext.FolderAsync(monitorFolderIdsInt, deepSearch);
+            result = await filesDbContext.NewTagsUnderFoldersAsync(tenantId, subject, parentFolder.Id.ToString(), monitorFolderIdsInt, monitorFolderIdsStrings, deepSearch)
+                .OrderBy(r => r.Link.EntryType) // the marks of folders go first
+                .ToListAsync();
 
-            monitorFolderIds.AddRange(await subFoldersSqlQuery.Select(r => (object)r).ToListAsync());
-
-            var monitorFolderIdsStrings = monitorFolderIds.Select(r => r.ToString()).ToList();
-
-            result = await filesDbContext.NewTagsForFoldersAsync(tenantId, subject, monitorFolderIdsStrings).ToListAsync();
-
-            var where = (deepSearch ? monitorFolderIds : [parentFolder.Id])
-                .Select(r => r.ToString())
-                .ToList();
-
-            result.AddRange(await filesDbContext.NewTagsForFilesAsync(tenantId, subject, where).ToListAsync());
-
-            if (parentFolder.FolderType is FolderType.USER or FolderType.COMMON)
-            {
-                var folderIds = await filesDbContext.ThirdpartyAccountAsync(tenantId, parentFolder.FolderType, subject).ToListAsync();
-
-                var thirdpartyFolderIds = folderIds.ConvertAll(r => $"{Selectors.WebDav.Id}-" + r)
-                    .Concat(folderIds.ConvertAll(r => $"{Selectors.Box.Id}-{r}"))
-                    .Concat(folderIds.ConvertAll(r => $"{Selectors.Dropbox.Id}-{r}"))
-                    .Concat(folderIds.ConvertAll(r => $"{Selectors.SharePoint.Id}-{r}"))
-                    .Concat(folderIds.ConvertAll(r => $"{Selectors.GoogleDrive.Id}-{r}"))
-                    .Concat(folderIds.ConvertAll(r => $"{Selectors.OneDrive.Id}-{r}"))
-                    .ToList();
-
-                if (thirdpartyFolderIds.Count > 0)
-                {
-                    result.AddRange(await filesDbContext.NewTagsForSBoxAsync(tenantId, subject, thirdpartyFolderIds).ToListAsync());
-                }
-            }
-
-            if (parentFolder.FolderType == FolderType.VirtualRooms)
-            {
-                result.AddRange(await filesDbContext.NewTagsThirdpartyRoomsAsync(tenantId, subject).ToListAsync());
-            }
+            result.AddRange(await ReadThirdPartyNewTagsAsync(filesDbContext, tenantId, subject, parentFolder.FolderType));
         }
 
         await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
@@ -1206,6 +1188,89 @@ internal class TagDao(
                 yield return await ToTagAsync(filesDbContext, tenantId, e);
             }
         }
+    }
+
+    /// <summary>What the storages connected to a section, or as rooms, add to its "new" marks.</summary>
+    private static async Task<List<TagLinkData>> ReadThirdPartyNewTagsAsync(FilesDbContext filesDbContext, int tenantId, Guid subject, FolderType folderType)
+    {
+        if (folderType is FolderType.USER or FolderType.COMMON)
+        {
+            var folderIds = await filesDbContext.ThirdpartyAccountAsync(tenantId, folderType, subject).ToListAsync();
+
+            var thirdpartyFolderIds = folderIds.ConvertAll(r => $"{Selectors.WebDav.Id}-" + r)
+                .Concat(folderIds.ConvertAll(r => $"{Selectors.Box.Id}-{r}"))
+                .Concat(folderIds.ConvertAll(r => $"{Selectors.Dropbox.Id}-{r}"))
+                .Concat(folderIds.ConvertAll(r => $"{Selectors.SharePoint.Id}-{r}"))
+                .Concat(folderIds.ConvertAll(r => $"{Selectors.GoogleDrive.Id}-{r}"))
+                .Concat(folderIds.ConvertAll(r => $"{Selectors.OneDrive.Id}-{r}"))
+                .ToList();
+
+            if (thirdpartyFolderIds.Count > 0)
+            {
+                return await filesDbContext.NewTagsForSBoxAsync(tenantId, subject, thirdpartyFolderIds).ToListAsync();
+            }
+        }
+
+        if (folderType == FolderType.VirtualRooms)
+        {
+            return await filesDbContext.NewTagsThirdpartyRoomsAsync(tenantId, subject).ToListAsync();
+        }
+
+        return [];
+    }
+
+    public override async Task<Dictionary<int, List<Tag>>> GetNewTagsOfFoldersAsync(Guid subject, IReadOnlyCollection<Folder<int>> folders)
+    {
+        // what is shared with the account is found by the owner of the entries, so these sections have reads of their own
+        var apart = folders.Where(r => r.FolderType is FolderType.SHARE or FolderType.Privacy or FolderType.Projects).ToList();
+        var together = folders.Except(apart).DistinctBy(r => r.Id).ToList();
+
+        var result = await base.GetNewTagsOfFoldersAsync(subject, apart);
+
+        foreach (var folder in together)
+        {
+            result[folder.Id] = [];
+        }
+
+        // OwnsNewTagAsync: a subject without a linked "new" tag has nothing in any of the folders
+        if (together.Count == 0 || (subject != Guid.Empty && !await OwnsNewTagAsync(subject)))
+        {
+            return result;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var folderIds = together.ConvertAll(r => r.Id);
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var placed = await filesDbContext.NewTagsWithParentsAsync(tenantId, subject, folderIds, folderIds.ConvertAll(r => r.ToString()))
+            .OrderBy(r => r.Mark.Link.EntryType) // the marks of folders go first
+            .ToListAsync();
+
+        foreach (var row in placed)
+        {
+            var tag = await ToTagAsync(filesDbContext, tenantId, row.Mark);
+
+            if (tag.EntryType == FileEntryType.Folder && tag.EntryId is int id && result.TryGetValue(id, out var own))
+            {
+                own.Add(tag);
+            }
+
+            if (row.ParentId is { } parentId && result.TryGetValue(parentId, out var tags))
+            {
+                tags.Add(tag);
+            }
+        }
+
+        foreach (var folder in together)
+        {
+            foreach (var mark in await ReadThirdPartyNewTagsAsync(filesDbContext, tenantId, subject, folder.FolderType))
+            {
+                result[folder.Id].Add(await ToTagAsync(filesDbContext, tenantId, mark));
+            }
+        }
+
+        return result;
     }
 }
 
@@ -1263,4 +1328,11 @@ public class TagLinkData
 {
     public DbFilesTag Tag { get; init; }
     public DbFilesTagLink Link { get; init; }
+}
+
+/// <summary>A mark and the folder its entry lies in: none for a top folder.</summary>
+public class PlacedTagLinkData
+{
+    public TagLinkData Mark { get; init; }
+    public int? ParentId { get; init; }
 }

@@ -63,7 +63,8 @@ public class FileSecurity(
     IServiceProvider serviceProvider,
     AiConfiguration aiConfiguration,
     PrivateRoomsGate privateRoomsGate,
-    SubjectRecordsMemo listedRecords)
+    SubjectRecordsMemo listedRecords,
+    GetRequestReads getRequestReads)
     : IFileSecurity
 {
     public readonly FileShare DefaultMyShare = FileShare.Restrict;
@@ -362,6 +363,14 @@ public class FileSecurity(
     private ConcurrentDictionary<string, FileShareRecord<int>> _cachedRecordsInternal;
     private ConcurrentDictionary<string, FileShareRecord<string>> _cachedRecordsThirdParty;
     private readonly ConcurrentDictionary<string, Guid> _cachedRoomOwner = new();
+
+    // the first read of the right an account has on the entries of a folder, for the entries checked at the same time
+    private readonly FirstReads<(Type IdType, string ParentAndAccount)> _firstReadsOfParents = new();
+
+    private static bool KeepsRecordForNeighbours(FolderType rootFolderType)
+    {
+        return rootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive;
+    }
 
     private static readonly TagType[] _roomTagTypes = [TagType.Custom];
     private static readonly TagType[] _roomMarksOfTheAccount = [TagType.Pin, TagType.Favorite];
@@ -2311,31 +2320,7 @@ public class FileSecurity(
 
         if (ace == null)
         {
-            var cachedRecords = GetCachedRecords<T>();
-            if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
-                 cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
-                cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value)) &&
-                value != null)
-            {
-                ace = value.Clone();
-                ace.EntryId = e.Id;
-            }
-            else
-            {
-                var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
-                if (e.RootFolderType != FolderType.RoomTemplates || userType == EmployeeType.RoomAdmin || userType == EmployeeType.DocSpaceAdmin)
-                {
-                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, shares);
-
-                    if (e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
-                        ace is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
-                    {
-                        var id = ace.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink ? ace.Subject : userId;
-
-                        cachedRecords.TryAdd(GetCacheKey(e.ParentId, id), ace);
-                    }
-                }
-            }
+            ace = await GetRecordOfEntryAsync(e, userId, isDocSpaceAdmin, isRoom, shares);
         }
 
         var defaultShare =
@@ -2976,7 +2961,7 @@ public class FileSecurity(
         {
             return null;
         }
-        shares ??= await GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiHub);
+        shares ??= await GetSharesOfSubjectsAsync(entry, orderedSubjects);
 
         if (entry.FileEntryType == FileEntryType.File)
         {
@@ -4026,8 +4011,30 @@ public class FileSecurity(
         {
             return null;
         }
-        return await GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiHub);
+        return await GetSharesOfSubjectsAsync(entry, orderedSubjects);
     }
+
+    /// <summary>
+    /// The share records of the subjects on the entry and the folders above it. For a stored folder a GET request reads
+    /// them once: a listing checks its folder before it reads the entries and again for the answer, and a folder nobody
+    /// was given rights on has no record that would answer the second check. The subjects are part of the key as the
+    /// list the request keeps for the account, so another list of subjects is another read.
+    /// </summary>
+    private Task<IEnumerable<FileShareRecord<T>>> GetSharesOfSubjectsAsync<T>(FileEntry<T> entry, List<OrderedSubject> orderedSubjects)
+    {
+        var includeAiProjectAccess = entry.RootFolderType == FolderType.AiHub;
+
+        return entry is Folder<int> folder
+            ? getRequestReads.GetAsync(new FolderSharesKey(tenantManager.GetCurrentTenantId(), folder.Id, includeAiProjectAccess, orderedSubjects), ReadAsync)
+            : ReadAsync();
+
+        Task<IEnumerable<FileShareRecord<T>>> ReadAsync()
+        {
+            return GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), includeAiProjectAccess);
+        }
+    }
+
+    private sealed record FolderSharesKey(int TenantId, int FolderId, bool IncludeAiProjectAccess, List<OrderedSubject> Subjects);
 
     public async IAsyncEnumerable<FileShareRecord<string>> GetUserRecordsAsync()
     {
@@ -4489,6 +4496,73 @@ public class FileSecurity(
 
             return orderedSubjectX.OrderType.CompareTo(orderedSubjectY.OrderType);
         }
+    }
+
+    /// <summary>
+    /// The right the account has on the entry: the one already found for a neighbour of the same folder when it is held
+    /// above them, otherwise the one read for the entry.
+    /// </summary>
+    private async Task<FileShareRecord<T>> GetRecordOfEntryAsync<T>(FileEntry<T> e, Guid userId, bool isDocSpaceAdmin, bool isRoom, EntryShares<T> shares)
+    {
+        var record = await FindRecordOfNeighbourAsync(e, userId, isRoom);
+        if (record != null)
+        {
+            return record;
+        }
+
+        // The entries of a page are checked side by side, and the right found for the first one of a folder answers for
+        // its neighbours: they wait for that first read instead of making one each. When it leaves nothing to answer
+        // them with, every one of them reads for itself, still side by side.
+        using var turn = !isRoom && KeepsRecordForNeighbours(e.RootFolderType)
+            ? await _firstReadsOfParents.EnterAsync((typeof(T), GetCacheKey(e.ParentId, userId)))
+            : default;
+
+        if (turn.Waited)
+        {
+            record = await FindRecordOfNeighbourAsync(e, userId, isRoom);
+        }
+
+        return record ?? await ReadRecordOfEntryAsync(e, userId, isDocSpaceAdmin, shares);
+    }
+
+    private async ValueTask<FileShareRecord<T>> FindRecordOfNeighbourAsync<T>(FileEntry<T> e, Guid userId, bool isRoom)
+    {
+        var cachedRecords = GetCachedRecords<T>();
+
+        if (((!isRoom && KeepsRecordForNeighbours(e.RootFolderType) &&
+             cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
+            cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value)) &&
+            value != null)
+        {
+            // the copy keeps the entry the right is held on: the answer tells a right given on the entry itself by it
+            return value.Clone();
+        }
+
+        return null;
+    }
+
+    private async Task<FileShareRecord<T>> ReadRecordOfEntryAsync<T>(FileEntry<T> e, Guid userId, bool isDocSpaceAdmin, EntryShares<T> shares)
+    {
+        var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
+        if (e.RootFolderType == FolderType.RoomTemplates && userType != EmployeeType.RoomAdmin && userType != EmployeeType.DocSpaceAdmin)
+        {
+            return null;
+        }
+
+        var record = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, shares);
+
+        // a right held on the entry itself says nothing about the entries next to it, only one held above them does
+        var heldOnEntry = record != null && record.EntryType == e.FileEntryType && Equals(record.EntryId, e.Id);
+
+        if (!heldOnEntry && KeepsRecordForNeighbours(e.RootFolderType) &&
+            record is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
+        {
+            var id = record.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink ? record.Subject : userId;
+
+            GetCachedRecords<T>().TryAdd(GetCacheKey(e.ParentId, id), record);
+        }
+
+        return record;
     }
 
     private async Task<FileShareRecord<T>> GetShareRecordAsync<T>(Folder<T> room, Guid userId, bool isDocSpaceAdmin, EntryShares<T> shares)

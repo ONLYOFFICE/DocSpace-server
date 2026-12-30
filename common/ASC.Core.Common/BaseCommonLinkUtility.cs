@@ -112,17 +112,20 @@ public class BaseCommonLinkUtility
             // first, take from current request
             if (_httpContextAccessor?.HttpContext?.Request != null && !serverUriForce)
             {
-                var u = _httpContextAccessor.HttpContext.Request.Url();
+                var root = GetRequestRoot(_httpContextAccessor.HttpContext.Request);
 
-                ArgumentNullException.ThrowIfNull(u);
-
-                result = new UriBuilder(u.Scheme, u.Host, u.Port);
-
-                if (_coreBaseSettings.Standalone && !result.Uri.IsLoopback)
+                if (!root.Uri.IsLoopback)
                 {
-                    // save for stanalone
-                    _serverRoot.Host = result.Host;
+                    if (_coreBaseSettings.Standalone)
+                    {
+                        // save for stanalone
+                        _serverRoot.Host = root.Uri.Host;
+                    }
+
+                    return root.Path;
                 }
+
+                result = new UriBuilder(root.Uri);
             }
             else
             {
@@ -149,6 +152,31 @@ public class BaseCommonLinkUtility
             return result.Uri.ToString().TrimEnd('/');
         }
     }
+
+    /// <summary>
+    /// The scheme, the host and the port the request came to. A page of files asks for them several times per file, so
+    /// they are worked out once for the values of the request they come from.
+    /// </summary>
+    private RequestRoot GetRequestRoot(HttpRequest request)
+    {
+        var known = _requestRoot;
+        if (known != null && known.Scheme == request.Scheme && known.Host == request.Host && known.Query == request.QueryString)
+        {
+            return known;
+        }
+
+        var u = request.Url();
+
+        ArgumentNullException.ThrowIfNull(u);
+
+        var root = new UriBuilder(u.Scheme, u.Host, u.Port).Uri;
+
+        return _requestRoot = new RequestRoot(request.Scheme, request.Host, request.QueryString, root, root.ToString().TrimEnd('/'));
+    }
+
+    private RequestRoot _requestRoot;
+
+    private sealed record RequestRoot(string Scheme, HostString Host, QueryString Query, Uri Uri, string Path);
 
     public string GetFullAbsolutePath(string virtualPath)
     {

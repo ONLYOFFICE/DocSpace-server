@@ -59,6 +59,12 @@ public interface ITagDao<T>
     /// <returns>The ids of the pinned folders among the given ones.</returns>
     Task<HashSet<T>> GetPinnedAsync(Guid account, IReadOnlyCollection<Folder<T>> folders);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
+
+    /// <summary>
+    /// What <see cref="GetNewTagsAsync(Guid, Folder{T}, bool)"/> without the deep search returns for each of the folders,
+    /// by the id of the folder. For the sections of a start page: stored folders are answered together.
+    /// </summary>
+    Task<Dictionary<T, List<Tag>>> GetNewTagsOfFoldersAsync(Guid subject, IReadOnlyCollection<Folder<T>> folders);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, FileEntry<T> fileEntry);
 

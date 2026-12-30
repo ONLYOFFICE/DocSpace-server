@@ -168,6 +168,17 @@ public class FileStorageService //: IFileStorageService
 
     public async Task<Folder<T>> GetFolderAsync<T>(T folderId)
     {
+        var (folder, _) = await GetFolderWithMarksAsync(folderId);
+
+        return folder;
+    }
+
+    /// <summary>
+    /// Reads the folder with everything one query of its marks says about it, and the marks themselves: the tags of
+    /// the room and what the calling account holds on the folder (new, pinned, favorite, new room).
+    /// </summary>
+    private async Task<(Folder<T> Folder, List<Tag> Marks)> GetFolderWithMarksAsync<T>(T folderId)
+    {
         var folderDao = daoFactory.GetFolderDao<T>();
         var tagDao = daoFactory.GetTagDao<T>();
         var folder = await folderDao.GetFolderAsync(folderId);
@@ -188,21 +199,22 @@ public class FileStorageService //: IFileStorageService
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
         }
 
-        var tag = await tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, folder).FirstOrDefaultAsync();
-        if (tag != null)
-        {
-            folder.NewForMe = tag.Count;
-        }
-
         await DetermineParentRoomType(folder);
 
-        var tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, null, authContext.CurrentAccount.ID).ToListAsync();
-        folder.Pinned = tags.Any(r => r.Type == TagType.Pin);
-        folder.IsFavorite = tags.Any(r => r.Type == TagType.Favorite);
-        folder.NewRoom = tags.Any(r => r.Type == TagType.NewRoom) && await fileSecurity.IsInvitedToRoomAsync(folder);
-        folder.Tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.Custom).ToListAsync();
+        var marks = await tagDao.GetMarksAsync(authContext.CurrentAccount.ID, [TagType.Custom], [], [TagType.New, TagType.Pin, TagType.Favorite, TagType.NewRoom], [folder]).ToListAsync();
 
-        return folder;
+        var newMark = marks.Find(r => r.Type == TagType.New);
+        if (newMark != null)
+        {
+            folder.NewForMe = newMark.Count;
+        }
+
+        folder.Pinned = marks.Exists(r => r.Type == TagType.Pin);
+        folder.IsFavorite = marks.Exists(r => r.Type == TagType.Favorite);
+        folder.NewRoom = marks.Exists(r => r.Type == TagType.NewRoom) && await fileSecurity.IsInvitedToRoomAsync(folder);
+        folder.Tags = marks.Where(r => r.Type == TagType.Custom).ToList();
+
+        return (folder, marks);
     }
 
     /// <summary>
@@ -221,15 +233,19 @@ public class FileStorageService //: IFileStorageService
     /// <summary>
     /// Reads a room the way opening it does: the caller sees the room and everything that was new
     /// in it up to this moment stops being new for them. The clearing is deliberately synchronous
-    /// so that the very next read of the room news already reflects the visit.
+    /// so that the very next read of the room news already reflects the visit. A mark the room was read without is
+    /// not looked for again: one made after that read stays until the next opening.
     /// </summary>
     public async Task<Folder<T>> GetRoomInfoAsync<T>(T roomId)
     {
-        var room = await GetFolderAsync(roomId);
+        var (room, marks) = await GetFolderWithMarksAsync(roomId);
 
-        await fileMarker.RemoveMarkAsNewAsync(room);
+        if (marks.Exists(r => r.Type == TagType.New))
+        {
+            await fileMarker.RemoveMarkAsNewAsync(room);
+        }
 
-        if (room is { IsRoom: true, RootFolderType: FolderType.VirtualRooms })
+        if (room is { IsRoom: true, RootFolderType: FolderType.VirtualRooms } && marks.Exists(r => r.Type == TagType.NewRoom))
         {
             await fileMarker.RemoveNewRoomMarkAsync(room);
         }
@@ -281,6 +297,7 @@ public class FileStorageService //: IFileStorageService
     /// the folders, the favorite mark of the calling account on each and its "new" mark on each. For a caller about
     /// to list them one after another, the sections of a start page, whose listings would make these reads per folder.
     /// Each answer is kept where a listing looks for it, so a listing made without this call reads as it did.
+    /// What is new in the sections is read by the first one listed that asks and shared with the others.
     /// </summary>
     /// <param name="folderIds">The folders about to be listed, chosen by the server and not taken from the request.</param>
     public async Task PrefetchListedFoldersAsync(IReadOnlyCollection<int> folderIds)
@@ -306,6 +323,7 @@ public class FileStorageService //: IFileStorageService
 
         await entryStatusManager.SetIsFavoriteFoldersAsync(folders);
         await fileMarker.PrefetchRootFoldersMarkedAsNewAsync(folders);
+        fileMarker.ShareSectionsNewTags(folders);
     }
 
     public async Task<DataWrapper<T>> GetFolderItemsAsync<T>(
