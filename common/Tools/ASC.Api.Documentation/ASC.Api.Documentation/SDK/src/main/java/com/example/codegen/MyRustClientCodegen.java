@@ -17,19 +17,24 @@
 package com.example.codegen;
 
 import java.io.File;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +53,7 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.servers.ServerVariable;
 import io.swagger.v3.oas.models.servers.ServerVariables;
+import org.openapitools.codegen.CodegenDiscriminator;
 import org.openapitools.codegen.CodegenModel;
 import org.openapitools.codegen.CodegenOperation;
 import org.openapitools.codegen.CodegenParameter;
@@ -124,6 +130,12 @@ public class MyRustClientCodegen extends RustClientCodegen {
      */
     private static final String RUST_VERSION = "1.85";
 
+    /** Whether the run writes the call snippets of the reference pages instead of the SDK (see CallSnippets). */
+    private boolean snippetsOnly;
+
+    /** Builds those snippets; null in an ordinary run. */
+    private Snippets snippets;
+
     public MyRustClientCodegen() {
         super();
 
@@ -147,6 +159,12 @@ public class MyRustClientCodegen extends RustClientCodegen {
     @Override
     public void processOpts() {
         super.processOpts();
+
+        // Before the output folder: StaleOutput would remove the SDK from it.
+        snippetsOnly = CallSnippets.configure(this);
+        if (snippetsOnly) {
+            return;
+        }
 
         this.outputFolder = "../../../../../sdk/docspace-api-sdk-rust";
 
@@ -324,13 +342,17 @@ public class MyRustClientCodegen extends RustClientCodegen {
         }
         if (type == SecurityScheme.Type.APIKEY) {
             if (scheme.getIn() == SecurityScheme.In.COOKIE) {
-                return underscore(scheme.getName().replace('-', '_'));
+                return cookieField(scheme.getName());
             }
             kind = "a key in a header or in a query";
         }
 
         throw new IllegalStateException("The security scheme " + name + " is " + kind
             + ", which configuration.mustache has no field for.");
+    }
+
+    private static String cookieField(String cookie) {
+        return underscore(cookie.replace('-', '_'));
     }
 
     /**
@@ -456,6 +478,7 @@ public class MyRustClientCodegen extends RustClientCodegen {
             if (ModelUtils.isNullable(target)) {
                 schema.setNullable(true);
             }
+            keepExample(schema, target);
         }
 
         List<Schema> inner = new ArrayList<>();
@@ -473,6 +496,23 @@ public class MyRustClientCodegen extends RustClientCodegen {
         }
         for (Schema<?> entry : inner) {
             finishSchema(entry, replaced, visited);
+        }
+    }
+
+    /** Leaves the example of the replaced schema, or else of its first variant that has one, beside the reference. */
+    private static void keepExample(Schema<?> reference, Schema<?> replaced) {
+        List<Schema> sources = new ArrayList<>();
+        sources.add(reference);
+        sources.add(replaced);
+        addAll(sources, replaced.getOneOf());
+        addAll(sources, replaced.getAnyOf());
+
+        for (Schema<?> source : sources) {
+            Object example = SpecExamples.schemaExample(source);
+            if (example != null) {
+                reference.setExample(example);
+                return;
+            }
         }
     }
 
@@ -888,7 +928,21 @@ public class MyRustClientCodegen extends RustClientCodegen {
             }
         }
 
+        if (snippetsOnly) {
+            attachSnippets(result, allModels);
+        }
+
         return result;
+    }
+
+    /** Gives every operation what its call snippet needs. */
+    private void attachSnippets(OperationsMap objs, List<ModelMap> allModels) {
+        if (snippets == null) {
+            snippets = new Snippets(openAPI, allModels, String.valueOf(additionalProperties.get("externCrateName")),
+                typeMapping.get("DateTime"), this::toModelFilename);
+        }
+
+        CallSnippets.attach(this, objs, operation -> snippets.attach(operation, toApiFilename(operation.baseName)));
     }
 
     /**
@@ -1366,6 +1420,9 @@ public class MyRustClientCodegen extends RustClientCodegen {
     @Override
     public Map<String, Object> postProcessSupportingFileData(Map<String, Object> objs) {
         Map<String, Object> result = super.postProcessSupportingFileData(objs);
+        if (snippetsOnly) {
+            return result;
+        }
 
         Map<String, List<OperationsMap>> sections = new LinkedHashMap<>();
         for (OperationsMap api : ((ApiInfoMap) result.get("apiInfo")).getApis()) {
@@ -1405,7 +1462,796 @@ public class MyRustClientCodegen extends RustClientCodegen {
     public void postProcess() {
         super.postProcess();
 
+        if (snippetsOnly) {
+            if (snippets != null) {
+                CallSnippets.report(snippets.placeholders());
+            }
+            return;
+        }
+
         StaleOutput.delete(this);
         LineEndings.normalize(this);
+    }
+
+    /**
+     * Builds the call snippets of the endpoint pages, in the snippet mode only (see CallSnippets): the arguments of the call,
+     * the body and the optional parameters it is given, and what the snippet imports.
+     * <p>
+     * A model is written as a struct with the names of its fields: the required ones, with the values the document states for
+     * them, and, where the value is built from an example that is an object, every field that example names too. The other
+     * fields come from {@code Default}. An optional parameter of a call is left out, but for a file and the body. What a value
+     * looks like follows from its Rust type, as the templates write it.
+     */
+    private static final class Snippets {
+
+        static final String IMPORTS = "x-snippet-imports";
+        static final String BEARER = "x-snippet-bearer";
+        static final String COOKIE = "x-snippet-cookie";
+        static final String BODY = "x-snippet-body";
+        static final String PARAMS = "x-snippet-params";
+        static final String CALL = "x-snippet-call";
+
+        private static final int MAX_DEPTH = 4;
+
+        private static final String DEFAULT = "Default::default()";
+        private static final String API_DATE_TIME = "ApiDateTime";
+        private static final String NIL_UUID = "00000000-0000-0000-0000-000000000000";
+        private static final String ANY_DATE = "2026-01-01T00:00:00Z";
+        private static final String HASH_MAP = "std::collections::HashMap<";
+        private static final String HASH_SET = "std::collections::HashSet<";
+
+        private static final Pattern UUID_TEXT =
+            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+        private final OpenAPI openAPI;
+        private final Map<String, CodegenModel> models;
+
+        /** The name of the crate as Rust code writes it. */
+        private final String crate;
+
+        /** The type {@code date-time} has in the SDK. */
+        private final String dateTime;
+
+        /** The module of a model, which its enums described in place are in. */
+        private final UnaryOperator<String> moduleOf;
+
+        /** The values of the enums described in place, by their type. */
+        private final Map<String, Map<String, Object>> enumsInPlace = new HashMap<>();
+
+        /** Values the document states no example for, as "operationId: name", for the run's log. */
+        private final List<String> placeholders = new ArrayList<>();
+
+        /** What the snippet being built imports: the names under the models module, and the full paths of the rest. */
+        private Set<String> usedModels;
+        private Set<String> usedPaths;
+
+        /** The name of the file the snippet being built uploads (see CallSnippets.fileName). */
+        private String fileName;
+
+        Snippets(OpenAPI openAPI, List<ModelMap> allModels, String crate, String dateTime, UnaryOperator<String> moduleOf) {
+            this.openAPI = openAPI;
+            this.models = CallSnippets.models(allModels);
+            this.crate = crate;
+            this.dateTime = dateTime;
+            this.moduleOf = moduleOf;
+        }
+
+        List<String> placeholders() {
+            return placeholders;
+        }
+
+        void attach(CodegenOperation operation, String apiModule) {
+            fileName = CallSnippets.fileName(operation);
+            usedModels = new HashSet<>();
+            usedPaths = new HashSet<>();
+
+            List<String> arguments = new ArrayList<>();
+            arguments.add("&config");
+            List<Code> params = new ArrayList<>();
+
+            for (CodegenParameter parameter : operation.allParams) {
+                String where = operation.operationIdOriginal + ": " + parameter.baseName;
+
+                if (parameter.isBodyParam) {
+                    operation.vendorExtensions.put(BODY, body(operation, parameter, where).statement("body"));
+                    arguments.add(parameter.required && !parameter.isNullable ? "body" : "Some(body)");
+                } else if (parameter.vendorExtensions.containsKey("x-rust-optional")) {
+                    if (parameter.isFile) {
+                        params.add(some(value(operation, parameter, "String", where)).labelled(parameter.paramName));
+                    }
+                } else {
+                    Code value = value(operation, parameter, "&str", where);
+                    arguments.add((parameter.isNullable ? some(value) : value).flat());
+                }
+            }
+
+            Object paramsType = operation.vendorExtensions.get("x-rust-params");
+            Set<String> functions = new HashSet<>(Collections.singleton(operation.operationId));
+            if (paramsType != null) {
+                arguments.add(params.isEmpty() ? DEFAULT : "params");
+                if (!params.isEmpty()) {
+                    functions.add(paramsType.toString());
+                    // With the default even where every field is set: the struct may get new ones (see README.mustache).
+                    operation.vendorExtensions.put(PARAMS,
+                        Code.struct(paramsType.toString(), params, true).statement("params"));
+                }
+            }
+
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
+                operation.vendorExtensions.put(BEARER, true);
+            } else if (credential.isCookie()) {
+                Map<String, Object> cookie = new HashMap<>();
+                cookie.put("field", cookieField(credential.cookie));
+                cookie.put("value", quote(credential.cookieValue()));
+                operation.vendorExtensions.put(COOKIE, cookie);
+            }
+
+            String result = operation.isResponseFile ? "let mut response = "
+                : operation.returnType != null ? "let result = " : "";
+            operation.vendorExtensions.put(CALL, call(result, operation.operationId, arguments));
+
+            if (operation.isResponseFile) {
+                usedPaths.add("std::io::Write");
+            }
+            operation.vendorExtensions.put(IMPORTS, imports(apiModule, functions));
+        }
+
+        /** The statement of the call, broken into lines the way rustfmt does it. */
+        private static String call(String result, String function, List<String> arguments) {
+            String await = ".await?;";
+            String joined = String.join(", ", arguments);
+            String line = function + "(" + joined + ")";
+            String next = "\n" + Code.INDENT + Code.INDENT;
+
+            if (joined.length() <= Code.CALL_WIDTH) {
+                if (Code.INDENT.length() + result.length() + line.length() + await.length() < Code.LINE_WIDTH) {
+                    return result + line + await;
+                }
+                if (result.isEmpty()) {
+                    return line + next + await;
+                }
+
+                boolean fits = 2 * Code.INDENT.length() + line.length() + await.length() < Code.LINE_WIDTH;
+
+                return result.trim() + next + line + (fits ? "" : next + Code.INDENT) + await;
+            }
+
+            return result + function + "(" + next + String.join("," + next, arguments) + ",\n" + Code.INDENT + ")\n"
+                + Code.INDENT + await;
+        }
+
+        /** The paths of the {@code use} lines, in the order rustfmt puts them: modules before types. */
+        private List<String> imports(String apiModule, Set<String> functions) {
+            Map<String, Set<String>> names = new HashMap<>();
+            names.put(crate + "::apis::configuration", Collections.singleton("Configuration"));
+            names.put(crate + "::apis::" + apiModule, functions);
+            if (!usedModels.isEmpty()) {
+                names.put(crate + "::models", usedModels);
+            }
+
+            List<String> paths = new ArrayList<>(usedPaths);
+            for (Map.Entry<String, Set<String>> module : names.entrySet()) {
+                List<String> sorted = new ArrayList<>(module.getValue());
+                sorted.sort(Comparator.comparing(Snippets::importOrder));
+                paths.add(module.getKey() + "::" + (sorted.size() == 1 ? sorted.get(0) : braces(module.getKey(), sorted)));
+            }
+            paths.sort(Comparator.comparing(Snippets::importOrder));
+
+            return paths;
+        }
+
+        private static String importOrder(String path) {
+            return path.replaceAll("(^|::)([A-Z{])", "$1~$2");
+        }
+
+        private static String braces(String module, List<String> names) {
+            String line = "{" + String.join(", ", names) + "}";
+            if ("use ".length() + module.length() + "::".length() + line.length() + ";".length() < Code.LINE_WIDTH - 1) {
+                return line;
+            }
+
+            StringBuilder lines = new StringBuilder("{");
+            int column = Code.LINE_WIDTH;
+            for (String name : names) {
+                if (column + " ".length() + name.length() + ",".length() > Code.LINE_WIDTH) {
+                    lines.append("\n").append(Code.INDENT);
+                    column = Code.INDENT.length();
+                } else {
+                    lines.append(" ");
+                    column++;
+                }
+                lines.append(name).append(",");
+                column += name.length() + ",".length();
+            }
+
+            return lines.append("\n}").toString();
+        }
+
+        /**
+         * The body. A model gets its required fields only, whatever the document states for the body as a whole, so that it is
+         * the body the cURL tab sends; any other body takes the example the document states for it.
+         */
+        private Code body(CodegenOperation operation, CodegenParameter parameter, String where) {
+            Object example = CallSnippets.plain(SpecExamples.requestBody(openAPI, operation));
+            String type = parameterType(parameter, "&str");
+            CodegenModel model = model(type);
+
+            // The SDK takes a body that is an enum schema as a string.
+            CodegenModel enumBody = "&str".equals(type) || "String".equals(type)
+                ? CallSnippets.enumBody(openAPI, operation, models) : null;
+            if (enumBody != null) {
+                example = memberValue(member(enumBody.allowableValues, example, where));
+            }
+
+            return model == null || model.isEnum || isUnion(model)
+                ? value(type, example, "body", where, 0, parameter.minItems)
+                : struct(model, null, where, 0);
+        }
+
+        private Code value(CodegenOperation operation, CodegenParameter parameter, String stringType, String where) {
+            if (parameter.isFile) {
+                return parameter.isArray ? Code.list("vec![", Collections.singletonList(file())) : file();
+            }
+
+            Object example = CallSnippets.plain(parameter.isFormParam
+                ? SpecExamples.formField(openAPI, operation, parameter.baseName)
+                : SpecExamples.parameter(openAPI, operation, parameter.baseName, SpecExamples.location(parameter)));
+
+            // An enum described in place in a parameter is a string in the SDK.
+            if (parameter.isEnum && !parameter.isArray && parameter.isString) {
+                example = memberValue(member(parameter.allowableValues, example, where));
+            }
+            if (parameter.isUuid && !parameter.isArray) {
+                example = uuid(example, where);
+            }
+
+            return value(parameterType(parameter, stringType), example, parameter.baseName, where, 0, parameter.minItems);
+        }
+
+        /** The type of the parameter in the function; a text is borrowed there, and owned in the {@code Params} struct. */
+        private static String parameterType(CodegenParameter parameter, String stringType) {
+            if (parameter.isString || parameter.isUuid) {
+                return parameter.isArray ? "Vec<" + stringType + ">" : stringType;
+            }
+
+            return parameter.isPrimitiveType || parameter.isContainer || parameter.dataType.startsWith(MODELS_PREFIX)
+                ? parameter.dataType : MODELS_PREFIX + parameter.dataType;
+        }
+
+        /** The type of the field, without the {@code Option} around it. */
+        private String fieldType(CodegenProperty field, CodegenModel owner) {
+            if (field.isEnum) {
+                String type = moduleOf.apply(owner.name) + "::" + field.enumName;
+                enumsInPlace.put(type, field.allowableValues);
+
+                return !field.isArray ? type : (field.getUniqueItems() ? HASH_SET : "Vec<") + type + ">";
+            }
+            if (field.isByteArray) {
+                return "Vec<u8>";
+            }
+
+            return field.isModel ? "Box<" + field.dataType + ">" : field.dataType;
+        }
+
+        private Code file() {
+            usedPaths.add(crate + "::apis::" + FILE_UPLOAD);
+
+            return Code.text(FILE_UPLOAD + "::from_path(" + quote(fileName) + ")");
+        }
+
+        private static Code some(Code value) {
+            return Code.call("Some", value);
+        }
+
+        /** The model a type names, not counting the two the SDK writes as plain values; null when it names none. */
+        private CodegenModel model(String type) {
+            String name = type.startsWith(MODELS_PREFIX) ? type.substring(MODELS_PREFIX.length()) : null;
+
+            return name == null || PLAIN_VALUES.contains(name) ? null : models.get(name);
+        }
+
+        /** Whether the SDK writes the model as an enum of its variants. */
+        private static boolean isUnion(CodegenModel model) {
+            return model.discriminator != null
+                || model.getComposedSchemas() != null && model.getComposedSchemas().getOneOf() != null;
+        }
+
+        private static String entryType(String container, String type) {
+            return type.substring(container.length(), type.length() - 1).trim();
+        }
+
+        /** The value of the type, built from the example; where the document states none, a stand-in, which the log notes. */
+        private Code value(String type, Object example, String name, String where, int depth, Integer minItems) {
+            if (type.startsWith("Option<")) {
+                return some(value(entryType("Option<", type), example, name, where, depth, minItems));
+            }
+            if (type.startsWith("Box<")) {
+                return Code.call("Box::new", value(entryType("Box<", type), example, name, where, depth, minItems));
+            }
+            if (type.startsWith("Vec<") && !"Vec<u8>".equals(type)) {
+                return Code.list("vec![", entries(entryType("Vec<", type), example, name, where, depth, minItems));
+            }
+            if (type.startsWith(HASH_SET)) {
+                usedPaths.add("std::collections::HashSet");
+                return Code.call("HashSet::from",
+                    Code.list("[", entries(entryType(HASH_SET, type), example, name, where, depth, minItems)));
+            }
+            if (type.startsWith(HASH_MAP)) {
+                return map(entryType(HASH_MAP + "String,", type), example, name, where, depth, minItems);
+            }
+            if (ANY_TYPE.equals(type)) {
+                return json(example, where);
+            }
+            if (enumsInPlace.containsKey(type)) {
+                usedModels.add(type.substring(0, type.indexOf("::")));
+                return Code.text(type + "::" + member(enumsInPlace.get(type), example, where).get("name"));
+            }
+
+            if ((MODELS_PREFIX + API_DATE_TIME).equals(type)) {
+                usedModels.add(API_DATE_TIME);
+                String text = dateTime(example == null ? null : SpecExamples.text(example), where);
+                return Code.call(API_DATE_TIME + "::from", Code.text(quote(text) + ".parse::<" + dateTime + ">()?"));
+            }
+
+            CodegenModel model = model(type);
+            if (model == null) {
+                return Code.text(scalar(type, example, name, where));
+            }
+
+            usedModels.add(model.classname);
+            if (model.isEnum) {
+                return Code.text(model.classname + "::" + member(model.allowableValues, example, where).get("name"));
+            }
+
+            return isUnion(model) ? union(model, example, name, where, depth) : struct(model, example, where, depth);
+        }
+
+        /** The entries of a list. One the document requires entries in gets one, standing in for them. */
+        private List<Code> entries(String type, Object example, String name, String where, int depth, Integer minItems) {
+            List<Code> entries = new ArrayList<>();
+            if (example instanceof List) {
+                for (Object entry : (List<?>) example) {
+                    entries.add(entry(type, CallSnippets.plain(entry), name, where, depth));
+                }
+            }
+            if (entries.isEmpty()) {
+                if (minItems != null && minItems > 0) {
+                    entries.add(value(type, null, name, where, depth + 1, null));
+                } else {
+                    placeholders.add(where);
+                }
+            }
+
+            return entries;
+        }
+
+        private Code entry(String type, Object example, String name, String where, int depth) {
+            return example == null && takesNull(type)
+                ? nothing(type) : value(type, example, name, where, depth + 1, null);
+        }
+
+        private static boolean takesNull(String type) {
+            return type.startsWith("Option<") || ANY_TYPE.equals(type);
+        }
+
+        /** The null the example states, as a value of a type that has one. */
+        private Code nothing(String type) {
+            if (!ANY_TYPE.equals(type)) {
+                return Code.text("None");
+            }
+            usedPaths.add("serde_json::json");
+
+            return Code.text("json!(null)");
+        }
+
+        private Code map(String type, Object example, String name, String where, int depth, Integer minProperties) {
+            usedPaths.add("std::collections::HashMap");
+
+            List<Code> entries = new ArrayList<>();
+            if (example instanceof Map) {
+                for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Code key = Code.text(quote(String.valueOf(entry.getKey())) + ".into()");
+                    entries.add(Code.list("(",
+                        Arrays.asList(key, entry(type, CallSnippets.plain(entry.getValue()), name, where, depth))));
+                }
+            }
+            if (entries.isEmpty() && minProperties != null && minProperties > 0) {
+                int logged = placeholders.size();
+                entries.add(Code.list("(",
+                    Arrays.asList(Code.text("\"YOUR_KEY\".into()"), value(type, null, name, where, depth + 1, null))));
+                if (placeholders.size() == logged) {
+                    placeholders.add(where);
+                }
+            }
+
+            return entries.isEmpty() ? Code.text("HashMap::new()") : Code.call("HashMap::from", Code.list("[", entries));
+        }
+
+        /** The model as a struct with the names of its fields. One that can hold itself is not built past the depth. */
+        private Code struct(CodegenModel model, Object example, String where, int depth) {
+            usedModels.add(model.classname);
+
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
+            List<Code> fields = new ArrayList<>();
+            for (CodegenProperty field : model.vars) {
+                boolean stated = named.containsKey(field.baseName);
+                if (!field.required && !stated) {
+                    continue;
+                }
+                if (depth >= MAX_DEPTH) {
+                    placeholders.add(where);
+                    return Code.text(model.classname + "::default()");
+                }
+
+                Object given = CallSnippets.plain(stated
+                    ? named.get(field.baseName)
+                    : SpecExamples.inheritedProperty(openAPI, model.name, field.baseName));
+                String path = where + "." + field.baseName;
+                String type = fieldType(field, model);
+                Code value;
+                if (stated && given == null && (field.isNullable || takesNull(type))) {
+                    value = nothing(field.isNullable ? "Option<" + type + ">" : type);
+                } else {
+                    Integer least = type.startsWith(HASH_MAP) ? field.getMinProperties() : field.minItems;
+                    value = value(type, given, field.baseName, path, depth + 1, least);
+                    value = field.isNullable ? some(value) : value;
+                }
+                fields.add((field.required ? value : some(value)).labelled(field.name));
+            }
+
+            return fields.isEmpty()
+                ? Code.text(model.classname + "::default()")
+                : Code.struct(model.classname, fields, fields.size() < model.vars.size());
+        }
+
+        /** A oneOf or an anyOf: the variant the example fits (see CallSnippets.variant), with its value. */
+        private Code union(CodegenModel model, Object example, String name, String where, int depth) {
+            Map<String, String> types = new LinkedHashMap<>();
+            Map<String, String> kinds = new HashMap<>();
+            if (model.discriminator != null) {
+                Object kind = example instanceof Map
+                    ? ((Map<?, ?>) example).get(model.discriminator.getPropertyBaseName()) : null;
+                for (CodegenDiscriminator.MappedModel mapped : model.discriminator.getMappedModels()) {
+                    if (kind == null || kind.equals(mapped.getMappingName())) {
+                        types.put(mapped.getModelName(), "Box<" + MODELS_PREFIX + mapped.getModelName() + ">");
+                        kinds.put(mapped.getModelName(), mapped.getMappingName());
+                    }
+                }
+            } else {
+                for (CodegenProperty variant : model.getComposedSchemas().getOneOf()) {
+                    types.put(variant.name, variant.isModel ? "Box<" + variant.dataType + ">" : variant.dataType);
+                }
+            }
+
+            // A variant that is a model can lead back here, so at the depth only one that is not ends the chain.
+            boolean stopped = depth + 1 >= MAX_DEPTH;
+            if (stopped) {
+                types.values().removeIf(type -> type.startsWith("Box<"));
+            }
+            if (types.isEmpty()) {
+                placeholders.add(where);
+                return Code.text(model.classname + "::default()");
+            }
+
+            CallSnippets.Choice<String> choice = CallSnippets.variant(openAPI, model, new ArrayList<>(types.keySet()), example,
+                (variant, stated) -> fits(types.get(variant), stated));
+            Object chosen = choice.example;
+            if (model.discriminator != null) {
+                // The field that names the variant holds its name, whether or not the example says so.
+                Map<Object, Object> fields = new LinkedHashMap<>(chosen instanceof Map ? (Map<?, ?>) chosen : Collections.emptyMap());
+                fields.put(model.discriminator.getPropertyBaseName(), kinds.get(choice.variant));
+                chosen = fields;
+            }
+
+            return Code.call(model.classname + "::" + choice.variant,
+                value(types.get(choice.variant), chosen, name, where, depth + 1, null));
+        }
+
+        /** Whether the example is a value of the type. An enum takes only one that names a member of it. */
+        private boolean fits(String type, Object example) {
+            if (example == null) {
+                return false;
+            }
+
+            String plain = type.startsWith("Box<") ? entryType("Box<", type) : type;
+            if (plain.startsWith("Vec<") || plain.startsWith(HASH_SET)) {
+                return example instanceof List;
+            }
+            if (plain.startsWith(HASH_MAP)) {
+                return example instanceof Map;
+            }
+
+            CodegenModel model = model(plain);
+            if (model != null) {
+                return model.isEnum ? findMember(model.allowableValues, example) != null
+                    : isUnion(model) || example instanceof Map;
+            }
+
+            switch (plain) {
+                case ANY_TYPE:
+                    return true;
+                case "i32":
+                case "i64":
+                    return example instanceof Integer || example instanceof Long;
+                case "f32":
+                case "f64":
+                    return example instanceof Number;
+                case "bool":
+                    return example instanceof Boolean;
+                case MODELS_PREFIX + INTEGER_OR_STRING:
+                    return example instanceof Integer || example instanceof Long || example instanceof String;
+                default:
+                    return example instanceof String;
+            }
+        }
+
+        /** The member of an enum the example names, or else the first one, which the log notes. */
+        private Map<?, ?> member(Map<String, Object> allowableValues, Object example, String where) {
+            Map<?, ?> member = findMember(allowableValues, example);
+            if (member == null) {
+                placeholders.add(where);
+                return enumVars(allowableValues).get(0);
+            }
+
+            return member;
+        }
+
+        /** The member the example names by its value, or by its name in the document or in Rust, which differ in case. */
+        private static Map<?, ?> findMember(Map<String, Object> allowableValues, Object example) {
+            Map<?, ?> member = CallSnippets.member(allowableValues, example);
+            if (member != null || example == null) {
+                return member;
+            }
+
+            String text = SpecExamples.text(example).replace("_", "");
+            for (Map<String, Object> candidate : enumVars(allowableValues)) {
+                if (text.equalsIgnoreCase(String.valueOf(candidate.get("name")).replace("_", ""))) {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        /** A string literal: a raw one for a text with quotes or backslashes, such as JSON, which would need escapes. */
+        private static String quote(String text) {
+            boolean raw = (text.contains("\"") || text.contains("\\")) && !text.contains("\"#")
+                && text.chars().noneMatch(Character::isISOControl);
+
+            return raw ? "r#\"" + text + "\"#" : CallSnippets.quote(text);
+        }
+
+        private static String memberValue(Map<?, ?> member) {
+            return CallSnippets.unquote(String.valueOf(member.get("value")));
+        }
+
+        private String scalar(String type, Object example, String name, String where) {
+            String text = example == null ? null : SpecExamples.text(example);
+
+            if (type.equals(dateTime)) {
+                return quote(dateTime(text, where)) + ".parse()?";
+            }
+
+            switch (type) {
+                case "uuid::Uuid":
+                    return quote(uuid(example, where)) + ".parse()?";
+                case "chrono::NaiveDate":
+                    return quote(dateTime(text, where).substring(0, 10)) + ".parse()?";
+                default:
+                    break;
+            }
+
+            if (text == null) {
+                placeholders.add(where);
+            }
+
+            switch (type) {
+                case "bool":
+                    return text == null ? "false" : text.toLowerCase(Locale.ROOT);
+                case "i32":
+                case "i64":
+                    return text == null ? "0" : text;
+                case "f32":
+                case "f64":
+                    return text == null ? "0.0" : text.matches("-?\\d+") ? text + ".0" : text;
+                case MODELS_PREFIX + INTEGER_OR_STRING:
+                    if (example == null || example instanceof String) {
+                        return quote(text == null ? CallSnippets.placeholderName(name) : text) + ".into()";
+                    }
+                    // A number without a suffix is an i32, unless its place says otherwise, and here it does not.
+                    return text + (example instanceof Integer ? "" : "i64") + ".into()";
+                case "&str":
+                    return quote(text == null ? CallSnippets.placeholderName(name) : text);
+                case "String":
+                    return quote(text == null ? CallSnippets.placeholderName(name) : text) + ".into()";
+                default:
+                    // No literal is written for the type, such as bytes, so an example is not used either.
+                    if (text != null) {
+                        placeholders.add(where);
+                    }
+                    return DEFAULT;
+            }
+        }
+
+        /** The example as RFC 3339 has it, which is what {@code parse} of chrono reads. */
+        private String dateTime(String text, String where) {
+            if (text != null) {
+                for (String candidate : Arrays.asList(text, text + "Z", text + "T00:00:00Z")) {
+                    try {
+                        OffsetDateTime.parse(candidate);
+                        return candidate;
+                    } catch (DateTimeParseException notADate) {
+                        // The next one, and then the stand-in.
+                    }
+                }
+            }
+            placeholders.add(where);
+
+            return ANY_DATE;
+        }
+
+        /** An example such as "1" is no UUID, and counts as none. */
+        private String uuid(Object example, String where) {
+            String text = example == null ? "" : SpecExamples.text(example);
+            if (UUID_TEXT.matcher(text).matches()) {
+                return text;
+            }
+            placeholders.add(where);
+
+            return NIL_UUID;
+        }
+
+        private Code json(Object example, String where) {
+            usedPaths.add("serde_json::json");
+            if (example == null) {
+                placeholders.add(where);
+                return Code.text("json!({})");
+            }
+
+            return Code.text("json!(" + literal(example) + ")");
+        }
+
+        private static String literal(Object example) {
+            if (example == null) {
+                return "null";
+            }
+            if (example instanceof String) {
+                return CallSnippets.quote((String) example);
+            }
+
+            List<String> entries = new ArrayList<>();
+            if (example instanceof List) {
+                ((List<?>) example).forEach(entry -> entries.add(literal(CallSnippets.plain(entry))));
+                return "[" + String.join(", ", entries) + "]";
+            }
+            if (example instanceof Map) {
+                ((Map<?, ?>) example).forEach((key, entry) -> entries.add(
+                    quote(String.valueOf(key)) + ": " + literal(CallSnippets.plain(entry))));
+                return "{" + String.join(", ", entries) + "}";
+            }
+
+            return SpecExamples.text(example);
+        }
+
+        /** An expression, and how rustfmt breaks it into lines with its default settings. */
+        private static final class Code {
+
+            static final int LINE_WIDTH = 100;
+
+            /** The widths of what is between the brackets that rustfmt still leaves on one line. */
+            static final int CALL_WIDTH = 60;
+            private static final int STRUCT_WIDTH = 18;
+
+            static final String INDENT = "    ";
+
+            private final String label;
+            private final String open;
+            private final String close;
+            private final int width;
+
+            /** What is between the brackets; null for a text without any. */
+            private final List<Code> entries;
+
+            private Code(String label, String open, String close, int width, List<Code> entries) {
+                this.label = label;
+                this.open = open;
+                this.close = close;
+                this.width = width;
+                this.entries = entries;
+            }
+
+            static Code text(String text) {
+                return new Code("", text, "", 0, null);
+            }
+
+            static Code call(String function, Code argument) {
+                return new Code("", function + "(", ")", CALL_WIDTH, Collections.singletonList(argument));
+            }
+
+            /** A list, an array or a tuple, by the bracket it opens with. */
+            static Code list(String open, List<Code> entries) {
+                return new Code("", open, open.endsWith("(") ? ")" : "]", CALL_WIDTH, entries);
+            }
+
+            static Code struct(String type, List<Code> fields, boolean partial) {
+                List<Code> entries = new ArrayList<>(fields);
+                if (partial) {
+                    entries.add(text(".." + DEFAULT));
+                }
+
+                return new Code("", type + " { ", " }", STRUCT_WIDTH, entries);
+            }
+
+            Code labelled(String name) {
+                return new Code(name + ": ", open, close, width, entries);
+            }
+
+            private boolean isStruct() {
+                return width == STRUCT_WIDTH;
+            }
+
+            /** The expression on one line. */
+            String flat() {
+                return entries == null ? label + open : label + open + inside() + close;
+            }
+
+            private String inside() {
+                List<String> texts = new ArrayList<>();
+                entries.forEach(entry -> texts.add(entry.flat()));
+
+                return String.join(", ", texts);
+            }
+
+            private boolean staysOnOneLine() {
+                // The width does not count for a text that is the only argument.
+                return entries == null
+                    || (inside().length() <= width || !isStruct() && entries.size() == 1 && entries.get(0).entries == null)
+                        && entries.stream().allMatch(Code::staysOnOneLine);
+            }
+
+            /** The statement that names the expression, inside of a function. */
+            String statement(String variable) {
+                String start = "let " + variable + " = ";
+
+                return start + lines(INDENT, INDENT.length() + start.length()) + ";";
+            }
+
+            /** A text that does not fit the line: its conversion goes to the next one, when the literal itself fits. */
+            private String brokenText(String indent, int column) {
+                int conversion = open.endsWith(".into()") ? open.lastIndexOf(".into()") : -1;
+
+                return conversion < 0 || column + label.length() + conversion > LINE_WIDTH ? flat()
+                    : label + open.substring(0, conversion) + "\n" + indent + INDENT + open.substring(conversion);
+            }
+
+            /** The expression from the column on, in a statement or a list with this indent. */
+            private String lines(String indent, int column) {
+                String flat = flat();
+                if (entries == null && column + flat.length() >= LINE_WIDTH) {
+                    return brokenText(indent, column);
+                }
+                if (entries == null || staysOnOneLine() && column + flat.length() < LINE_WIDTH) {
+                    return flat;
+                }
+
+                // The only argument keeps the brackets around it on its own first and last line.
+                if (!isStruct() && entries.size() == 1 && entries.get(0).entries != null) {
+                    String start = label + open;
+                    return start + entries.get(0).lines(indent, column + start.length()) + close;
+                }
+
+                String inner = indent + INDENT;
+                StringBuilder lines = new StringBuilder(label + open.trim());
+                for (Code entry : entries) {
+                    lines.append("\n").append(inner).append(entry.lines(inner, inner.length()));
+                    if (!entry.open.startsWith("..")) {
+                        lines.append(",");
+                    }
+                }
+
+                return lines.append("\n").append(indent).append(close.trim()).toString();
+            }
+        }
     }
 }

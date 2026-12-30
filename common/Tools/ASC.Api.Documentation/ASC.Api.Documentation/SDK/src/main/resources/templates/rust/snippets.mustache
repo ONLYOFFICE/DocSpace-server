@@ -1,0 +1,59 @@
+{{#apiInfo}}
+{{#apis}}
+{{#operations}}
+{{#operation}}
+{{^vendorExtensions.x-is-thirdparty-variant}}
+<!--snippet:{{{operationIdOriginal}}}-->
+```rust
+{{#vendorExtensions.x-snippet-imports}}
+use {{{.}}};
+{{/vendorExtensions.x-snippet-imports}}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+{{#vendorExtensions.x-snippet-cookie}}
+    let config = Configuration {
+        {{{field}}}: Some({{{value}}}.into()),
+        ..Configuration::new("{{{snippetsServerUrl}}}")
+    };
+{{/vendorExtensions.x-snippet-cookie}}
+{{^vendorExtensions.x-snippet-cookie}}
+{{#vendorExtensions.x-snippet-bearer}}
+    let config =
+        Configuration::new("{{{snippetsServerUrl}}}").with_access_token("YOUR_API_KEY");
+{{/vendorExtensions.x-snippet-bearer}}
+{{^vendorExtensions.x-snippet-bearer}}
+    let config = Configuration::new("{{{snippetsServerUrl}}}");
+{{/vendorExtensions.x-snippet-bearer}}
+{{/vendorExtensions.x-snippet-cookie}}
+{{#vendorExtensions.x-snippet-body}}
+
+    {{{.}}}
+{{/vendorExtensions.x-snippet-body}}
+{{#vendorExtensions.x-snippet-params}}
+
+    {{{.}}}
+{{/vendorExtensions.x-snippet-params}}
+
+    {{{vendorExtensions.x-snippet-call}}}
+{{#isResponseFile}}
+    while let Some(chunk) = response.chunk().await? {
+        std::io::stdout().write_all(&chunk)?;
+    }
+{{/isResponseFile}}
+{{^isResponseFile}}
+{{#returnType}}
+    println!("{result:#?}");
+{{/returnType}}
+{{/isResponseFile}}
+
+    Ok(())
+}
+```
+
+{{/vendorExtensions.x-is-thirdparty-variant}}
+{{/operation}}
+{{/operations}}
+{{/apis}}
+{{/apiInfo}}
+<!--/snippets-->

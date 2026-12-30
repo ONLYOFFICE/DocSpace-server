@@ -16,6 +16,7 @@ import io.swagger.parser.OpenAPIParser;
 import junit.framework.TestCase;
 import org.openapitools.codegen.ClientOptInput;
 import org.openapitools.codegen.DefaultGenerator;
+import org.openapitools.codegen.config.CodegenConfigurator;
 
 /** The Rust the generator writes for a reference that has a description beside it, which OpenAPI 3.1 allows. */
 public class MyRustClientCodegenTest extends TestCase {
@@ -91,6 +92,82 @@ public class MyRustClientCodegenTest extends TestCase {
             + "        \"file\": \"#/components/schemas/FileEntry\", \"folder\": \"#/components/schemas/FolderEntry\"}}},\n"
             + "    \"FileEntry\": {\"allOf\": [{\"$ref\": \"#/components/schemas/Entry\"}, {\"type\": \"object\", \"properties\": {\"id\": {\"type\": \"string\"}}}]},\n"
             + "    \"FolderEntry\": {\"allOf\": [{\"$ref\": \"#/components/schemas/Entry\"}, {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}}]}}}}\n";
+
+    private static final String SNIPPETS_DOCUMENT = ""
+            + "{\"openapi\": \"3.1.1\", \"info\": {\"title\": \"test\", \"version\": \"1\"},\n"
+            + " \"servers\": [{\"url\": \"https://example.com\"}],\n"
+            + " \"paths\": {\n"
+            + "  \"/dates/{day}\": {\"post\": {\"operationId\": \"sendDates\", \"tags\": [\"Probe / Values\"], \"parameters\": [\n"
+            + "    {\"name\": \"day\", \"in\": \"path\", \"required\": true, \"schema\": {\"type\": \"string\", \"format\": \"date\", \"example\": \"2026-03-04\"}},\n"
+            + "    {\"name\": \"since\", \"in\": \"query\", \"required\": true, \"schema\": {\"type\": \"string\", \"format\": \"date-time\", \"example\": \"2026-03-04T05:06:07\"}},\n"
+            + "    {\"name\": \"mode\", \"in\": \"query\", \"required\": true, \"schema\": {\"type\": \"string\", \"enum\": [\"fast\", \"slow\"], \"example\": \"slow\"}},\n"
+            + "    {\"name\": \"owner\", \"in\": \"query\", \"required\": true, \"schema\": {\"type\": \"string\", \"format\": \"uuid\", \"example\": \"1\"}},\n"
+            + "    {\"name\": \"count\", \"in\": \"query\", \"schema\": {\"type\": \"integer\", \"example\": 5}}],\n"
+            + "    \"requestBody\": {\"required\": true, \"content\": {\"application/json\": {\"schema\": {\"$ref\": \"#/components/schemas/Dates\"}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\"}}}},\n"
+            + "  \"/values\": {\"put\": {\"operationId\": \"sendValues\", \"tags\": [\"Probe / Values\", \"Other\"], \"security\": [{\"signature\": []}],\n"
+            + "    \"requestBody\": {\"content\": {\"application/json\": {\"schema\": {\"$ref\": \"#/components/schemas/Values\"}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\", \"content\": {\"application/json\": {\"schema\": {\"type\": \"string\"}}}}}}},\n"
+            + "  \"/unions\": {\"put\": {\"operationId\": \"sendUnions\", \"tags\": [\"Probe / Values\"], \"security\": [{\"token\": []}],\n"
+            + "    \"requestBody\": {\"content\": {\"application/json\": {\"schema\": {\"$ref\": \"#/components/schemas/Unions\"}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\"}}}},\n"
+            + "  \"/list\": {\"put\": {\"operationId\": \"sendList\", \"tags\": [\"Probe / Values\"],\n"
+            + "    \"requestBody\": {\"required\": true, \"content\": {\"application/json\": {\"schema\": {\"type\": \"array\", \"minItems\": 1, \"items\": {\"$ref\": \"#/components/schemas/Point\"}}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\"}}}},\n"
+            + "  \"/color\": {\"put\": {\"operationId\": \"sendColor\", \"tags\": [\"Probe / Values\"],\n"
+            + "    \"requestBody\": {\"required\": true, \"content\": {\"application/json\": {\"schema\": {\"$ref\": \"#/components/schemas/Color\"}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\"}}}},\n"
+            + "  \"/logo\": {\"post\": {\"operationId\": \"sendLogo\", \"tags\": [\"Probe / Values\"],\n"
+            + "    \"requestBody\": {\"content\": {\"multipart/form-data\": {\"schema\": {\"type\": \"object\", \"properties\": {\n"
+            + "      \"file\": {\"type\": \"string\", \"format\": \"binary\"}}}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\"}}}},\n"
+            + "  \"/files\": {\"post\": {\"operationId\": \"sendFiles\", \"tags\": [\"Probe / Values\"], \"summary\": \"Upload a photo\",\n"
+            + "    \"requestBody\": {\"content\": {\"multipart/form-data\": {\"schema\": {\"type\": \"object\", \"required\": [\"title\"], \"properties\": {\n"
+            + "      \"title\": {\"type\": \"string\", \"example\": \"Me\"}, \"files\": {\"type\": \"array\", \"items\": {\"type\": \"string\", \"format\": \"binary\"}},\n"
+            + "      \"note\": {\"type\": \"string\", \"example\": \"left out\"}}}}}},\n"
+            + "    \"responses\": {\"200\": {\"description\": \"ok\"}}}}},\n"
+            + " \"components\": {\n"
+            + "  \"securitySchemes\": {\"token\": {\"type\": \"http\", \"scheme\": \"bearer\"}, \"signature\": {\"type\": \"apiKey\", \"in\": \"cookie\", \"name\": \"x-signature\"}},\n"
+            + "  \"schemas\": {\n"
+            + "   \"ApiDateTime\": {\"type\": \"object\", \"properties\": {\"utcTime\": {\"type\": \"string\", \"format\": \"date-time\"}, \"timeZoneOffset\": {\"type\": \"string\"}}},\n"
+            + "   \"Color\": {\"type\": \"string\", \"enum\": [\"red\", \"darkBlue\"]},\n"
+            + "   \"Level\": {\"type\": \"integer\", \"format\": \"int32\", \"enum\": [0, 2], \"x-enum-varnames\": [\"None\", \"ReadOnly\"]},\n"
+            + "   \"Dates\": {\"type\": \"object\", \"required\": [\"at\", \"atOrNull\", \"shown\", \"id\", \"days\"], \"properties\": {\n"
+            + "     \"at\": {\"type\": \"string\", \"format\": \"date-time\", \"example\": \"2026-03-04T05:06:07+03:00\"},\n"
+            + "     \"atOrNull\": {\"type\": [\"null\", \"string\"], \"format\": \"date-time\", \"example\": \"2026-03-04\"},\n"
+            + "     \"shown\": {\"$ref\": \"#/components/schemas/ApiDateTime\"},\n"
+            + "     \"id\": {\"type\": \"string\", \"format\": \"uuid\", \"example\": \"11111111-2222-3333-4444-555555555555\"},\n"
+            + "     \"days\": {\"type\": \"array\", \"items\": {\"type\": \"string\", \"format\": \"date-time\"}, \"example\": [\"2026-03-04T05:06:07Z\"]},\n"
+            + "     \"optional\": {\"type\": \"string\", \"example\": \"left out\"}}},\n"
+            + "   \"Values\": {\"type\": \"object\", \"required\": [\"text\", \"ratio\", \"big\", \"colors\", \"color\", \"level\", \"marks\", \"labels\", \"limits\", \"empty\", \"names\", \"any\", \"nothing\", \"point\", \"node\"], \"properties\": {\n"
+            + "     \"text\": {\"type\": \"string\", \"example\": \"{\\\"a\\\": \\\"C:\\\\\\\\b\\\"}\"},\n"
+            + "     \"ratio\": {\"type\": \"number\", \"format\": \"double\", \"example\": 2},\n"
+            + "     \"big\": {\"type\": \"integer\", \"format\": \"int64\", \"example\": 5000000000},\n"
+            + "     \"colors\": {\"type\": \"array\", \"items\": {\"$ref\": \"#/components/schemas/Color\"}, \"example\": [\"darkBlue\"]},\n"
+            + "     \"color\": {\"type\": \"string\", \"enum\": [\"warm\", \"cold\"], \"example\": \"cold\"},\n"
+            + "     \"level\": {\"$ref\": \"#/components/schemas/Level\"},\n"
+            + "     \"marks\": {\"type\": \"array\", \"items\": {\"type\": \"string\", \"enum\": [\"low\", \"high\"]}, \"example\": [\"high\", \"low\"]},\n"
+            + "     \"labels\": {\"type\": \"object\", \"additionalProperties\": {\"type\": [\"null\", \"string\"]}, \"example\": {\"a\": \"b\", \"c\": null}},\n"
+            + "     \"limits\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"integer\", \"format\": \"int32\"}, \"minProperties\": 1},\n"
+            + "     \"empty\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"string\"}},\n"
+            + "     \"names\": {\"type\": \"array\", \"minItems\": 1, \"items\": {\"type\": \"string\"}},\n"
+            + "     \"any\": {\"example\": {\"on\": true, \"list\": [1, null, \"x\\\"y\"]}},\n"
+            + "     \"nothing\": {},\n"
+            + "     \"point\": {\"$ref\": \"#/components/schemas/Point\"},\n"
+            + "     \"node\": {\"$ref\": \"#/components/schemas/Node\"}}},\n"
+            + "   \"Point\": {\"type\": \"object\", \"required\": [\"x\"], \"properties\": {\"x\": {\"type\": \"integer\", \"format\": \"int32\", \"example\": 1}, \"type\": {\"type\": \"string\"}}},\n"
+            + "   \"Node\": {\"type\": \"object\", \"required\": [\"next\"], \"properties\": {\"next\": {\"$ref\": \"#/components/schemas/Node\"}}},\n"
+            + "   \"Shape\": {\"type\": \"object\", \"required\": [\"kind\"], \"properties\": {\"kind\": {\"type\": \"string\"}}, \"discriminator\": {\"propertyName\": \"kind\", \"mapping\": {\n"
+            + "     \"circle\": \"#/components/schemas/Circle\", \"square\": \"#/components/schemas/Square\"}}},\n"
+            + "   \"Circle\": {\"allOf\": [{\"$ref\": \"#/components/schemas/Shape\"}, {\"type\": \"object\", \"properties\": {\"radius\": {\"type\": \"integer\", \"format\": \"int32\"}}}]},\n"
+            + "   \"Square\": {\"allOf\": [{\"$ref\": \"#/components/schemas/Shape\"}, {\"type\": \"object\", \"properties\": {\"side\": {\"type\": \"integer\", \"format\": \"int32\"}}}]},\n"
+            + "   \"Unions\": {\"type\": \"object\", \"required\": [\"id\", \"large\", \"noId\", \"content\", \"shape\", \"shapes\"], \"properties\": {\n"
+            + "     \"id\": {\"oneOf\": [{\"type\": \"integer\", \"example\": 7}, {\"type\": \"string\", \"example\": \"some text\"}]},\n"
+            + "     \"large\": {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"string\"}], \"example\": 5000000000},\n"
+            + "     \"noId\": {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"string\"}]},\n"
+            + "     \"content\": {\"oneOf\": [{\"$ref\": \"#/components/schemas/Point\"}, {\"type\": \"array\", \"items\": {\"type\": \"string\"}}], \"example\": [\"a\", \"b\"]},\n"
+            + "     \"shape\": {\"$ref\": \"#/components/schemas/Shape\"},\n"
+            + "     \"shapes\": {\"type\": \"array\", \"items\": {\"$ref\": \"#/components/schemas/Shape\"}, \"example\": [{\"kind\": \"square\", \"side\": 3}]}}}}}}\n";
 
     /** What tools/toolsRust.json sets; null leaves the setting out. */
     private static String licenseName;
@@ -1518,5 +1595,138 @@ public class MyRustClientCodegenTest extends TestCase {
         assertContains(mod, "Error::Decode(e) => (\"response\", format!(\"status code {}, but the body cannot be read: {}\", e.status, e.reason())),");
         assertContains(mod, "Error::Reqwest(if hidden { e } else { e.without_url() })");
         assertContains(sdk.get("configuration.rs"), "format!(\"{}***@{host}\", scheme.unwrap_or_default())");
+    }
+
+    /** The snippet of the operation. The run writes one file, into the folder it is given. */
+    private static String snippet(String operationId) throws Exception {
+        Path directory = Files.createTempDirectory("rust-snippets");
+        try {
+            Path document = directory.resolve("document.json");
+            Files.writeString(document, SNIPPETS_DOCUMENT, StandardCharsets.UTF_8);
+
+            CodegenConfigurator configurator = new CodegenConfigurator()
+                    .setGeneratorName("my-rust")
+                    .setInputSpec(document.toString())
+                    .setOutputDir(directory.resolve("out").toString())
+                    .setValidateSpec(false)
+                    .addAdditionalProperty("packageName", "docspace-api-sdk")
+                    .addAdditionalProperty("library", "reqwest")
+                    .addAdditionalProperty("supportAsync", "true")
+                    .addAdditionalProperty("snippetsOnly", "true")
+                    .addAdditionalProperty("snippetsFile", "snippets.rust.md")
+                    .addAdditionalProperty("snippetsServerUrl", "https://example.com");
+            new DefaultGenerator().opts(configurator.toClientOptInput()).generate();
+
+            try (Stream<Path> files = Files.list(directory.resolve("out"))) {
+                assertEquals("snippets.rust.md", files.map(file -> file.getFileName().toString())
+                        .filter(name -> !name.startsWith(".")).collect(Collectors.joining(", ")));
+            }
+
+            String text = Files.readString(directory.resolve("out").resolve("snippets.rust.md"), StandardCharsets.UTF_8);
+            assertTrue(text, text.endsWith("<!--/snippets-->\n"));
+            String marker = "<!--snippet:" + operationId + "-->\n";
+            assertEquals("one snippet of " + operationId, 2, text.split(Pattern.quote(marker), -1).length);
+
+            String snippet = text.substring(text.indexOf(marker) + marker.length());
+
+            return snippet.substring(0, snippet.indexOf("\n```\n"));
+        } finally {
+            try (Stream<Path> paths = Files.walk(directory)) {
+                paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
+        }
+    }
+
+    private static void assertHas(String text, String... parts) {
+        for (String part : parts) {
+            assertTrue(part + "\nis not in\n" + text, text.contains(part));
+        }
+    }
+
+    public void testSnippetIsAWholeProgram() throws Exception {
+        assertEquals(""
+                + "```rust\n"
+                + "use docspace_api_sdk::apis::configuration::Configuration;\n"
+                + "use docspace_api_sdk::apis::probe_values_api::{send_files, SendFilesParams};\n"
+                + "use docspace_api_sdk::apis::FileUpload;\n"
+                + "\n"
+                + "#[tokio::main]\n"
+                + "async fn main() -> Result<(), Box<dyn std::error::Error>> {\n"
+                + "    let config = Configuration::new(\"https://example.com\");\n"
+                + "\n"
+                + "    let params = SendFilesParams {\n"
+                + "        files: Some(vec![FileUpload::from_path(\"image.png\")]),\n"
+                + "        ..Default::default()\n"
+                + "    };\n"
+                + "\n"
+                + "    send_files(&config, \"Me\", params).await?;\n"
+                + "\n"
+                + "    Ok(())\n"
+                + "}", snippet("sendFiles"));
+    }
+
+    /** Also where it has nothing to add: the struct may get new fields, as README says. */
+    public void testParamsOfASnippetEndWithTheDefault() throws Exception {
+        assertHas(snippet("sendLogo"), "let params = SendLogoParams {\n"
+                + "        file: Some(FileUpload::from_path(\"file.docx\")),\n        ..Default::default()\n    };\n");
+    }
+
+    /** The SDK takes such a body as a string, and the value has to be one of the enum. */
+    public void testSnippetBodyOfAnEnumIsAValueOfIt() throws Exception {
+        assertHas(snippet("sendColor"), "let body = \"red\"");
+    }
+
+    public void testSnippetHasTheCredentialOfTheOperation() throws Exception {
+        assertHas(snippet("sendUnions"), "Configuration::new(\"https://example.com\").with_access_token(\"YOUR_API_KEY\");");
+        assertHas(snippet("sendValues"), "x_signature: Some(\"YOUR_X_SIGNATURE\".into()),\n");
+        assertFalse(snippet("sendDates").contains("YOUR_"));
+    }
+
+    public void testSnippetReadsDatesAndIdsFromTheirText() throws Exception {
+        assertHas(snippet("sendDates"),
+                "at: \"2026-03-04T05:06:07+03:00\".parse()?,\n",
+                "at_or_null: Some(\"2026-03-04T00:00:00Z\".parse()?),\n",
+                "use docspace_api_sdk::models::{ApiDateTime, Dates};\n",
+                "shown: ApiDateTime::from(\n            \"2026-01-01T00:00:00Z\".parse::<chrono::DateTime<chrono::FixedOffset>>()?,\n        ),\n",
+                "id: \"11111111-2222-3333-4444-555555555555\".parse()?,\n",
+                "days: vec![\"2026-03-04T05:06:07Z\".parse()?],\n",
+                "        ..Default::default()\n    };\n",
+                "    send_dates(\n        &config,\n        \"2026-03-04\".parse()?,\n        \"2026-03-04T05:06:07Z\".parse()?,\n"
+                        + "        \"slow\",\n        \"00000000-0000-0000-0000-000000000000\",\n        body,\n"
+                        + "        Default::default(),\n    )\n    .await?;\n");
+    }
+
+    public void testSnippetWritesEachValueByItsType() throws Exception {
+        assertHas(snippet("sendValues"),
+                "use docspace_api_sdk::models::{values, Color, Level, Node, Point, Values};\nuse serde_json::json;\n"
+                        + "use std::collections::HashMap;\n",
+                "text: r#\"{\"a\": \"C:\\\\b\"}\"#.into(),\n",
+                "ratio: 2.0,\n",
+                "big: 5000000000,\n",
+                "colors: vec![Color::DarkBlue],\n",
+                "color: values::Color::Cold,\n",
+                "level: Level::None,\n",
+                "marks: vec![values::Marks::High, values::Marks::Low],\n",
+                "labels: HashMap::from([(\"a\".into(), Some(\"b\".into())), (\"c\".into(), None)]),\n",
+                "limits: HashMap::from([(\"YOUR_KEY\".into(), 0)]),\n",
+                "empty: HashMap::new(),\n",
+                "names: vec![\"YOUR_NAMES\".into()],\n",
+                "json!({\"on\": true, \"list\": [1, null, \"x\\\"y\"]})",
+                "point: Box::new(Point {\n            x: 1,\n            ..Default::default()\n        }),\n",
+                "node: Box::new(Node {\n            next: Box::new(Node {\n                next: Box::new(Node {\n"
+                        + "                    next: Box::new(Node::default()),\n                }),\n",
+                "send_values(&config, Some(body)).await?;\n    println!(\"{result:#?}\");\n");
+    }
+
+    /** A value that is a number or a string has one model for all places, and each place keeps its own example. */
+    public void testSnippetTakesTheVariantOfTheExample() throws Exception {
+        assertHas(snippet("sendUnions"),
+                " id: 7.into(),\n",
+                "large: 5000000000i64.into(),\n",
+                "no_id: \"YOUR_NO_ID\".into(),\n",
+                "content: Box::new(UnionsContent::Array(vec![\"a\".into(), \"b\".into()])),\n",
+                "shape: Box::new(Shape::Circle(Box::new(Circle {\n            kind: \"circle\".into(),\n",
+                "shapes: vec![Shape::Square(Box::new(Square {\n            kind: \"square\".into(),\n            side: Some(3),\n        }))],\n");
+        assertHas(snippet("sendList"), "let body = vec![Point {\n        x: 1,\n        ..Default::default()\n    }];\n");
     }
 }
