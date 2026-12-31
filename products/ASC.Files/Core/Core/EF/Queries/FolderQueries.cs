@@ -132,7 +132,7 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<OriginData> OriginsDataAsync(int tenantId, IEnumerable<int> entriesIds)
+    public IAsyncEnumerable<OriginData> OriginsDataAsync(int tenantId, IEnumerable<string> entriesIds)
     {
         return FolderQueries.OriginsDataAsync(this, tenantId, entriesIds);
     }
@@ -1060,12 +1060,16 @@ static file class FolderQueries
                     .Select(r => r.RightNode)
                     .FirstOrDefault());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<OriginData>> OriginsDataAsync =
+    // The ids of the entries are compared as text, as the links hold them, so that the condition names the column
+    // itself. With the column cast to a number, MySQL 8.4 did not take the index of the links by entry and went
+    // through the origin tags of the portal instead (measured with EXPLAIN ANALYZE; no test holds the plan).
+    // The statement was not run on PostgreSQL.
+    public static readonly Func<FilesDbContext, int, IEnumerable<string>, IAsyncEnumerable<OriginData>> OriginsDataAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<int> entriesIds) =>
+            (FilesDbContext ctx, int tenantId, IEnumerable<string> entriesIds) =>
                 ctx.TagLink
                     .Where(l => l.TenantId == tenantId)
-                    .Where(l => entriesIds.Contains(Convert.ToInt32(l.EntryId)))
+                    .Where(l => entriesIds.Contains(l.EntryId))
                     .Join(ctx.Tag.Where(t => t.Type == TagType.Origin && t.TenantId == tenantId), l => l.TagId, t => t.Id,
                         (l, t) => new { t.Name, t.Type, l.EntryType, l.EntryId })
                     .GroupBy(r => r.Name, r => new { r.EntryId, r.EntryType })

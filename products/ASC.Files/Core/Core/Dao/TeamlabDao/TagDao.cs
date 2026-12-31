@@ -47,7 +47,8 @@ internal abstract class BaseTagDao<T>(
     IDistributedLockProvider distributedLockProvider,
     GlobalFolder globalFolder,
     SocketManager socketManager,
-    NewTagOwnerMemo newTagOwnerMemo)
+    NewTagOwnerMemo newTagOwnerMemo,
+    GetRequestReads getRequestReads)
     : AbstractDao(dbContextManager,
         userManager,
         tenantManager,
@@ -147,12 +148,14 @@ internal abstract class BaseTagDao<T>(
 
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        HashSet<string> pinnedIds;
-
-        await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
+        // Each section of rooms of a start page asks for the pins of the account, some of them at the same time, and
+        // they are the same for each: a GET request reads them once. The set is shared by its callers and only looked into.
+        var pinnedIds = await getRequestReads.GetAsync((nameof(FilesDbContext.PinnedFolderIdsAsync), tenantId, account), async () =>
         {
-            pinnedIds = await filesDbContext.PinnedFolderIdsAsync(tenantId, account).ToHashSetAsync();
-        }
+            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+            return await filesDbContext.PinnedFolderIdsAsync(tenantId, account).ToHashSetAsync();
+        });
 
         if (pinnedIds.Count == 0)
         {
@@ -1087,7 +1090,8 @@ internal class TagDao(
     IDistributedLockProvider distributedLockProvider,
     GlobalFolder globalFolder,
     SocketManager socketManager,
-    NewTagOwnerMemo newTagOwnerMemo)
+    NewTagOwnerMemo newTagOwnerMemo,
+    GetRequestReads getRequestReads)
     : BaseTagDao<int>(
         daoFactory,
         userManager,
@@ -1102,7 +1106,8 @@ internal class TagDao(
           distributedLockProvider,
           globalFolder,
           socketManager,
-          newTagOwnerMemo)
+          newTagOwnerMemo,
+          getRequestReads)
 {
     public override IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<int> parentFolder, bool deepSearch)
     {
@@ -1290,7 +1295,8 @@ internal class ThirdPartyTagDao(
         IDistributedLockProvider distributedLockProvider,
         GlobalFolder globalFolder,
         SocketManager socketManager,
-        NewTagOwnerMemo newTagOwnerMemo)
+        NewTagOwnerMemo newTagOwnerMemo,
+        GetRequestReads getRequestReads)
     : BaseTagDao<string>(
         daoFactory,
         userManager,
@@ -1305,7 +1311,8 @@ internal class ThirdPartyTagDao(
           distributedLockProvider,
           globalFolder,
           socketManager,
-          newTagOwnerMemo)
+          newTagOwnerMemo,
+          getRequestReads)
 {
     public override IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<string> parentFolder, bool deepSearch)
     {

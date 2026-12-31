@@ -197,4 +197,30 @@ public class TagQueriesTests
         Regex.Matches(recorded.Sql, @"`files_tag_link` AS `(\w+)`\s+WHERE \(`\1`\.`tenant_id` = @tenantId\) AND \(`\1`\.`tag_id` = `f`\.`id`\)\s+ORDER BY `\1`\.`entry_id`, `\1`\.`entry_type`\s+LIMIT 1")
             .Should().HaveCount(2);
     }
+
+    /// <summary>
+    /// The origins of the entries of a trash page: the ids of the page are compared with the column of the links as
+    /// text, next to the portal, in both reads of the links, and the column is not cast. The text of the statement is
+    /// what is asserted here; which index MySQL takes for it is not.
+    /// </summary>
+    [Fact]
+    public async Task OriginsDataAsync_ComparesTheIdsOfThePageWithTheColumnAsText()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(async context => await context.OriginsDataAsync(1, ["5", "6"]).ToListAsync());
+
+        Regex.IsMatch(recorded.Sql, @"CAST\(`\w+`\.`entry_id` AS").Should().BeFalse(recorded.Sql);
+
+        // the links are read twice: for the names of the origins and for the entries of each origin
+        Regex.Matches(recorded.Sql, @"\(`(\w+)`\.`tenant_id` = @\w+\) AND `\1`\.`entry_id` IN \('5', '6'\)")
+            .Should().HaveCount(2, recorded.Sql);
+    }
+
+    /// <summary>The warm-up of the precompiled queries calls with no list: the statement is still sent, and asks for nothing.</summary>
+    [Fact]
+    public async Task OriginsDataAsync_NoListAsTheWarmUpCalls_SendsAStatementThatAsksForNothing()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(async context => await context.OriginsDataAsync(int.MaxValue, null).ToListAsync());
+
+        recorded.Sql.Should().Contain("FALSE");
+    }
 }

@@ -51,8 +51,9 @@ public interface ITagDao<T>
     IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<FileEntry<T>> fileEntries);
 
     /// <summary>
-    /// Returns the ids of the given folders that the account pinned. The pins of the account are read once, without
-    /// the list of the folders, so the cost does not grow with the list.
+    /// Returns the ids of the given folders that the account pinned. The pins of the account are read by one
+    /// statement, without the list of the folders, so the cost does not grow with the list. A GET request sends that
+    /// statement once per account, however many lists it asks about.
     /// </summary>
     /// <param name="account">The account whose pins are read.</param>
     /// <param name="folders">The folders to look up.</param>

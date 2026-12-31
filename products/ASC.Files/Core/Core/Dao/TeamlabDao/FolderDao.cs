@@ -2492,7 +2492,10 @@ internal class FolderDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await foreach (var data in filesDbContext.OriginsDataAsync(tenantId, entriesIds))
+        // the links hold the id of an entry as text, and the statement compares text with text
+        var entriesIdsAsText = entriesIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToList();
+
+        await foreach (var data in filesDbContext.OriginsDataAsync(tenantId, entriesIdsAsText))
         {
             yield return data;
         }

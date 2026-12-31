@@ -102,7 +102,7 @@ public class TagDaoNewTagsOfFoldersTests
         tenantManager.SetCurrentTenant(new Tenant(1, "portal"));
 
         // no request: the memo of the owners of "new" tags asks each time, and the contexts answer that the account owns one
-        return new TagDao(null!, null!, contexts, tenantManager, null!, null!, null!, null!, null!, null!, null!, null!, null!, new NewTagOwnerMemo(null!));
+        return new TagDao(null!, null!, contexts, tenantManager, null!, null!, null!, null!, null!, null!, null!, null!, null!, new NewTagOwnerMemo(null!), new GetRequestReads(null!));
     }
 
     private static Folder<int> Folder(int id, FolderType type)

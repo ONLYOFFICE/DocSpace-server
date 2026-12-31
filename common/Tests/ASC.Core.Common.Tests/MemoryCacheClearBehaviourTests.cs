@@ -86,6 +86,33 @@ public class MemoryCacheClearBehaviourTests
     }
 
     [Fact]
+    public async Task ClearAndNotifyAsync_WithoutRedis_AFillThatBeganBeforeIt_IsReadAgain()
+    {
+        // Arrange: a read of what a restore replaces begins before the clear and ends after it
+        await using var provider = CreateServices();
+        var cache = provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        var token = TestContext.Current.CancellationToken;
+        var began = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fill = cache.GetOrSetAsync<string>("tenant", async _ =>
+        {
+            began.SetResult();
+            await release.Task;
+
+            return "old";
+        }, _duration, token: token).AsTask();
+        await began.Task.WaitAsync(token);
+
+        // Act
+        await cache.ClearAndNotifyAsync(token);
+        release.SetResult();
+        (await fill).Should().Be("old", "the read that was under way gets what it read");
+
+        // Assert
+        (await cache.GetOrSetAsync<string>("tenant", _ => Task.FromResult("new"), _duration, token: token)).Should().Be("new");
+    }
+
+    [Fact]
     public async Task ClearAndNotifyAsync_ProcessesOverOneRedis_ClearsTheirMemoryCachesAndLeavesTheDefaultOnes()
     {
         // Arrange: two processes, each with its default cache and its "memory" cache, over one Redis. The default

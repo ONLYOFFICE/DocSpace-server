@@ -34,8 +34,9 @@
 namespace ASC.Files.Core.Helpers;
 
 /// <summary>
-/// The answers of reads that one GET request repeats: a start page lists its sections one by one, and each listing
-/// asks for the same rooms root, the same connected storages and, twice, for the rights on its own folder.
+/// The answers of reads that one GET request repeats: a start page lists its sections, and each listing asks for
+/// the same rooms root, the same connected storages, the same pins of the account and, twice, for the rights on its
+/// own folder.
 /// </summary>
 /// <remarks>
 /// <para>

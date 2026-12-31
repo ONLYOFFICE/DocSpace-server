@@ -67,9 +67,10 @@ public static class ServiceCollectionExtension
     /// The options of the "memory" cache <c>AddMemoryCache</c> registers, a new object per call. Public for the tests
     /// that show how the cache behaves: they build theirs with these options instead of a copy of them.
     /// </summary>
-    public static FusionCacheOptions CreateMemoryCacheOptions()
+    /// <param name="memoryLevelOnly">For the cache of a host without Redis, which has the memory level alone.</param>
+    public static FusionCacheOptions CreateMemoryCacheOptions(bool memoryLevelOnly = false)
     {
-        return new FusionCacheOptions
+        var options = new FusionCacheOptions
         {
             CacheName = "memory",
             DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
@@ -87,7 +88,23 @@ public static class ServiceCollectionExtension
                 SkipBackplaneNotifications = true
             }
         };
+
+        if (memoryLevelOnly)
+        {
+            // The mark of a removal by tag is kept at the memory level alone, and a read past the duration of the mark
+            // answers its stale value (MemoryCacheTagRemovalBehaviourTests). In the source of FusionCache 2.10.0 that
+            // read writes the mark again without a lock, so a removal of the same tag at that moment could be
+            // replaced by it; no test shows that race. The mark therefore lasts as long as FusionCache keeps its copy
+            // at a distributed level, not its hour for the memory level: the write is no more frequent than it was
+            // with the distributed cache of the process for a level.
+            options.TagsDefaultEntryOptions.Duration = MemoryLevelOnlyTagMarkDuration;
+        }
+
+        return options;
     }
+
+    /// <summary>How long the mark of a removal by tag lasts in the "memory" cache of a host without Redis before it is written again.</summary>
+    public static readonly TimeSpan MemoryLevelOnlyTagMarkDuration = TimeSpan.FromHours(24);
 
     /// <summary>The JSON options of the values the cache of <c>AddHybridCache</c> writes to its distributed level.</summary>
     public static JsonSerializerOptions CreateHybridCacheJsonOptions()
@@ -197,7 +214,7 @@ public static class ServiceCollectionExtension
                     Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
                     WriteIndented = true
                 })
-                .WithOptions(CreateMemoryCacheOptions())
+                .WithOptions(CreateMemoryCacheOptions(memoryLevelOnly: connection == null))
 #pragma warning disable CA2000 // MemoryCache is owned and disposed by FusionCache
                 .WithMemoryCache(new MemoryCache(new MemoryCacheOptions()))
 #pragma warning restore CA2000
@@ -206,13 +223,16 @@ public static class ServiceCollectionExtension
             if (connection != null)
             {
                 cacheBuilder.WithBackplane(new RedisBackplane(new RedisBackplaneOptions { ConnectionMultiplexerFactory = () => Task.FromResult(connection) }));
+
+                cacheBuilder.WithRegisteredDistributedCache(false);
             }
             else
             {
+                // For the services that take IDistributedCache themselves; the cache does not use it. A distributed
+                // cache kept in the memory of this process is no level of the cache: with one, and no backplane, a
+                // read of a kept entry also asked for the two marks of a clear (MemoryCacheReadCostTests).
                 services.AddDistributedMemoryCache();
             }
-
-            cacheBuilder.WithRegisteredDistributedCache(false);
 
             return services;
         }
