@@ -55,6 +55,15 @@ internal sealed class DocumentContentWriter
     }
 
     /// <summary>
+    /// The failure of the content while it was read for a request, or null. The client gives its caller a request whose
+    /// body failed while it was written as a failed request without a status, an OpenSearchClientException or, by the kind
+    /// of the failure, the UnexpectedOpenSearchClientException that derives from it, with the failure among its inner
+    /// exceptions (OpenSearchRequestBodyFailureTests.Client_BodyThatFailsWhileItIsWritten_ThrowsAFailedRequestWithoutAStatus_WithTheFailureInside),
+    /// which reads as a failure of OpenSearch: this tells the two apart.
+    /// </summary>
+    public Exception ContentFailure { get; private set; }
+
+    /// <summary>
     /// Prepares the JSON around the content: the item is serialized with a mark in place of the content.
     /// </summary>
     /// <param name="data">The item to index; its document is taken for the time of the call.</param>
@@ -108,7 +117,7 @@ internal sealed class DocumentContentWriter
             _content.Position = 0;
 
             int read;
-            while ((read = await _content.ReadAtLeastAsync(block.AsMemory(0, BlockSize), BlockSize, false, cancellationToken)) > 0)
+            while ((read = await ReadBlockAsync(block.AsMemory(0, BlockSize), cancellationToken)) > 0)
             {
                 Base64.EncodeToUtf8(block.AsSpan(0, read), encoded, out _, out var written);
                 await target.WriteAsync(encoded.AsMemory(0, written), cancellationToken);
@@ -121,5 +130,19 @@ internal sealed class DocumentContentWriter
         }
 
         await target.WriteAsync(_tail, cancellationToken);
+    }
+
+    private async ValueTask<int> ReadBlockAsync(Memory<byte> block, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _content.ReadAtLeastAsync(block, block.Length, false, cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            ContentFailure = e;
+
+            throw;
+        }
     }
 }

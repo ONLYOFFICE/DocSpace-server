@@ -1122,7 +1122,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
                 .WithEnvironment("elastic:Host", () => (isDocker ? Constants.OpensearchContainer : IPAddress.Loopback.ToString()))
                 .WithEnvironment("elastic:Port", () => (isDocker ? Constants.OpensearchPort : HostPorts.Of(Constants.OpensearchPort)).ToString(CultureInfo.InvariantCulture))
                 .WithEnvironment("elastic:Threads", () => "1")
-                // Goes with the 512 MiB OpenSearch heap - see ContainerMemoryExtensions.
+                // Set for the 512 MiB OpenSearch heap while files went out in bulk portions; what it bounds now is in
+                // the summary of ContainerMemoryExtensions.IndexerMaxContentLength.
                 .WithEnvironment("elastic:MaxContentLength", ContainerMemoryExtensions.IndexerMaxContentLength.ToString());
         }
 

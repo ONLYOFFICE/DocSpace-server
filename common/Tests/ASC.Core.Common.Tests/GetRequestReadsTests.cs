@@ -47,6 +47,18 @@ public class GetRequestReadsTests
         (await kept.GetAsync("a", ReadAsync)).Should().Be(1);
     }
 
+    /// <summary>A change one caller makes in a kept answer is seen by the next: the answer is the same object.</summary>
+    [Fact]
+    public async Task GetAsync_SameKeyInAGetRequest_GivesTheSameObject()
+    {
+        var kept = In("GET");
+
+        var first = await kept.GetAsync("a", () => Task.FromResult(new List<int> { 1 }));
+        var second = await kept.GetAsync("a", () => Task.FromResult(new List<int> { 2 }));
+
+        second.Should().BeSameAs(first);
+    }
+
     [Fact]
     public async Task GetAsync_NullAnswer_IsKeptToo()
     {

@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Files.Tests.Tests._02_Folders.Favorites;
-
 namespace ASC.Files.Tests.Tests._02_Folders.Read;
 
 /// <summary>
@@ -43,7 +41,7 @@ namespace ASC.Files.Tests.Tests._02_Folders.Read;
 [Trait("Category", "Folders")]
 public class FolderInfoMarksTests(
     AspireAppFixture fixture)
-    : FavoritesTestBase(fixture)
+    : BaseTest(fixture)
 {
     [Theory]
     [InlineData(true)]
@@ -77,7 +75,7 @@ public class FolderInfoMarksTests(
         // Arrange
         var room = await CreateCustomRoom("Autotest Room Info Favorite");
         var folder = await CreateFolder("Autotest Folder Info Favorite", room.Id);
-        await AddFoldersToFavorites(folder.Id);
+        await _filesOperationsApi.AddFavoritesAsync(new BaseBatchRequestDto { FolderIds = [new BaseBatchRequestDtoAllOfFolderIds(folder.Id)] }, TestContext.Current.CancellationToken);
 
         var member = await InviteMember(EmployeeType.User);
         await InviteToRoom(room.Id, member, FileShare.Read);

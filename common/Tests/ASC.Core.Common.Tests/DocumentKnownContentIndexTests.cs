@@ -62,6 +62,22 @@ public class DocumentKnownContentIndexTests
         sent["id"]!.GetValue<int>().Should().Be(6);
     }
 
+    /// <summary>The same through a list of documents, as the pass over the changed files sends them: no refresh per document.</summary>
+    [Fact]
+    public async Task ListOfDocumentsWithTheSameContent_TheSecondCarriesTheExtractionOfTheFirst_AndSkipsThePipeline()
+    {
+        using var index = new IndexStub();
+        var indexer = index.Indexer();
+
+        await indexer.IndexListAsync(Content(1), 5, 6);
+
+        index.Requests.Should().HaveCount(3);
+        Route(index.Requests[0]).Should().Be("PUT /probe_document/_doc/5 pipeline=attachments");
+        index.Requests[1].Should().Be("GET /probe_document/_doc/5 _source_includes=document.attachment%2Cdocument.attachmentError ");
+        Route(index.Requests[2]).Should().Be("PUT /probe_document/_doc/6 ");
+        JsonNode.Parse(index.Requests[2][index.Requests[2].IndexOf('{')..])!["document"]!.ToJsonString().Should().Be(JsonNode.Parse($$"""{"attachment":{{Attachment}}}""")!.ToJsonString());
+    }
+
     [Fact]
     public async Task ThirdDocumentWithTheSameContent_UsesTheKeptExtraction_WithoutARead()
     {
@@ -586,6 +602,13 @@ public class DocumentKnownContentIndexTests
 
             return IndexAsync(new DocumentContentIndexTests.ProbeDocument { Id = id, TenantId = tenantId }, true,
                 new ASC.ElasticSearch.TooManyRequestsRetry(NullLogger<ASC.ElasticSearch.TooManyRequestsRetry>.Instance, TimeProvider.System, _ => Task.CompletedTask));
+        }
+
+        public Task IndexListAsync(byte[] content, params int[] ids)
+        {
+            _content = content;
+
+            return IndexAsync([.. ids.Select(id => new DocumentContentIndexTests.ProbeDocument { Id = id })], true);
         }
 
         protected override Task<Stream> OpenContentAsync(DocumentContentIndexTests.ProbeDocument data)

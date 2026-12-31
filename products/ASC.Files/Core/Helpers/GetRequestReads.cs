@@ -40,8 +40,8 @@ namespace ASC.Files.Core.Helpers;
 /// <remarks>
 /// <para>
 /// Each answer is kept under its key as the task that makes it, so a caller that asks while the read is under way
-/// waits for it. A read that failed is not kept. The answers are shared by the callers of the request: they are read,
-/// never changed.
+/// waits for it. A read that failed is not kept. The callers of the request get the same object as the answer: a
+/// caller that needs to change an answer takes a copy.
 /// </para>
 /// <para>
 /// Only a GET request keeps answers, as the subjects of an account are kept (FileSecurity). A request that changes

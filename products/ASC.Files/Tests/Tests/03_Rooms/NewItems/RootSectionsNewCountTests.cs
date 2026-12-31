@@ -34,9 +34,9 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.NewItems;
 
 /// <summary>
-/// The "new" counts of the Rooms and Forms sections of the start page (<c>GET files/@root</c>). Both sections count
+/// The "new" counts of the sections of the start page (<c>GET files/@root</c>). The Rooms and Forms sections count
 /// from the same marks under the rooms root, which one read answers for the two, so each has to show its own rooms only,
-/// and a file deep in a room once.
+/// and a file deep in a room once. My documents shows the count of the mark of the section itself.
 /// </summary>
 [Trait("Category", "Rooms")]
 public class RootSectionsNewCountTests(
@@ -91,6 +91,48 @@ public class RootSectionsNewCountTests(
         rooms.Should().Be(3);
         listing.Current.New.Should().Be(3);
         listing.Folders.OfType<FolderDto>().Single(f => f.Id == folder.Id).New.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetRootFolders_FilesCreatedByAnotherAccountInMyDocuments_CountInTheSectionOfItsOwner()
+    {
+        // Arrange - a folder of the owner's My documents that another account may write to
+        var folder = await CreateFolderInMy("Autotest Root New My", Owner);
+        var writer = await InviteMember(EmployeeType.User);
+        await _sharingApi.SetFolderSecurityInfoAsync(
+            folder.Id,
+            new SecurityInfoSimpleRequestDto { Share = [new FileShareParams { ShareTo = writer.Id, Access = FileShare.ReadWrite }] },
+            TestContext.Current.CancellationToken);
+
+        await _filesClient.Authenticate(writer);
+        await CreateFile("root-new-my-1.docx", folder.Id);
+        await CreateFile("root-new-my-2.docx", folder.Id);
+
+        // Act
+        await _filesClient.Authenticate(Owner);
+        var my = await SectionCount(FolderType.USER, until: count => count == 2);
+
+        // Assert
+        my.Should().Be(2);
+    }
+
+    /// <summary>The count on one section folder, polled: the marks are written asynchronously.</summary>
+    private async Task<int> SectionCount(FolderType section, Func<int, bool> until)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+
+        while (true)
+        {
+            var sections = (await _foldersApi.GetRootFoldersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+            var count = sections.Single(s => s.Current.RootFolderType == section).Current.New;
+
+            if (until(count) || DateTime.UtcNow >= deadline)
+            {
+                return count;
+            }
+
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>The counts on the two section folders, polled: the marks are written asynchronously.</summary>

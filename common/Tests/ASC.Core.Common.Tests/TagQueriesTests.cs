@@ -167,6 +167,24 @@ public class TagQueriesTests
         recorded.Sql.Should().Contain("`owner` = @").And.Contain("EXISTS").And.Contain("files_tag_link");
     }
 
+    /// <summary>
+    /// A section reports what its own mark counts, so the statement asks for the marks of the folders themselves next to
+    /// the marks of the folders and of the files that lie directly in them.
+    /// </summary>
+    [Fact]
+    public async Task NewTagsWithParentsAsync_TheMarksOfTheFoldersThemselves_AreAskedForWithWhatLiesInThem()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(async context => await context.NewTagsWithParentsAsync(1, Guid.NewGuid(), [5, 7], ["5", "7"]).ToListAsync());
+
+        // a link to a folder: one of the folders themselves, or a folder directly in one of them
+        Regex.IsMatch(recorded.Sql, @"\(`(\w+)`\.`entry_type` = 1\) AND \(`\1`\.`entry_id` IN \('5', '7'\) OR EXISTS \(\s+SELECT 1\s+FROM `files_folder_tree` AS `(\w+)`\s+WHERE .*`\2`\.`parent_id` IN \(5, 7\)\) AND \(`\2`\.`level` = 1\)")
+            .Should().BeTrue(recorded.Sql);
+
+        // a link to a file directly in one of them
+        Regex.IsMatch(recorded.Sql, @"\(`\w+`\.`entry_type` = 2\) AND EXISTS \(\s+SELECT 1\s+FROM `files_file` AS `(\w+)`\s+WHERE .*CAST\(`\1`\.`folder_id` AS char\) IN \('5', '7'\)")
+            .Should().BeTrue(recorded.Sql);
+    }
+
     [Fact]
     public async Task TagsInfoAsync_TheFirstLinkOfATag_IsLookedUpInThePortalInAFixedOrder()
     {

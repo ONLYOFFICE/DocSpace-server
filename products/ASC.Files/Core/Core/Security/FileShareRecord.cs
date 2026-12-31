@@ -98,6 +98,23 @@ public class FileShareRecord<T>
     /// </summary>
     public bool IsShareKeyLink => ShareKeyLink.Is(SubjectType);
 
+    /// <summary>
+    /// Whether the right is given on the entry itself and not on a folder or a room above it. The type of the entry is
+    /// compared as well as its id: a file and a folder can have the same id.
+    /// </summary>
+    public bool IsHeldOn(FileEntry<T> entry)
+    {
+        return entry != null && IsHeldOn(entry.FileEntryType, entry.Id);
+    }
+
+    /// <summary>
+    /// Whether the right is given on the entry of this type and id (<see cref="IsHeldOn(FileEntry{T})"/>).
+    /// </summary>
+    public bool IsHeldOn(FileEntryType entryType, T entryId)
+    {
+        return EntryType == entryType && Equals(EntryId, entryId);
+    }
+
     public class ShareComparer(FolderType rootFolderType) : IComparer<FileShare>
     {
         private static readonly int[] _roomShareOrder =

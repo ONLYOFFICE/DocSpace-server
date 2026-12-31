@@ -143,6 +143,31 @@ public class SetSecurityInfoTests(
         exception.ErrorCode.Should().Be(400);
     }
 
+    /// <summary>
+    /// A share of a file or of a folder of a custom room with a member of the room is refused.
+    /// </summary>
+    [Fact]
+    public async Task SetSecurityInfo_FileAndFolderOfACustomRoom_SharedWithAMemberOfTheRoom_Returns403()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Share Room Entry");
+        var file = await CreateFile("Autotest Share Room Entry.docx", room.Id);
+        var folder = await CreateFolder("Autotest Share Room Entry", room.Id);
+        var member = await InviteContact(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+
+        // Act
+        var fileRefusal = await Assert.ThrowsAsync<ApiException>(async () =>
+            await ShareFile(file.Id, member.Id, FileShare.Read));
+        var folderRefusal = await Assert.ThrowsAsync<ApiException>(async () =>
+            await ShareFolder(folder.Id, member.Id, FileShare.Read));
+
+        // Assert
+        fileRefusal.ErrorCode.Should().Be(403);
+        folderRefusal.ErrorCode.Should().Be(403);
+    }
+
     [Fact]
     public async Task SetFileSecurityInfo_User_CannotSetFileSecurityInfoOnOwnerFile_Returns403()
     {

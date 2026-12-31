@@ -31,7 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Document = ASC.ElasticSearch.Document;
 namespace ASC.Files.Core.Data;
 
 [Scope(typeof(IFileDao<int>))]
@@ -3562,30 +3561,6 @@ internal class FileDao(
     }
 
     private readonly ConcurrentDictionary<int, bool> _currentTenantStore = new();
-
-    protected internal async Task<DbFile> InitDocumentAsync(DbFile dbFile, int? tenantId = null)
-    {
-        dbFile.Document = new Document
-        {
-            Data = Convert.ToBase64String(Encoding.UTF8.GetBytes(""))
-        };
-
-        await using var stream = await OpenDocumentContentAsync(dbFile, tenantId);
-
-        if (stream == null)
-        {
-            return dbFile;
-        }
-
-        using var ms = new MemoryStream((int)stream.Length);
-        await stream.CopyToAsync(ms);
-        dbFile.Document = new Document
-        {
-            Data = Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length)
-        };
-
-        return dbFile;
-    }
 
     /// <summary>
     /// Opens the content of a file for the index, a seekable stream, or gives null when the file is indexed without its

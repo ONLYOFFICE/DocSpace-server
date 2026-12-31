@@ -55,6 +55,14 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
     protected readonly BaseIndexer<T> _indexer = baseIndexer;
 
+    /// <summary>The wait before a list OpenSearch answered 429 or 502 to is sent again.</summary>
+    internal static readonly TimeSpan ListRetryPause = TimeSpan.FromSeconds(60);
+
+    /// <summary>How many times in a row a list is sent again with none of its entries gone from it since the last time.</summary>
+    internal const int ListRetryLimit = 10;
+
+    internal Func<TimeSpan, Task> ListRetryDelay { get; init; } = Task.Delay;
+
     public async Task<(bool, IReadOnlyCollection<T>)> TrySelectAsync(Expression<Func<Selector<T>, Selector<T>>> expression)
     {
         IReadOnlyCollection<T> result;
@@ -158,84 +166,121 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         return false;
     }
 
-    public async Task Index(List<T> data, bool immediately = true, int retry = 0)
+    /// <summary>
+    /// Indexes a list. When OpenSearch answers 429 or 502, the list is sent again after <see cref="ListRetryPause"/>, in
+    /// a loop over the list of the caller: the entries the indexer has set to null in it, the documents written or
+    /// refused for themselves and left out, are taken out of it, and the list is not copied and the call does not nest
+    /// for a refusal. A list whose entries the indexer does not set to null is left as given. The refusals are
+    /// counted in a row: an entry gone since the refusal before starts the count again, so refusals spread over a long
+    /// list of single documents do not end it, and a list that loses no entry ends after <see cref="ListRetryLimit"/>
+    /// waits with the refusal thrown to the caller; the waits of a whole list are bounded by that limit for each of its
+    /// entries, not by a time. After a 413, a 403 or a 408 to a request what is left is sent one by one; any other
+    /// answer of OpenSearch, or none, is logged and ends the list. A failure that arrives as an AggregateException is
+    /// read by its first failed request, and there a 408 ends the list.
+    /// </summary>
+    public async Task Index(List<T> data, bool immediately = true)
     {
-        if (!await SupportAsync() || data.Count == 0)
-        {
-            return;
-        }
+        // how many times in a row OpenSearch refused the list with no entry gone from it since the refusal before
+        var refused = 0;
 
-        try
+        while (await SupportAsync() && data.Count > 0)
         {
-            await _indexer.IndexAsync(data, immediately);
-        }
-        catch (OpenSearchClientException e)
-        {
-            Logger.ErrorIndex(e);
-
-            if (e.Response != null)
+            try
             {
+                await _indexer.IndexAsync(data, immediately);
+
+                return;
+            }
+            catch (OpenSearchClientException e)
+            {
+                Logger.ErrorIndex(e);
+
+                if (e.Response == null)
+                {
+                    return;
+                }
+
                 Logger.Error(e.Response.HttpStatusCode.ToString());
 
                 if (e.Response.HttpStatusCode is 413 or 403 or 408)
                 {
-                    foreach (var r in data.Where(r => r != null))
-                    {
-                        await Index(r, immediately);
-                    }
-                }
-                else if (e.Response.HttpStatusCode is 429 or 502)
-                {
-                    await Task.Delay(60000);
-                    if (retry < 10)
-                    {
-                        await Index(data.Where(r => r != null).ToList(), immediately, retry + 1);
-                        return;
-                    }
+                    await IndexOneByOneAsync(data, immediately);
 
+                    return;
+                }
+
+                if (e.Response.HttpStatusCode is not (429 or 502))
+                {
+                    return;
+                }
+
+                if (!CountListRefusal(data, ref refused))
+                {
                     throw;
                 }
             }
-        }
-        catch (AggregateException e) //OpenSearchClientException
-        {
-            if (e.InnerExceptions.Count == 0)
+            catch (AggregateException e) //OpenSearchClientException
             {
-                throw;
-            }
+                var inner = e.InnerExceptions.OfType<OpenSearchClientException>().FirstOrDefault();
 
-            var inner = e.InnerExceptions.OfType<OpenSearchClientException>().FirstOrDefault();
+                if (inner == null)
+                {
+                    throw;
+                }
 
-
-            if (inner != null)
-            {
                 Logger.ErrorInner(inner);
 
-                if (inner.Response.HttpStatusCode is 413 or 403)
+                if (inner.Response?.HttpStatusCode is 413 or 403)
                 {
                     Logger.Error(inner.Response.HttpStatusCode.ToString());
-                    foreach (var r in data.Where(r => r != null))
-                    {
-                        await Index(r, immediately);
-                    }
-                }
-                else if (inner.Response.HttpStatusCode is 429 or 502)
-                {
-                    await Task.Delay(60000);
-                    if (retry < 10)
-                    {
-                        await Index(data.Where(r => r != null).ToList(), immediately, retry + 1);
-                        return;
-                    }
+                    await IndexOneByOneAsync(data, immediately);
 
+                    return;
+                }
+
+                if (inner.Response?.HttpStatusCode is not (429 or 502))
+                {
+                    return;
+                }
+
+                if (!CountListRefusal(data, ref refused))
+                {
                     throw;
                 }
             }
-            else
-            {
-                throw;
-            }
+
+            await ListRetryDelay(ListRetryPause);
         }
+    }
+
+    private async Task IndexOneByOneAsync(List<T> data, bool immediately)
+    {
+        foreach (var r in data.Where(r => r != null))
+        {
+            await Index(r, immediately);
+        }
+    }
+
+    /// <summary>
+    /// Counts a 429 or a 502 to a list and takes the entries that are gone out of it: an entry gone since the refusal
+    /// before starts the count again. False when <see cref="ListRetryLimit"/> refusals in a row are counted already:
+    /// the list is not sent again.
+    /// </summary>
+    private static bool CountListRefusal(List<T> data, ref int refused)
+    {
+        if (data.RemoveAll(r => r == null) > 0)
+        {
+            refused = 0;
+        }
+
+        if (refused >= ListRetryLimit)
+        {
+            return false;
+        }
+
+        refused++;
+
+        return true;
     }
 
     public async Task<bool> UpdateAsync(T data, UpdateAction action, Expression<Func<T, IList>> field, bool immediately = true, TooManyRequestsRetry retry = null)

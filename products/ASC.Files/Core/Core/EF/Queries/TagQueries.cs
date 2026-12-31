@@ -37,8 +37,9 @@ public partial class FilesDbContext
 {
     /// <summary>
     /// The "new" marks a subject has on the watched folders, on what lies in them and, for the first of them, on its files;
-    /// with <paramref name="deepSearch"/> at any depth of every watched folder. The search starts from the marks: a section
-    /// can hold every room of the portal, an account has marks on a few of them.
+    /// with <paramref name="deepSearch"/> at any depth of every watched folder. The query is written from the marks of the
+    /// subject, not from the content of the folders: a section can hold every room of the portal, an account has marks
+    /// on a few of them.
     /// </summary>
     [PreCompileQuery]
     public IAsyncEnumerable<TagLinkData> NewTagsUnderFoldersAsync(int tenantId, Guid subject, string parentId, IEnumerable<int> folderIds, IEnumerable<string> entryIds, bool deepSearch)
@@ -102,7 +103,7 @@ public partial class FilesDbContext
 
     /// <summary>
     /// The "new" marks a subject has on the folders and on what lies directly in them, each with the folder its entry
-    /// lies in. Starts from the marks, as <see cref="NewTagsUnderFoldersAsync"/> does.
+    /// lies in. Written from the marks, as <see cref="NewTagsUnderFoldersAsync"/> is.
     /// </summary>
     [PreCompileQuery]
     public IAsyncEnumerable<PlacedTagLinkData> NewTagsWithParentsAsync(int tenantId, Guid subject, IEnumerable<int> folderIds, IEnumerable<string> folderIdsAsText)
@@ -332,8 +333,8 @@ public partial class FilesDbContext
 
 static file class TagQueries
 {
-    // The parent of a file is compared as text, which keeps the lookup on the id of the file: by the number, MySQL reads
-    // every file of the folder again for each mark.
+    // The parent of a file is compared as text on purpose, do not compare it by the number: on MySQL the comparison by
+    // the number can read the files of the folder again for each mark. Not checked on PostgreSQL.
     public static readonly Func<FilesDbContext, int, Guid, string, IEnumerable<int>, IEnumerable<string>, bool, IAsyncEnumerable<TagLinkData>> NewTagsUnderFoldersAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid subject, string parentId, IEnumerable<int> folderIds, IEnumerable<string> entryIds, bool deepSearch) =>
@@ -576,8 +577,12 @@ static file class TagQueries
     // account that made the link (TagsAsync with a subject), a tag of heldTypes - a "new" mark, a new room - by the
     // owner of the tag (TagLinkDataAsync), since another account makes those links for it.
     // account: null for every account, as the subject of those two queries.
-    // The links of the entries are found by the index of the entries alone, which holds the key of a link, and the row
-    // of a link is read only for a tag that counts: an entry has a "new" mark for each member, and one is asked for.
+    // The link is joined to itself on purpose, do not fold the two joins into one. The first use of the link takes its
+    // key alone (tenant, tag, entry, type), the tag then tells whether the link counts, and the second use reads the
+    // row of a link whose tag counts: an entry has a "new" mark for each member, and one is asked for.
+    // On MySQL the first use can be answered from the index of the entries (entry_id) without the rows of the links: an
+    // InnoDB index holds the primary key, which is the key of a link. Not checked on PostgreSQL, whose index of the
+    // entries (idx_entry_id) has no tag_id.
     public static readonly Func<FilesDbContext, int, Guid?, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> EntryMarksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<string> filesId, IEnumerable<string> foldersId) =>

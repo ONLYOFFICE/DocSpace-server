@@ -173,7 +173,7 @@ public static class MetadataSearchHelper
         BaseIndexer<TDoc> indexer,
         IDbContextFactory<FilesDbContext> dbContextFactory,
         FileEntryType entryType,
-        Func<List<TDoc>, bool, int, Task> index,
+        Func<List<TDoc>, bool, Task> index,
         ILogger logger)
         where TDoc : MetadataSearchItemBase, new()
     {
@@ -183,7 +183,7 @@ public static class MetadataSearchHelper
 
             await foreach (var data in indexer.IndexAllAsync(GetCount, GetIds, GetData))
             {
-                await index(data, true, 0);
+                await index(data, true);
             }
 
             await indexer.OnComplete(now);

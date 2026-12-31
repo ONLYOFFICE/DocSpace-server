@@ -4552,7 +4552,7 @@ public class FileSecurity(
         var record = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, shares);
 
         // a right held on the entry itself says nothing about the entries next to it, only one held above them does
-        var heldOnEntry = record != null && record.EntryType == e.FileEntryType && Equals(record.EntryId, e.Id);
+        var heldOnEntry = record != null && record.IsHeldOn(e);
 
         if (!heldOnEntry && KeepsRecordForNeighbours(e.RootFolderType) &&
             record is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })

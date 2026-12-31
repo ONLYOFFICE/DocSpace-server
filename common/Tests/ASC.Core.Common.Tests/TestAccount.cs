@@ -49,9 +49,16 @@ internal sealed class TestAccount(Guid id) : IAccount
     /// <summary>The context of a request made by the account.</summary>
     public static AuthContext SignIn(Guid id)
     {
-        var request = new DefaultHttpContext { User = new AccountPrincipal(new TestAccount(id)) };
+        var request = new DefaultHttpContext();
+        SignIn(request, id);
 
         return new AuthContext(new HttpContextAccessor { HttpContext = request });
+    }
+
+    /// <summary>Makes the account the caller of the request, in place of the one that was.</summary>
+    public static void SignIn(HttpContext request, Guid id)
+    {
+        request.User = new AccountPrincipal(new TestAccount(id));
     }
 
     private sealed class AccountPrincipal(IAccount account) : ClaimsPrincipal

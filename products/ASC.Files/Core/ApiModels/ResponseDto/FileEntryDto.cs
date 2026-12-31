@@ -686,9 +686,10 @@ public class FileEntryDtoHelper(
 
         var sharedBy = entry.SharedBy;
 
-        if (sharedBy == null &&  entry.ShareRecord != null && Equals(entry.Id, entry.ShareRecord.EntryId))
+        // who shared the entry is the owner of a right given on the entry itself, not of one held on a folder or a room above it
+        if (sharedBy == null && entry.ShareRecord != null && entry.ShareRecord.IsHeldOn(entry))
         {
-            sharedBy = entry.ShareRecord?.Owner;
+            sharedBy = entry.ShareRecord.Owner;
         }
 
         Guid? ownedBy = null;

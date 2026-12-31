@@ -35,8 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// What the tests of <c>FactoryIndexer</c> share: an indexer of a probe entry over the real OpenSearch client, with a stub in
-/// place of OpenSearch. The test answers the requests to the index of the probe; a HEAD and every request outside the index
-/// (the ping and the pipelines of the client) is acknowledged.
+/// place of OpenSearch. The test answers the requests to the index of the probe and the bulk requests; a HEAD and every
+/// other request outside the index (the ping and the pipelines of the client) is acknowledged.
 /// </summary>
 public sealed class FactoryIndexerProbe : IDisposable
 {
@@ -45,10 +45,11 @@ public sealed class FactoryIndexerProbe : IDisposable
     private readonly BaseIndexer _baseIndexer;
     private readonly RecordingLoggerFactory _log = new();
 
-    /// <param name="answer">The answer to a request to the index of the probe that is not a HEAD.</param>
-    public FactoryIndexerProbe(Func<StubRequest, StubResponse> answer)
+    /// <param name="answer">The answer to a request to the index of the probe that is not a HEAD, and to a bulk request.</param>
+    /// <param name="listRetryDelay">What stands in for the wait before a refused list is sent again; the real wait when null.</param>
+    public FactoryIndexerProbe(Func<StubRequest, StubResponse> answer, Func<TimeSpan, Task>? listRetryDelay = null)
     {
-        _openSearch = HttpStub.AtRoot(request => request.Method == HttpMethod.Head || !request.Path.StartsWith("/probe/", StringComparison.Ordinal)
+        _openSearch = HttpStub.AtRoot(request => request.Method == HttpMethod.Head || !(request.Path.StartsWith("/probe/", StringComparison.Ordinal) || request.Path == "/_bulk")
             ? StubResponse.Json(HttpStatusCode.OK, """{"acknowledged":true}""")
             : answer(request));
 
@@ -81,15 +82,11 @@ public sealed class FactoryIndexerProbe : IDisposable
             settings,
             _services);
 
-        Indexer = new ItemIndexer(
-            _log,
-            tenantManager,
-            new ASC.ElasticSearch.FactoryIndexer(
-                client,
-                _log,
-                _services.GetRequiredService<IFusionCacheProvider>()),
-            _baseIndexer,
-            _services);
+        var factory = new ASC.ElasticSearch.FactoryIndexer(client, _log, _services.GetRequiredService<IFusionCacheProvider>());
+
+        Indexer = listRetryDelay == null
+            ? new ItemIndexer(_log, tenantManager, factory, _baseIndexer, _services)
+            : new ItemIndexer(_log, tenantManager, factory, _baseIndexer, _services) { ListRetryDelay = listRetryDelay };
     }
 
     public ItemIndexer Indexer { get; }

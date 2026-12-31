@@ -39,7 +39,9 @@ namespace ASC.ElasticSearch;
 /// background work alone: a request of a user, or a caller that holds a lock, would make others wait for the pauses, so
 /// a write of one entry in <see cref="FactoryIndexer{T}"/> asks once unless its caller passes this object. The writes by a
 /// query do not take it: with the block of a full disk OpenSearch repeats them itself, and answered 429 after about 60 s
-/// and 11 repeats (3.5.0, measured 2026-12-22). The bulk index of a list keeps longer waits of its own, for every caller.
+/// and 11 repeats (3.5.0, measured 2026-12-22). The index of a list takes it for the documents it sends by blocks
+/// (BaseIndexer.IndexWithContentAsync) and keeps longer waits of its own on top (FactoryIndexer.ListRetryPause), for
+/// every caller.
 /// </summary>
 [Singleton]
 public class TooManyRequestsRetry

@@ -47,11 +47,12 @@ public class Settings
     }
 
     /// <summary>
-    /// The default of <see cref="MaxContentLength"/>, in bytes. Its half, the bulk portion, holds the base64 content of the
-    /// largest file indexed by content (<see cref="DefaultMaxFileSize"/>, 13.3 MB as base64) with room for the JSON around it,
-    /// and stays within the 5-15 MiB bulk size OpenSearch recommends to start from. A reindex of 802 files (210 MB as base64)
-    /// raised the working set of the indexing process by 260-355 MB with 100 MB, the earlier default, and by 125-185 MB with
-    /// 30 MB, in the same 12.5-13.9 s; OpenSearch reserved 15 MB per request instead of 50 MB (measured 2026-12-21).
+    /// The default of <see cref="MaxContentLength"/>, in bytes. It was chosen while a list of files went out as portions of
+    /// whole contents: its half, the bulk portion, held the base64 content of the largest file indexed by content
+    /// (<see cref="DefaultMaxFileSize"/>, 13.3 MB as base64) with room for the JSON around it, and stayed within the 5-15 MiB
+    /// bulk size OpenSearch recommends to start from. Measured then (2026-12-21): a reindex of 802 files (210 MB as base64)
+    /// raised the working set of the indexing process by 260-355 MB with 100 MB, the earlier default, and by 125-185 MB
+    /// with 30 MB, in the same 12.5-13.9 s; OpenSearch reserved 15 MB per request instead of 50 MB.
     /// </summary>
     public const long DefaultMaxContentLength = 30 * 1024 * 1024L;
 
@@ -62,8 +63,11 @@ public class Settings
 
     /// <summary>
     /// The size limit of a request to OpenSearch the indexer goes by, in bytes (elastic:MaxContentLength). BaseIndexer fills
-    /// a bulk request with base64 file content up to half of it, so with the JSON around the content the request stays under
-    /// OpenSearch's http.max_content_length (100 MB by default); a document at least as long as the half goes alone.
+    /// a bulk request with the content its documents carry (Document.Data) up to half of it, so with the JSON around the
+    /// content the request stays under OpenSearch's http.max_content_length (100 MB by default); a document at least as long
+    /// as the half goes alone. A file does not carry its content that way: a list sends each document whose content can be
+    /// opened as a stream alone, by blocks (BaseIndexer.IndexWithContentAsync), and the portions of the file indexer hold
+    /// files without a content.
     /// </summary>
     public long? MaxContentLength
     {

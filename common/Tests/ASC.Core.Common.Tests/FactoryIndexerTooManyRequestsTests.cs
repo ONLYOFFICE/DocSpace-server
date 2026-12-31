@@ -92,10 +92,53 @@ public class FactoryIndexerTooManyRequestsTests
         waited.Should().Equal(ASC.ElasticSearch.TooManyRequestsRetry.Pauses);
     }
 
+    /// <summary>
+    /// A list of entries goes out in one bulk. Refused every time, it is asked 11 times with 10 waits of 60 s between, and
+    /// its caller gets the refusal with the entries still in the list.
+    /// </summary>
+    [Fact]
+    public async Task ListIndex_RefusedEveryTime_AsksElevenTimes_AndGivesTheRefusalBack()
+    {
+        using var stand = new Stand(429);
+        var entries = new List<FactoryIndexerProbe.Item> { new() { Id = 5 }, new() { Id = 6 } };
+
+        var send = () => stand.Indexer.Index(entries);
+
+        (await send.Should().ThrowAsync<OpenSearchClientException>()).Which.Response.HttpStatusCode.Should().Be(429);
+        stand.Writes.Should().HaveCount(11).And.OnlyContain(path => path == "/_bulk");
+        stand.ListWaits.Should().HaveCount(10).And.OnlyContain(wait => wait == TimeSpan.FromSeconds(60));
+        entries.Select(entry => entry?.Id).Should().Equal(5, 6);
+    }
+
+    [Fact]
+    public async Task ListIndex_RefusedOnce_IsWrittenAfterOneWait()
+    {
+        using var stand = new Stand(429, 200);
+        List<FactoryIndexerProbe.Item> list = [new FactoryIndexerProbe.Item { Id = 5 }, new FactoryIndexerProbe.Item { Id = 6 }];
+
+        await stand.Indexer.Index(list);
+
+        stand.Writes.Should().Equal("/_bulk", "/_bulk");
+        stand.ListWaits.Should().Equal(TimeSpan.FromSeconds(60));
+        list.Select(r => r.Id).Should().Equal([5, 6], "a list of entries without a content is left as given");
+    }
+
+    /// <summary>After a 413 to the bulk the entries of the list are sent one by one, without a wait.</summary>
+    [Fact]
+    public async Task ListIndex_TooLarge_SendsTheEntriesOneByOne()
+    {
+        using var stand = new Stand(413, 200);
+
+        await stand.Indexer.Index([new FactoryIndexerProbe.Item { Id = 5 }, new FactoryIndexerProbe.Item { Id = 6 }]);
+
+        stand.Writes.Should().Equal("/_bulk", "/probe/_doc/5", "/probe/_doc/6");
+        stand.ListWaits.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Index_AskedAgain_PreparesTheEntryOnce()
     {
-        // the preparation of a file reads it from the storage and encodes it
+        // only the request is repeated, not the preparation of the entry
         using var stand = new Stand(429, 429, 200);
 
         await stand.Indexer.IndexAsync(new FactoryIndexerProbe.Item(), true, Retry([]));
@@ -124,6 +167,7 @@ public class FactoryIndexerTooManyRequestsTests
     {
         private readonly FactoryIndexerProbe _probe;
         private readonly ConcurrentQueue<string> _writes = new();
+        private readonly ConcurrentQueue<TimeSpan> _listWaits = new();
 
         /// <param name="statuses">The answers to the writes in turn, the last one for the writes after it.</param>
         public Stand(params int[] statuses)
@@ -134,6 +178,11 @@ public class FactoryIndexerTooManyRequestsTests
                 var status = statuses[Math.Min(_writes.Count, statuses.Length) - 1];
 
                 return StubResponse.Json((HttpStatusCode)status, status == 200 ? Written : TooManyRequests);
+            }, pause =>
+            {
+                _listWaits.Enqueue(pause);
+
+                return Task.CompletedTask;
             });
         }
 
@@ -141,6 +190,9 @@ public class FactoryIndexerTooManyRequestsTests
 
         /// <summary>The paths of the writes that arrived.</summary>
         public IReadOnlyCollection<string> Writes => _writes;
+
+        /// <summary>The waits of a list before it was sent again, in order.</summary>
+        public IReadOnlyCollection<TimeSpan> ListWaits => _listWaits;
 
         /// <summary>How many times an entry was prepared for the index.</summary>
         public int Prepared => _probe.Prepared;

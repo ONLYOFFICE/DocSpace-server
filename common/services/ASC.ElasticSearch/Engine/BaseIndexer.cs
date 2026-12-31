@@ -358,75 +358,105 @@ public abstract class BaseIndexer<T>(Client client,
 
         if (content != null && data is ISearchItemDocument item)
         {
-            // a content the pipeline has parsed for another document is not parsed again
-            var memo = serviceProvider.GetService<ExtractedContentMemo>();
-            var hash = memo == null ? null : await ExtractedContentMemo.HashAsync(content);
-            var cleared = baseIndexerHelper.ClearedCount(data.IndexName);
-            var known = hash == null ? null : await memo.FindAsync(data.TenantId, data.IndexName, cleared, hash);
-
-            if (known is { TooLongToRead: false })
-            {
-                (var extraction, known) = await KnownExtractionAsync(memo, data, cleared, hash, known);
-
-                if (extraction != null)
-                {
-                    var body = ExtractedContentMemo.WithExtraction(DocumentContentWriter.SerializeMarked(item, Serialize, out var mark), mark, extraction);
-
-                    await RunAsync(() => SendExtractedAsync(data, body, immediately));
-
-                    return;
-                }
-            }
-
-            var writer = DocumentContentWriter.Create(item, content, Serialize);
-            IndexResponse written = null;
-
-            await RunAsync(async () => written = await SendContentAsync(data, writer, immediately));
-
-            // a write that names no primary term cannot be told from a later write of the document
-            if (hash != null && written is { PrimaryTerm: > 0 })
-            {
-                var parsed = new KnownContent(data.Id.ToString(CultureInfo.InvariantCulture), written.SequenceNumber, written.PrimaryTerm, null,
-                    known is { TooLongToKeep: true }, known is { TooLongToRead: true });
-
-                // The content repeats, and the document remembered for it could not give the extraction: it was
-                // written since, as a document usually is soon after it is indexed. This document is asked at once,
-                // before its own next write. A content seen for the first time is not asked: most contents never repeat.
-                if (known is { TooLongToKeep: false })
-                {
-                    var own = await ReadExtractionAsync(data.IndexName, parsed);
-
-                    parsed = own.TooLong ? parsed with { TooLongToKeep = true, TooLongToRead = true }
-                        : own.Extraction == null ? parsed
-                        : own.Extraction.Length <= ExtractedContentMemo.MaxKeptExtraction ? parsed with { Attachment = own.Extraction }
-                        : parsed with { TooLongToKeep = true };
-                }
-
-                await memo.RememberAsync(data.TenantId, data.IndexName, cleared, hash, parsed);
-            }
+            await IndexWithContentAsync(data, item, content, immediately, retry);
 
             return;
         }
 
-        // the preparation reads a file from the storage and encodes it: only the request is repeated
-        if (!await BeforeIndexAsync(data))
+        if (!await PrepareWithoutContentAsync(data))
         {
             return;
         }
 
-        await RunAsync(() => client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately)));
+        await RunAsync(() => client.Instance.IndexAsync(data, idx => GetMeta(idx, data, immediately)), retry);
+    }
+
+    /// <summary>
+    /// Prepares a document that goes out without a content stream: it is given an empty content, which is what its
+    /// preparation from the storage gave a file without an indexable content, so it is stored as before. The storage,
+    /// asked once by OpenContentAsync, is not asked again.
+    /// </summary>
+    private Task<bool> PrepareWithoutContentAsync(T data)
+    {
+        if (data is ISearchItemDocument { Document: null } item)
+        {
+            item.Document = new Document { Data = string.Empty };
+        }
+
+        return BeforeIndexAsync(data);
+    }
+
+    /// <summary>
+    /// Sends a document with its content, by blocks. A content <see cref="ExtractedContentMemo"/> still remembers as
+    /// parsed for another document is not parsed again: the document goes out with what the pipeline extracted then.
+    /// </summary>
+    private async Task IndexWithContentAsync(T data, ISearchItemDocument item, Stream content, bool immediately, TooManyRequestsRetry retry)
+    {
+        var memo = serviceProvider.GetService<ExtractedContentMemo>();
+        var hash = memo == null ? null : await ExtractedContentMemo.HashAsync(content);
+        var cleared = baseIndexerHelper.ClearedCount(data.IndexName);
+        var known = hash == null ? null : await memo.FindAsync(data.TenantId, data.IndexName, cleared, hash);
+
+        if (known is { TooLongToRead: false })
+        {
+            (var extraction, known) = await KnownExtractionAsync(memo, data, cleared, hash, known);
+
+            if (extraction != null)
+            {
+                var body = ExtractedContentMemo.WithExtraction(DocumentContentWriter.SerializeMarked(item, Serialize, out var mark), mark, extraction);
+
+                await RunAsync(() => SendExtractedAsync(data, body, immediately), retry);
+
+                return;
+            }
+        }
+
+        var writer = DocumentContentWriter.Create(item, content, Serialize);
+        IndexResponse written = null;
+
+        try
+        {
+            await RunAsync(async () => written = await SendContentAsync(data, writer, immediately), retry);
+        }
+        catch (OpenSearchClientException) when (writer.ContentFailure != null)
+        {
+            // the request failed for the content of the file, not for OpenSearch: the caller gets that failure itself
+            ExceptionDispatchInfo.Throw(writer.ContentFailure);
+        }
+
+        // a write that names no primary term cannot be told from a later write of the document
+        if (hash != null && written is { PrimaryTerm: > 0 })
+        {
+            var parsed = new KnownContent(data.Id.ToString(CultureInfo.InvariantCulture), written.SequenceNumber, written.PrimaryTerm, null,
+                known is { TooLongToKeep: true }, known is { TooLongToRead: true });
+
+            // The content repeats, and the document remembered for it could not give the extraction: it was
+            // written since, as a document usually is soon after it is indexed. This document is asked at once,
+            // before its own next write. A content seen for the first time is not asked: most contents never repeat.
+            if (known is { TooLongToKeep: false })
+            {
+                var own = await ReadExtractionAsync(data.IndexName, parsed);
+
+                parsed = own.TooLong ? parsed with { TooLongToKeep = true, TooLongToRead = true }
+                    : own.Extraction == null ? parsed
+                    : own.Extraction.Length <= ExtractedContentMemo.MaxKeptExtraction ? parsed with { Attachment = own.Extraction }
+                    : parsed with { TooLongToKeep = true };
+            }
+
+            await memo.RememberAsync(data.TenantId, data.IndexName, cleared, hash, parsed);
+        }
 
         return;
-
-        Task RunAsync(Func<Task> sendAsync)
-        {
-            return retry == null ? sendAsync() : retry.RunAsync(sendAsync);
-        }
 
         byte[] Serialize(ISearchItemDocument i)
         {
             return client.Instance.SourceSerializer.SerializeToBytes((T)i);
         }
+    }
+
+    private static Task RunAsync(Func<Task> sendAsync, TooManyRequestsRetry retry)
+    {
+        return retry == null ? sendAsync() : retry.RunAsync(sendAsync);
     }
 
     /// <summary>
@@ -527,10 +557,15 @@ public abstract class BaseIndexer<T>(Client client,
 
         if (data[0] is ISearchItemDocument)
         {
-            // A portion goes out once its content reaches half of MaxContentLength, which mirrors OpenSearch's
-            // http.max_content_length (100 MB by default). Filling it up to the full limit let the JSON around the
-            // base64 content push the request over it: the bulk came back 413, and the fallback re-read every file
-            // of the portion one by one - a copy load test (2026-10-21) saw the process grow by 3.8 GB in a minute.
+            // A document with a content stream goes out alone (IndexWithContentAsync); the portions are for the
+            // documents without one, and for a content an indexer prepares whole in BeforeIndexAsync (the file indexer
+            // does not). A portion goes out once its content reaches half of MaxContentLength (Settings.MaxContentLength),
+            // and a document whose prepared content is at least that long goes out alone (IndexPreparedAsync). While
+            // files went out in these portions, filling one up to the full limit let the JSON around the base64 content
+            // push the request over OpenSearch's http.max_content_length: the bulk came back 413, and the fallback
+            // re-read every file of the portion one by one - a copy load test (2026-10-21) saw the process grow by
+            // 3.8 GB in a minute.
+            var retry = serviceProvider.GetService<TooManyRequestsRetry>();
             var portionLimit = settings.MaxContentLength.GetValueOrDefault() / 2;
             var portion = new List<int>();
             var portionLength = 0L;
@@ -538,37 +573,33 @@ public abstract class BaseIndexer<T>(Client client,
             for (var i = 0; i < data.Count; i++)
             {
                 var t = data[i];
+                int length;
 
-                await BeforeIndexAsync(t);
-
-                var length = t is ISearchItemDocument { Document.Data: { } content } ? content.Length : 0;
-
-                if (length >= portionLimit)
+                try
                 {
-                    try
+                    if (await IndexWithContentAsync(data, i, retry))
                     {
-                        // the content is already prepared: IndexAsync(t) would read and encode the file once more
-                        await client.Instance.IndexAsync(t, idx => GetMeta(idx, t, immediately));
-                    }
-                    catch (OpenSearchClientException e)
-                    {
-                        if (e.Response.HttpStatusCode is 429 or 502)
-                        {
-                            throw;
-                        }
-
-                        _logger.ErrorIndex(e);
-                    }
-                    catch (Exception e)
-                    {
-                        _logger.ErrorIndex(e);
-                    }
-                    finally
-                    {
-                        Release(data, i);
+                        continue;
                     }
 
-                    continue;
+                    await PrepareWithoutContentAsync(t);
+
+                    length = t is ISearchItemDocument { Document.Data: { } content } ? content.Length : 0;
+
+                    if (length >= portionLimit)
+                    {
+                        await IndexPreparedAsync(data, i, immediately);
+
+                        continue;
+                    }
+                }
+                catch
+                {
+                    // The documents without a content collected so far all wait in one portion for the end of the list.
+                    // They go out before the failure leaves: its caller may end the list there.
+                    await SendPendingAsync(data, portion);
+
+                    throw;
                 }
 
                 // the document that does not fit starts the next portion: it is prepared once, not again
@@ -600,9 +631,96 @@ public abstract class BaseIndexer<T>(Client client,
     }
 
     /// <summary>
+    /// Sends the document at <paramref name="index"/> alone when it has a content stream, as the index of one document
+    /// does: a portion of such documents held each file whole, as one base64 string. False for a document without a
+    /// content stream, which its caller sends in a portion or, when its prepared content is too long for one, alone
+    /// (IndexPreparedAsync). A document OpenSearch refuses for itself (400, 413) is logged and left out. Any other
+    /// failure is thrown with the document still in the list, as a failed bulk leaves its documents, and
+    /// FactoryIndexer.Index does with it what it does for a bulk: after a 429 or a 502 it waits and sends the list again
+    /// until its limit of refusals in a row ends the list, after a 403 or a 408 it sends what is left one by one, and
+    /// after any other answer of OpenSearch, or none, it logs and ends the list. A failure of the content while it is
+    /// read is not one of OpenSearch: it leaves as itself.
+    /// </summary>
+    /// <param name="retry">The retry of the background writes, which asks again in place after a short 429; null without it.</param>
+    private async Task<bool> IndexWithContentAsync(List<T> data, int index, TooManyRequestsRetry retry)
+    {
+        var t = data[index];
+
+        await using var content = await OpenContentAsync(t);
+
+        if (content == null || t is not ISearchItemDocument item)
+        {
+            return false;
+        }
+
+        try
+        {
+            // no refresh per document, as in a bulk
+            await IndexWithContentAsync(t, item, content, false, retry);
+        }
+        catch (OpenSearchClientException e) when (e.Response?.HttpStatusCode is 400 or 413)
+        {
+            _logger.ErrorIndex(e);
+        }
+
+        Release(data, index);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Sends alone the document at <paramref name="index"/>, whose content the indexer has prepared whole and which is
+    /// too long for a portion. The document leaves the list as one IndexWithContentAsync sends does: when it was
+    /// written, or when OpenSearch refused it for itself (400, 413), which is logged. Any other answer of OpenSearch, or
+    /// none, is thrown with the document still in the list, for FactoryIndexer.Index to decide as it does for a bulk. A
+    /// failure that is not a failed request of the client is logged and the document left out.
+    /// </summary>
+    private async Task IndexPreparedAsync(List<T> data, int index, bool immediately)
+    {
+        var t = data[index];
+
+        try
+        {
+            // the content is already in the document: IndexAsync(t) would prepare the document once more
+            await client.Instance.IndexAsync(t, idx => GetMeta(idx, t, immediately));
+        }
+        catch (OpenSearchClientException e) when (e.Response?.HttpStatusCode is 400 or 413)
+        {
+            _logger.ErrorIndex(e);
+        }
+        catch (Exception e) when (e is not OpenSearchClientException)
+        {
+            _logger.ErrorIndex(e);
+        }
+
+        Release(data, index);
+    }
+
+    /// <summary>
+    /// Sends the portion collected so far when the list is about to end with a failure. A failure of this bulk is
+    /// logged, its documents stay in the list, and the failure that ends the list is the one its caller gets.
+    /// </summary>
+    private async Task SendPendingAsync(List<T> data, List<int> portion)
+    {
+        if (portion.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await BulkIndexAsync(data, portion);
+        }
+        catch (Exception e)
+        {
+            _logger.ErrorIndex(e);
+        }
+    }
+
+    /// <summary>
     /// Sends the documents at <paramref name="indexes"/> in one bulk. A 413 halves the portion and sends both halves
-    /// with the content already prepared, instead of letting the caller re-read every file one by one; a document
-    /// refused even alone is logged and skipped. The references are dropped as soon as a document is sent, no forced
+    /// with the documents as they were prepared, instead of letting the caller prepare and send each one again; a
+    /// document refused even alone is logged and skipped. The references are dropped as soon as a document is sent, no forced
     /// collection: a blocking full GC per portion stopped every thread of the process (gen2 313 vs gen0 27 in 90 s).
     /// </summary>
     private async Task BulkIndexAsync(List<T> data, List<int> indexes)

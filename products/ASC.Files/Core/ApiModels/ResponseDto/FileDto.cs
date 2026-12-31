@@ -744,7 +744,7 @@ public class FileDtoHelper(
             {
                 result.IsLinkExpired = file.ShareRecord.Options?.IsExpired;
                 result.RequestToken = await _externalShare.CreateShareKeyAsync(file.ShareRecord.Subject);
-                result.External = Equals(file.ShareRecord.EntryId, file.Id);
+                result.External = file.ShareRecord.IsHeldOn(file);
 
                 var expirationDate = file.ShareRecord?.Options?.ExpirationDate;
                 if (expirationDate != null && expirationDate != DateTime.MinValue)

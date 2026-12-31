@@ -91,19 +91,26 @@ public static class ContainerMemoryExtensions
     public const string IdentityJavaOptions = "-Xmx384m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -Xss512k";
 
     /// <summary>
-    /// Measured: 1722 -> 1011 MiB idle against the image default of 1g. Safe only together with the
-    /// smaller indexer bulk portion (<see cref="IndexerMaxContentLength"/>): the content pipeline
-    /// parses every attached file inside this heap, and OpenSearch admits 10% of the heap per request
-    /// (54 MB here): a bulk of 67 MB of base64 documents came back 429 (measured 2026-12-21).
+    /// Measured: 1722 -> 1011 MiB idle against the image default of 1g. The content pipeline parses
+    /// every attached file inside this heap. Measured 2026-12-21, while a list of files went out as
+    /// bulk portions of whole base64 contents: OpenSearch admitted 10% of the heap per request (54 MB
+    /// here), and a bulk of 67 MB of base64 documents came back 429; the indexer bulk portion was made
+    /// smaller for this heap (<see cref="IndexerMaxContentLength"/>). A file with a content now goes
+    /// out alone, its content written by blocks (BaseIndexer.IndexWithContentAsync), so a request with
+    /// a file holds that one file, whose content `elastic:MaxFileSize` bounds
+    /// (FileDao.OpenDocumentContentAsync), not `elastic:MaxContentLength`.
     /// Production keeps its own 4g in buildtools/install/docker/opensearch.yml.
     /// </summary>
     public const string OpensearchJavaOptions = "-Xms512m -Xmx512m";
 
     /// <summary>
-    /// `elastic:MaxContentLength` for the services: the limit BaseIndexer goes by when it packs base64
-    /// document data into one bulk request. It fills a bulk up to half of this value. The default is
-    /// 30 MB; 16 MB keeps a bulk to one or two files (`elastic:MaxFileSize` is 10 MB), which the
-    /// 512 MiB OpenSearch heap parses comfortably.
+    /// `elastic:MaxContentLength` for the services: BaseIndexer fills a bulk request with the content
+    /// its documents carry (Document.Data) up to half of this value, and sends a document that carries
+    /// at least that much alone. The default is 30 MB (Settings.DefaultMaxContentLength). It was set to
+    /// 16 MB for the 512 MiB OpenSearch heap (<see cref="OpensearchJavaOptions"/>) while a list of files
+    /// went out as such portions of whole base64 contents. A file does not carry its content that way
+    /// now: one with a content goes out alone, by blocks (BaseIndexer.IndexWithContentAsync), and the
+    /// portions of the file indexer hold files without a content.
     /// </summary>
     public const long IndexerMaxContentLength = 16 * 1024 * 1024L;
 

@@ -532,8 +532,11 @@ public class FolderDtoHelper(
             {
                 currentUserRecords ??= await _fileSecurity.GetUserRecordsAsync().ToListAsync();
 
-                result.InRoom = currentUserRecords.Exists(c => c.EntryId.Equals(folder.Id.ToString()) && c.SubjectType == SubjectType.User) &&
-                                !currentUserRecords.Exists(c => c.EntryId.Equals(folder.Id.ToString()) && c.SubjectType == SubjectType.Group);
+                // the records of the account hold its rights on files too, and a file can have the id of the room
+                var roomId = folder.Id.ToString();
+
+                result.InRoom = currentUserRecords.Exists(c => c.IsHeldOn(FileEntryType.Folder, roomId) && c.SubjectType == SubjectType.User) &&
+                                !currentUserRecords.Exists(c => c.IsHeldOn(FileEntryType.Folder, roomId) && c.SubjectType == SubjectType.Group);
             }
 
             result.UsedSpace = folder.FolderType != FolderType.AiProjectRoom ||
@@ -565,7 +568,7 @@ public class FolderDtoHelper(
 
         if (folder.ShareRecord is { IsShareKeyLink: true })
         {
-            result.External = Equals(folder.ShareRecord.EntryId, folder.Id);
+            result.External = folder.ShareRecord.IsHeldOn(folder);
             result.PasswordProtected = !string.IsNullOrEmpty(folder.ShareRecord.Options?.Password) &&
                                        folder.Security.TryGetValue(FileSecurity.FilesSecurityActions.Read, out var canRead) &&
                                        !canRead;

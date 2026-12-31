@@ -72,6 +72,58 @@ public class FileLinkScopeTests(
         other.ErrorCode.Should().Be(403);
     }
 
+    /// <summary>
+    /// The same in a room, for a visitor without an account and for a signed-in account that is no member of the room.
+    /// Each call is a request of its own, so the sibling file is asked for before and after the linked one.
+    /// <c>GET /api/2.0/files/folder/{folderId}</c> refuses the visitor without an account with 401, the code it
+    /// documents for a caller whose link does not reach the folder.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 401)]
+    [InlineData(true, 403)]
+    public async Task FileLink_OfAFileInARoom_OpensTheFile_SiblingsAndRoomRefused(bool signedIn, int folderInfoRefusal)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Link Scope Room");
+        var file = await CreateFile("Autotest Linked File.docx", room.Id);
+        var sibling = await CreateFile("Autotest Sibling File.docx", room.Id);
+        var siblingFolder = await CreateFolder("Autotest Sibling Folder", room.Id);
+        var link = (await _filesApi.CreateFilePrimaryExternalLinkAsync(file.Id, new FileLinkRequest(access: FileShare.Read), TestContext.Current.CancellationToken)).Response;
+
+        await _filesClient.Authenticate(signedIn ? await InviteContact(EmployeeType.User) : null);
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, link.SharedLink.RequestToken);
+
+        try
+        {
+            // Act
+            var siblingBefore = await Assert.ThrowsAsync<ApiException>(
+                async () => await _filesApi.GetFileInfoAsync(sibling.Id, cancellationToken: TestContext.Current.CancellationToken));
+            var linked = (await _filesApi.GetFileInfoAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+            var siblingAfter = await Assert.ThrowsAsync<ApiException>(
+                async () => await _filesApi.GetFileInfoAsync(sibling.Id, cancellationToken: TestContext.Current.CancellationToken));
+            var folderInfo = await Assert.ThrowsAsync<ApiException>(
+                async () => await _foldersApi.GetFolderInfoAsync(siblingFolder.Id, TestContext.Current.CancellationToken));
+            var folderContent = await Assert.ThrowsAsync<ApiException>(
+                async () => await _foldersApi.GetFolderByFolderIdAsync(siblingFolder.Id, cancellationToken: TestContext.Current.CancellationToken));
+            var roomContent = await Assert.ThrowsAsync<ApiException>(
+                async () => await _foldersApi.GetFolderByFolderIdAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken));
+
+            // Assert
+            linked.Title.Should().Be(file.Title);
+            linked.Access.Should().Be(FileShare.Read);
+            siblingBefore.ErrorCode.Should().Be(403);
+            siblingAfter.ErrorCode.Should().Be(403);
+            folderInfo.ErrorCode.Should().Be(folderInfoRefusal);
+            folderContent.ErrorCode.Should().Be(403);
+            roomContent.ErrorCode.Should().Be(403);
+        }
+        finally
+        {
+            _filesClient.DefaultRequestHeaders.Remove(HttpRequestExtensions.RequestTokenHeader);
+        }
+    }
+
     [Fact]
     public async Task FolderLinkRightChanged_FileLinkInsideKeepsItsRight()
     {

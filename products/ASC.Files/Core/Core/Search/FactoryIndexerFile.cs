@@ -50,21 +50,6 @@ public class BaseIndexerFile(Client client,
             ? await fileDao.OpenDocumentContentAsync(data, data.TenantId)
             : null;
     }
-
-    protected override async Task<bool> BeforeIndexAsync(DbFile data)
-    {
-        if (!await base.BeforeIndexAsync(data))
-        {
-            return false;
-        }
-
-        if (daoFactory.GetFileDao<int>() is FileDao fileDao)
-        {
-            await fileDao.InitDocumentAsync(data, data.TenantId);
-        }
-
-        return true;
-    }
 }
 
 
