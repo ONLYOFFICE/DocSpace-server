@@ -59,6 +59,12 @@ public interface ITagDao<T>
     /// <param name="folders">The folders to look up.</param>
     /// <returns>The ids of the pinned folders among the given ones.</returns>
     Task<HashSet<T>> GetPinnedAsync(Guid account, IReadOnlyCollection<Folder<T>> folders);
+
+    /// <summary>
+    /// The stored ids of the folders the account pinned, by the read <see cref="GetPinnedAsync"/> looks into: a GET
+    /// request sends its statement once per account. The set is shared by its callers and only looked into.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetPinnedStoredIdsAsync(Guid account);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
 
     /// <summary>

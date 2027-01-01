@@ -137,6 +137,20 @@ internal abstract class BaseTagDao<T>(
         }
     }
 
+    public async Task<IReadOnlySet<string>> GetPinnedStoredIdsAsync(Guid account)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        // Each section of rooms of a start page asks for the pins of the account, some of them at the same time, and
+        // they are the same for each: a GET request reads them once. The set is shared by its callers and only looked into.
+        return await getRequestReads.GetAsync((nameof(FilesDbContext.PinnedFolderIdsAsync), tenantId, account), async () =>
+        {
+            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+            return await filesDbContext.PinnedFolderIdsAsync(tenantId, account).ToHashSetAsync();
+        });
+    }
+
     public async Task<HashSet<T>> GetPinnedAsync(Guid account, IReadOnlyCollection<Folder<T>> folders)
     {
         var pinned = new HashSet<T>();
@@ -146,16 +160,7 @@ internal abstract class BaseTagDao<T>(
             return pinned;
         }
 
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        // Each section of rooms of a start page asks for the pins of the account, some of them at the same time, and
-        // they are the same for each: a GET request reads them once. The set is shared by its callers and only looked into.
-        var pinnedIds = await getRequestReads.GetAsync((nameof(FilesDbContext.PinnedFolderIdsAsync), tenantId, account), async () =>
-        {
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-            return await filesDbContext.PinnedFolderIdsAsync(tenantId, account).ToHashSetAsync();
-        });
+        var pinnedIds = await GetPinnedStoredIdsAsync(account);
 
         if (pinnedIds.Count == 0)
         {

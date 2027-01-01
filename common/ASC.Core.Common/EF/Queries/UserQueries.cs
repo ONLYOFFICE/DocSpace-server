@@ -334,6 +334,14 @@ public partial class UserDbContext
         return Queries.GroupMembersCountAsync(this, tenantId, groupId);
     }
 
+    // The member counts of several groups in one read, by the rule of GroupMembersCountAsync. A group none of whose
+    // membership rows is counted gives no row.
+    [PreCompileQuery]
+    public IAsyncEnumerable<GroupMembersCount> GroupsMembersCountAsync(int tenantId, IEnumerable<Guid> groupIds)
+    {
+        return Queries.GroupsMembersCountAsync(this, tenantId, groupIds);
+    }
+
     // The users that hold neither of two groups, not removed and not terminated. With the guests' and the users'
     // groups these are the members UserManager.GetUsersByGroupAsync finds in the room administrators' group with
     // EmployeeStatus.Default: a member of that group is whoever is neither a guest nor a user.
@@ -352,6 +360,16 @@ static file class Queries
                 ctx.UserGroups.Count(ug =>
                     ug.TenantId == tenantId && ug.UserGroupId == groupId && ug.RefType == UserGroupRefType.Contains && !ug.Removed &&
                     ctx.Users.Any(u => u.TenantId == tenantId && u.Id == ug.Userid && !u.Removed && u.Status != EmployeeStatus.Terminated)));
+
+    public static readonly Func<UserDbContext, int, IEnumerable<Guid>, IAsyncEnumerable<GroupMembersCount>> GroupsMembersCountAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, IEnumerable<Guid> groupIds) =>
+                ctx.UserGroups
+                    .Where(ug =>
+                        ug.TenantId == tenantId && groupIds.Contains(ug.UserGroupId) && ug.RefType == UserGroupRefType.Contains && !ug.Removed &&
+                        ctx.Users.Any(u => u.TenantId == tenantId && u.Id == ug.Userid && !u.Removed && u.Status != EmployeeStatus.Terminated))
+                    .GroupBy(ug => ug.UserGroupId)
+                    .Select(g => new GroupMembersCount { GroupId = g.Key, Count = g.Count() }));
 
     public static readonly Func<UserDbContext, int, Guid, Guid, Task<int>> UsersOutsideGroupsCountAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

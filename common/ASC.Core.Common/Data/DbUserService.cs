@@ -283,6 +283,30 @@ public class EFUserService(
         return await userDbContext.GroupMembersCountAsync(tenant, groupId);
     }
 
+    public async Task<Dictionary<Guid, int>> GetGroupMembersCountsAsync(int tenant, IReadOnlyCollection<Guid> groupIds)
+    {
+        var result = new Dictionary<Guid, int>(groupIds.Count);
+
+        if (groupIds.Count == 0)
+        {
+            return result;
+        }
+
+        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var row in userDbContext.GroupsMembersCountAsync(tenant, groupIds))
+        {
+            result[row.GroupId] = row.Count;
+        }
+
+        foreach (var groupId in groupIds)
+        {
+            result.TryAdd(groupId, 0);
+        }
+
+        return result;
+    }
+
     public async Task<int> GetUsersOutsideGroupsCountAsync(int tenant, Guid firstGroupId, Guid secondGroupId)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();

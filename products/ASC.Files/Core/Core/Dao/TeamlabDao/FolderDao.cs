@@ -281,6 +281,119 @@ internal class FolderDao(
         }
     }
 
+    // Not precompiled on purpose: composed with the room filters built per call (BuildRoomsQuery), as GetRoomsAsync is.
+    public async Task<List<Folder<int>>> GetRoomsPageAsync(RoomsPage page, IEnumerable<int> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
+        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId, bool withAiFolder,
+        MetadataFilter metadataFilter, bool matchAllTags, Guid account, IReadOnlyCollection<int> aiHubRoomsOfAccount, IReadOnlyCollection<int> pinnedIds)
+    {
+        page.Total = 0;
+        page.FilesCount = 0;
+        page.FoldersCount = 0;
+
+        if (CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != ProviderFilter.Storage))
+        {
+            return [];
+        }
+
+        var filter = DocSpaceHelper.MapToFolderTypes(filterTypes);
+
+        var searchByTags = tags != null && tags.Any() && !withoutTags;
+        var searchByTypes = filterTypes != null && filterTypes.Any() && !filterTypes.Contains(FilterType.FoldersOnly) && !filterTypes.Contains(FilterType.None);
+
+        // what the Rooms section keeps of a list read whole (FileSecurity.GetAllVirtualRoomsAsync): rooms alone, and
+        // not the form filling ones, which have a section of their own (SearchArea.MatchesRoom)
+        var sectionTypes = DocSpaceHelper.RoomTypes.Where(t => t != FolderType.FillingFormsRoom).ToList();
+        var aiHubTypes = DocSpaceHelper.RoomTypes.Where(t => t.IsAiHubRoom()).ToList();
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var q = GetFolderQuery(filesDbContext, r => parentsIds.Contains(r.ParentId));
+
+        q = BuildRoomsQuery(filesDbContext, q, filter, tags, subjectId, searchByTags, withoutTags, searchByTypes, false, excludeSubject, subjectOwnerId, subjectEntriesIds, quotaFilter, groupId, RoomPrivacyFilter.None, withAiFolder, null, matchAllTags);
+
+        q = await ApplyFolderSearchAsync(q, filesDbContext, searchText, metadataFilter);
+
+        q = q.Where(f => sectionTypes.Contains(f.FolderType)
+                         && (!aiHubTypes.Contains(f.FolderType) || f.CreateBy == account || aiHubRoomsOfAccount.Contains(f.Id)));
+
+        // The totals ask the privacy flag through the join of the settings, as RoomPrivacyFilter.NotPrivate of
+        // BuildRoomsQuery does: they read every room of the list either way, and MySQL then goes through the settings
+        // in the order of the room ids.
+        var totals = await q.Where(f => !f.Settings.Private).GroupBy(_ => 1)
+            .Select(g => new { Total = g.Count(), Files = g.Sum(f => (long)f.FilesCount), Folders = g.Sum(f => (long)f.FoldersCount) })
+            .FirstOrDefaultAsync();
+
+        if (totals == null || totals.Total == 0)
+        {
+            return [];
+        }
+
+        // added up as the listing adds the counters of a list read whole, in int
+        page.Total = totals.Total;
+        page.FilesCount = unchecked((int)totals.Files);
+        page.FoldersCount = unchecked((int)(totals.Folders + totals.Total));
+
+        // The rows ask the flag per room: with the condition on the joined table MySQL started from the settings of
+        // every room of the portal, where this form reads the rooms in the order of the date and stops at the page.
+        // Like the join, it leaves out a room that has no settings row.
+        q = q.Where(f => filesDbContext.RoomSettings.Where(s => s.TenantId == tenantId && s.RoomId == f.Id).Select(s => (bool?)s.Private).FirstOrDefault() == false);
+
+        var byCreation = page.SortedBy == SortedByType.DateAndTimeCreation;
+
+        // The id after the date makes the order total, so the rows up to the limit are the same on every read. The
+        // listing orders rooms of one date by title: the rooms that share the date of the last row are read below.
+        var ordered = (byCreation, page.Ascending) switch
+        {
+            (false, false) => q.OrderByDescending(f => f.ModifiedOn).ThenByDescending(f => f.Id),
+            (false, true) => q.OrderBy(f => f.ModifiedOn).ThenBy(f => f.Id),
+            (true, false) => q.OrderByDescending(f => f.CreateOn).ThenByDescending(f => f.Id),
+            _ => q.OrderBy(f => f.CreateOn).ThenBy(f => f.Id)
+        };
+
+        var rows = await RoomRowsAsync(filesDbContext, ordered.Take(page.Limit + 1), false, true);
+        var read = rows.Select(r => r.Folder.Id).ToHashSet();
+
+        if (rows.Count > page.Limit)
+        {
+            var inOrder = page.Ascending
+                ? rows.OrderBy(DateOf).ThenBy(r => r.Folder.Id).ToList()
+                : rows.OrderByDescending(DateOf).ThenByDescending(r => r.Folder.Id).ToList();
+
+            var lastDate = DateOf(inOrder[page.Limit - 1]);
+
+            if (DateOf(inOrder[page.Limit]) == lastDate)
+            {
+                // the date of the last row of the page goes on past the limit: the title decides which of its rooms
+                // stand on the page, so all of them are read
+                await AddRowsAsync(byCreation ? q.Where(f => f.CreateOn == lastDate) : q.Where(f => f.ModifiedOn == lastDate));
+            }
+        }
+
+        if (pinnedIds.Count > 0)
+        {
+            // a pinned room stands before the others, whatever its date
+            await AddRowsAsync(q.Where(f => pinnedIds.Contains(f.Id)));
+        }
+
+        return rows.Select(mapper.MapDbFolderQueryToDbFolderInternal).ToList();
+
+        DateTime DateOf(DbFolderQuery row)
+        {
+            return byCreation ? row.Folder.CreateOn : row.Folder.ModifiedOn;
+        }
+
+        async Task AddRowsAsync(IQueryable<DbFolder> more)
+        {
+            foreach (var row in await RoomRowsAsync(filesDbContext, more, false, true))
+            {
+                if (read.Add(row.Folder.Id))
+                {
+                    rows.Add(row);
+                }
+            }
+        }
+    }
+
     public async IAsyncEnumerable<Folder<int>> GetAiHubRootProjectsAsync(IEnumerable<int> pinnedIds, int aiHubRootId, Guid userId, int count)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

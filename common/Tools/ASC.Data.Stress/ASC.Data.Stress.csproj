@@ -11,6 +11,7 @@
     <ItemGroup>
       <PackageReference Include="Bogus" />
       <PackageReference Include="DocSpace.API.SDK" />
+      <PackageReference Include="MySqlConnector" />
       <PackageReference Include="Spectre.Console" />
       <PackageReference Include="Spectre.Console.Cli" />
     </ItemGroup>

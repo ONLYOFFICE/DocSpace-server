@@ -375,6 +375,7 @@ public class FileSecurity(
     private static readonly TagType[] _roomTagTypes = [TagType.Custom];
     private static readonly TagType[] _roomMarksOfTheAccount = [TagType.Pin, TagType.Favorite];
     private static readonly TagType[] _roomMarksHeldByTheAccount = [TagType.NewRoom];
+    private static readonly TagType[] _listedFolderMarksOfTheAccount = [TagType.Favorite];
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
     {
@@ -3128,7 +3129,8 @@ public class FileSecurity(
         MetadataFilter metadataFilter = null,
         Folder<int> listedFolder = null,
         bool marksOfThePageLater = false,
-        bool matchAllTags = false)
+        bool matchAllTags = false,
+        RoomsPage roomsPage = null)
     {
         var securityDao = daoFactory.GetSecurityDao<string>();
 
@@ -3205,7 +3207,7 @@ public class FileSecurity(
 
         var rooms = isAdmin && searchArea is not (SearchArea.Templates or SearchArea.FormTemplates)
             ? await GetAllVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater, matchAllTags)
+                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater, matchAllTags, roomsPage)
             : await GetVirtualRoomsForMeAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
                 subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter, listedFolder, marksOfThePageLater, matchAllTags);
 
@@ -3291,7 +3293,8 @@ public class FileSecurity(
         MetadataFilter metadataFilter = null,
         Folder<int> listedFolder = null,
         bool marksOfThePageLater = false,
-        bool matchAllTags = false)
+        bool matchAllTags = false,
+        RoomsPage roomsPage = null)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
         var folderThirdPartyDao = daoFactory.GetFolderDao<string>();
@@ -3317,19 +3320,41 @@ public class FileSecurity(
         // subfolders the other rooms are left in the database instead of being read and dropped by the split below.
         FolderType? roomTypeOnly = !withSubfolders && searchArea == SearchArea.Forms ? FolderType.FillingFormsRoom : null;
 
-        var roomsEntries = storageFilter == StorageFilter.ThirdParty ?
-            [] :
-            await folderDao.GetRoomsAsync(rootFoldersIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, quotaFilter, groupId, privacyFilter, withAiFolder, metadataFilter, shareFlagsLater: marksOfThePageLater, roomTypeOnly: roomTypeOnly, matchAllTags: matchAllTags)
-                .Where(r => withSubfolders || r.IsRoom)
-                .Where(r => MatchesFormsSplit(r, searchArea))
-                // This is the administrator's view, which otherwise lists every room in the portal.
-                // That bypass does not extend to end-to-end encrypted rooms: membership there means
-                // holding a key, so an administrator who was never invited cannot read anything in one
-                // and has no business seeing it listed either.
-                .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
-                .Where(r => !r.FolderType.IsAiHubRoom() || r.CreateBy == currentUserId ||
-                            internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
-                .ToListAsync();
+        // A page of the Rooms section sorted by a date is cut by the database (RoomsPage): the rooms that can stand on
+        // the page are read, with the conditions the list read whole applies below, and the totals are counted there.
+        // The section holds no private room, so the conditions left for a private one have nothing to decide.
+        var pageByDatabase = roomsPage != null && !withSubfolders && searchArea == SearchArea.Active && privacyFilter == RoomPrivacyFilter.NotPrivate
+                             && storageFilter != StorageFilter.ThirdParty;
+
+        List<Folder<int>> roomsEntries;
+
+        if (pageByDatabase)
+        {
+            var pinnedIds = (await daoFactory.GetTagDao<int>().GetPinnedStoredIdsAsync(currentUserId))
+                .Select(id => int.TryParse(id, out var roomId) ? roomId : 0)
+                .Where(id => id > 0)
+                .ToList();
+            var aiHubRooms = internalRecords.Where(r => r.Value.Share != FileShare.Restrict).Select(r => r.Key).ToList();
+
+            roomsEntries = await folderDao.GetRoomsPageAsync(roomsPage, rootFoldersIds, filterTypes, tagNames, subjectId, search, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries,
+                quotaFilter, groupId, withAiFolder, metadataFilter, matchAllTags, currentUserId, aiHubRooms, pinnedIds);
+        }
+        else
+        {
+            roomsEntries = storageFilter == StorageFilter.ThirdParty ?
+                [] :
+                await folderDao.GetRoomsAsync(rootFoldersIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, quotaFilter, groupId, privacyFilter, withAiFolder, metadataFilter, shareFlagsLater: marksOfThePageLater, roomTypeOnly: roomTypeOnly, matchAllTags: matchAllTags)
+                    .Where(r => withSubfolders || r.IsRoom)
+                    .Where(r => MatchesFormsSplit(r, searchArea))
+                    // This is the administrator's view, which otherwise lists every room in the portal.
+                    // That bypass does not extend to end-to-end encrypted rooms: membership there means
+                    // holding a key, so an administrator who was never invited cannot read anything in one
+                    // and has no business seeing it listed either.
+                    .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
+                    .Where(r => !r.FolderType.IsAiHubRoom() || r.CreateBy == currentUserId ||
+                                internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
+                    .ToListAsync();
+        }
 
         // the metadata values are stored for the internal entries only, so a provider based room can never
         // match the filter: it is excluded instead of being returned unfiltered
@@ -3339,6 +3364,15 @@ public class FileSecurity(
                 .Where(r => withSubfolders || r.IsRoom)
                 .Distinct()
                 .ToListAsync();
+
+        if (pageByDatabase)
+        {
+            // the provider based rooms are read whole and counted as the listing counts a list read whole
+            roomsPage.Total += thirdPartyRoomsEntries.Count;
+            roomsPage.FilesCount += thirdPartyRoomsEntries.Sum(r => r.FilesCount);
+            roomsPage.FoldersCount += thirdPartyRoomsEntries.Sum(r => r.FoldersCount + 1);
+            roomsPage.Applied = true;
+        }
 
         entries.AddRange(roomsEntries.Select(x => SetRecord(x, internalRecords)));
         entries.AddRange(thirdPartyRoomsEntries.Select(x => SetRecord(x, thirdPartyRecords)));
@@ -3575,8 +3609,8 @@ public class FileSecurity(
 
     /// <summary>
     /// Sets the tags of the rooms, the pins and favorite marks the calling account put on them and the new-room marks
-    /// it holds, with one read of the tag DAO for the list. The same read answers the favorite mark of the listed
-    /// folder, when there is a room to read for; without one the folder is left for the caller that shows it.
+    /// it holds, with one read of the tag DAO for the list. A second read, sent next to it, answers the favorite mark
+    /// of the listed folder, when there is a room to read for; without one the folder is left for the caller that shows it.
     /// </summary>
     private async Task SetTagsAndPinAsync<T>(List<Folder<T>> entries, Folder<T> listedFolder = null)
     {
@@ -3589,7 +3623,17 @@ public class FileSecurity(
         var account = authContext.CurrentAccount.ID;
         var withListedFolder = listedFolder != null && listedFolder.NeedsFavoriteCheck(account);
 
-        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, _roomMarksHeldByTheAccount, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
+        // The favorite mark of the listed folder is asked apart from the marks of the rooms. A section root carries a
+        // "new" mark per account, and with its id among those of the rooms MySQL went through every tag of the portal
+        // and the links of each instead of the links of the listed rooms.
+        var marksTask = tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, _roomMarksHeldByTheAccount, entries).ToListAsync().AsTask();
+        var listedFolderMarksTask = withListedFolder
+            ? tagDao.GetMarksAsync(account, [], _listedFolderMarksOfTheAccount, [], [listedFolder]).ToListAsync().AsTask()
+            : Task.FromResult(new List<Tag>());
+
+        await Task.WhenAll(marksTask, listedFolderMarksTask);
+
+        var marks = await marksTask;
 
         var tags = marks.Where(t => t.Type == TagType.Custom).ToLookup(t => (T)t.EntryId);
         var pinned = marks.Where(t => t.Type == TagType.Pin).Select(t => (T)t.EntryId).ToHashSet();
@@ -3629,7 +3673,7 @@ public class FileSecurity(
         {
             listedFolder.FavoriteCheckedFor = account;
 
-            if (favorites.Contains(listedFolder.Id))
+            if ((await listedFolderMarksTask).Exists(t => t.Type == TagType.Favorite))
             {
                 listedFolder.IsFavorite = true;
             }

@@ -104,7 +104,65 @@ public class GroupDto : IAccountEntryDto
 [Scope]
 public class GroupFullDtoHelper(UserManager userManager, EmployeeFullDtoHelper employeeFullDtoHelper)
 {
+    /// <summary>
+    /// The answer of one group. Without its members, a group that is not a system group is counted by a query over
+    /// its membership rows; the members of a system group follow from the user types, which only the list of the
+    /// tenant's users resolves.
+    /// </summary>
     public async Task<GroupDto> Get(GroupInfo group, bool includeMembers, bool? shared = null)
+    {
+        var result = await GetWithoutMembersAsync(group, shared);
+
+        if (!includeMembers && result.IsSystem != true)
+        {
+            result.MembersCount = await userManager.GetGroupMembersCountAsync(group.ID);
+
+            return result;
+        }
+
+        var members = await userManager.GetUsersByGroupAsync(group.ID);
+        result.MembersCount = members.Length;
+
+        if (!includeMembers)
+        {
+            return result;
+        }
+
+        result.Members = [];
+        foreach (var m in members)
+        {
+            result.Members.Add(await employeeFullDtoHelper.GetFullAsync(m));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The answers of the groups of one page of a list, without their members and in the given order. The groups that
+    /// are not system groups are counted together by one query.
+    /// </summary>
+    public async Task<List<GroupDto>> GetListAsync(IReadOnlyCollection<(GroupInfo Group, bool? Shared)> groups)
+    {
+        var result = new List<GroupDto>(groups.Count);
+
+        foreach (var (group, shared) in groups)
+        {
+            result.Add(await GetWithoutMembersAsync(group, shared));
+        }
+
+        var counts = await userManager.GetGroupMembersCountsAsync(result.Where(r => r.IsSystem != true).Select(r => r.Id).Distinct().ToList());
+
+        foreach (var dto in result)
+        {
+            dto.MembersCount = dto.IsSystem == true
+                ? (await userManager.GetUsersByGroupAsync(dto.Id)).Length
+                : counts.GetValueOrDefault(dto.Id);
+        }
+
+        return result;
+    }
+
+    private async Task<GroupDto> GetWithoutMembersAsync(GroupInfo group, bool? shared)
     {
         var result = new GroupDto
         {
@@ -121,20 +179,6 @@ public class GroupFullDtoHelper(UserManager userManager, EmployeeFullDtoHelper e
         if (manager != null && !manager.Equals(Constants.LostUser))
         {
             result.Manager = await employeeFullDtoHelper.GetFullAsync(manager);
-        }
-
-        var members = await userManager.GetUsersByGroupAsync(group.ID);
-        result.MembersCount = members.Length;
-
-        if (!includeMembers)
-        {
-            return result;
-        }
-
-        result.Members = [];
-        foreach (var m in members)
-        {
-            result.Members.Add(await employeeFullDtoHelper.GetFullAsync(m));
         }
 
         return result;

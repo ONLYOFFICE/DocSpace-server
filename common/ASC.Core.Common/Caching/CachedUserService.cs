@@ -445,8 +445,8 @@ public class CachedUserService : IUserService
 
     // Not counted from the cached tenant lists: a membership or user change has just invalidated them when the count
     // is read for the group webhooks, and counting from them reloaded every user of the tenant for one number. The
-    // query of the inner service reads the membership rows of the tenant (core_usergroup has no index that starts
-    // with the group). The count of the guests' group is kept like the count of the room administrators below: the
+    // query of the inner service reads the membership rows of the group by the index (tenant, groupid, removed) and
+    // the user of each row. The count of the guests' group is kept like the count of the room administrators below: the
     // quota reads it on every answer of the portal's quota and on every user it creates. The counts of the other
     // groups are read for a webhook or a sharing panel and are not kept.
     public async Task<int> GetGroupMembersCountAsync(int tenant, Guid groupId)
@@ -457,6 +457,13 @@ public class CachedUserService : IUserService
         }
 
         return await GetKeptCountAsync(_cache, GetGroupMembersCountCacheKey(tenant, groupId), tenant, () => _service.GetGroupMembersCountAsync(tenant, groupId), _cacheExpiration);
+    }
+
+    // The counts of several groups for one page of a list, read by one query and not kept, like the count of one
+    // ordinary group above.
+    public Task<Dictionary<Guid, int>> GetGroupMembersCountsAsync(int tenant, IReadOnlyCollection<Guid> groupIds)
+    {
+        return _service.GetGroupMembersCountsAsync(tenant, groupIds);
     }
 
     /// <summary>

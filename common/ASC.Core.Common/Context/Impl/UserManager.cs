@@ -541,6 +541,16 @@ public class UserManager(
     }
 
     /// <summary>
+    /// The member counts of several groups that are not system groups, by one uncached SQL query for all of them and
+    /// by the rule of <see cref="GetGroupMembersCountAsync"/>. Every asked group is in the answer, one without
+    /// members with 0.
+    /// </summary>
+    public Task<Dictionary<Guid, int>> GetGroupMembersCountsAsync(IReadOnlyCollection<Guid> groupIds)
+    {
+        return userService.GetGroupMembersCountsAsync(Tenant.Id, groupIds);
+    }
+
+    /// <summary>
     /// How many members <see cref="GetUsersByGroupAsync"/> finds in the guests' group with
     /// <see cref="EmployeeStatus.Default"/>, counted by one SQL query over the membership rows instead of the list of
     /// all users: a user save drops that list from the cache, so a count taken from it after a save loaded every user

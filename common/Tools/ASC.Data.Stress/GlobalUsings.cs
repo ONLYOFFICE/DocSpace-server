@@ -53,6 +53,8 @@ global using DocSpace.API.SDK.Model;
 
 global using Microsoft.Extensions.DependencyInjection;
 
+global using MySqlConnector;
+
 global using Spectre.Console;
 global using Spectre.Console.Cli;
 

@@ -131,6 +131,13 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         }
     }
 
+    public Task<List<Folder<string>>> GetRoomsPageAsync(RoomsPage page, IEnumerable<string> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
+        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId, bool withAiFolder,
+        MetadataFilter metadataFilter, bool matchAllTags, Guid account, IReadOnlyCollection<string> aiHubRoomsOfAccount, IReadOnlyCollection<string> pinnedIds)
+    {
+        return Task.FromResult(new List<Folder<string>>());
+    }
+
     public IAsyncEnumerable<Folder<string>> GetAiHubRootProjectsAsync(IEnumerable<string> pinnedIds, int aiHubRootId, Guid userId, int count)
     {
         return AsyncEnumerable.Empty<Folder<string>>();

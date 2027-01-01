@@ -236,4 +236,36 @@ public class GroupsQueryTests(AspireAppFixture fixture) : BaseTest(fixture)
             string.CompareOrdinal(names[i], names[i + 1]).Should().BeGreaterThanOrEqualTo(0);
         }
     }
+
+    [Fact]
+    public async Task GetGroups_MembersCountOfEachGroupLeavesOutDisabledMembers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var active = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var disabled = await InviteContact(EmployeeType.User);
+        var prefix = Guid.NewGuid().ToString("N");
+
+        var full = (await _groupApi.AddGroupAsync(new GroupRequestDto(groupName: prefix + "-full", groupManager: Owner.Id, members: [active.Id, second.Id, disabled.Id]), ct)).Response;
+        var single = (await _groupApi.AddGroupAsync(new GroupRequestDto(groupName: prefix + "-single", groupManager: Owner.Id, members: [disabled.Id, active.Id]), ct)).Response;
+        var empty = (await _groupApi.AddGroupAsync(new GroupRequestDto(groupName: prefix + "-empty", groupManager: Owner.Id, members: null!), ct)).Response;
+
+        await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, new UpdateMembersRequestDto([disabled.Id], false), ct);
+
+        var groups = (await _groupApi.GetGroupsAsync(filterValue: prefix, cancellationToken: ct)).Response;
+
+        // the manager of a group is added as its member, so the owner is counted in each
+        groups.ToDictionary(g => g.Id, g => g.MembersCount).Should().BeEquivalentTo(new Dictionary<Guid, int>
+        {
+            [full.Id] = 3,
+            [single.Id] = 2,
+            [empty.Id] = 1
+        });
+
+        foreach (var group in groups)
+        {
+            var one = (await _groupApi.GetGroupAsync(group.Id, includeMembers: false, cancellationToken: ct)).Response;
+            one.MembersCount.Should().Be(group.MembersCount, "one group and the list count the same members");
+        }
+    }
 }

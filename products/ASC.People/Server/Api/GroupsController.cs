@@ -93,9 +93,13 @@ public class GroupController(
 
         apiContext.SetCount(Math.Min(Math.Max(totalCount - offset, 0), count)).SetTotalCount(totalCount);
 
-        await foreach (var g in userManager.GetGroupsAsync(text, memberId, asManager, sortBy, inDto.SortOrder == SortOrder.Ascending, offset, count))
+        var groups = await userManager.GetGroupsAsync(text, memberId, asManager, sortBy, inDto.SortOrder == SortOrder.Ascending, offset, count)
+            .Select(g => (g, (bool?)null))
+            .ToListAsync();
+
+        foreach (var dto in await groupFullDtoHelper.GetListAsync(groups))
         {
-            yield return await groupFullDtoHelper.Get(g, false);
+            yield return dto;
         }
     }
 
@@ -795,9 +799,13 @@ public class GroupControllerAdditional<T>(
 
         apiContext.SetCount(Math.Min(Math.Max(totalGroups - offset, 0), count)).SetTotalCount(totalGroups);
 
-        await foreach (var item in securityDao.GetGroupsWithSharedAsync(fileEntry, text, inDto.ExcludeShared ?? false, everyoneOnly, offset, count, parentUserIds))
+        var groups = await securityDao.GetGroupsWithSharedAsync(fileEntry, text, inDto.ExcludeShared ?? false, everyoneOnly, offset, count, parentUserIds)
+            .Select(item => (item.GroupInfo, (bool?)item.Shared))
+            .ToListAsync();
+
+        foreach (var dto in await groupFullDtoHelper.GetListAsync(groups))
         {
-            yield return await groupFullDtoHelper.Get(item.GroupInfo, false, item.Shared);
+            yield return dto;
         }
     }
 }

@@ -73,6 +73,18 @@ public interface IFolderDao<T>
         bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
         MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false, bool matchAllTags = false);
 
+    /// <summary>
+    /// The rooms that can stand on a page of the Rooms section sorted by a date (<see cref="RoomsPage"/>), for an
+    /// account that sees every room of the portal: the rooms under <paramref name="parentsIds"/> that are not private,
+    /// are not form filling rooms and pass the filters of <see cref="GetRoomsAsync(IEnumerable{T}, IEnumerable{FilterType}, IEnumerable{string}, Guid, string, bool, bool, bool, ProviderFilter, Guid, IEnumerable{string}, QuotaFilter, int?, RoomPrivacyFilter, bool, MetadataFilter, bool, FolderType?, bool)"/>;
+    /// a room of the AI rooms kinds only when <paramref name="account"/> created it or it is in
+    /// <paramref name="aiHubRoomsOfAccount"/>. The rows come without the share records of each room. The totals of the
+    /// whole list are left in <paramref name="page"/>. Provider based rooms are not read here.
+    /// </summary>
+    Task<List<Folder<T>>> GetRoomsPageAsync(RoomsPage page, IEnumerable<T> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
+        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId, bool withAiFolder,
+        MetadataFilter metadataFilter, bool matchAllTags, Guid account, IReadOnlyCollection<T> aiHubRoomsOfAccount, IReadOnlyCollection<T> pinnedIds);
+
     IAsyncEnumerable<Folder<T>> GetAiHubRootProjectsAsync(IEnumerable<T> pinnedIds, int aiHubRootId, Guid userId, int count);
 
     IAsyncEnumerable<Folder<T>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withoutTags,

@@ -237,12 +237,15 @@ public class AccountsController<T>(
 
         apiContext.SetCount(Math.Min(Math.Max(total - offset, 0), count)).SetTotalCount(total);
 
-        var groupsCount = 0;
+        var groups = await securityDao.GetGroupsWithSharedAsync(fileEntry, text, inDto.ExcludeShared ?? false, everyoneOnly, offset, count, parentUserIds)
+            .Select(item => (item.GroupInfo, (bool?)item.Shared))
+            .ToListAsync();
 
-        await foreach (var item in securityDao.GetGroupsWithSharedAsync(fileEntry, text, inDto.ExcludeShared ?? false, everyoneOnly, offset, count, parentUserIds))
+        var groupsCount = groups.Count;
+
+        foreach (var dto in await groupFullDtoHelper.GetListAsync(groups))
         {
-            groupsCount++;
-            yield return await groupFullDtoHelper.Get(item.GroupInfo, false, item.Shared);
+            yield return dto;
         }
 
         var usersCount = count - groupsCount;
