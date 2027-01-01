@@ -553,6 +553,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             return build!();
         }
 
+        return AddImage(builder, name, image);
+    }
+
+    /// <summary>A container of a named image: name:tag, name@sha256:digest or a name alone.</summary>
+    public static IResourceBuilder<ContainerResource> AddImage(IDistributedApplicationBuilder builder, string name, string image)
+    {
         if (image.Split("@sha256:") is [var repository, var digest])
         {
             return builder.AddContainer(name, repository).WithImageSHA256(digest);

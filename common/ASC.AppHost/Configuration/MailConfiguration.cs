@@ -1,0 +1,274 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.AppHost.Configuration;
+
+/// <summary>
+/// ONLYOFFICE Mail (MAIL=true) next to the portals of a development stack: mail, a calendar and contacts, on the mail
+/// servers of the local stand of the `onlyoffice-mail` repository (rust/deploy/local): mailcow's Dovecot, Postfix and
+/// SOGo images with a minimal configuration, a stand-in for mailcow's API and Dex as the identity provider. Mail has no
+/// published image yet, so it is built from a checkout of the repository: MAIL_PATH, or the folder `onlyoffice-mail`
+/// next to the stack's; MAIL_IMAGE names a ready image instead of the build. The stand's files are mounted from the
+/// checkout, and the images, the commands and the settings of its services are read from its compose.yml
+/// (<see cref="MailStand"/>), so a stack follows the checkout it is started with. The AppHost decides only what a
+/// stack next to the stand needs to differ in: the names, the ports and the addresses.
+/// Mail is a site of its own, http://localhost:8093, with the people of the stand: it does not know a portal's session
+/// yet, so it has neither a page in the portals nor a route on their hosts. For a computer of one's own only: the
+/// passwords are the stand's fixed ones.
+/// </summary>
+public class MailConfiguration(IDistributedApplicationBuilder builder, string basePath)
+{
+    /// <summary>The mail site: neither the stand's own (8090), which may run next to the stack, nor the router's (8092).</summary>
+    public const int MailPort = 8093;
+
+    /// <summary>The identity provider of the stand's people; the stand's own is on 5557.</summary>
+    public const int SsoPort = 5558;
+
+    /// <summary>
+    /// The name of the identity provider, the same for a browser and for the mail server: a browser takes a name under
+    /// `localhost` for this computer, where the provider's port is published, and the mail server finds the provider's
+    /// container by it in the stack's network. The stand gets the same by running the two in one network namespace.
+    /// </summary>
+    private const string SsoHost = "mail-sso.localhost";
+
+    private const string MailContainer = "onlyoffice-mail";
+    private const string CertificatesContainer = "onlyoffice-mail-certificates";
+    private const string DovecotContainer = "onlyoffice-mail-dovecot";
+    private const string PostfixContainer = "onlyoffice-mail-postfix";
+    private const string CalendarsDatabaseContainer = "onlyoffice-mail-sogo-db";
+    private const string MemcachedContainer = "onlyoffice-mail-memcached";
+    private const string SogoContainer = "onlyoffice-mail-sogo";
+    private const string PagesContainer = "onlyoffice-mail-pages";
+    private const string MailcowContainer = "onlyoffice-mail-mailcow";
+    private const string SsoContainer = "onlyoffice-mail-sso";
+
+    private const string CertificatesVolume = "onlyoffice-mail-certificates";
+    private const string MailboxesVolume = "onlyoffice-mail-mailboxes";
+    private const string CalendarsVolume = "onlyoffice-mail-calendars";
+    private const string SogoPasswordVolume = "onlyoffice-mail-sogo-sso";
+
+    /// <summary>
+    /// What the stand says of its own site and of the workspace its browser tests stand in for. Mail is not shown in
+    /// a frame of a portal, so nothing is said of a workspace here.
+    /// </summary>
+    private static readonly string[] _standOnly = ["MAIL_WORKSPACE_URL", "MAIL_MEET_URL", "MAIL_FRAME_ANCESTORS"];
+
+    private static readonly string _publicUrl = $"http://localhost:{MailPort.ToString(CultureInfo.InvariantCulture)}";
+
+    private static readonly string _issuer = $"http://{SsoHost}:{SsoPort.ToString(CultureInfo.InvariantCulture)}/dex";
+
+    /// <summary>Where the generated configuration of the identity provider is written; mounted read-only into its container.</summary>
+    private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "mail")).FullName;
+
+    /// <summary>
+    /// The checkout of `onlyoffice-mail`: MAIL_PATH (a relative one is taken from <paramref name="from"/>), or the folder
+    /// of that name next to the stack's. Stops the start when it has no local stand: the branch `main` of the repository
+    /// is mailcow as released.
+    /// </summary>
+    public static string Checkout(IConfiguration configuration, string basePath, string from)
+    {
+        var path = MeetChatConfiguration.ConfiguredPath(configuration, "MAIL_PATH", from)
+            ?? Path.GetFullPath(Path.Combine(basePath, "..", "onlyoffice-mail"));
+
+        foreach (var file in (string[])[Path.Combine("rust", "Dockerfile"), StandFile("compose.yml"), StandFile("dex.yaml")])
+        {
+            if (!File.Exists(Path.Combine(path, file)))
+            {
+                throw new InvalidOperationException(
+                    $"mail: there is no {file} in {path}. Clone onlyoffice-mail there and switch it to the branch develop, or set MAIL_PATH to its checkout.");
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary>A file of the stand, from the root of the checkout.</summary>
+    private static string StandFile(params string[] name) => Path.Combine([Path.Combine("rust", "deploy", "local"), .. name]);
+
+    /// <summary>
+    /// Mail and its stand. The first build compiles the server and the web client and takes some minutes; the mailboxes,
+    /// the calendars and the stand's certificate are kept between runs.
+    /// </summary>
+    public MailConfiguration AddMail()
+    {
+        var checkout = Checkout(builder.Configuration, basePath, builder.AppHostDirectory);
+        var compose = Path.Combine(checkout, StandFile("compose.yml"));
+        var services = MailStand.Read(File.ReadLines(compose));
+
+        MailStand.Service Of(string service) =>
+            services.TryGetValue(service, out var found) && (found.Image is not null || service == "mail")
+                ? found
+                : throw new InvalidOperationException($"mail: {compose} has no service {service} with an image. Is the checkout on the branch develop?");
+
+        string Local(params string[] name) => Path.Combine(checkout, StandFile(name));
+        string Mailcow(params string[] name) => Path.Combine([checkout, "data", "conf", .. name]);
+
+        // The settings of the stand's own mail site, with the addresses of this stack in place of the stand's.
+        var settings = Of("mail").Environment;
+
+        string Setting(string key) => settings.TryGetValue(key, out var value)
+            ? value
+            : throw new InvalidOperationException($"mail: the service mail of {compose} does not set {key} any more.");
+
+        var certificates = Stand(CertificatesContainer, Of("certificates"))
+            .WithBindMount(Local("mail"), "/mail", isReadOnly: true)
+            .WithVolume(CertificatesVolume, "/certs");
+
+        var dovecot = Stand(DovecotContainer, Of("dovecot"))
+            .WaitForCompletion(certificates)
+            .WithContainerNetworkAlias("dovecot")
+            .WithBindMount(Local("mail"), "/mail", isReadOnly: true)
+            .WithVolume(CertificatesVolume, "/certs", isReadOnly: true)
+            .WithVolume(MailboxesVolume, "/var/vmail")
+            .WithBindMount(Mailcow("dovecot", "auth"), "/mailcow-auth", isReadOnly: true);
+
+        var postfix = Stand(PostfixContainer, Of("postfix"))
+            .WaitFor(dovecot)
+            .WithContainerNetworkAlias("postfix")
+            .WithBindMount(Local("mail"), "/mail", isReadOnly: true)
+            .WithVolume(CertificatesVolume, "/certs", isReadOnly: true);
+
+        var database = Stand(CalendarsDatabaseContainer, Of("db"))
+            .WithContainerNetworkAlias("db")
+            .WithBindMount(Local("mail", "sogo.sql"), "/docker-entrypoint-initdb.d/sogo.sql", isReadOnly: true)
+            .WithVolume(CalendarsVolume, "/var/lib/mysql");
+
+        var memcached = Stand(MemcachedContainer, Of("memcached"))
+            .WithContainerNetworkAlias("memcached");
+
+        // The stand starts SOGo when its database is healthy, and SOGo does not wait for it by itself. The database
+        // opens its port only when it is made, so SOGo's own start waits for the port here. Python is in SOGo's image:
+        // two services of the stand run it from there.
+        var sogo = Stand(SogoContainer, Of("sogo"),
+                "until python3 -c \"import socket; socket.create_connection(('db', 3306), 2)\" 2> /dev/null; do sleep 1; done")
+            .WaitFor(database)
+            .WaitFor(memcached)
+            .WithContainerNetworkAlias("sogo")
+            .WithBindMount(Local("mail"), "/mail", isReadOnly: true)
+            .WithBindMount(Mailcow("sogo"), "/mailcow-sogo", isReadOnly: true)
+            .WithVolume(SogoPasswordVolume, "/sogo-sso");
+
+        // a calendar "on the internet" of the stand
+        var pages = Stand(PagesContainer, Of("pages"))
+            .WithContainerNetworkAlias("pages")
+            .WithBindMount(Local("pages"), "/pages", isReadOnly: true);
+
+        // in place of mailcow's API: mailboxes in memory, which nobody can open
+        var mailcow = Stand(MailcowContainer, Of("mailcow"))
+            .WithContainerNetworkAlias("mailcow")
+            .WithBindMount(Local("mailcow"), "/mailcow", isReadOnly: true);
+
+        var ssoConfig = Path.Combine(GeneratedDir, "dex.yaml");
+        File.WriteAllText(ssoConfig,
+            "# Written by the DocSpace AppHost (MailConfiguration) from the stand's dex.yaml: the addresses are this stack's.\n"
+            + MailStand.SsoConfig(File.ReadAllText(Local("dex.yaml")), Setting("MAIL_OIDC_ISSUER_URL"), Setting("MAIL_PUBLIC_URL"), _issuer, _publicUrl));
+
+        var sso = Stand(SsoContainer, Of("dex"))
+            .WithContainerNetworkAlias(SsoHost)
+            .WithBindMount(ssoConfig, "/etc/dex/config.yaml", isReadOnly: true)
+            // the same port inside and outside: the provider's address is one for the browser and for the mail server
+            .WithHttpEndpoint(SsoPort, SsoPort, isProxied: false)
+            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
+
+        var mail = Mail(checkout)
+            .WaitFor(dovecot)
+            .WaitFor(postfix)
+            .WaitFor(sogo)
+            .WaitFor(pages)
+            .WaitFor(mailcow)
+            .WaitFor(sso)
+            .WithVolume(CertificatesVolume, "/certs", isReadOnly: true)
+            .WithVolume(SogoPasswordVolume, "/sogo-sso", isReadOnly: true)
+            .WithHttpEndpoint(MailPort, MailPort, isProxied: false);
+
+        foreach (var (key, value) in settings.Where(setting => !_standOnly.Contains(setting.Key)))
+        {
+            mail.WithEnvironment(key, value);
+        }
+
+        mail
+            .WithEnvironment("MAIL_LISTEN", $"0.0.0.0:{MailPort.ToString(CultureInfo.InvariantCulture)}")
+            .WithEnvironment("MAIL_PUBLIC_URL", _publicUrl)
+            .WithEnvironment("MAIL_OIDC_ISSUER_URL", _issuer);
+
+        Console.WriteLine($"mail: {_publicUrl}, the people are the stand's ({Local("dex.yaml")}): alice@example.com with the password \"password\"");
+
+        return this;
+    }
+
+    /// <summary>
+    /// The mail server with its web client: MAIL_IMAGE, or the image built from the checkout (rust/Dockerfile).
+    /// </summary>
+    private IResourceBuilder<ContainerResource> Mail(string checkout)
+    {
+        if (builder.Configuration["MAIL_IMAGE"] is { Length: > 0 } image)
+        {
+            Console.WriteLine($"mail: image {image} (MAIL_IMAGE), the stand from {checkout}");
+            return MeetChatConfiguration.AddImage(builder, MailContainer, image);
+        }
+
+        Console.WriteLine($"mail: built from the sources at {checkout} (some minutes the first time)");
+        return builder.AddDockerfile(MailContainer, Path.Combine(checkout, "rust"));
+    }
+
+    /// <summary>
+    /// A container of a service of the stand, with its image, its command and its settings. <paramref name="before"/>
+    /// is a shell command to run in the container before the service's own.
+    /// </summary>
+    private IResourceBuilder<ContainerResource> Stand(string name, MailStand.Service service, string? before = null)
+    {
+        var container = MeetChatConfiguration.AddImage(builder, name, service.Image!);
+        string[] command = [.. service.Entrypoint, .. service.Command];
+
+        if (before is not null)
+        {
+            // "$@" is the service's own command
+            container.WithEntrypoint("/bin/sh").WithArgs(["-c", $"{before}; exec \"$@\"", "sh", .. command]);
+        }
+        else if (service.Entrypoint.Count > 0)
+        {
+            container.WithEntrypoint(service.Entrypoint[0]).WithArgs(command[1..]);
+        }
+        else if (command.Length > 0)
+        {
+            container.WithArgs(command);
+        }
+
+        foreach (var (key, value) in service.Environment)
+        {
+            container.WithEnvironment(key, value);
+        }
+
+        return container;
+    }
+}

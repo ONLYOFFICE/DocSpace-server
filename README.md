@@ -20,6 +20,7 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
   - [HTTPS & Multi-Portal Dev Setup](#https--multi-portal-dev-setup)
   - [Launch Profiles](#launch-profiles)
   - [Meetings and Team Chat](#meetings-and-team-chat)
+  - [Mail](#mail)
   - [Development with VSCode](#development-with-vscode)
   - [Clear Aspire Docker Artifacts](#clear-aspire-docker-artifacts)
 - [Port Allocation](#port-allocation)
@@ -322,6 +323,30 @@ The settings are environment variables or appsettings values of the AppHost. A r
 
 The data is kept between runs in the Docker volumes `onlyoffice-meet-postgres-data`, `onlyoffice-meet-recordings`, `onlyoffice-meet-tracks`, `onlyoffice-meet-transcripts`, `onlyoffice-meet-models`, `onlyoffice-chat-postgres-data`, `onlyoffice-chat-files` and `onlyoffice-meet-chat-keys`.
 
+### Mail
+
+ONLYOFFICE Mail (mail, a calendar and contacts) can run next to the portals. It is off by default:
+
+```bash
+MAIL=true dotnet run --launch-profile development
+```
+
+Mail has no published image yet, so the AppHost builds it from a checkout of the `onlyoffice-mail` repository on its branch `develop`: the folder `onlyoffice-mail` next to the DocSpace folder, or the one `MAIL_PATH` names. The first build compiles the server and the web client and takes some minutes. The mail servers are those of the repository's local stand (`rust/deploy/local`): mailcow's Dovecot, Postfix and SOGo images with a minimal configuration, a stand-in for mailcow's API, and Dex as the identity provider. Their files are mounted from the checkout, and their images, commands and settings are read from its `compose.yml`, so a stack follows the checkout it is started with. The AppHost stops with a message when the checkout has no stand or the stand's files are written another way.
+
+Mail opens at http://localhost:8093. Sign in as `alice@example.com`, `bob@example.com` or `carol@example.com` with the password `password`; letters travel only between these mailboxes. Mail does not know a portal's session yet: it is a site of its own, with no page in the portals' sidebar and no route on their hosts, and its people are the stand's, not the portals'.
+
+The settings are environment variables or appsettings values of the AppHost. A relative path is taken from `common/ASC.AppHost`.
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `MAIL` | off | `true` (or `1`, `yes`, `on`) starts mail and its stand. The `integration-test*` and `notify-test` profiles ignore the key |
+| `MAIL_PATH` | `onlyoffice-mail` next to the DocSpace folder | A checkout of `onlyoffice-mail` with the local stand; the image is built from its `rust/Dockerfile` |
+| `MAIL_IMAGE` | — | A ready image to run instead of the build, such as the `onlyoffice-mail:dev` that `docker compose build` makes in `rust/deploy/local`. The stand's files still come from the checkout |
+
+The stack has ports of its own, 8093 for mail and 5558 for the identity provider, both published on 127.0.0.1 only, so the repository's own stand (8090 and 5557) can run at the same time. The identity provider is `http://mail-sso.localhost:5558` for the browser and for the mail server alike: a browser takes a name under `localhost` for this computer, and the mail server finds the provider's container by the same name in the stack's network.
+
+The mailboxes, the calendars and the stand's certificate are kept between runs in the Docker volumes `onlyoffice-mail-mailboxes`, `onlyoffice-mail-calendars`, `onlyoffice-mail-certificates` and `onlyoffice-mail-sogo-sso`.
+
 ### Development with VSCode
 
 **1. Install recommended extensions:**
@@ -352,19 +377,24 @@ To debug a specific service, set breakpoints in the code and attach the debugger
 
 Linux/macOS (bash):
 ```bash
-docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-' | xargs -r docker stop && \
-docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-' | xargs -r docker rm && \
+docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-|onlyoffice-mail-' | grep -v 'onlyoffice-mail-local' | xargs -r docker stop && \
+docker ps -a --format '{{.Names}}' | grep -E 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-|onlyoffice-mail-' | grep -v 'onlyoffice-mail-local' | xargs -r docker rm && \
 docker volume prune -f && docker network prune -f
 ```
 
 Windows (PowerShell):
 ```powershell
-$c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-' }; if ($c) { $c | ForEach-Object { docker stop $_ }; $c | ForEach-Object { docker rm $_ } }; docker volume prune -f; docker network prune -f
+$c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|cache-|rabbitmq|messaging-|opensearch|mailpit|dbgate|redisinsight|onlyoffice-editors|openresty|onlyoffice-meet-|onlyoffice-chat-|onlyoffice-mail-' -and $_ -notmatch 'onlyoffice-mail-local' }; if ($c) { $c | ForEach-Object { docker stop $_ }; $c | ForEach-Object { docker rm $_ } }; docker volume prune -f; docker network prune -f
 ```
 
 `docker volume prune -f` leaves named volumes. To delete the meetings, the recordings and the chat messages as well, remove the containers first, then the volumes of [Meetings and Team Chat](#meetings-and-team-chat):
 ```bash
 docker volume rm -f onlyoffice-meet-postgres-data onlyoffice-meet-recordings onlyoffice-meet-tracks onlyoffice-meet-transcripts onlyoffice-meet-models onlyoffice-chat-postgres-data onlyoffice-chat-files onlyoffice-meet-chat-keys
+```
+
+The same for the mailboxes and the calendars of [Mail](#mail). The names that are left out above, `onlyoffice-mail-local`, are the containers of the `onlyoffice-mail` repository's own stand, which is not the AppHost's:
+```bash
+docker volume rm -f onlyoffice-mail-mailboxes onlyoffice-mail-calendars onlyoffice-mail-certificates onlyoffice-mail-sogo-sso
 ```
 
 ## Port Allocation
@@ -375,6 +405,8 @@ docker volume rm -f onlyoffice-meet-postgres-data onlyoffice-meet-recordings onl
 | Aspire Dashboard | 15208 | Backend services monitoring |
 | DB Gate | 56161 | Database management UI |
 | Mailpit | 56162 | Email testing interface |
+| Mail | 8093 | ONLYOFFICE Mail, with `MAIL=true` |
+| Mail identity provider | 5558 | Sign-in of the mail stand's people, with `MAIL=true` |
 | Web API | 5000 | Main REST API |
 | Web Studio | 5003 | Studio backend |
 | People | 5004 | User management |

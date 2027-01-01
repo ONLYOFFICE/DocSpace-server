@@ -46,6 +46,8 @@ var isIntegrationTest = launchProfile is "integration-test" or "integration-test
 // Meetings and the team chat of the portals, from their published images (MeetChatConfiguration); not in a test run.
 var meet = MeetChatConfiguration.Runs(builder.Configuration, "MEET", isIntegrationTest);
 var chat = MeetChatConfiguration.Runs(builder.Configuration, "CHAT", isIntegrationTest);
+// ONLYOFFICE Mail on a site of its own next to the portals, built from its checkout (MailConfiguration); not in a test run.
+var mail = MeetChatConfiguration.Runs(builder.Configuration, "MAIL", isIntegrationTest);
 // The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
 var isMonolithTest = launchProfile == "integration-test-monolith";
 
@@ -298,6 +300,11 @@ if (meet)
 if (chat)
 {
     meetChat!.AddChat();
+}
+
+if (mail)
+{
+    new MailConfiguration(builder, basePath).AddMail();
 }
 
 // A test run has a storage of its own (AppPaths.GetTestStorageRoot) and leaves the development stack's plugins alone.
