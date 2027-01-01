@@ -259,7 +259,9 @@ public sealed class MailConfigurationTests : IDisposable
             ["MAIL_OIDC_CLIENT_ID"] = "onlyoffice-mail",
             ["MAIL_OIDC_CLIENT_SECRET"] = "local-oidc-client-secret",
             ["MAIL_WORKSPACE_URL"] = "http://localhost:8099",
-            ["MAIL_ADMIN_API_KEY"] = "local-api-key"
+            ["MAIL_ADMIN_API_KEY"] = "local-api-key",
+            ["MAIL_ADMINISTRATORS"] = "alice@example.com",
+            ["MAIL_DOMAIN_ADMINISTRATORS"] = "carol@example.com=example.org"
         };
 
         // Act
@@ -275,6 +277,37 @@ public sealed class MailConfigurationTests : IDisposable
             ["MAIL_PORTAL_DOMAIN"] = "mail.example.com",
             ["MAIL_WEB_BASE_PATH"] = "/mail/"
         });
+    }
+
+    [Fact]
+    public void Calendars_OfThePortalsMail_AreClosed()
+    {
+        // Arrange
+        var stand = new Dictionary<string, string> { ["SOGO_CALENDARS_CLOSED"] = "false", ["TZ"] = "UTC" };
+
+        // Act
+        var own = ASC.AppHost.Configuration.MailConfiguration.Calendars(stand, portals: false);
+        var portals = ASC.AppHost.Configuration.MailConfiguration.Calendars(stand, portals: true);
+
+        // Assert
+        own.Should().Equal(stand);
+        portals.Should().Equal(new Dictionary<string, string> { ["SOGO_CALENDARS_CLOSED"] = "true", ["TZ"] = "UTC" });
+        stand["SOGO_CALENDARS_CLOSED"].Should().Be("false");
+    }
+
+    [Fact]
+    public void Calendars_OfAStandThatCannotCloseThem_StopThePortalsMail()
+    {
+        // Arrange
+        var stand = new Dictionary<string, string> { ["TZ"] = "UTC" };
+
+        // Act
+        var own = () => ASC.AppHost.Configuration.MailConfiguration.Calendars(stand, portals: false);
+        var portals = () => ASC.AppHost.Configuration.MailConfiguration.Calendars(stand, portals: true);
+
+        // Assert
+        own.Should().NotThrow();
+        portals.Should().Throw<InvalidOperationException>().WithMessage("*MAIL_PORTALS*SOGO_CALENDARS_CLOSED*");
     }
 
     [Theory]

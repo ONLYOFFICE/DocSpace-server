@@ -101,6 +101,18 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
     /// </summary>
     private static readonly string[] _standOnly = ["MAIL_WORKSPACE_URL", "MAIL_MEET_URL", "MAIL_FRAME_ANCESTORS"];
 
+    /// <summary>
+    /// The people of the stand who administer its mail. In portals the administrators of a portal do, and an address
+    /// named here would administer the whole server for whichever portal takes its domain.
+    /// </summary>
+    private static readonly string[] _standPeople = ["MAIL_ADMINISTRATORS", "MAIL_DOMAIN_ADMINISTRATORS"];
+
+    /// <summary>
+    /// The setting of the stand's SOGo (mail/sogo.sh) that closes calendars to everybody who was not given access by
+    /// name. "Everybody" of SOGo is the people of all portals, so the server gives portals no mail while it is open.
+    /// </summary>
+    private const string CalendarsClosedSetting = "SOGO_CALENDARS_CLOSED";
+
     private static readonly string _publicUrl = $"http://localhost:{MailPort.ToString(CultureInfo.InvariantCulture)}";
 
     private static readonly string _issuer = $"http://{SsoHost}:{SsoPort.ToString(CultureInfo.InvariantCulture)}/dex";
@@ -157,6 +169,7 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
         var settings = stand
             .Where(setting => !_standOnly.Contains(setting.Key))
             .Where(setting => !portals || !(setting.Key.StartsWith("MAIL_OIDC_", StringComparison.Ordinal) || setting.Key == "MAIL_PUBLIC_URL"))
+            .Where(setting => !portals || !_standPeople.Contains(setting.Key))
             .ToDictionary(setting => setting.Key, setting => setting.Value, StringComparer.Ordinal);
 
         if (portals)
@@ -175,6 +188,27 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
         }
 
         return settings;
+    }
+
+    /// <summary>
+    /// The settings of the stand's SOGo. For the portals' mail its calendars are closed: the stand leaves them open,
+    /// as mailcow releases them, and says by which setting they close.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Calendars(IReadOnlyDictionary<string, string> stand, bool portals)
+    {
+        if (!portals)
+        {
+            return stand;
+        }
+
+        if (!stand.ContainsKey(CalendarsClosedSetting))
+        {
+            throw new InvalidOperationException(
+                $"mail: MAIL_PORTALS is on, but the service sogo of the stand does not know {CalendarsClosedSetting} any more: "
+                + "its calendars would be open to the people of all portals, and the server gives portals no mail then.");
+        }
+
+        return new Dictionary<string, string>(stand, StringComparer.Ordinal) { [CalendarsClosedSetting] = "true" };
     }
 
     /// <summary>A file of the stand, from the root of the checkout.</summary>
@@ -242,8 +276,10 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
         // The stand starts SOGo when its database is healthy, and SOGo does not wait for it by itself. The database
         // opens its port only when it is made, so SOGo's own start waits for the port here. Python is in SOGo's image:
         // two services of the stand run it from there.
-        var sogo = Stand(SogoContainer, Of("sogo"),
-                "until python3 -c \"import socket; socket.create_connection(('db', 3306), 2)\" 2> /dev/null; do sleep 1; done")
+        const string DatabaseIsThere = "until python3 -c \"import socket; socket.create_connection(('db', 3306), 2)\" 2> /dev/null; do sleep 1; done";
+
+        var calendars = Of("sogo");
+        var sogo = Stand(SogoContainer, calendars with { Environment = Calendars(calendars.Environment, portals) }, DatabaseIsThere)
             .WaitFor(database)
             .WaitFor(memcached)
             .WithContainerNetworkAlias("sogo")
@@ -256,8 +292,12 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
             .WithContainerNetworkAlias("pages")
             .WithBindMount(Local("pages"), "/pages", isReadOnly: true);
 
-        // in place of mailcow's API: mailboxes in memory, which nobody can open
-        var mailcow = Stand(MailcowContainer, Of("mailcow"))
+        // In place of mailcow's API: mailboxes in memory, which nobody can open. For the people of portals it writes
+        // them into SOGo's table as well, and a mailbox made before the database is there would be lost to SOGo for
+        // good. The stand's mail server starts after the database; here the API does not answer before it, and the
+        // mail server asks again.
+        var mailcow = Stand(MailcowContainer, Of("mailcow"), DatabaseIsThere)
+            .WaitFor(database)
             .WithContainerNetworkAlias("mailcow")
             .WithBindMount(Local("mailcow"), "/mailcow", isReadOnly: true);
 
