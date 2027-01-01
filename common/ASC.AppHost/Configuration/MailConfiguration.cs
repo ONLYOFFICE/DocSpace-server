@@ -42,9 +42,12 @@ namespace ASC.AppHost.Configuration;
 /// checkout, and the images, the commands and the settings of its services are read from its compose.yml
 /// (<see cref="MailStand"/>), so a stack follows the checkout it is started with. The AppHost decides only what a
 /// stack next to the stand needs to differ in: the names, the ports and the addresses.
-/// Mail is a site of its own, http://localhost:8093, with the people of the stand: it does not know a portal's session
-/// yet, so it has neither a page in the portals nor a route on their hosts. For a computer of one's own only: the
-/// passwords are the stand's fixed ones.
+/// Without MAIL_PORTALS mail is a site of its own, http://localhost:8093, with the people of the stand, who sign in at
+/// its identity provider. With MAIL_PORTALS=true it is the portals' own mail: under /mail/ of every portal host, opened
+/// by the portal's session, with a mail domain for a portal and a mailbox for a person made on their first use, and
+/// "Mail" and "Calendar" in the portals' sidebar from the plugin `mail` of `docspace-plugins`. That is the change
+/// `portal-mailboxes` of `onlyoffice-mail`: a checkout without it stops the start with a message.
+/// For a computer of one's own only: the passwords are the stand's fixed ones.
 /// </summary>
 public class MailConfiguration(IDistributedApplicationBuilder builder, string basePath)
 {
@@ -60,6 +63,21 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
     /// container by it in the stack's network. The stand gets the same by running the two in one network namespace.
     /// </summary>
     private const string SsoHost = "mail-sso.localhost";
+
+    /// <summary>The name the portals' router knows mail by (buildtools/install/docker/config/mail/router).</summary>
+    private const string MailAlias = "mail-server";
+
+    /// <summary>The port mail listens on for the router, which that file names.</summary>
+    private const int RouterPort = 8080;
+
+    /// <summary>The path of mail on a portal's host, which the router cuts off.</summary>
+    private const string PortalPath = "/mail/";
+
+    /// <summary>The domain the portals' mail domains are under without MAIL_PORTAL_DOMAIN: `<alias>.mail.localhost`.</summary>
+    private const string DefaultPortalDomain = "mail.localhost";
+
+    /// <summary>The setting a server of `onlyoffice-mail` has when it can be the portals' mail.</summary>
+    private const string PortalSetting = "MAIL_PORTAL_API_URL";
 
     private const string MailContainer = "onlyoffice-mail";
     private const string CertificatesContainer = "onlyoffice-mail-certificates";
@@ -112,16 +130,71 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
         return path;
     }
 
+    /// <summary>
+    /// Stops the start when the server of the checkout cannot be the portals' mail yet: it would not start without the
+    /// settings of its identity provider, and the portals would have a page that opens nothing.
+    /// </summary>
+    public static void RequirePortals(string checkout)
+    {
+        var config = Path.Combine(checkout, "rust", "server", "src", "config.rs");
+
+        if (!File.Exists(config) || !File.ReadAllText(config).Contains(PortalSetting, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"mail: MAIL_PORTALS is on, but the server of {checkout} does not know {PortalSetting}: it has no mail for portals yet "
+                + "(the change portal-mailboxes of onlyoffice-mail). Switch the checkout to a branch that has it, or start without MAIL_PORTALS "
+                + "for mail on a site of its own.");
+        }
+    }
+
+    /// <summary>
+    /// The settings of the mail server: the stand's own, without what it says of its own site, and with this stack's
+    /// addresses. For the portals' mail there is no identity provider and no site: the portals' API, the id the
+    /// installation of portals has, the domain their mail domains are under and the path on their hosts instead.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Settings(IReadOnlyDictionary<string, string> stand, bool portals, string portalDomain)
+    {
+        var settings = stand
+            .Where(setting => !_standOnly.Contains(setting.Key))
+            .Where(setting => !portals || !(setting.Key.StartsWith("MAIL_OIDC_", StringComparison.Ordinal) || setting.Key == "MAIL_PUBLIC_URL"))
+            .ToDictionary(setting => setting.Key, setting => setting.Value, StringComparer.Ordinal);
+
+        if (portals)
+        {
+            settings["MAIL_LISTEN"] = $"0.0.0.0:{RouterPort.ToString(CultureInfo.InvariantCulture)}";
+            settings[PortalSetting] = MeetChatConfiguration.DocSpaceApi;
+            settings["MAIL_PORTAL_DEPLOYMENT_ID"] = MeetChatConfiguration.DeploymentId;
+            settings["MAIL_PORTAL_DOMAIN"] = portalDomain;
+            settings["MAIL_WEB_BASE_PATH"] = PortalPath;
+        }
+        else
+        {
+            settings["MAIL_LISTEN"] = $"0.0.0.0:{MailPort.ToString(CultureInfo.InvariantCulture)}";
+            settings["MAIL_PUBLIC_URL"] = _publicUrl;
+            settings["MAIL_OIDC_ISSUER_URL"] = _issuer;
+        }
+
+        return settings;
+    }
+
     /// <summary>A file of the stand, from the root of the checkout.</summary>
     private static string StandFile(params string[] name) => Path.Combine([Path.Combine("rust", "deploy", "local"), .. name]);
 
     /// <summary>
     /// Mail and its stand. The first build compiles the server and the web client and takes some minutes; the mailboxes,
-    /// the calendars and the stand's certificate are kept between runs.
+    /// the calendars and the stand's certificate are kept between runs. <paramref name="portals"/>: the portals' own
+    /// mail, behind their router, in place of a site of its own with the stand's identity provider.
     /// </summary>
-    public MailConfiguration AddMail()
+    public MailConfiguration AddMail(bool portals)
     {
         var checkout = Checkout(builder.Configuration, basePath, builder.AppHostDirectory);
+
+        if (portals)
+        {
+            RequirePortals(checkout);
+            MeetChatConfiguration.RequireRoutes(basePath, "mail");
+        }
+
         var compose = Path.Combine(checkout, StandFile("compose.yml"));
         var services = MailStand.Read(File.ReadLines(compose));
 
@@ -188,6 +261,32 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
             .WithContainerNetworkAlias("mailcow")
             .WithBindMount(Local("mailcow"), "/mailcow", isReadOnly: true);
 
+        var mail = Mail(checkout)
+            .WaitFor(dovecot)
+            .WaitFor(postfix)
+            .WaitFor(sogo)
+            .WaitFor(pages)
+            .WaitFor(mailcow)
+            .WithVolume(CertificatesVolume, "/certs", isReadOnly: true)
+            .WithVolume(SogoPasswordVolume, "/sogo-sso", isReadOnly: true);
+
+        var portalDomain = builder.Configuration["MAIL_PORTAL_DOMAIN"] is { Length: > 0 } domain ? domain : DefaultPortalDomain;
+
+        foreach (var (key, value) in Settings(settings, portals, portalDomain))
+        {
+            mail.WithEnvironment(key, value);
+        }
+
+        if (portals)
+        {
+            // no port of its own: the portals' router is the only way in, and it names the portal a request is for
+            mail.WithContainerNetworkAlias(MailAlias);
+
+            Console.WriteLine($"mail: under {PortalPath} of every portal, opened by the portal's session; a portal's mail domain is <alias>.{portalDomain}");
+
+            return this;
+        }
+
         var ssoConfig = Path.Combine(GeneratedDir, "dex.yaml");
         File.WriteAllText(ssoConfig,
             "# Written by the DocSpace AppHost (MailConfiguration) from the stand's dex.yaml: the addresses are this stack's.\n"
@@ -200,26 +299,9 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
             .WithHttpEndpoint(SsoPort, SsoPort, isProxied: false)
             .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
 
-        var mail = Mail(checkout)
-            .WaitFor(dovecot)
-            .WaitFor(postfix)
-            .WaitFor(sogo)
-            .WaitFor(pages)
-            .WaitFor(mailcow)
-            .WaitFor(sso)
-            .WithVolume(CertificatesVolume, "/certs", isReadOnly: true)
-            .WithVolume(SogoPasswordVolume, "/sogo-sso", isReadOnly: true)
-            .WithHttpEndpoint(MailPort, MailPort, isProxied: false);
-
-        foreach (var (key, value) in settings.Where(setting => !_standOnly.Contains(setting.Key)))
-        {
-            mail.WithEnvironment(key, value);
-        }
-
         mail
-            .WithEnvironment("MAIL_LISTEN", $"0.0.0.0:{MailPort.ToString(CultureInfo.InvariantCulture)}")
-            .WithEnvironment("MAIL_PUBLIC_URL", _publicUrl)
-            .WithEnvironment("MAIL_OIDC_ISSUER_URL", _issuer);
+            .WaitFor(sso)
+            .WithHttpEndpoint(MailPort, MailPort, isProxied: false);
 
         Console.WriteLine($"mail: {_publicUrl}, the people are the stand's ({Local("dex.yaml")}): alice@example.com with the password \"password\"");
 

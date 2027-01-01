@@ -48,6 +48,11 @@ var meet = MeetChatConfiguration.Runs(builder.Configuration, "MEET", isIntegrati
 var chat = MeetChatConfiguration.Runs(builder.Configuration, "CHAT", isIntegrationTest);
 // ONLYOFFICE Mail on a site of its own next to the portals, built from its checkout (MailConfiguration); not in a test run.
 var mail = MeetChatConfiguration.Runs(builder.Configuration, "MAIL", isIntegrationTest);
+// MAIL_PORTALS: mail of the portals themselves, under /mail/ of their hosts and with their sessions, when the checkout
+// of onlyoffice-mail can do it; without the key mail is a site of its own.
+var mailPortals = mail && MeetChatConfiguration.Switch(builder.Configuration, "MAIL_PORTALS", byDefault: false);
+// The services a portal has a sidebar page and routes of.
+string[] portalServices = [.. new[] { ("meet", meet), ("chat", chat), ("mail", mailPortals) }.Where(service => service.Item2).Select(service => service.Item1)];
 // The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
 var isMonolithTest = launchProfile == "integration-test-monolith";
 
@@ -290,7 +295,7 @@ switch (launchProfile)
         break;
 }
 
-var meetChat = meet || chat ? new MeetChatConfiguration(builder, basePath) : null;
+var meetChat = portalServices.Length > 0 ? new MeetChatConfiguration(builder, basePath) : null;
 
 if (meet)
 {
@@ -304,14 +309,14 @@ if (chat)
 
 if (mail)
 {
-    new MailConfiguration(builder, basePath).AddMail();
+    new MailConfiguration(builder, basePath).AddMail(mailPortals);
 }
 
 // A test run has a storage of its own (AppPaths.GetTestStorageRoot) and leaves the development stack's plugins alone.
 if (!isIntegrationTest)
 {
-    meetChat?.InstallPlugins(meet, chat);
-    MeetChatConfiguration.RemovePlugins(basePath, meet, chat);
+    meetChat?.InstallPlugins(portalServices);
+    MeetChatConfiguration.RemovePlugins(basePath, portalServices);
 }
 
 IResourceBuilder<ExecutableResource>? startPackages = null;
@@ -356,7 +361,7 @@ if (launchProfile is not ("notify-test" or "integration-test-billing"))
         connectionManager.WithCspRedis(openresty);
     }
 
-    meetChat?.Route(openresty, meet, chat);
+    meetChat?.Route(openresty, portalServices);
 
     playwright?.WaitFor(openresty);
 }

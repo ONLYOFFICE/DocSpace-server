@@ -314,7 +314,7 @@ The settings are environment variables or appsettings values of the AppHost. A r
 | `MEET_RECORDING` | `true` | Record meetings on the server into their rooms. `false`: into a file on the person's computer |
 | `MEET_TRANSCRIPTS` | `true` | Transcribe videos in the meeting container |
 | `MEET_RECORDER_IMAGE`, `MEET_TRACKS_IMAGE` | the tags in `buildtools/install/docker/.env` | The images of the recorder and of the service that keeps each participant's sound |
-| `PLUGINS_PATH` | `docspace-plugins` next to the DocSpace folder | A checkout of `docspace-plugins` with built `meet/dist/plugin.zip` and `chat/dist/plugin.zip` |
+| `PLUGINS_PATH` | `docspace-plugins` next to the DocSpace folder | A checkout of `docspace-plugins` with built `meet/dist/plugin.zip` and `chat/dist/plugin.zip` (and `mail/dist/plugin.zip` for `MAIL_PORTALS`) |
 | `PLUGINS_REF` | `develop`, or `feature/plugins-sdk-3.1.0` while `develop` has no such plugin | The branch, tag or commit the plugins are built from on GitHub when there is no built archive |
 
 > **Memory:** the 8 GB Docker Desktop default is meant for the stack without these services. The recorder gets 2 GB of shared memory, and a transcript needs 3 GB of free memory; the first one also downloads 2.5 GB of speech models. Give Docker more memory, or start with `MEET_RECORDING=false MEET_TRANSCRIPTS=false`.
@@ -342,8 +342,16 @@ The settings are environment variables or appsettings values of the AppHost. A r
 | `MAIL` | off | `true` (or `1`, `yes`, `on`) starts mail and its stand. The `integration-test*` and `notify-test` profiles ignore the key |
 | `MAIL_PATH` | `onlyoffice-mail` next to the DocSpace folder | A checkout of `onlyoffice-mail` with the local stand; the image is built from its `rust/Dockerfile` |
 | `MAIL_IMAGE` | — | A ready image to run instead of the build, such as the `onlyoffice-mail:dev` that `docker compose build` makes in `rust/deploy/local`. The stand's files still come from the checkout |
+| `MAIL_PORTALS` | off | `true` makes it the portals' own mail, see below. Needs `MAIL=true` |
+| `MAIL_PORTAL_DOMAIN` | `mail.localhost` | With `MAIL_PORTALS`: the domain the portals' mail domains are under, `<alias>.mail.localhost` |
 
 The stack has ports of its own, 8093 for mail and 5558 for the identity provider, both published on 127.0.0.1 only, so the repository's own stand (8090 and 5557) can run at the same time. The identity provider is `http://mail-sso.localhost:5558` for the browser and for the mail server alike: a browser takes a name under `localhost` for this computer, and the mail server finds the provider's container by the same name in the stack's network.
+
+**Mail of the portals (`MAIL_PORTALS=true`).** Mail is then not a site of its own: it is under `/mail/` of every portal's host, opened by the portal's session, and "Mail" and "Calendar" appear in the portals' sidebar. A portal gets a mail domain and each of its people a mailbox on their first use; guests of a portal have no mail. The identity provider and the two ports above are not started. Three things have to be there:
+
+- a checkout of `onlyoffice-mail` with its change `portal-mailboxes` built: the AppHost stops with a message while the checkout's server does not know `MAIL_PORTAL_API_URL`. It gives the server that address (the portals' router), `MAIL_PORTAL_DEPLOYMENT_ID` (the id Meet and Chat know this stack by), `MAIL_PORTAL_DOMAIN` and `MAIL_WEB_BASE_PATH=/mail/`, and leaves out the stand's settings of its identity provider and of its own site;
+- the `buildtools` checkout on a branch that has `install/docker/config/mail/router`, the route the router includes;
+- the plugin `mail` of `docspace-plugins`, found and installed as the plugins of [Meetings and Team Chat](#meetings-and-team-chat) are (`PLUGINS_PATH`, `PLUGINS_REF`); a start without `MAIL_PORTALS` removes it again.
 
 The mailboxes, the calendars and the stand's certificate are kept between runs in the Docker volumes `onlyoffice-mail-mailboxes`, `onlyoffice-mail-calendars`, `onlyoffice-mail-certificates` and `onlyoffice-mail-sogo-sso`.
 

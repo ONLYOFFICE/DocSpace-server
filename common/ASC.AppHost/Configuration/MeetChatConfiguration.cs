@@ -62,8 +62,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// <summary>How long a build of a plugin may hold the start; the first one takes about a minute.</summary>
     private static readonly TimeSpan _pluginBuildLimit = TimeSpan.FromMinutes(10);
 
-    /// <summary>The services, by the names of their plugins and of their folders in buildtools/install/docker/config.</summary>
-    private static readonly string[] _services = ["meet", "chat"];
+    /// <summary>
+    /// The services a portal has a page of, by the names of their plugins and of their folders in
+    /// buildtools/install/docker/config: the meetings, the team chat, and mail when it is the portals' own
+    /// (<see cref="MailConfiguration"/>, MAIL_PORTALS).
+    /// </summary>
+    private static readonly string[] _services = ["meet", "chat", "mail"];
 
     private const string MeetContainer = "onlyoffice-meet";
     private const string GateContainer = "onlyoffice-meet-gate";
@@ -76,10 +80,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     private const string KeysContainer = "onlyoffice-meet-chat-keys";
 
     /// <summary>The id the services know this stack's DocSpace by: a portal is this id and its tenant id.</summary>
-    private const string DeploymentId = "d0c5ace0-0000-4000-8000-00000000d0c5";
+    public const string DeploymentId = "d0c5ace0-0000-4000-8000-00000000d0c5";
 
     /// <summary>The DocSpace API the services read a person's session from, through the router.</summary>
-    private static readonly string _docSpaceApi = $"http://{Constants.OpenRestyContainer}:{Constants.RestyPort}";
+    public static readonly string DocSpaceApi = $"http://{Constants.OpenRestyContainer}:{Constants.RestyPort}";
+
+    private static readonly string _docSpaceApi = DocSpaceApi;
 
     private static readonly string _meetingUrl = $"https://localhost:{MeetHttpsPort}";
 
@@ -634,51 +640,56 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// names here. The router includes them (includes/services/ in buildtools/config/nginx/onlyoffice.conf) and reaches
     /// the services through its resolver, so it starts whether they are up yet or not.
     /// </summary>
-    public void Route(IResourceBuilder<ContainerResource> openResty, bool meet, bool chat)
+    public void Route(IResourceBuilder<ContainerResource> openResty, IReadOnlyCollection<string> services)
     {
-        foreach (var file in Enabled(meet, chat).SelectMany(service => RouterFiles(basePath, service)))
+        foreach (var file in Enabled(services).SelectMany(service => RouterFiles(basePath, service)))
         {
             openResty.WithBindMount(file, $"/etc/nginx/includes/services/{Path.GetFileName(file)}", isReadOnly: true);
         }
     }
 
-    private static IEnumerable<string> Enabled(bool meet, bool chat) => _services.Where(service => service == "meet" ? meet : chat);
+    /// <summary>The services that run, of those the portals have pages of; a name that is not one of them stops the start.</summary>
+    private static IEnumerable<string> Enabled(IReadOnlyCollection<string> services) =>
+        services.Except(_services).FirstOrDefault() is { } unknown
+            ? throw new ArgumentException($"{unknown} is not a service of the portals", nameof(services))
+            : _services.Where(services.Contains);
 
     /// <summary>
-    /// Removes the plugins an earlier start has installed for a service that is off now: their pages would lead nowhere.
+    /// Removes the plugins an earlier start has installed for a service that is off now, or, for mail, is a site of its
+    /// own now: their pages would lead nowhere.
     /// </summary>
-    public static void RemovePlugins(string basePath, bool meet, bool chat)
+    public static void RemovePlugins(string basePath, IReadOnlyCollection<string> services)
     {
-        foreach (var name in _services.Except(Enabled(meet, chat)))
+        foreach (var name in _services.Except(Enabled(services)))
         {
             try
             {
                 if (MeetChatPlugins.Remove(WebPlugins(basePath), PluginsWork(basePath), name))
                 {
-                    Console.WriteLine($"{name}: is off, its plugin is removed");
+                    Console.WriteLine($"{name}: has no page in the portals now, its plugin is removed");
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine($"{name}: is off, but its plugin was not removed: {e.Message}");
+                Console.Error.WriteLine($"{name}: has no page in the portals now, but its plugin was not removed: {e.Message}");
             }
         }
     }
 
     /// <summary>
-    /// The sidebar pages: the plugins `meet` and `chat` of the docspace-plugins repository, unpacked into the system
+    /// The sidebar pages: the plugins `meet`, `chat` and `mail` of the docspace-plugins repository, unpacked into the system
     /// plugins of the stack and switched on there, before the services start: they keep the list of plugins they read.
     /// The archive a checkout has built (`yarn install && yarn build` in the plugin's folder; PLUGINS_PATH, or the
     /// folder next to the stack's) goes first; without one the plugin is built in Docker from GitHub, at PLUGINS_REF.
     /// A file, an archive or a build that fails does not stop the start, and the plugin's copy of an earlier start stays.
     /// So does a plugin of the same name that the AppHost has not installed.
     /// </summary>
-    public void InstallPlugins(bool meet, bool chat)
+    public void InstallPlugins(IReadOnlyCollection<string> services)
     {
         var plugins = ConfiguredPath("PLUGINS_PATH") ?? Path.GetFullPath(Path.Combine(basePath, "..", "docspace-plugins"));
         var target = WebPlugins(basePath);
 
-        foreach (var name in Enabled(meet, chat))
+        foreach (var name in Enabled(services))
         {
             string? error;
 

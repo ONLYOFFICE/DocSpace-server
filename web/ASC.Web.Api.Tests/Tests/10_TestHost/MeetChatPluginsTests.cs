@@ -107,22 +107,40 @@ public sealed class MeetChatPluginsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void RemovePlugins_RemovesOnlyThoseOfTheServicesThatAreOff(bool meet, bool chat)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    public void RemovePlugins_RemovesOnlyThoseOfTheServicesThatAreOff(bool meet, bool chat, bool mail)
     {
         // Arrange
         Install("meet", Archive("{}")).Should().BeNull();
         Install("chat", Archive("{}")).Should().BeNull();
+        Install("mail", Archive("{}")).Should().BeNull();
+        string[] running = [.. new[] { ("meet", meet), ("chat", chat), ("mail", mail) }.Where(service => service.Item2).Select(service => service.Item1)];
 
         // Act
-        ASC.AppHost.Configuration.MeetChatConfiguration.RemovePlugins(_root.FullName, meet, chat);
+        ASC.AppHost.Configuration.MeetChatConfiguration.RemovePlugins(_root.FullName, running);
 
         // Assert
         Directory.Exists(Path.Combine(WebPlugins, "meet")).Should().Be(meet);
         Directory.Exists(Path.Combine(WebPlugins, "chat")).Should().Be(chat);
+        Directory.Exists(Path.Combine(WebPlugins, "mail")).Should().Be(mail);
+    }
+
+    [Fact]
+    public void RemovePlugins_StopsOnAServiceThePortalsDoNotHave()
+    {
+        // Arrange
+        Install("meet", Archive("{}")).Should().BeNull();
+
+        // Act
+        var remove = () => ASC.AppHost.Configuration.MeetChatConfiguration.RemovePlugins(_root.FullName, ["meet", "wiki"]);
+
+        // Assert
+        remove.Should().Throw<ArgumentException>().WithMessage("*wiki*");
+        Directory.Exists(Path.Combine(WebPlugins, "meet")).Should().BeTrue();
     }
 
     [Fact]

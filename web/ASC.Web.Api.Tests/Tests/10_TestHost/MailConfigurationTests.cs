@@ -227,6 +227,85 @@ public sealed class MailConfigurationTests : IDisposable
         find.Should().Throw<InvalidOperationException>().WithMessage($"*{missing}*{checkout}*MAIL_PATH*");
     }
 
+    [Fact]
+    public void Settings_OfASiteOfItsOwn_KeepTheStandsWithThisStacksAddresses()
+    {
+        // Arrange
+        var stand = ASC.AppHost.Configuration.MailStand.Read(Compose.Split('\n'))["mail"].Environment;
+
+        // Act
+        var settings = ASC.AppHost.Configuration.MailConfiguration.Settings(stand, portals: false, "mail.localhost");
+
+        // Assert
+        settings.Should().Equal(new Dictionary<string, string>
+        {
+            ["MAIL_LISTEN"] = "0.0.0.0:8093",
+            ["MAIL_PUBLIC_URL"] = "http://localhost:8093",
+            ["MAIL_OIDC_ISSUER_URL"] = "http://mail-sso.localhost:5558/dex",
+            ["MAIL_DEVICES"] = "true",
+            ["MAIL_NAME"] = "the stand's"
+        });
+    }
+
+    [Fact]
+    public void Settings_OfThePortalsMail_NameThePortalsAndNoIdentityProvider()
+    {
+        // Arrange
+        var stand = new Dictionary<string, string>
+        {
+            ["MAIL_LISTEN"] = "0.0.0.0:8090",
+            ["MAIL_PUBLIC_URL"] = "http://localhost:8090",
+            ["MAIL_OIDC_ISSUER_URL"] = "http://localhost:5557/dex",
+            ["MAIL_OIDC_CLIENT_ID"] = "onlyoffice-mail",
+            ["MAIL_OIDC_CLIENT_SECRET"] = "local-oidc-client-secret",
+            ["MAIL_WORKSPACE_URL"] = "http://localhost:8099",
+            ["MAIL_ADMIN_API_KEY"] = "local-api-key"
+        };
+
+        // Act
+        var settings = ASC.AppHost.Configuration.MailConfiguration.Settings(stand, portals: true, "mail.example.com");
+
+        // Assert
+        settings.Should().Equal(new Dictionary<string, string>
+        {
+            ["MAIL_LISTEN"] = "0.0.0.0:8080",
+            ["MAIL_ADMIN_API_KEY"] = "local-api-key",
+            ["MAIL_PORTAL_API_URL"] = ASC.AppHost.Configuration.MeetChatConfiguration.DocSpaceApi,
+            ["MAIL_PORTAL_DEPLOYMENT_ID"] = ASC.AppHost.Configuration.MeetChatConfiguration.DeploymentId,
+            ["MAIL_PORTAL_DOMAIN"] = "mail.example.com",
+            ["MAIL_WEB_BASE_PATH"] = "/mail/"
+        });
+    }
+
+    [Theory]
+    [InlineData("pub struct Config { }", true)]
+    [InlineData(null, true)]
+    [InlineData("portal: optional(\"MAIL_PORTAL_API_URL\"),", false)]
+    public void RequirePortals_StopsUntilTheServerKnowsThePortals(string? config, bool stops)
+    {
+        // Arrange
+        var checkout = MakeCheckout(Path.Combine(_root.FullName, "onlyoffice-mail"));
+
+        if (config is not null)
+        {
+            var source = Directory.CreateDirectory(Path.Combine(checkout, "rust", "server", "src")).FullName;
+            File.WriteAllText(Path.Combine(source, "config.rs"), config);
+        }
+
+        // Act
+        var require = () => ASC.AppHost.Configuration.MailConfiguration.RequirePortals(checkout);
+
+        // Assert
+        if (stops)
+        {
+            require.Should().Throw<InvalidOperationException>().WithMessage($"*MAIL_PORTALS*{checkout}*portal-mailboxes*");
+        }
+        else
+        {
+            require.Should().NotThrow();
+        }
+    }
+
     private static string MakeCheckout(string path)
     {
         var stand = Directory.CreateDirectory(Path.Combine(path, "rust", "deploy", "local")).FullName;
