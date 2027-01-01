@@ -64,6 +64,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private IResourceBuilder<MailPitContainerResource>? MailResource { get; set; }
     private IResourceBuilder<ContainerResource>? OpensearchResource { get; set; }
     private bool WebhookTestSettings { get; set; }
+    private bool WebhooksToThisComputer { get; set; }
 
     /// <summary>The editing-state volume of a development stack (<see cref="AddEditors"/>).</summary>
     public const string EditorsStateVolume = "docspace-editors-state";
@@ -707,6 +708,18 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     }
 
     /// <summary>
+    /// Lets the portals send webhooks to this computer (<see cref="Constants.WebhookThisComputerBlacklist"/> in
+    /// <see cref="AddBaseConfig{T}"/>), for a development stack whose portals are told to: the portals' own mail
+    /// (MAIL_PORTALS) is under the portals' address, which is this computer. Never for a stack anybody else reaches.
+    /// </summary>
+    public ConnectionStringManager AllowWebhooksToThisComputer()
+    {
+        WebhooksToThisComputer = true;
+
+        return this;
+    }
+
+    /// <summary>
     /// Keeps the stack's Redis and RabbitMQ for its containers (the identity services cannot start without them) and
     /// gives them to no .NET service: each runs as it does with <c>Redis:Enabled</c> and <c>RabbitMQ:Enabled</c> off.
     /// </summary>
@@ -1034,6 +1047,17 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // receiver gives (WebhookDeliveryStateTests), which has to arrive within the limit
             resourceBuilder.WithEnvironment(
                 "webhooks:requestTimeout", Constants.WebhookTestRequestTimeout.ToString());
+        }
+
+        // the test settings have a list of their own
+        if (WebhooksToThisComputer && !WebhookTestSettings && Constants.WebhookTestBlacklistServices.Contains(resourceBuilder.Resource.Name))
+        {
+            var blacklist = Constants.WebhookThisComputerBlacklist;
+
+            for (var i = 0; i < blacklist.Count; i++)
+            {
+                resourceBuilder.WithEnvironment($"webhooks:blacklist:{i}", blacklist[i]);
+            }
         }
 
         if (PaymentServicesUrl == string.Empty)

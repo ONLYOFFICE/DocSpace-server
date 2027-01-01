@@ -353,6 +353,8 @@ The stack has ports of its own, 8093 for mail and 5558 for the identity provider
 - the `buildtools` checkout on a branch that has `install/docker/config/mail/router`, the route the router includes;
 - the plugin `mail` of `docspace-plugins`, found and installed as the plugins of [Meetings and Team Chat](#meetings-and-team-chat) are (`PLUGINS_PATH`, `PLUGINS_REF`); a start without `MAIL_PORTALS` removes it again.
 
+Mail asks a portal to tell it who came and who left: when an administrator opens mail, it makes a webhook in the portal that points at the portal's own address under `/mail/`. On this stack that address is this computer, which the portals refuse by default, so with `MAIL_PORTALS` the AppHost gives `ASC.Web.Api` and `ASC.Web.Studio` a `webhooks:blacklist` without `127.0.0.0/8` and `::1/128`, and publishes the router on `[::1]` as well: the services resolve `localhost` to `::1` first and send to the first address only. Every other network of the default list stays refused. Do not start a stack that other people reach with this key.
+
 The mailboxes, the calendars and the stand's certificate are kept between runs in the Docker volumes `onlyoffice-mail-mailboxes`, `onlyoffice-mail-calendars`, `onlyoffice-mail-certificates` and `onlyoffice-mail-sogo-sso`.
 
 ### Development with VSCode

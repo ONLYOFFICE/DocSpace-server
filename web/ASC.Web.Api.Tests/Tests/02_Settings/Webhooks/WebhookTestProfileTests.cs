@@ -57,4 +57,23 @@ public class WebhookTestProfileTests
         // the copy would be open in every test run
         actual.Should().Equal(expected);
     }
+
+    [Fact]
+    public void ThisComputerBlacklist_IsTheDefaultWithoutTheLoopbackAndAsLong()
+    {
+        // Arrange: what a development stack with the portals' own mail opens, and nothing else
+        string[] loopback = ["127.0.0.0/8", "::1/128"];
+        var expected = ASC.Core.Common.Security.UrlValidator.DefaultBlacklist.Except(loopback);
+
+        // Act
+        var actual = ASC.AppHost.Configuration.Constants.WebhookThisComputerBlacklist;
+
+        // Assert: the list is laid over the one of buildtools/config line by line, so it has to be as long as the
+        // default, or the last lines of the file stay, and a line that moved would be the loopback again
+        actual.Distinct().Should().BeEquivalentTo(expected);
+        actual.Should().HaveSameCount(ASC.Core.Common.Security.UrlValidator.DefaultBlacklist);
+        ASC.Core.Common.Security.UrlValidator.DefaultBlacklist
+            .Select((network, line) => loopback.Contains(network) || actual[line] == network)
+            .Should().OnlyContain(same => same);
+    }
 }

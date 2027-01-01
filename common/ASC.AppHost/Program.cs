@@ -87,6 +87,12 @@ if (otelFileLogging)
     connectionManager.AddOpenTelemetryCollector();
 }
 
+if (mailPortals)
+{
+    // mail asks a portal to tell it who came and who left, at the portal's own address, which is this computer here
+    connectionManager.AllowWebhooksToThisComputer();
+}
+
 var configurator = new ProjectConfigurator(builder, connectionManager, basePath, isDocker, isIntegrationTest);
 
 switch (launchProfile)
@@ -362,6 +368,11 @@ if (launchProfile is not ("notify-test" or "integration-test-billing"))
     }
 
     meetChat?.Route(openresty, portalServices);
+
+    if (mailPortals)
+    {
+        MailConfiguration.PublishForPortals(openresty);
+    }
 
     playwright?.WaitFor(openresty);
 }

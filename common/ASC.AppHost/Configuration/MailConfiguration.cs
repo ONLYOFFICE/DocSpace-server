@@ -211,6 +211,18 @@ public class MailConfiguration(IDistributedApplicationBuilder builder, string ba
         return new Dictionary<string, string>(stand, StringComparer.Ordinal) { [CalendarsClosedSetting] = "true" };
     }
 
+    /// <summary>
+    /// Publishes the portals' router on the loopback of IPv6 as well. Mail asks a portal to tell it who came and who
+    /// left, at the portal's own address; on this stack that is `localhost`, which the portal's services resolve to
+    /// ::1 first, and they send to the first address only. The router is published for IPv4.
+    /// </summary>
+    public static void PublishForPortals(IResourceBuilder<ContainerResource> router) =>
+        router.WithContainerRuntimeArgs("-p", PortalsPort(HostPorts.Of(Constants.AppHostPort), Constants.RestyPort));
+
+    /// <summary>The router's port on the loopback of IPv6, as Docker is told to publish it.</summary>
+    public static string PortalsPort(int host, int router) =>
+        $"[::1]:{host.ToString(CultureInfo.InvariantCulture)}:{router.ToString(CultureInfo.InvariantCulture)}";
+
     /// <summary>A file of the stand, from the root of the checkout.</summary>
     private static string StandFile(params string[] name) => Path.Combine([Path.Combine("rust", "deploy", "local"), .. name]);
 

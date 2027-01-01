@@ -310,6 +310,18 @@ public sealed class MailConfigurationTests : IDisposable
         portals.Should().Throw<InvalidOperationException>().WithMessage("*MAIL_PORTALS*SOGO_CALENDARS_CLOSED*");
     }
 
+    [Fact]
+    public void PortalsPort_IsTheRoutersOnTheLoopbackOfIpv6()
+    {
+        // Act
+        var port = ASC.AppHost.Configuration.MailConfiguration.PortalsPort(8092, 8092);
+        var ofATestRun = ASC.AppHost.Configuration.MailConfiguration.PortalsPort(20117, 8092);
+
+        // Assert: what `docker run -p` takes
+        port.Should().Be("[::1]:8092:8092");
+        ofATestRun.Should().Be("[::1]:20117:8092");
+    }
+
     [Theory]
     [InlineData("pub struct Config { }", true)]
     [InlineData(null, true)]

@@ -227,4 +227,17 @@ public static class Constants
         ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>(),
         ProjectConfigurator.GetProjectName<ASC_Monolith>()
     ];
+
+    // UrlValidator.DefaultBlacklist without this computer itself, for a development stack with the portals' own mail
+    // (MAIL_PORTALS): mail asks a portal to tell it who came and who left, at the portal's own address under /mail/,
+    // and on such a stack that address is this computer. The two networks are not taken out but written over with
+    // a neighbour: the services read the list from buildtools/config/appsettings.json first, a setting of the
+    // environment replaces its lines one by one, and a shorter list would leave the last lines of the file in place.
+    // The same services get it as WebhookTestBlacklist (ConnectionStringManager.AllowWebhooksToThisComputer), and
+    // the same test keeps it in step with the default.
+    public static IReadOnlyList<string> WebhookThisComputerBlacklist { get; } =
+    [
+        "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "0.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+        "192.168.0.0/16", "::/128", "::/128", "fc00::/8", "fd00::/8", "fe80::/10"
+    ];
 }
